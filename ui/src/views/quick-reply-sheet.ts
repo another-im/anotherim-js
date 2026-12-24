@@ -1,3 +1,4 @@
+import { mailChats } from '../state/chatmail.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
@@ -250,7 +251,8 @@ export class AimQuickReplySheet extends LitElement {
 // The attach menu's entry, after Location and Contact.
 contribute('attach', 300, ({ acc, chat }, store) => [
     quickReplies(store).canSend &&
-        quickChat(chat) && {
+        quickChat(chat) &&
+        !mailChats(store).carries(acc, chat.jid) && {
             label: t('Quick replies'),
             icon: 'chatBubble',
             run: () => store.ui.open('quick-reply', { acc, jid: chat.jid }),

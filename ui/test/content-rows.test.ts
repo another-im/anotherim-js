@@ -532,12 +532,16 @@ describe('files and their captions', () => {
 
     it('draws a file announced before its source as a waiting tile, nothing to fetch', async () => {
         const album = rows.find((r) => r.content?.type === 'media')!;
-        const el = await draw(album);
+        const el = await draw({ ...album, timestamp: Date.now() * 1000 });
         const pending = el.shadowRoot!.querySelectorAll('[data-pending]');
         expect(pending.length).toBe(3);
         expect(el.shadowRoot!.querySelector('.album .shot--pending img.under')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.attachment--pending')!.textContent).toContain('tickets.pdf');
         expect(el.shadowRoot!.textContent).toContain('Waiting for the file');
+        // Two days later it has not come; nothing else says so.
+        const late = await draw({ ...album, timestamp: (Date.now() - 2 * 24 * 60 * 60_000 - 1000) * 1000 });
+        expect(late.shadowRoot!.textContent).toContain('The file did not come');
+        expect(late.shadowRoot!.textContent).not.toContain('Waiting for the file');
         expect(el.shadowRoot!.querySelector('.body--caption')!.textContent).toBe('Our trip, more on the way');
     });
 

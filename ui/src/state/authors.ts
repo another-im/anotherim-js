@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { unescapeNode } from '../protocol/jid.js';
 import { Observable } from './observable.js';
 import { accChatKey } from './per-account.js';
 
@@ -115,7 +116,7 @@ export function authorOf(names: Record<string, string>, from: string, nick = '')
     if (nick) return nick;
     if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
     const at = bare.indexOf('@');
-    return at > 0 ? bare.slice(0, at) : bare;
+    return at > 0 ? unescapeNode(bare.slice(0, at)) : bare;
 }
 
 /**

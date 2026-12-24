@@ -11,6 +11,7 @@ import './quick-reply-sheet.js';
 import { pollsAllowed } from './sheets/poll-sheet.js';
 import { apps, appAccept } from '../state/apps.js';
 import { isSecret } from '../state/secret-chat.js';
+import { mailChats } from '../state/chatmail.js';
 import { gatewayFor } from '../state/gateway-chat.js';
 import { sealsTextOnly } from '../state/omemo-chat.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
@@ -42,7 +43,8 @@ contribute('attach', 200, ({ acc, chat }, store) => [
             icon: 'mapPin',
             run: () => store.ui.open('send-location', { acc, jid: chat.jid }),
         },
-    rich(chat) && {
+    // libtacky refuses a card in a Delta Chat chat.
+    rich(chat) && !mailChats(store).carries(acc, chat.jid) && {
         label: t('Contact'),
         icon: 'contactCard',
         run: () => store.ui.open('share-contact', { acc, jid: chat.jid }),
@@ -65,6 +67,7 @@ contribute('attach', 250, ({ acc, chat }, store) => [
         !isSecret(chat) &&
         !rowIsMegolm(chat) &&
         !gatewayFor(store, acc, chat.jid) &&
+        !mailChats(store).carries(acc, chat.jid) &&
         !sealsTextOnly(store, acc, chat) &&
         !!store.backend.files && {
             label: t('App…'),

@@ -43,8 +43,10 @@ import { callDevices } from './call-devices.js';
 import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
+import type { MailChats } from './chatmail.js';
 import type { GatewayChats } from './gateway-chat.js';
 import type { OmemoChats } from './omemo-chat.js';
+import type { OpenPgp } from './openpgp.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
@@ -941,18 +943,18 @@ export class Store {
         // Mentions (state/mentions.ts) count code points into `body`.
         const fit = fitMentions(body, mentions);
         const send = () =>
-            detach(
-                this.api.messageSend(acc, chat, body, {
-                    ...(replyTo ? { replyTo } : {}),
-                    ...(fit.length ? { mentions: fit } : {}),
-                    ...opts,
-                    ...threadArgs({ thread, threadParent }),
-                }),
-                'message.send',
-            );
+            this.api.messageSend(acc, chat, body, {
+                ...(replyTo ? { replyTo } : {}),
+                ...(fit.length ? { mentions: fit } : {}),
+                ...opts,
+                ...threadArgs({ thread, threadParent }),
+            });
+        const mail = this.#mailChat(acc, chat) ? this.peekFeature<MailChats>('chatmail') : undefined;
+        // Delta Chat refuses before a row is written: tried again, or said with the words put back.
+        const go = () => detach(mail ? mail.send(acc, chat, body, send) : send(), 'message.send');
         // A contact written to for the first time, whose chat is not known for what it is yet: in a moment (state/omemo-chat.ts).
-        const first = !this.#isRoom(acc, chat) && !this.#wroteTo(acc, chat);
-        if (!first || !this.peekFeature<OmemoChats>('omemo-chat')?.holdFirst(acc, chat, send)) send();
+        const first = !mail && !this.#isRoom(acc, chat) && !this.#wroteTo(acc, chat);
+        if (!first || !this.peekFeature<OmemoChats>('omemo-chat')?.holdFirst(acc, chat, go)) go();
         this.#sentHere(acc, chat);
     }
 
@@ -1285,7 +1287,7 @@ export class Store {
             if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
             if (!still()) return null;
             // A Megolm chat's files go by path in a browser too (see #route).
-            if (this.backend.files && (this.backend.hostUploads || (!shell && this.#megolmChat(acc, chat)))) {
+            if (this.backend.files && (this.backend.hostUploads || (!shell && (this.#megolmChat(acc, chat) || this.#mailChat(acc, chat))))) {
                 const files = this.backend.files;
                 const name = file.name || 'file';
                 let path: string;
@@ -1486,13 +1488,18 @@ export class Store {
      * be OMEMO's aesgcm, which such a chat does not send, or in the clear.
      */
     #byPath(acc: string, chat: string, file: File): boolean {
-        return !!this.backend.files && (this.backend.hostUploads || (!heldOf(file) && this.#megolmChat(acc, chat)));
+        return !!this.backend.files && (this.backend.hostUploads || (!heldOf(file) && (this.#megolmChat(acc, chat) || this.#mailChat(acc, chat))));
     }
 
     /** Whether the page may put nothing up in the clear for the chat (`UploadHooks.noClear`): Megolm's and a secret one. OMEMO's slot says so itself. */
     #noClear(acc: string, chat: string): boolean {
         const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
-        return row?.matrix?.encrypted === true || this.#secretChat(acc, chat);
+        return row?.matrix?.encrypted === true || this.#secretChat(acc, chat) || this.#mailChat(acc, chat) || !!this.peekFeature<OpenPgp>('openpgp')?.chat(acc, chat).enabled;
+    }
+
+    /** A Delta Chat chat (state/chatmail.ts): its file is a part of its mail, which libtacky makes and encrypts; the page puts none up. */
+    #mailChat(acc: string, chat: string): boolean {
+        return !!this.peekFeature<MailChats>('chatmail')?.carries(acc, chat);
     }
 
     #isRoom(acc: string, chat: string): boolean {
@@ -2312,7 +2319,8 @@ export class Store {
 
     /** `peerReach` for a row in hand (a menu's, which may be a copy of the list's). */
     reachOf(chat: ChatEntry | null | undefined, acc: string): CallReach {
-        const reach = callReach(chat, acc);
+        // A Delta Chat contact is rung only where libtacky says calls go there: no "appears offline" to call anyway.
+        const reach = chat && chat.callable !== true && this.#mailChat(acc, chat.jid) ? 'no' : callReach(chat, acc);
         // Someone blocked is not rung (issue #261).
         if (chat && reach !== 'no' && blocking(this).isBlocked(acc, chat.jid)) return 'no';
         return reach === 'offline' && this.#state.connState[acc] !== 'connected' ? 'no' : reach;

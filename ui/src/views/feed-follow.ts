@@ -1,7 +1,7 @@
 import { countText, mutedBadge } from './badge.js';
 import { css, html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
 import { keyOf } from '../protocol/message-key.js';
-import { isNotice, type Message } from '../protocol/model.js';
+import { isDark, isNotice, type Message } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { ownScroll } from './touch-press.js';
@@ -26,7 +26,7 @@ import { ownScroll } from './touch-press.js';
  * divider counts back over, and the arrow's badge counts.
  */
 export function countsUnread(m: Message): boolean {
-    return !m.is_outgoing && !m.retracted && !m.unreadable && m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
+    return !m.is_outgoing && !m.retracted && !isDark(m) && m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
 }
 
 /**

@@ -27,6 +27,10 @@ pub const PRODUCT_SEGMENT: &str = "libtacky/another-im-js";
 /// ui/src/protocol/http.ts routes to the backend in this shell). It is the
 /// taco's default; named so nothing here depends on that. The shell has no
 /// HTTP client of its own.
+///
+/// `-error-detail 1`: a refused call brings its code as a fourth element
+/// (ui/src/protocol/frames.ts). libtacky before 1.5.0-rc1 knows no such
+/// option and does not start with it.
 pub fn fixed_backend_args(client_form: &str) -> Vec<String> {
     [
         "-transient",
@@ -39,6 +43,8 @@ pub fn fixed_backend_args(client_form: &str) -> Vec<String> {
         client_form,
         "-transfer",
         "builtin",
+        "-error-detail",
+        "1",
     ]
     .map(str::to_owned)
     .to_vec()
@@ -197,7 +203,9 @@ mod tests {
                 "-client-form",
                 "pc",
                 "-transfer",
-                "builtin"
+                "builtin",
+                "-error-detail",
+                "1"
             ]
         );
         assert_eq!(fixed_backend_args("phone")[7], "phone");

@@ -2,6 +2,7 @@ import { html, nothing } from 'lit';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { ephemeral, ephemeralLabel, timerJid } from '../state/ephemeral.js';
+import { mailChats } from '../state/chatmail.js';
 import { isMtproto, ttlShort } from '../state/mtproto.js';
 import { isPm } from '../state/muc-pm.js';
 import { isSecret } from '../state/secret-chat.js';
@@ -35,6 +36,8 @@ export function ephemeralSettable(store: Store, acc: string, chat: ChatEntry): b
 }
 
 function entry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    // libtacky refuses a timer for a Delta Chat chat; one the other side runs shows on its messages.
+    if (mailChats(store).carries(acc, chat.jid)) return false;
     // A menu only reads what is there (the header asked when it drew).
     const ctl = ephemeral(store);
     if (!ctl.supported(acc) || !ephemeralSettable(store, acc, chat)) return false;

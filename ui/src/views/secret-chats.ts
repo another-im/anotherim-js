@@ -7,6 +7,7 @@ import { isMtproto, mtproto } from '../state/mtproto.js';
 import { refusal, secretChats } from '../state/otr.js';
 import { bareJid, isSecret, isVerified, otrGroups, secretName, secretRow } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
+import { mailChats } from '../state/chatmail.js';
 import { gatewayFor } from '../state/gateway-chat.js';
 import { mtprotoEnabled } from '../state/preferences.js';
 import { onStoreOpen, type Store } from '../state/store.js';
@@ -185,7 +186,7 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  * a contact who announces none of them.
  */
 export function padlockStarters(store: Store, acc: string, chat: ChatEntry): MenuItem[] {
-    if (!showsSecretStart(acc, chat)) return [];
+    if (!showsSecretStart(acc, chat) || mailChats(store).carries(acc, chat.jid)) return [];
     const { options } = secretOptions(store, acc, chat);
     const option = (kind: SecretKind) => options.find((o) => o.kind === kind);
     const item = (kind: SecretKind, label: string): MenuItem => {
@@ -221,7 +222,7 @@ function kindLabel(kind: SecretKind): string {
  * own menu still there to say why for each.
  */
 function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem | null {
-    if (!chat || !showsSecretStart(acc, chat)) return null;
+    if (!chat || !showsSecretStart(acc, chat) || mailChats(store).carries(acc, chat.jid)) return null;
     const { options, preferred } = secretOptions(store, acc, chat);
     // A gateway's contact with MTProto secret chats off: no kind reaches them.
     if (options.length === 0) return null;

@@ -4,6 +4,9 @@ import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
+import { mailAddress, mailChats } from '../state/chatmail.js';
+import { keyList, sealedKeys, type KeyList } from '../state/key-list.js';
+import { openPgp, pgpWhyNot } from '../state/openpgp.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
 import { roomModeLine } from './room-mode.js';
@@ -24,6 +27,7 @@ import { modernOnlyRow } from './modern-only.js';
 import { ui } from './primitives.js';
 import './verify-keys.js';
 import './own-review.js';
+import './openpgp-own.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { boundOmemo, liveDevices, megolmMode, memberJid } from '../protocol/megolm.js';
 import { ownDevicesToReview } from '../state/own-review.js';
@@ -112,6 +116,7 @@ export function memberAttention(m: OmemoMemberKeys): string {
 /** The room's state line heading: what the next message to it will be. */
 export function roomEncryptionTitle(s: OmemoRoomState): string {
     if (!s.known) return t('Checking encryption…');
+    if (s.reasons.includes('chatmail')) return t('Encrypted with OpenPGP');
     return s.enabled ? t('Encrypted with OMEMO') : t('Not encrypted');
 }
 
@@ -447,6 +452,8 @@ export class AimEncryptionInfo extends LitElement {
 
     /** Opened to review: scrolled to the first device nobody has decided about, once its list is in. */
     @property({ type: Boolean }) review = false;
+    /** On our own account: OpenPGP or Delta Chat was just turned on elsewhere, and its key is seen to (openpgp-own.ts). */
+    @property({ type: Boolean }) setup = false;
     /** Beside the chat rather than over it (`ctx.mode` 'attached'): its sheet is drawn inline. */
     @property({ type: Boolean, reflect: true }) inline = false;
 
@@ -513,6 +520,7 @@ export class AimEncryptionInfo extends LitElement {
         const bump = () => this.rev++;
         this.#off = [
             matrixChats(this.store).subscribe(bump),
+            mailChats(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
@@ -528,7 +536,7 @@ export class AimEncryptionInfo extends LitElement {
         // The keys behind the window: fetched ahead, so a contact whose lists
         // were never asked for gets a verdict rather than "being fetched".
         try {
-            if (this.acc && this.jid && this.jid !== this.acc && !encryptionGateway(this.store, this.acc, this.jid)) this.store.api.omemoPrepareChat(this.acc, this.jid);
+            if (this.acc && this.jid && this.jid !== this.acc && !encryptionGateway(this.store, this.acc, this.jid) && !mailChats(this.store).carries(this.acc, this.jid)) this.store.api.omemoPrepareChat(this.acc, this.jid);
         } catch {
             // No backend to ask (it stopped under the open window): nothing to warm.
         }
@@ -561,9 +569,9 @@ export class AimEncryptionInfo extends LitElement {
      * 2026-11-02 U4-4, UI3-2): the column stands under that chat's header,
      * and goes when another chat is opened (`chatBound`).
      */
-    #heading(): string {
-        if (!this.inline || !this.jid || this.jid === this.acc) return t('OMEMO keys');
-        return t('OMEMO keys — {name}', { name: this.#name() });
+    #heading(sealed = false): string {
+        if (!this.inline || !this.jid || this.jid === this.acc) return sealed ? t('OpenPGP keys') : t('OMEMO keys');
+        return sealed ? t('OpenPGP keys — {name}', { name: this.#name() }) : t('OMEMO keys — {name}', { name: this.#name() });
     }
 
     override render() {
@@ -575,6 +583,8 @@ export class AimEncryptionInfo extends LitElement {
         const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
+        const keys = keyList(this.store, this.acc, this.jid);
+        if (keys.sealed) return this.#renderSealed(keys, name);
         // Only a state worth telling: the chat goes out unencrypted (the owner, 2026-12-14: no other words here).
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} .subheading=${this.inline ? '' : `${name} · ${shownJid(this.jid)}`} ?inline=${this.inline} ?take-focus=${this.inline}>
             ${st.known && !st.enabled
@@ -601,10 +611,40 @@ export class AimEncryptionInfo extends LitElement {
         </aim-sheet>`;
     }
 
+    /**
+     * A chat OpenPGP seals, by the user's choice or as a Delta Chat
+     * contact's: the same window with those keys in its lists
+     * (state/key-list.ts). The state line only while nothing can go, or a
+     * Delta Chat contact is not verified yet: exchanging invites is what
+     * verifies one, in place of the QR check of the keys.
+     */
+    #renderSealed(keys: KeyList, name: string) {
+        const mail = keys.sealed === 'chatmail' ? mailChats(this.store) : null;
+        const contact = mail?.contact(this.acc, this.jid);
+        const why = mail ? (contact && !contact.verified ? (contact.fpr ? t('Not verified. Exchange invites with {name}.', { name }) : t('No key yet. Exchange invites with {name}.', { name })) : '') : pgpWhyNot(openPgp(this.store).chat(this.acc, this.jid).reason, name);
+        const on = !!mail?.on(this.acc) || openPgp(this.store).on(this.acc, 'openpgp');
+        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading(true)} .subheading=${this.inline ? '' : `${name} · ${mail ? mailAddress(this.jid) : shownJid(this.jid)}`} ?inline=${this.inline} ?take-focus=${this.inline}>
+            ${why
+                ? html`<section class="card status sealed" role="status">
+                      <span class="glyph">${icon('info', 22)}</span>
+                      <div>
+                          <p class="why">${why}</p>
+                          ${mail && on ? html`<button type="button" class="btn exchange" @click=${() => this.store.ui.open('invite', { acc: this.acc, network: 'chatmail' })}>${t('Exchange invites')}</button>` : nothing}
+                      </div>
+                  </section>`
+                : nothing}
+            <section class="card keys">
+                <div class="card-head"><h3>${t('Their keys')}</h3></div>
+                <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .list=${keys}></aim-trust-list>
+            </section>
+            ${on ? this.#myKeys(name, sealedKeys(this.store, this.acc, this.acc)) : nothing}
+        </aim-sheet>`;
+    }
+
     /** Our own keys under a contact's, folded: the count, and the one line (the owner, 2026-12-14). */
-    #myKeys(name: string) {
+    #myKeys(name: string, list: KeyList | null = null) {
         if (!this.acc) return nothing;
-        const d = omemoDevices(this.store, this.acc, this.acc);
+        const d: KeyList = list ?? omemoDevices(this.store, this.acc, this.acc);
         const inactive = d.rows.filter((r) => !r.active).length;
         const open = this.myKeysOpen;
         return html`<section class="card keys my-keys">
@@ -619,7 +659,7 @@ export class AimEncryptionInfo extends LitElement {
                 </button>
             </div>
             <p class="caption">${t('Your messages to {name} are encrypted for your own devices too.', { name })}</p>
-            ${open ? html`<aim-trust-list class="mine" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own headed></aim-trust-list>` : nothing}
+            ${open ? html`<aim-trust-list class="mine" .store=${this.store} .acc=${this.acc} .jid=${this.acc} .list=${list} own headed .ownControls=${!list}></aim-trust-list>` : nothing}
         </section>`;
     }
 
@@ -909,12 +949,20 @@ export class AimEncryptionInfo extends LitElement {
      * their trust and Remove, "Clear inactive devices" (trust-list.ts).
      */
     #renderOwn() {
-        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('My keys')} ?inline=${this.inline} ?take-focus=${this.inline}>
             ${this.#xsignRow()}
             <section class="card keys own-keys">
                 <aim-trust-list class="ours" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own removable></aim-trust-list>
             </section>
+            ${this.#pgpOwn()}
         </aim-sheet>`;
+    }
+
+    /** OpenPGP's and Delta Chat's switches and key (openpgp-own.ts), where the library carries either. */
+    #pgpOwn() {
+        const pgp = openPgp(this.store);
+        if (!pgp.built('openpgp') && !pgp.built('chatmail')) return nothing;
+        return html`<section class="card keys"><aim-openpgp-own .store=${this.store} .acc=${this.acc} ?setup=${this.setup}></aim-openpgp-own></section>`;
     }
 
     #memberName(jid: string): string {
@@ -937,7 +985,7 @@ export class AimEncryptionInfo extends LitElement {
         const room = roomOf(this.jid).toLowerCase();
         const mode = roomModeLine(this.store.state.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === room));
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
-        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading(st.reasons.includes('chatmail'))} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section
                 class="card status room ${st.known && !mode ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}
@@ -1033,6 +1081,7 @@ registerDialog('encryption-info', { surfaces: ['modal', 'attached'], columnWidth
         .jid=${String(props.jid ?? '')}
         ?room=${props.room === true}
         ?review=${props.review === true}
+        ?setup=${props.setup === true}
     ></aim-encryption-info>`;
 });
 

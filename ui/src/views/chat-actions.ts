@@ -8,7 +8,7 @@ import { copyText, drafts, dropEdit } from '../state/drafts.js';
 import { forwardProps } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
-import { reactionReason, reason } from '../state/reason.js';
+import { errorCode, reactionReason, reason } from '../state/reason.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { REACTION_EXTRAS, reactionExtras, rememberReaction, sameEmoji } from '../state/emoji-recents.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
@@ -40,6 +40,7 @@ import { omemoRooms, unheardRow } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { encryptionGateway } from '../state/gateway-chat.js';
 import { isPm } from '../state/muc-pm.js';
+import { mailChats } from '../state/chatmail.js';
 import { selectedText } from './text-selection.js';
 import { touchWords } from './pointer-words.js';
 import { isXdcFile } from '../protocol/webxdc.js';
@@ -385,7 +386,9 @@ function editItem(store: Store, acc: string, chat: ChatEntry, m: Message, thread
     return (
         canEdit(m) &&
         (!thread || threadBeside()) &&
-        !isMtproto(chat) && {
+        !isMtproto(chat) &&
+        // A caption goes with its file's mail and is not changed after (libtacky refuses it).
+        !(isCaptioned(m) && mailChats(store).carries(acc, chat.jid)) && {
             label: isCaptioned(m) && !messageBody(m) ? t('Add caption') : t('Edit'),
             icon: 'edit',
             run: () => drafts(store).edit(acc, chat.jid, m),
@@ -466,6 +469,14 @@ function copyItems(store: Store, m: Message, at: string | undefined, scope: Menu
     ];
 }
 
+/** Whether a message's file (the one the menu is about, else any) is only announced: a contact's, its url not come. */
+function fileToCome(m: Message, file?: number): boolean {
+    if (m.is_outgoing) return false;
+    const all = messageAttachments(m);
+    const one = file !== undefined && all.length > 1 ? all[file] : undefined;
+    return (one ? [one] : all).some((a) => !a.url && !a.unreadable);
+}
+
 contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, thread }, store) => {
     if (m.retracted || messageCall(m)) return [];
     return [
@@ -474,6 +485,8 @@ contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, threa
             !isSecret(chat) && {
                 label: t('Forward…'),
                 icon: 'forwardTo',
+                // Announced and not here yet: there is nothing to pass on.
+                ...(fileToCome(m, file) ? { disabled: true, subtitle: t('The file is not here yet') } : {}),
                 // Opened on one file of several, that file alone; else the whole message (`forwardProps`).
                 run: () => store.ui.open('forward', forwardProps(store, acc, chat.jid, m, file)),
             },
@@ -569,7 +582,8 @@ async function retractAll(store: Store, acc: string, chat: string, rows: readonl
             await store.api.messageRetract(acc, chat, keyOf(m));
         } catch (err) {
             failed++;
-            why ||= reason(err);
+            // libtacky 1.5: a retraction that could not be sealed is not sent, and the message stays.
+            why ||= errorCode(err) === 'TACKY_MESSAGE RETRACT ENCRYPTION' ? t('Could not encrypt') : reason(err);
         }
     }
     if (!failed) return;

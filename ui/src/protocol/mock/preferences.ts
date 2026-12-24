@@ -45,7 +45,7 @@ mockHandler('media.backend', () => 'rtc');
  * `library version`, for the settings' version foot: the protocols of a
  * default build (libtacky's protocols.mk).
  */
-export const MOCK_PROTOCOLS = ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc'];
+export const MOCK_PROTOCOLS = ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc', 'openpgp', 'chatmail'];
 
 mockHandler('library.version', () => ({
     version: '1.3.0-rc1',

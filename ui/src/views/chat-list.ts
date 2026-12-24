@@ -4,7 +4,8 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { mailAddress, mailChats } from '../state/chatmail.js';
+import { cardPreview, chatAcc, chatKey, isDark, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -1532,6 +1533,10 @@ export class AimChatList extends LitElement {
                 display: inline-flex;
                 vertical-align: -2px;
                 margin-right: 3px;
+            }
+
+            .preview .key-changed {
+                color: var(--warning);
             }
 
             /* The corner's marks: the ticks first, then one state glyph, then the badge. */
@@ -3239,9 +3244,9 @@ export class AimChatList extends LitElement {
         // placeholder waiting for its key, are never the preview.
         const dark = c.last_message?.unreadable ?? '';
         const parts =
-            c.last_message && !dark
+            c.last_message && !isDark(c.last_message)
                 ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc))
-                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: dark === 'sealed' ? placeholderWords(c.last_message!) : !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
+                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: dark === 'sealed' || dark === 'waiting' ? placeholderWords(c.last_message!) : !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
@@ -3432,7 +3437,7 @@ export class AimChatList extends LitElement {
                                           ? html`<span class="lead">${parts.lead}</span> `
                                           : ''}${parts.forwarded
                                           ? html`<span class="media forwarded" title=${t('Forwarded')}>${icon('forward', 14)}</span>`
-                                          : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
+                                          : ''}${dark === 'key_changed' ? html`<span class="media key-changed">${icon('shieldCross', 14)}</span>` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
                                       : secret
@@ -3451,7 +3456,9 @@ export class AimChatList extends LitElement {
                                               ? roomOf(c.jid)
                                               : addressBelow
                                                 ? addressTag(hint.address)
-                                                : c.jid}
+                                                : this.store && mailChats(this.store).carries(acc, c.jid)
+                                                  ? mailAddress(c.jid)
+                                                  : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)

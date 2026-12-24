@@ -7,6 +7,8 @@ import { omemoRooms } from '../state/omemo-room.js';
 import { needsReview, omemoDevices, wantsReview } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { roomOf } from '../state/chat-actions.js';
+import { mailChats } from '../state/chatmail.js';
+import { keyList, type KeyList } from '../state/key-list.js';
 import { matrixChats } from '../state/matrix.js';
 import { shield, shieldStyles } from './shield.js';
 import { openEncryptionInfo } from './encryption-info.js';
@@ -167,6 +169,7 @@ export class AimKeyReviewBar extends LitElement {
             omemoDevices(this.store, this.acc, subject).subscribe(bump),
             omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
             matrixChats(this.store).subscribe(bump),
+            mailChats(this.store).subscribe(bump),
         ];
     }
 
@@ -191,7 +194,15 @@ export class AimKeyReviewBar extends LitElement {
         }
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
-        return wantsReview(omemoDevices(store, this.acc, subject).rows) || ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0;
+        // A Delta Chat group: its members' OMEMO keys seal nothing there.
+        if (this.room && mailChats(store).carries(this.acc, subject)) return false;
+        const keys = this.#keys();
+        return wantsReview(keys.rows) || (!keys.sealed && ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0);
+    }
+
+    /** What the chat's keys are now: OMEMO's, or an OpenPGP or Delta Chat contact's (state/key-list.ts); a room's are OMEMO's. */
+    #keys(): KeyList {
+        return this.room ? omemoDevices(this.store, this.acc, this.#subject()) : keyList(this.store, this.acc, this.#subject());
     }
 
     #open() {
@@ -209,12 +220,14 @@ export class AimKeyReviewBar extends LitElement {
         if (!store || !subject) return '';
         const mx = matrixChats(store);
         if (mx.isMatrix(this.acc, subject)) return this.#matrixWords();
-        const theirs = omemoDevices(store, this.acc, subject).rows.filter(needsReview);
-        const ours = ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length;
+        const keys = this.#keys();
+        const theirs = keys.rows.filter(needsReview);
+        const ours = keys.sealed ? 0 : ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length;
         const name = this.name || subject;
         const parts: string[] = [];
         if (theirs.length) {
-            const fresh = theirs.every((d) => d.trust === 'undecided' && !d.newFingerprint);
+            // An OpenPGP key is no device: "1 key of …".
+            const fresh = !keys.sealed && theirs.every((d) => d.trust === 'undecided' && !d.newFingerprint);
             const n = theirs.length;
             if (this.room) {
                 parts.push(

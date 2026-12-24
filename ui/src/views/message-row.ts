@@ -37,7 +37,7 @@ import { touchWords } from './pointer-words.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, sealProfiles, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -255,6 +255,9 @@ const shownSpoilers = new Set<string>();
 export function spoilerVeiled(m: Message): boolean {
     return isSpoiler(m) && !shownSpoilers.has(keyOf(m));
 }
+
+/** How long a file announced before its bytes is said to be on its way. */
+const WAITING_MS = 2 * 24 * 60 * 60_000;
 
 /**
  * Whom an `open-occupant` names: a room's occupant by nick and occupant-id,
@@ -1194,6 +1197,18 @@ export class AimMessageRow extends LitElement {
             }
             .failed-line.too-long {
                 flex-wrap: wrap;
+            }
+            .failed-line.waits {
+                color: var(--text-dim);
+            }
+            .danger-line .show-keys {
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-decoration: underline;
+                cursor: pointer;
             }
             .failed-line .why {
                 min-width: 0;
@@ -2844,7 +2859,7 @@ export class AimMessageRow extends LitElement {
                       </div>`
                     : danger
                       ? html`<div class="foot">
-                            <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
+                            <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}${m.unreadable === 'key_changed' ? html`<button type="button" class="show-keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : html`<span>${dangerWords(danger)}</span>`}</div>
                             ${this.#meta(m, own)}
                         </div>`
                       : pinned
@@ -3541,6 +3556,10 @@ export class AimMessageRow extends LitElement {
      * words are tacky's (`error`) when it gave any, else drawn from the code.
      */
     #failedLine(m: Message) {
+        // Written while an invite is being exchanged with a Delta Chat contact: it goes by itself once their key is in.
+        if (m.server_status === 'pending' && m.fail_reason === 'key' && !m.retracted) {
+            return html`<div class="failed-line waits" role="note"><span class="why">${t('Waiting for their key')}</span></div>`;
+        }
         if (m.server_status !== 'failed' || m.retracted) return nothing;
         if (this.fileGone) {
             return html`<div class="failed-line">
@@ -3591,6 +3610,8 @@ export class AimMessageRow extends LitElement {
             // A room's private message from outside the room: our words, not
             // the room's refusal.
             (m.fail_reason === 'not-in-room' ? failReasonText(m.fail_reason) : '') ||
+            // libtacky's words for these name addresses and modules: ours.
+            (m.encryption === 'openpgp' && (m.fail_reason === 'encrypt' || m.fail_reason === 'openpgp' || m.fail_reason === 'key') ? failReasonText(m.fail_reason === 'encrypt' ? 'openpgp' : m.fail_reason) : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
             (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
@@ -3937,7 +3958,8 @@ export class AimMessageRow extends LitElement {
     #waiting(a: Attachment) {
         const thumb = inlineThumb(a.thumb);
         const visual = a.type === 'image' || isVideo(a);
-        const words = t('Waiting for the file…');
+        // Nothing says that it never comes: past WAITING_MS it is said to have not, and one that comes later still takes the tile's place.
+        const words = Date.now() - (this.message?.timestamp ?? 0) / 1000 > WAITING_MS ? t('The file did not come') : t('Waiting for the file…');
         if (visual) {
             const box = shotBox(...pictureSize(a, undefined));
             return html`<div class="shot--waiting shot--pending" style=${box} title=${a.name || words} data-pending="">
@@ -4900,7 +4922,7 @@ export class AimMessageRow extends LitElement {
      */
     #meta(m: Message, own: boolean) {
         const seen = this.seenCount > 0 ? this.#seenEye(m) : nothing;
-        const shieldMark = html`${m.encryption === 'omemo' && !this.unheard ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}`;
+        const shieldMark = html`${(m.encryption === 'omemo' || m.encryption === 'openpgp') && !this.unheard ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}`;
         const pin = this.sharedPinned
             ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
             : this.pinned
@@ -4980,7 +5002,7 @@ export class AimMessageRow extends LitElement {
             @pointercancel=${this.#onShieldCancel}
             @pointermove=${this.#onShieldMove}
         >
-            ${shield(trust, shieldFill(m.omemo_profiles), META_SHIELD)}
+            ${shield(trust, shieldFill(sealProfiles(m)), META_SHIELD)}
         </button>`;
     }
 
@@ -5090,7 +5112,8 @@ export class AimMessageRow extends LitElement {
      */
     #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
-        if (m.encryption === 'omemo') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
+        if (m.unreadable === 'key_changed') return 'changed';
+        if (m.encryption === 'omemo' || m.encryption === 'openpgp') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
         if (m.encryption === 'matrix' && this.matrixUi) return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
@@ -5129,8 +5152,9 @@ export class AimMessageRow extends LitElement {
      * by name: "Pixel, Device 1234 · Undecided (OMEMO 2)".
      */
     #shieldLine(m: Message, trust: ShieldTrust): string {
-        const who = m.is_outgoing ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
-        return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), m.omemo_profiles);
+        // An OpenPGP key is a person's, not a device's: nobody to name before it.
+        const who = m.encryption === 'openpgp' ? '' : m.is_outgoing ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
+        return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), sealProfiles(m));
     }
 
     /** Whether the trust menu can change this row's key: an incoming one not verified nor refused. */
@@ -5318,7 +5342,7 @@ export class AimMessageRow extends LitElement {
     #seenEye(m: Message) {
         const n = this.seenCount;
         const label = tn('Read by {n} person', 'Read by {n} people', n, { n });
-        const verified = m.is_outgoing && m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
+        const verified = m.is_outgoing && (m.encryption === 'omemo' || m.encryption === 'openpgp') && this.#shieldTrust(m) === 'verified';
         return html`<button
             class="read-eye read-eye--seen ${verified ? 'read-eye--verified' : ''}"
             data-testid="seen-eye"
@@ -5786,6 +5810,9 @@ export function tooLargeText(error: string): string {
         const words = { size: shortSize(Number(got)), max: shortSize(Number(max)) };
         return who === 'gateway' ? t('Too large: {size}, the gateway allows {max}', words) : t('Too large: {size}, the server allows {max}', words);
     }
+    // A Delta Chat contact's file is a part of its mail (libtacky's {CHATMAIL REFUSED too-large}).
+    const mail = /\ba file in a mail is at most (\d+) MiB\b/.exec(error);
+    if (mail) return t('Too large: the gateway allows {max}', { max: shortSize(Number(mail[1]) * 1024 * 1024) });
     const slot = /\bslot refused: file-too-large(?: max-file-size=(\d+))?/.exec(error);
     if (slot) return slot[1] ? t('Too large: the server allows {max}', { max: shortSize(Number(slot[1])) }) : t('Too large for your server');
     if (/^PUT status=\S+ code=413\b/.test(error) || /\banswered 413\b/.test(error) || /\b413\b.*Payload Too Large|Request Entity Too Large/i.test(error)) return t('Too large for your server');
@@ -5809,6 +5836,12 @@ export function failReasonText(reason: string | undefined): string {
             return t('Cancelled');
         case 'encrypt':
             return t('Could not encrypt');
+        case 'openpgp':
+            // An OpenPGP message with no key to encrypt it to.
+            return t('Not sent: a key is missing');
+        case 'key':
+            // A Delta Chat contact's key, whose invite exchange never ended.
+            return t('Not sent: their key did not come');
         case 'room_unknown':
             // A room this device has not heard yet said nothing in time (libtacky 1.4.5).
             return roomSilentLine();

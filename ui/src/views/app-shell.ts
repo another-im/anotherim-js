@@ -23,6 +23,7 @@ import { withGatewayRow } from '../state/gateway-contacts.js';
 import { withCardRow } from '../state/content.js';
 import { withOpenRow } from '../state/open-row.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
+import { mailChats } from '../state/chatmail.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
@@ -815,6 +816,14 @@ export class AimAppShell extends LitElement {
         if (link.kind === 'unknown') {
             this.#deepLink = null;
             this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);
+            return;
+        }
+        // A Delta Chat invite: on the chat's own account, or one that has Delta Chat on; its sheet asks.
+        if (link.kind === 'mail-invite') {
+            this.#deepLink = null;
+            const on = mailChats(this.store).account(here);
+            if (on) this.store.ui.open('invite', { acc: on, uri: link.uri });
+            else this.store.ui.toast(t('Turn on Delta Chat in My keys first.'), 5000);
             return;
         }
         // A sign-up needs no account: the form opens on the link's server.

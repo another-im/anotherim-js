@@ -70,6 +70,7 @@ import { installInsertEmoji, windowListen } from './views/insert-emoji.js';
 import { installPictureEdit } from './state/picture-edit.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
+import { mailChats, parseMailInvite } from './state/chatmail.js';
 import { roomMirror } from './state/room-mirror.js';
 import { installOmemoModeReset } from './state/omemo-mode-reset.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
@@ -545,6 +546,8 @@ export async function main(): Promise<void> {
         // On the account whose chat holds the link: the open chat is always the account in front's.
         onXmpp: (uri) => shell.followUri(uri, store.state.activeAccount),
         ask: (url) => askToOpen(store, url),
+        // A Delta Chat invite, while an account has it on; else the browser's, as any link.
+        takes: (url) => !!parseMailInvite(url) && !!mailChats(store).account(store.state.activeAccount),
     });
     // An xmpp: link the system opened the app with goes the same way.
     // The main window's alone.

@@ -146,6 +146,7 @@ check('OTR is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2
 check('MTProto secret chats are in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('mtproto'), JSON.stringify(lib));
 // And Olm (src/tacky.c registers tacky::olm where the build carries it):
 // the matrix module's device, so it is not inert here.
+for (const p of ['openpgp', 'chatmail']) check(`${p} is in the browser build`, Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes(p), JSON.stringify(lib));
 check('Olm is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('olm'), JSON.stringify(lib));
 
 /*

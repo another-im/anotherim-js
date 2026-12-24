@@ -108,6 +108,9 @@ BW_OLM = $(wildcard $(BACKEND_WASM)/lib/libtacky_olm.a)
 # TACKY_BUILD_MTPROTO), linked into the backend (tacky.mjs) only.
 BW_OTR = $(wildcard $(BACKEND_WASM)/lib/libtacky_otr.a)
 BW_MTPROTO = $(wildcard $(BACKEND_WASM)/lib/libtacky_mtproto.a)
+# OpenPGP (tacky-openpgp over rPGP, TACKY_BUILD_OPENPGP), what the modules ox
+# and chatmail call, the same.
+BW_OPENPGP = $(wildcard $(BACKEND_WASM)/lib/libtacky_openpgp.a)
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -196,7 +199,8 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #   ASYNCIFY_REMOVE  tacky-olm (vodozemac, curve25519-dalek, its
 #                 AES, HMAC, HKDF, pickles and the rest) never yields, so
 #                 Asyncify leaves its functions alone: +80 KB brotli for
-#                 Olm rather than +114 KB (tacky.wasm, 2026-11-28)
+#                 Olm rather than +114 KB (tacky.wasm, 2026-11-28). Nor do
+#                 rPGP and tacky-openpgp over it.
 #   MAXIMUM_MEMORY  1 GiB for the heap to grow to, against Emscripten's 2 GiB
 #                 default. A heap past it is a leak, not a chat backend's
 #                 working set, and on an iPhone the worker shares the tab's
@@ -204,7 +208,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 into a tab kill where 1 GiB is an out-of-memory in the worker
 #                 that the page reports.
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
-           '-sASYNCIFY_REMOVE=["*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*","*vodozemac*","*tacky_olm*","*curve25519*","*matrix_pickle*","*hkdf*","*hmac*","*prost*","*aes*","*cbc*","*chacha20*","*poly1305*","*zeroize*","*base64*","*rand_core*","*getrandom*"]' \
+           '-sASYNCIFY_REMOVE=["*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*","*vodozemac*","*tacky_olm*","*curve25519*","*matrix_pickle*","*hkdf*","*hmac*","*prost*","*3pgp*","*tacky_openpgp*","*num_bigint*","*aes*","*cbc*","*chacha20*","*poly1305*","*zeroize*","*base64*","*rand_core*","*getrandom*"]' \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=1073741824 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
            -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS,HEAPU8 \
@@ -345,7 +349,7 @@ $(COV)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(
 	mkdir -p $(COV)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -g1 -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_OTR) $(BW_MTPROTO) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_OTR) $(BW_MTPROTO) $(BW_OPENPGP) -o $@
 
 $(COV)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	mkdir -p $(COV)
@@ -378,7 +382,7 @@ $(FS)/.stamp: $(BW_FS) $(STUB_SRCS)
 $(BUILD)/tacky.mjs: src/tacky.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createTacky $(TACKY_EXPORTS) $(INCLUDES) \
 	    --preload-file $(FS)@/ \
-	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_OTR) $(BW_MTPROTO) -o $@
+	    src/tacky.c $(BW_LIBS) $(BW_LIVEKIT) $(BW_OLM) $(BW_OTR) $(BW_MTPROTO) $(BW_OPENPGP) -o $@
 
 $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stamp | $(EM_READY)
 	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createBoot $(INCLUDES) \

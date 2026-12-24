@@ -7,9 +7,10 @@ import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, Roster
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
-import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartups, type MockContext, refusalFrame } from './handlers.js';
 import './features.js';
 import { mockLinkVerified, mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
+import { mockSeal } from './openpgp.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { makeEncryptedLobbies } from './mux.js';
@@ -624,7 +625,7 @@ export class MockTransport implements Transport {
             if (result instanceof Promise) {
                 result.then(
                     (r) => token !== undefined && this.#send(['result', token, structuredClone(r)]),
-                    (err: unknown) => token !== undefined && this.#send(['error', token, err instanceof Error ? err.message : String(err)]),
+                    (err: unknown) => token !== undefined && this.#send(refusalFrame(token, err)),
                 );
                 return;
             }
@@ -645,8 +646,7 @@ export class MockTransport implements Transport {
             // hears its refusal (below) and nothing when it goes ahead, as libtacky answers it.
             if (token !== undefined && !ANSWERS_REFUSAL_ONLY.has(`${module}.${method}`)) this.#send(['result', token, structuredClone(result)]);
         } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
-            if (token !== undefined) this.#send(['error', token, message]);
+            if (token !== undefined) this.#send(refusalFrame(token, err));
             else console.error(`mock backend: ${module}.${method} threw`, err);
         }
     }
@@ -2503,6 +2503,7 @@ export class MockTransport implements Transport {
     }
 
     #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}, confirm = true): void {
+        const sealed = mockSeal(this.#context('message', { acc: ACCOUNT, jid }), jid);
         const timestamp = nowUs();
         const row: Message = {
             timestamp,
@@ -2516,7 +2517,7 @@ export class MockTransport implements Transport {
             own_id: stanzaId(),
             content,
             // Stored as it goes out: OMEMO in a chat that encrypts (Message.encryption).
-            ...(this.#encrypts(jid) ? { encryption: 'omemo', omemo_profiles: ['v2'] } : {}),
+            ...(sealed ?? (this.#encrypts(jid) ? { encryption: 'omemo', omemo_profiles: ['v2'] } : {})),
             ...extra,
         };
         (this.#history[jid] ??= []).push(row);
@@ -2525,7 +2526,7 @@ export class MockTransport implements Transport {
         // A row stored in a thread moves the chat's list of threads (`message threads`).
         if (row.thread) this.#emit('message', 'Threads', { acc: ACCOUNT, jid });
         // A row whose file is still going up is sent on by its upload.
-        if (!confirm) return;
+        if (!confirm || sealed?.fail_reason) return;
         this.#confirmLater(jid, row);
     }
 

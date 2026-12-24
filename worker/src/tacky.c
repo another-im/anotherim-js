@@ -91,6 +91,12 @@ extern int Tackyotr_Init(Tcl_Interp *);
 #if TACKY_BUILD_MTPROTO
 extern int Tackymtproto_Init(Tcl_Interp *);
 #endif
+#ifndef TACKY_BUILD_OPENPGP
+#define TACKY_BUILD_OPENPGP 0
+#endif
+#if TACKY_BUILD_OPENPGP
+extern int Tackyopenpgp_Init(Tcl_Interp *);
+#endif
 
 static const struct {
     const char *name;
@@ -148,6 +154,15 @@ static const struct {
      * Rust tacky-mtproto: a Telegram secret chat, as on the desktop.
      */
     { "tacky::mtproto", Tackymtproto_Init },
+#endif
+#if TACKY_BUILD_OPENPGP
+    /*
+     * OpenPGP, the package tacky::openpgp over the Rust tacky-openpgp: the
+     * modules ox and chatmail (Delta Chat), off until an account turns them
+     * on. Without it `library version` names neither, and the web client
+     * has nothing of them.
+     */
+    { "tacky::openpgp", Tackyopenpgp_Init },
 #endif
 #if TACKY_BUILD_LIVEKIT
     /*

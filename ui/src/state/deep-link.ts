@@ -1,5 +1,6 @@
 import { normJid } from '../protocol/jid.js';
 import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { parseMailInvite } from './chatmail.js';
 import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './guest-link.js';
 
 /**
@@ -30,7 +31,9 @@ import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './
  * - `room-invite`: `?invite;jid=`, someone to invite into the room;
  * - `register`: `?register`, an account to create on the link's server;
  * - `verify`: OMEMO keys as Conversations and Dino put them in a code
- *   (`?omemo-sid-<device>=<fingerprint>`), to verify against the contact's.
+ *   (`?omemo-sid-<device>=<fingerprint>`), to verify against the contact's;
+ * - `mail-invite`: no `xmpp:` URI but a Delta Chat invite (`OPENPGP4FPR:…` or
+ *   its https link), clicked in a message (state/links.ts `takes`).
  */
 export type DeepLink =
     | { kind: 'login'; uri: string; login: DeviceLoginUri }
@@ -41,6 +44,7 @@ export type DeepLink =
     | { kind: 'room-invite'; uri: string; jid: string; to: string }
     | { kind: 'register'; uri: string; host: string; user?: string }
     | { kind: 'verify'; uri: string; jid: string; keys: number }
+    | { kind: 'mail-invite'; uri: string }
     | { kind: 'unknown'; uri: string }
     | { kind: 'no-room'; uri: string };
 
@@ -67,6 +71,7 @@ export function uriFromHash(hash: string): string | null {
 
 /** What to do with the URI, by XEP-0147 query type. */
 export function classify(uri: string): DeepLink {
+    if (parseMailInvite(uri)) return { kind: 'mail-invite', uri };
     const login = deviceLoginFromUri(uri);
     if (login) return { kind: 'login', uri, login };
     if (invitationFromUri(uri)) return { kind: 'invite', uri };

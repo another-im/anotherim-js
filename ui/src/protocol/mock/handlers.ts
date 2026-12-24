@@ -1,4 +1,4 @@
-import type { Args, JsonValue } from '../frames.js';
+import type { Args, ErrorFrame, JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 
 /**
@@ -48,6 +48,22 @@ export interface MockContext {
 }
 
 export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void | Promise<JsonValue>;
+
+/** A refusal with libtacky's own code beside its words (`ErrorDetail`, 1.5.0). */
+export class MockRefusal extends Error {
+    constructor(
+        readonly code: string,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
+/** What a thrown handler is answered with. */
+export function refusalFrame(token: number, err: unknown): ErrorFrame {
+    const message = err instanceof Error ? err.message : String(err);
+    return err instanceof MockRefusal ? ['error', token, message, { code: err.code }] : ['error', token, message];
+}
 
 const handlers = new Map<string, MockHandler>();
 

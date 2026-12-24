@@ -6,6 +6,7 @@ import type { PollsSendArgs } from '../../protocol/generated/api.js';
 import { isMtproto } from '../../state/mtproto.js';
 import { isSecret } from '../../state/secret-chat.js';
 import { isPm } from '../../state/muc-pm.js';
+import { mailChats } from '../../state/chatmail.js';
 import { gatewayFor } from '../../state/gateway-chat.js';
 import { fromLocalInput, localInput } from '../../state/local-input.js';
 import { errorText } from '../../state/observable.js';
@@ -106,7 +107,7 @@ export function pollSendArgs(acc: string, jid: string, d: PollDraft): PollsSendA
  */
 export function pollsAllowed(store: Store, acc: string, chat: ChatEntry): boolean {
     if (isMtproto(chat) || isSecret(chat) || isPm(chat) || rowIsMegolm(chat)) return false;
-    return !gatewayFor(store, acc, chat.jid);
+    return !gatewayFor(store, acc, chat.jid) && !mailChats(store).carries(acc, chat.jid);
 }
 
 /**

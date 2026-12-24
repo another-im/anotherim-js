@@ -4,7 +4,8 @@ import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { omemoDevices, settable, trustLevel, type OmemoDevice, type OmemoDevices, type TrustLevel } from '../state/omemo.js';
+import { omemoDevices, settable, trustLevel, type OmemoDevice, type TrustLevel } from '../state/omemo.js';
+import type { KeyList } from '../state/key-list.js';
 import { deviceActivity, lastSeen, unusedFor } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
@@ -68,14 +69,16 @@ export function modeWord(profiles: readonly string[]): string {
  * decision): Verified, Accepted, Not trusted, the one
  * `current` ticked. `pick` gets the level chosen. `only`: Not trusted
  * alone (our own devices, which nothing here trusts but the verify window).
+ * `sealed`: an OpenPGP key's, which has no Accepted.
  */
-export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLevel) => void, only = false): MenuItem[] {
+export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLevel) => void, only = false, sealed = false): MenuItem[] {
     const items: MenuItem[] = [
         { label: t('Verified'), subtitle: t('checked by you'), icon: 'shieldCheck', checked: current === 'verified', run: () => pick('verified') },
         { label: t('Accepted'), subtitle: t('trusted, not checked'), icon: 'shield', checked: current === 'accepted', run: () => pick('accepted') },
         { label: t('Not trusted'), icon: 'shieldCross', checked: current === 'untrusted', run: () => pick('untrusted') },
     ];
-    return only ? items.slice(2) : items;
+    if (sealed) items.splice(1, 1);
+    return only ? items.slice(-1) : items;
 }
 
 /**
@@ -87,7 +90,7 @@ export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLeve
  * its key, and Decline (`untrusted`) unless refused already or
  * compromised (which only a new verification leaves).
  */
-export function ownTrustMenuItems(store: Store, d: OmemoDevices, row: OmemoDevice): MenuItem[] {
+export function ownTrustMenuItems(store: Store, d: KeyList, row: OmemoDevice): MenuItem[] {
     const items: MenuItem[] = [];
     if (trustLevel(row) !== 'verified' || row.trust === 'compromised' || row.newFingerprint !== '') {
         items.push({ label: t('Verify'), icon: 'shieldCheck', run: () => void ownVerify(store).start(d.acc, row.device) });
@@ -154,8 +157,8 @@ function openMenu(store: Store, from: HTMLElement, items: MenuItem[], title?: st
 }
 
 /** A key as the OMEMO keys window names it: its published name (else its resource, state/device-names.ts) and its id. */
-export function deviceName(row: Pick<OmemoDevice, 'label' | 'device' | 'resource'>): string {
-    return `${readableName({ label: row.label, resource: row.resource ?? '' }) || t('Unnamed device')} #${row.device}`;
+export function deviceName(row: Pick<OmemoDevice, 'label' | 'device' | 'resource' | 'keyId'>): string {
+    return `${readableName({ label: row.label, resource: row.resource ?? '' }) || t('Unnamed device')} #${row.keyId ?? row.device}`;
 }
 
 /**
@@ -164,16 +167,21 @@ export function deviceName(row: Pick<OmemoDevice, 'label' | 'device' | 'resource
  * opens from does not show them (My profile's Sessions), so the reader knows
  * which entry of the OMEMO keys window it marks.
  */
-export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, from: HTMLElement, named = false) {
+export function openTrustMenu(store: Store, d: KeyList, row: OmemoDevice, from: HTMLElement, named = false) {
     const current = trustLevel(row);
     openMenu(
         store,
         from,
         d.ownRow(row)
             ? ownTrustMenuItems(store, d, row)
-            : trustMenuItems(current, (level) => {
-                  if (level !== current) d.setLevel(row.device, level);
-              }),
+            : trustMenuItems(
+                  current,
+                  (level) => {
+                      if (level !== current) d.setLevel(row.device, level);
+                  },
+                  false,
+                  !!d.sealed,
+              ),
         named ? deviceName(row) : undefined,
     );
 }
@@ -186,10 +194,10 @@ export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, f
  * whose key changed (compromised) has its menu all the same: Verify
  * (`ownTrustMenuItems`). Wants `trustControlStyles`.
  */
-export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice, named = false) {
+export function trustControl(store: Store, d: KeyList, row: OmemoDevice, named = false) {
     if (!row.active) {
         const refused = row.trust === 'untrusted' || row.trust === 'compromised';
-        const word = row.trust === 'untrusted' ? t('Not trusted') : refused ? trustWord(row.trust) : t('Unused');
+        const word = row.state || (row.trust === 'untrusted' ? t('Not trusted') : refused ? trustWord(row.trust) : t('Unused'));
         return html`<span class="trust plain ${refused ? 'refused' : 'unused'}">${word}${icon(refused ? 'shieldCross' : 'schedule', 18)}</span>`;
     }
     const level = trustLevel(row);
@@ -583,6 +591,9 @@ export class AimTrustList extends LitElement {
 
     @property({ type: String }) jid = '';
 
+    /** The keys to draw where they are not OMEMO's (state/key-list.ts); OMEMO's of `jid` otherwise. */
+    @property({ attribute: false }) list: KeyList | null = null;
+
     /** The subject is the account itself: this device apart, and the blind-trust switch. */
     @property({ type: Boolean }) own = false;
 
@@ -612,7 +623,7 @@ export class AimTrustList extends LitElement {
     /** The keys opened, by device id: none to begin with (the owner, 2026-12-14). */
     @state() private open: ReadonlySet<number> = new Set();
 
-    #devices: OmemoDevices | null = null;
+    #devices: KeyList | null = null;
     #off: (() => void) | undefined;
 
     override connectedCallback() {
@@ -628,7 +639,7 @@ export class AimTrustList extends LitElement {
     }
 
     override willUpdate(changed: PropertyValues<this>) {
-        if (!this.#devices || changed.has('store') || changed.has('acc') || changed.has('jid')) this.#bind();
+        if (!this.#devices || changed.has('store') || changed.has('acc') || changed.has('jid') || changed.has('list')) this.#bind();
     }
 
     #bind() {
@@ -636,7 +647,7 @@ export class AimTrustList extends LitElement {
         this.#off = undefined;
         this.#devices = null;
         if (!this.store || !this.acc || !this.jid) return;
-        this.#devices = omemoDevices(this.store, this.acc, this.jid);
+        this.#devices = this.list ?? omemoDevices(this.store, this.acc, this.jid);
         const offs = [this.#devices.subscribe(() => this.rev++), deviceNames(this.store).subscribe(() => this.rev++)];
         this.#off = () => offs.forEach((off) => off());
     }
@@ -667,6 +678,7 @@ export class AimTrustList extends LitElement {
         const inactive = d.rows.filter((r) => !r.active);
         const unused = this.own && this.removable ? active.filter((r) => unusedFor(r, UNUSED_DAYS)) : [];
         const setAll = d.activeSettableCount >= 2;
+        const clears = !!d.forgetInactive && inactive.length > 0 && (!this.own || this.headed);
         return html`
             ${this.own ? this.#own(d, active) : nothing}
             ${unused.length
@@ -683,13 +695,13 @@ export class AimTrustList extends LitElement {
                       )}
                   </div>`
                 : nothing}
-            ${d.rows.length === 0 || (!active.length && this.own)
+            ${!(d.sealed && this.own) && (d.rows.length === 0 || (!active.length && this.own))
                 ? html`<p class="note">${this.own ? t('No other devices yet.') : t('No keys seen for this contact yet.')}</p>`
                 : nothing}
             ${inactive.length ? this.#inactive(d, inactive) : nothing}
-            ${setAll || (inactive.length && (!this.own || this.headed))
+            ${setAll || clears
                 ? html`<div class="foot">
-                      ${inactive.length && (!this.own || this.headed)
+                      ${clears
                           ? html`<button type="button" class="btn btn--quiet clear-inactive" @click=${() => void this.#clear(d, inactive.length)}>
                                 ${this.own ? t('Clean up') : t('Remove unused keys…')}
                             </button>`
@@ -709,7 +721,7 @@ export class AimTrustList extends LitElement {
      * time the window opens:
      * dimmed, their trust a plain word, nothing to choose.
      */
-    #inactive(d: OmemoDevices, rows: readonly OmemoDevice[]) {
+    #inactive(d: KeyList, rows: readonly OmemoDevice[]) {
         return html`<button
                 type="button"
                 class="fold show-inactive"
@@ -733,7 +745,7 @@ export class AimTrustList extends LitElement {
      * "Remove unused keys…": the keys of every device no list names any
      * more deleted from this device after a confirm (`omemo forget_inactive`).
      */
-    async #clear(d: OmemoDevices, n: number) {
+    async #clear(d: KeyList, n: number) {
         const ok = await this.store.ui.confirm({
             title: t('Remove unused keys?'),
             text: this.own
@@ -753,19 +765,19 @@ export class AimTrustList extends LitElement {
         });
         if (!ok) return;
         try {
-            await d.forgetInactive();
+            await d.forgetInactive?.();
         } catch {
             this.store.ui.toast(t('The inactive devices could not be cleared.'));
         }
     }
 
     /** "Set all keys…": the trust menu, for every active key that can be set. */
-    #setAllMenu(d: OmemoDevices, from: HTMLElement) {
+    #setAllMenu(d: KeyList, from: HTMLElement) {
         const levels = new Set(d.rows.filter((r) => r.active && settable(r)).map((r) => trustLevel(r)));
         const [only] = levels;
         const current = levels.size === 1 && only ? only : '';
         // Our own: Not trusted alone; nothing here trusts them but the verify window.
-        openMenu(this.store, from, trustMenuItems(current, (level) => void this.#setAll(d, level), d.isOwn));
+        openMenu(this.store, from, trustMenuItems(current, (level) => void this.#setAll(d, level), d.isOwn, !!d.sealed));
     }
 
     /**
@@ -774,7 +786,7 @@ export class AimTrustList extends LitElement {
      * key the user refused. The refused ones stay so unless their box is
      * ticked.
      */
-    async #setAll(d: OmemoDevices, level: TrustLevel) {
+    async #setAll(d: KeyList, level: TrustLevel) {
         const rows = d.rows.filter((r) => r.active && settable(r) && trustLevel(r) !== level);
         if (!rows.length) return;
         const refused = level === 'untrusted' ? 0 : rows.filter((r) => trustLevel(r) === 'untrusted').length;
@@ -797,7 +809,7 @@ export class AimTrustList extends LitElement {
         d.setAllLevel(level, rows, withRefused);
     }
 
-    #row(d: OmemoDevices, row: OmemoDevice) {
+    #row(d: KeyList, row: OmemoDevice) {
         const named = this.#name(row);
         const blind = row.trust === 'trusted' && !row.verified;
         const mode = modeWord(row.profiles);
@@ -814,11 +826,11 @@ export class AimTrustList extends LitElement {
             <button type="button" class="key-toggle" aria-expanded=${open ? 'true' : 'false'} @click=${flip}>
                 <span class="name">
                     <span class="label ${named.name ? '' : 'unnamed'}" title=${named.raw || nothing}>${named.name || t('Unnamed device')}</span>
-                    <span class="id">#${row.device}</span>
+                    <span class="id">#${row.keyId ?? row.device}</span>
                     ${mode ? html`<span class="mode">· ${mode}</span>` : nothing}
                     ${row.megolmDevice ? html`<span class="mode megolm" data-megolm=${row.megolmDevice}>· ${t('Megolm {device}', { device: row.megolmDevice })}</span>` : nothing}
                 </span>
-                <span class="seen">${this.own ? deviceActivity(row.lastActive) : lastSeen(row.lastActive)}</span>
+                ${d.sealed ? nothing : html`<span class="seen">${this.own ? deviceActivity(row.lastActive) : lastSeen(row.lastActive)}</span>`}
             </button>
             <div class="controls">${trustControl(this.store, d, row)}</div>
             <button type="button" class="tool chev" aria-expanded=${open ? 'true' : 'false'} title=${open ? t('Hide the fingerprint') : t('Show the fingerprint')} @click=${flip}>
@@ -848,7 +860,7 @@ export class AimTrustList extends LitElement {
      * change by itself, so this is what is left once the user has verified a
      * device of the contact, or had decided about this one.
      */
-    #newKey(d: OmemoDevices, row: OmemoDevice) {
+    #newKey(d: KeyList, row: OmemoDevice) {
         // Our own: Verify, which looks at the new key (libtacky pins it at `verify start`).
         if (d.ownRow(row)) {
             return html`<div class="new-key">
@@ -864,7 +876,7 @@ export class AimTrustList extends LitElement {
         </div>`;
     }
 
-    async #acceptKey(d: OmemoDevices, row: OmemoDevice) {
+    async #acceptKey(d: KeyList, row: OmemoDevice) {
         const ok = await this.store.ui.confirm({
             title: t('Accept the new key?'),
             text: t('Accept only after checking the fingerprint with the contact.', {
@@ -885,7 +897,7 @@ export class AimTrustList extends LitElement {
     }
 
     /** Remove one of our other devices, once the user has said so. */
-    async #remove(d: OmemoDevices, device: number, label: string) {
+    async #remove(d: KeyList, device: number, label: string) {
         const ok = await this.store.ui.confirm({
             title: t('Remove this device?'),
             text: t(
@@ -898,7 +910,7 @@ export class AimTrustList extends LitElement {
         });
         if (!ok) return;
         try {
-            const done = await d.removeOwnDevice(device);
+            const done = await d.removeOwnDevice?.(device);
             if (!done) this.store.ui.toast(t('The device could not be removed.'));
         } catch {
             this.store.ui.toast(t('The device could not be removed.'));
@@ -914,7 +926,7 @@ export class AimTrustList extends LitElement {
      * (`omemo wipe_own_device`). A device still in use adds itself back
      * when it next connects, as Remove says.
      */
-    async #removeUnused(d: OmemoDevices, rows: readonly OmemoDevice[]) {
+    async #removeUnused(d: KeyList, rows: readonly OmemoDevice[]) {
         const picked = await this.store.ui.confirmChecks({
             title: t('Remove unused devices?'),
             text: t(
@@ -930,7 +942,7 @@ export class AimTrustList extends LitElement {
             const row = rows[i];
             if (!row) continue;
             try {
-                if (!(await d.removeOwnDevice(row.device))) failed++;
+                if (!(await d.removeOwnDevice?.(row.device))) failed++;
             } catch {
                 failed++;
             }
@@ -946,8 +958,8 @@ export class AimTrustList extends LitElement {
      * 1.3.11: a trusted own device counts, Verified or the Accepted of an
      * earlier version alike).
      */
-    #own(d: OmemoDevices, others: readonly OmemoDevice[]) {
-        const unsynced = others.some((r) => r.trust !== 'trusted' && r.trust !== 'untrusted');
+    #own(d: KeyList, others: readonly OmemoDevice[]) {
+        const unsynced = !d.sealed && others.some((r) => r.trust !== 'trusted' && r.trust !== 'untrusted');
         // The name row: plain, or a field to rename this device in where the
         // list holds the account's own controls.
         const name = this.ownControls
@@ -956,7 +968,7 @@ export class AimTrustList extends LitElement {
                   @submit=${(e: Event) => {
                       e.preventDefault();
                       const input = (e.currentTarget as HTMLFormElement).querySelector('input');
-                      if (input && input.value.trim()) d.setOwnLabel(input.value);
+                      if (input && input.value.trim()) d.setOwnLabel?.(input.value);
                   }}
               >
                   <input
@@ -971,18 +983,19 @@ export class AimTrustList extends LitElement {
               </form>`
             : html`<div class="this-device-name">
                   <span class="label">${d.ownLabel}</span>
-                  <span class="id">#${d.ownDevice}</span>
+                  <span class="id">#${d.sealed ? d.ownFingerprint.slice(-8) : d.ownDevice}</span>
                   <span class="mark">${t('This device')}</span>
               </div>`;
         const inactive = d.rows.filter((r) => !r.active).length;
         return html`<div class="own">
-            <h3 class="sec">${t('This device')}</h3>
+            ${d.sealed ? nothing : html`<h3 class="sec">${t('This device')}</h3>`}
             ${d.ownFingerprint
                 ? html`${name}
                       <aim-fingerprint
                           class="this-device"
                           .value=${d.ownFingerprint}
-                          note=${t('this device')}
+                          note=${d.sealed ? '' : t('this device')}
+                          ?compact=${!!d.sealed}
                           .ui=${this.store.ui}
                       ></aim-fingerprint>`
                 : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
@@ -1003,7 +1016,7 @@ export class AimTrustList extends LitElement {
                       subtitle: d.blindTrust ? undefined : t('Off: new devices may miss messages'),
                       checked: d.blindTrust,
                       cls: 'blind-trust',
-                      onChange: (on) => d.setBlindTrust(on),
+                      onChange: (on) => d.setBlindTrust?.(on),
                   })
                 : nothing}
             ${unsynced
@@ -1024,6 +1037,6 @@ declare global {
  * other key of the account in use, whatever its trust (issue #254, K162);
  * the inactive ones are said apart, "(n inactive)".
  */
-export function ownKeyCount(d: OmemoDevices): number {
+export function ownKeyCount(d: KeyList): number {
     return (d.ownFingerprint ? 1 : 0) + d.rows.filter((r) => r.active).length;
 }

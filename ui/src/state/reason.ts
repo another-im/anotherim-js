@@ -122,6 +122,8 @@ export function reasonWords(text: string, condition = ''): string {
     if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
     if (s.includes('the main tier is closed')) return t('Your messages are locked');
     if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
+    // An edit, a retraction or a reaction to a Delta Chat contact whose key is not here.
+    if (/\bno (Delta Chat )?key (is )?(known|here) for\b/i.test(s)) return t('Exchange invites with them first.');
     // An upload into a room this device never heard (libtacky 1.4.5).
     if (/\{?MESSAGE ROOM_UNKNOWN\}?$/.test(s)) return roomSilentLine();
     const lead = LEADING.exec(s);

@@ -542,6 +542,21 @@ export function unreadableWords(): string {
     return t("Encrypted message you can't read on this device");
 }
 
+/** What a row, a notice and the chat list say of a message refused because its sender's key changed. */
+export function keyChangedWords(): string {
+    return t("Not shown: the sender's encryption key changed");
+}
+
+/**
+ * A row that stands for a message this device could not read and that nothing
+ * is made of: not the last thing said, nor kept by itself. One refused for a
+ * changed key (libtacky 1.5) is none of them: it counts, previews and alerts
+ * as any message does, and is drawn as a warning.
+ */
+export function isDark(m: Pick<Message, 'unreadable'>): boolean {
+    return !!m.unreadable && m.unreadable !== 'key_changed';
+}
+
 /**
  * libtacky's placeholder body of an OMEMO message this device cannot read, in the reader's words: one
  * whose key is still to come (`sealed`: it is read in place, an <Edited>), one that cannot be read at
@@ -549,6 +564,10 @@ export function unreadableWords(): string {
  */
 export function placeholderWords(m: Message): string {
     const body = m.content?.body ?? '';
+    // A warning, whatever encryption refused it: another key than the one known.
+    if (m.unreadable === 'key_changed') return keyChangedWords();
+    // An OpenPGP mail whose key or ciphertext is still to come: read in place too.
+    if (m.unreadable === 'waiting') return t('Waiting for the key to this message.');
     if (!body.startsWith('[OMEMO] ')) return '';
     if (m.unreadable === 'sealed') return t('Waiting for the key to this message.');
     if (m.unreadable === 'not_for_us' || (m.unreadable === 'crypto' && /^\[OMEMO\] Could not (?:decrypt message|read message payload)$/.test(body))) return unreadableWords();
@@ -1745,6 +1764,8 @@ export interface ChatEntry {
      * Absent from a backend from before it, which reads as `false`.
      */
     callable?: boolean;
+    /** The module that carries the chat its own way (`chatmail`: Delta Chat), absent for an ordinary chat and for one with no encrypted mail yet (libtacky 1.5.0; state/chatmail.ts `carries`). */
+    carrier?: string;
     /**
      * CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`,
      * `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot

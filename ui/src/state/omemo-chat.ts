@@ -2,7 +2,9 @@ import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { roomOf, type ChatEntry } from '../protocol/model.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
+import { mailChats } from './chatmail.js';
 import { gatewayChats } from './gateway-chat.js';
+import { openPgp } from './openpgp.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
@@ -80,6 +82,23 @@ const THROUGH_GATEWAY: OmemoChatState = {
     legacyJids: [],
 };
 
+/**
+ * A chat another encryption seals, as the views that only ask "is it
+ * encrypted" read it: OpenPGP the user chose (state/openpgp.ts), or Delta
+ * Chat's (state/chatmail.ts). `reason` says which; OMEMO's own switch, keys
+ * and versions have no word in it.
+ */
+function sealedOtherwise(reason: 'openpgp' | 'chatmail'): OmemoChatState {
+    return { known: true, enabled: true, explicit: true, peerSupports: 'unknown', reason, profiles: ['openpgp'], legacyJids: [] };
+}
+const BY_OPENPGP = sealedOtherwise('openpgp');
+const BY_CHATMAIL = sealedOtherwise('chatmail');
+
+/** Whether the state is another encryption's (`sealedOtherwise`). */
+export function notOmemo(s: Pick<OmemoChatState, 'reason'>): boolean {
+    return s.reason === 'openpgp' || s.reason === 'chatmail';
+}
+
 /** How long a chat waits to hear what its contact's domain is. */
 export const DECIDE_MS = 3_000;
 
@@ -150,6 +169,8 @@ export class OmemoChats extends Observable {
         onAccountRemoved(store.backend, (acc) => {
             if (dropAccount(acc, this.#state, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff, this.#overdue, this.#held)) this.changed();
         });
+        // Chosen for OpenPGP, or found to be Delta Chat's (which tells of OpenPGP's changes too).
+        mailChats(store).subscribe(() => this.changed());
         // A page going away sends what it holds, as it would have at once.
         if (typeof window !== 'undefined') window.addEventListener('pagehide', () => [...this.#held.keys()].forEach((k) => this.#release(k)));
         // A chat found to be a gateway's reads as off from then on.
@@ -218,6 +239,11 @@ export class OmemoChats extends Observable {
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
         const k = accChatKey(acc, jid);
+        if (!this.#rooms.has(k)) {
+            if (mailChats(this.#store).carries(acc, jid)) return BY_CHATMAIL;
+            const pgp = openPgp(this.#store).chat(acc, jid);
+            if (pgp.enabled) return BY_OPENPGP;
+        }
         this.#wanted.add(k);
         // Also later: a domain down when the chat was first looked at is asked again once its mark lapses.
         const known = this.#state.get(k);
@@ -243,8 +269,8 @@ export class OmemoChats extends Observable {
      * there is nothing to wait for, and the caller sends it.
      */
     holdFirst(acc: string, jid: string, send: () => void): boolean {
-        this.get(acc, jid);
-        if (!this.#undecided(acc, jid)) return false;
+        // Under OpenPGP or Delta Chat's it is known, whatever its domain says.
+        if (notOmemo(this.get(acc, jid)) || !this.#undecided(acc, jid)) return false;
         const k = accChatKey(acc, jid);
         this.#held.set(k, [...(this.#held.get(k) ?? []), send]);
         return true;
@@ -295,6 +321,11 @@ export class OmemoChats extends Observable {
         const lines = this.#held.get(k);
         this.#held.delete(k);
         for (const send of lines ?? []) send();
+    }
+
+    /** OMEMO's own state, whatever else seals the chat: whether the contact has OMEMO to go back to. */
+    own(acc: string, jid: string): OmemoChatState {
+        return acc && jid ? this.#read(acc, jid) : UNKNOWN;
     }
 
     /** libtacky's own word on the chat, asked for on first use. */

@@ -4,6 +4,7 @@ import { roomOf, sameChat, type ChatEntry, type Message } from '../protocol/mode
 import { isClearChannel, isLobby } from '../protocol/mux.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { mailChats } from './chatmail.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -99,6 +100,9 @@ const UNKNOWN: OmemoRoomState = {
     unreachable: [],
     unreachableSent: false,
 };
+
+/** A Delta Chat group (state/chatmail.ts): always encrypted, by no device list of OMEMO's, nothing to switch. */
+const BY_CHATMAIL: OmemoRoomState = { ...UNKNOWN, known: true, channel: true, enabled: true, reasons: ['chatmail'] };
 
 /** A `room_status` reply or `<RoomStatus>` payload, as the state the views read. */
 export function roomStateFrom(raw: unknown): OmemoRoomState {
@@ -244,6 +248,7 @@ export class OmemoRooms extends Observable {
         });
         // A gateway's name, for a room of its (`gatewayOf`).
         gatewayChats(store).subscribe(() => this.changed());
+        mailChats(store).subscribe(() => this.changed());
         const on = (name: string, fn: (acc: string, room: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('omemo', name, (args) => {
                 const acc = String(args.acc ?? '');
@@ -292,6 +297,7 @@ export class OmemoRooms extends Observable {
     get(acc: string, jid: string): OmemoRoomState {
         const room = roomOf(jid);
         if (!acc || !room) return UNKNOWN;
+        if (mailChats(this.#store).carries(acc, jid)) return BY_CHATMAIL;
         return this.#read(acc, room);
     }
 
