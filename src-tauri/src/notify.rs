@@ -48,6 +48,10 @@ pub struct Notices {
     /// takes down, and not a message's notice that replaced it since.
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     calls: Mutex<crate::push_notice::CallNotices>,
+    /// The messages the page told and the chats read (`Live`), for a push
+    /// that comes late.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    pub live: Mutex<crate::push_notice::Live>,
     /// The shows out at the platform now, and whether a withdraw came for
     /// each meanwhile (notice_ids.rs): `ids` is not held across a show.
     flight: crate::notice_ids::InFlight,
@@ -179,6 +183,11 @@ pub async fn notify_show(
             (Some(label), Some(hint)) if !label.is_empty() => Some(crate::toast::Reply { label, hint, read: read_label.as_deref() }),
             _ => None,
         };
+        // Before it is shown: a push waiting for the same message is late already.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        if let (Some(ids), Ok(mut live)) = (&ids, app.state::<Notices>().live.lock()) {
+            live.told(&crate::push_notice::norm_key(&key), ids);
+        }
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
         // A Mac notice that carried its own sound: none of the page's.
         #[cfg(target_os = "macos")]

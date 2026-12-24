@@ -1504,6 +1504,21 @@ fn pushes(cx: &Ctx) {
     assert!(!mutes.contains("pavel"), "{mutes}");
 
     ok(&main, "unifiedpush_unregister", json!({}));
+    // The page told that message (its id is the push's), then the
+    // distributor hands over the push it held: nothing in the words' place.
+    let key = crate::push_notice::notice_key("ann@another.im", "pavel@another.im");
+    ok(&main, "notify_show", json!({ "key": key, "title": "Pavel", "body": "Hello", "ids": ["m1", "A1"] }));
+    until("the page's notice", || cx.notices.shown.lock().unwrap().len() == before + 4);
+    message("anotherim-test", push_for(&cx.keys, "T1"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 4, "a push for a message told");
+    // Read elsewhere: noted off the backend's frame.
+    let late = crate::push_notice::Summary { t: 1_700_000_000_000, ..Default::default() };
+    let knows = || app.state::<crate::notify::Notices>().live.lock().unwrap().knows(&key, &late);
+    assert!(!knows());
+    crate::unifiedpush::on_frame(r#"["event","message","<OwnRead>",{"acc":"ann@another.im","jid":"pavel@another.im","timestamp":1700000000000000}]"#);
+    assert!(knows());
+
     assert_eq!(*dist.unregistered.lock().unwrap(), vec!["anotherim-test".to_owned()]);
     let kept: crate::push_crypto::Keys = serde_json::from_slice(&std::fs::read(app.path().app_config_dir().unwrap().join("unifiedpush.json")).unwrap()).unwrap();
     assert_eq!((kept.endpoint.as_str(), kept.tags.get("T1").map(String::as_str)), ("", Some("ann@another.im")));

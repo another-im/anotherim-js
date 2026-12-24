@@ -413,6 +413,42 @@ pub fn rings_again(last: Option<i64>, showing: bool, now: i64) -> bool {
     }
 }
 
+/// What the live session told and read, by notice key: a push a distributor
+/// held back over a sleep may come after both.
+#[derive(Debug, Default)]
+pub struct Live {
+    /// The ids of the messages the page's notices told, the newest last.
+    told: std::collections::HashMap<String, std::collections::VecDeque<String>>,
+    /// Up to when (ms) each chat is read, here or on another device.
+    read: std::collections::HashMap<String, u64>,
+}
+
+/// How many ids a chat keeps: more messages than a distributor holds back.
+const TOLD_IDS: usize = 200;
+
+impl Live {
+    pub fn told(&mut self, key: &str, ids: &[String]) {
+        let kept = self.told.entry(key.to_owned()).or_default();
+        kept.extend(ids.iter().filter(|i| !i.is_empty()).cloned());
+        while kept.len() > TOLD_IDS {
+            kept.pop_front();
+        }
+    }
+
+    pub fn read(&mut self, key: &str, up_to: u64) {
+        let at = self.read.entry(key.to_owned()).or_default();
+        *at = up_to.max(*at);
+    }
+
+    /// Whether the message of push `s` was told or read already: by its ids,
+    /// or by a read point not older than the push. A notice being up says
+    /// nothing, nor does a push without ids or a time.
+    pub fn knows(&self, key: &str, s: &Summary) -> bool {
+        let told = self.told.get(key).is_some_and(|ids| [&s.id, &s.archive_id].iter().any(|i| !i.is_empty() && ids.contains(i)));
+        told || (s.t > 0 && self.read.get(key).is_some_and(|at| *at >= s.t))
+    }
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -482,6 +518,29 @@ mod tests {
         assert_eq!(push_account("invented", None, Some("alice@another.im"), false, ours), Some((String::new(), false)));
         // No tag at all over FCM (our own servers' pushes): the summary names the account, as before.
         assert_eq!(push_account("", None, Some("alice@another.im"), true, ours), Some(("alice@another.im".to_owned(), true)));
+    }
+
+    #[test]
+    fn a_late_push_for_a_message_told_or_read_is_known() {
+        let push = |id: &str, archive: &str, t: u64| Summary { id: id.into(), archive_id: archive.into(), t, ..s("pavel@another.im", 1) };
+        let (key, other) = ("ann@another.im\u{1f}pavel@another.im", "ann@another.im\u{1f}mira@another.im");
+        let mut live = Live::default();
+        assert!(!live.knows(key, &push("m1", "a1", 1_000)));
+        live.told(key, &["m1".into(), "a1".into(), String::new()]);
+        assert!(live.knows(key, &push("m1", "", 1_000)) && live.knows(key, &push("", "a1", 0)));
+        assert!(!live.knows(other, &push("m1", "a1", 1_000)), "another chat's");
+        // The next message, its chat's notice still up; and one naming nothing.
+        assert!(!live.knows(key, &push("m2", "a2", 2_000)));
+        assert!(!live.knows(key, &push("", "", 0)));
+        // Read up to m2: m2's push is late, m3's is not.
+        live.read(key, 2_000);
+        live.read(key, 1_500);
+        assert!(live.knows(key, &push("m2", "a2", 2_000)));
+        assert!(!live.knows(key, &push("m3", "a3", 2_001)) && !live.knows(key, &push("", "", 0)));
+        for n in 0..=TOLD_IDS {
+            live.told(key, &[format!("n{n}")]);
+        }
+        assert!(!live.knows(key, &push("m1", "", 9_000)) && live.knows(key, &push("n200", "", 9_000)), "bounded");
     }
 
     #[test]
