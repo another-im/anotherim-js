@@ -100,7 +100,8 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     const members = membersFrom(r.members);
     const channel = wireBool(r.channel);
     // A room that has not said what it is ("unknown") is neither encrypted nor refused yet: what is written waits.
-    const waiting = !eligible && !channel && reasons.length > 0 && reasons.every((x) => x === 'unknown');
+    // A gateway's room is that before it says a word (`gateway`): never encrypted.
+    const waiting = !channel && reasons.includes('unknown') && !reasons.includes('gateway');
     const held = !eligible && !channel && wireBool(r.enabled) && !waiting;
     return {
         known: !waiting,
