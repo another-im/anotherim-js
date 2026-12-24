@@ -428,13 +428,21 @@ pub fn listen(app: AppHandle) {
         // notify-rust path above stays the fallback.
         mac::setup(app.clone());
     }
-    // Windows: a reply typed into a toast, sent by the page to the chat.
+    // Windows: a reply typed into a toast, sent by the page to the chat,
+    // and a click on one, both by the chat's key the toast itself carries
+    // and with the chat named: the page that posted the notice may have
+    // reloaded since (each lock of the messages), and the id kept here is
+    // forgotten once the banner is closed, while the toast is still in the
+    // Action Center.
     #[cfg(target_os = "windows")]
     {
-        let app = app.clone();
+        let replied = app.clone();
         crate::notify_windows::listen_reply(move |key, text| {
-            let _ = app.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text }));
+            let (acc, jid) = crate::toast::chat_named(key);
+            let _ = replied.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text, "acc": acc, "jid": jid }));
         });
+        let opened = app.clone();
+        crate::notify_windows::listen_open(move |key| clicked(&opened, key, None));
     }
     // Linux: the notification daemon restarted or replaced (plasmashell,
     // GNOME Shell on X11, mako or dunst killed) took our notices along
@@ -463,15 +471,29 @@ pub fn listen(app: AppHandle) {
             crate::app::linger_wake();
             return;
         }
-        if let Some(window) = app.get_webview_window("main") {
-            crate::app::bring_up_with(&window, token);
-        } else {
-            // A push start's notice: the whole app made, its
-            // page opening the notice's chat (`key`: acc\x1fjid).
-            crate::app::rise(&app, token, crate::push_notice::chat_of(&key));
-        }
-        let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
+        clicked(&app, &key, token);
     });
+}
+
+/// A click on `key`'s notice: the window brought up and the page told.
+fn clicked(app: &AppHandle, key: &str, token: Option<String>) {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window("main") {
+        crate::app::bring_up_with(&window, token);
+    } else {
+        // A push start's notice: the whole app made, its
+        // page opening the notice's chat (`key`: acc\x1fjid).
+        crate::app::rise(app, token, crate::push_notice::chat_of(key));
+    }
+    // Windows names the chat too (`listen`).
+    #[cfg(target_os = "windows")]
+    let payload = {
+        let (acc, jid) = crate::toast::chat_named(key);
+        serde_json::json!({ "key": key, "acc": acc, "jid": jid })
+    };
+    #[cfg(not(target_os = "windows"))]
+    let payload = serde_json::json!({ "key": key });
+    let _ = app.emit(ACTIVATED_EVENT, payload);
 }
 
 /// Freedesktop body text is markup on most servers.

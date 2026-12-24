@@ -259,6 +259,21 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(read).not.toHaveBeenCalled();
     });
 
+    it("sends a reply the shell named by the notice's key alone to the list's own row, a room as a room", async () => {
+        // A toast from before the page reloaded (the lock's reload): the key's spelling, lower case and a room bare.
+        const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: 'Lobby@rooms.example.net?join', name: 'Lobby', groupchat: true }), chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        notifications.reply(ANN, 'lobby@rooms.example.net', 'here');
+        notifications.reply(ANN, MIRA, 'soon');
+        notifications.reply(ANN, 'stranger@example.org', 'who?');
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3), WAIT);
+        expect(send.mock.calls).toEqual([
+            [ANN, 'Lobby@rooms.example.net?join', 'here'],
+            [ANN, MIRA, 'soon'],
+            [ANN, 'stranger@example.org', 'who?'],
+        ]);
+    });
+
     it("does not read the chat when a reply from its notice is refused", async () => {
         const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
         vi.spyOn(store.api, 'messageSend').mockRejectedValue(new Error('storage is locked'));

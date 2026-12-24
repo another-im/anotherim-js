@@ -189,6 +189,21 @@ pub fn click(arguments: &str, reply_text: Option<&str>) -> Click {
     }
 }
 
+/// The account of the key the page gives a notice that is no chat's: the
+/// throttle's summary (state/notifications.ts SUMMARY_KEY).
+const NO_CHAT_ACCOUNT: &str = "another.im";
+
+/// The account and the chat a toast's key names, for the page to open or
+/// to send a reply to when it no longer knows the notice (it reloaded
+/// since); both empty for a key that names no chat (the throttle's
+/// summary, an account alone).
+pub fn chat_named(key: &str) -> (&str, &str) {
+    match key.split_once('\u{1f}') {
+        Some((acc, jid)) if !acc.is_empty() && !jid.is_empty() && acc != NO_CHAT_ACCOUNT => (acc, jid),
+        _ => ("", ""),
+    }
+}
+
 /// Whether a toast's dismissal means it is gone, so its chat's id is
 /// forgotten: the user closed it (`ToastDismissalReason::UserCanceled`, 0).
 /// A banner timing out (2) has gone into the Action Center, still there;
@@ -365,6 +380,16 @@ mod tests {
         assert_eq!(click(REPLY, Some("   ")), Click::Open);
         assert_eq!(click(REPLY, None), Click::Open);
         assert_eq!(click(LAUNCH_OPEN, Some("text")), Click::Open);
+    }
+
+    #[test]
+    fn a_key_names_its_chat_and_the_summary_none() {
+        assert_eq!(chat_named("me@example.org\u{1f}friend@example.org"), ("me@example.org", "friend@example.org"));
+        assert_eq!(chat_named("me@example.org\u{1f}room@conference.example.org/Nick"), ("me@example.org", "room@conference.example.org/Nick"));
+        assert_eq!(chat_named("another.im\u{1f}summary"), ("", ""), "the throttle's summary");
+        assert_eq!(chat_named("me@example.org\u{1f}"), ("", ""), "an account alone");
+        assert_eq!(chat_named("\u{1f}friend@example.org"), ("", ""));
+        assert_eq!(chat_named("me@example.org"), ("", ""));
     }
 
     #[test]

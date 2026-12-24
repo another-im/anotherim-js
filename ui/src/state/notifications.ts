@@ -874,11 +874,15 @@ export class Notifications {
      */
     reply(acc: string, jid: string, text: string, row?: string): void {
         if (!acc || !jid || !text.trim()) return;
-        this.#store.api.messageSend(acc, jid, text).then(
+        // A notice the shell named by its key spells the account and the chat as the key does
+        // (lower case, a room bare): the account as typed here and the list's own row, as a tap's.
+        const on = this.#ours(acc) ?? acc;
+        const to = this.#tappedRow(on, jid)?.jid ?? jid;
+        this.#store.api.messageSend(on, to, text).then(
             () => {
-                if (row) this.#store.api.chatMarkRead(acc, jid, row);
+                if (row) this.#store.api.chatMarkRead(on, to, row);
             },
-            (err: unknown) => this.unsent(acc, jid, text, errorText(err)),
+            (err: unknown) => this.unsent(on, to, text, errorText(err)),
         );
     }
 
@@ -1255,9 +1259,13 @@ export class TauriNotifier implements Notifier {
                 if (acc && jid) onClick(acc, jid);
             });
             if (onReply)
-                void listen<{ key: string; text: string }>('notification://reply', (e) => {
+                void listen<{ key: string; text: string; acc?: string; jid?: string }>('notification://reply', (e) => {
                     const a = this.#alerts.get(e.payload.key);
-                    if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text, a.row);
+                    // A notice from before this page loaded (it reloads at each lock of the
+                    // messages): the chat as the shell names it, so the words are not dropped.
+                    const { text, acc, jid } = e.payload;
+                    if (a && text) onReply(a.acc, a.jid, text, a.row);
+                    else if (acc && jid && text) onReply(acc, jid, text);
                 });
             // A reply the Mac shell sent from a notice and the backend
             // refused (notify.rs `picked`): named by its chat, as the shell

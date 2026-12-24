@@ -46,6 +46,7 @@ use windows::UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, T
 use crate::toast;
 
 type OnClick = Box<dyn Fn(u32, bool, Option<String>) + Send + Sync>;
+type OnOpen = Box<dyn Fn(&str) + Send + Sync>;
 type OnReply = Box<dyn Fn(&str, String) + Send + Sync>;
 
 /// A toast up: its tag and group for the withdraw, and the toast itself,
@@ -70,6 +71,7 @@ fn id_for(key: &str) -> u32 {
 }
 
 static CLICK: OnceLock<OnClick> = OnceLock::new();
+static OPEN: OnceLock<OnOpen> = OnceLock::new();
 static REPLY: OnceLock<OnReply> = OnceLock::new();
 
 fn aumid() -> HSTRING {
@@ -104,20 +106,22 @@ pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str
     t.SetTag(&tag).map_err(|e| failed("SetTag", e))?;
     t.SetGroup(&group).map_err(|e| failed("SetGroup", e))?;
     t.SetSuppressPopup(silent || !popup).map_err(|e| failed("SetSuppressPopup", e))?;
-    // The chat's key rides in the toast's own closure: a Reply goes to the
-    // chat this toast is for, never to one looked up by its id (B2-M2).
+    // The chat's key rides in the toast's own closure: a click and a Reply
+    // go to the chat this toast is for, never to one looked up by its id
+    // (B2-M2), which notify.rs forgets once the banner is closed.
     let chat = key.to_owned();
     t.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, args| {
-        activated(id, &chat, args.as_ref());
+        activated(&chat, args.as_ref());
         Ok(())
     }))
     .map_err(|e| failed("Activated", e))?;
     t.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(move |_, args| {
         let reason = args.as_ref().and_then(|a| a.Reason().ok()).map_or(-1, |r| r.0);
+        // notify.rs is told the banner was closed; the toast itself is kept
+        // (`up`): Windows 10 moves a closed banner to the Action Center,
+        // where its click must still find these handlers, and the app's
+        // exit still takes it along (`clear`).
         if toast::dismissal_forgets(reason) {
-            if let Ok(mut up) = up().lock() {
-                up.remove(&id);
-            }
             if let Some(on) = CLICK.get() {
                 on(id, true, None);
             }
@@ -135,14 +139,14 @@ pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str
 
 /// A click: the body opens the chat, the Reply button with text sends it
 /// to `key`, the chat the toast was put up for.
-fn activated(id: u32, key: &str, args: Option<&IInspectable>) {
+fn activated(key: &str, args: Option<&IInspectable>) {
     let args = args.and_then(|a| a.cast::<ToastActivatedEventArgs>().ok());
     let arguments = args.as_ref().and_then(|a| a.Arguments().ok()).map(|s| s.to_string_lossy()).unwrap_or_default();
     let text = args.as_ref().and_then(|a| a.UserInput().ok()).and_then(|input| input.Lookup(&HSTRING::from(toast::REPLY)).ok()).and_then(|v| v.cast::<IPropertyValue>().ok()).and_then(|v| v.GetString().ok()).map(|s| s.to_string_lossy());
     match toast::click(&arguments, text.as_deref()) {
         toast::Click::Open => {
-            if let Some(on) = CLICK.get() {
-                on(id, false, None);
+            if let Some(on) = OPEN.get() {
+                on(key);
             }
         }
         toast::Click::Reply(text) => {
@@ -195,10 +199,16 @@ pub fn clear() {
     }
 }
 
-/// `on(id, closed, token)` for a click (closed false) and for a toast the
-/// user closed (true); set once, from notify.rs's `listen`.
+/// `on(id, true, None)` for a toast the user closed; set once, from
+/// notify.rs's `listen`, whose platforms share the shape.
 pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + Sync + 'static) {
     let _ = CLICK.set(Box::new(on));
+}
+
+/// `on(key)` for a click on a toast's body: the chat's key the toast was
+/// put up for.
+pub fn listen_open(on: impl Fn(&str) + Send + Sync + 'static) {
+    let _ = OPEN.set(Box::new(on));
 }
 
 /// `on(key, text)` for a reply typed into a toast: the chat's key the

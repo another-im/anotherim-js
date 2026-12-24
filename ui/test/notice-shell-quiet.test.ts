@@ -190,4 +190,16 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         expect(replies).toEqual([[ANN, MIRA, 'soon', 'm1761900000123456']]);
         await vi.waitFor(() => expect(invoke.mock.calls.some(([c]) => c === 'notify_withdraw')).toBe(true), WAIT);
     });
+
+    it('hands a reply from a notice it did not post to the chat the shell names: one from before the page reloaded', async () => {
+        const replies: Array<[string, string, string, string | undefined]> = [];
+        new TauriNotifier(() => undefined, (acc, jid, text, row) => void replies.push([acc, jid, text, row]));
+        await vi.waitFor(() => expect(shell.on.has('notification://reply')).toBe(true), WAIT);
+        const reply = shell.on.get('notification://reply')!;
+        reply({ payload: { key: keyFor(ANN, MIRA), text: 'soon', acc: ANN, jid: MIRA } });
+        // The throttle's summary names no chat, and an empty box sends nothing.
+        reply({ payload: { key: SUMMARY_KEY, text: 'x', acc: '', jid: '' } });
+        reply({ payload: { key: keyFor(ANN, MIRA), text: '', acc: ANN, jid: MIRA } });
+        expect(replies).toEqual([[ANN, MIRA, 'soon', undefined]]);
+    });
 });
