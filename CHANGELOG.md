@@ -6,10 +6,10 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## 0.10.4 — 2026-12-24
+## 0.10.5 — 2026-12-24
 
-Built on libtacky 1.4.4 (93b6fccf3). A patch of the 0.10 line, with
-security fixes: please update.
+Built on libtacky 1.4.5 (1a79cd6a7). A patch of the 0.10 line, with
+security fixes: please update. There was no 0.10.4.
 
 - Encryption stays on. A server could switch a chat's OMEMO off without
   a word, by saying that it is a gateway to another network. A chat whose
@@ -17,6 +17,11 @@ security fixes: please update.
   encrypted whatever a server says, and so does a room. A room that can
   no longer be encrypted sends nothing until you turn encryption off
   yourself, and says so.
+- In a private room that a new device had not heard from yet, what was
+  written or attached went out unencrypted. It waits now until the room
+  has answered, and is then encrypted. Released versions had this,
+  0.10.3 among them: what was sent that way before stays unencrypted on
+  the server.
 - One message could freeze the app for minutes. It no longer does.
 - In a browser, a voice or video message in a Megolm chat went to the
   upload server unencrypted and was then lost, and a file tried again in
