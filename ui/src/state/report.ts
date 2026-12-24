@@ -89,6 +89,10 @@ const PRIVATE_PAIR = new RegExp(
 const FILE = /\.(?:jpe?g|png|gif|webp|avif|heic|bmp|svg|mp[34]|m4[av]|webm|mov|mkv|og[gav]|opus|wav|flac|pdf|docx?|xlsx?|pptx?|od[tsp]|txt|md|csv|json|xml|html?|zip|rar|7z|t?gz|xz|apk|deb|rpm|dmg|exe|msi|iso|xdc|tgs|vcf|ics|log|db|sqlite|pem|crt|key|asc|otf|ttf)$/iu;
 const TLDS = /\.(?:com|org|net|im|io|me|chat|ru|ua|uk|de|fr|eu|info|dev|app|xyz|cc|co|us|biz|online|site|club|id|is|it|es|ee|nl|se|no|fi|pl|cz|at|ch|be|by|kz|lv|lt|local|lan|home|onion|arpa|test|example)$/iu;
 
+/** A class of the platform by its whole name: `java.io.IOException`, `android.database.sqlite.SQLiteFullException`. */
+const PLATFORM_CLASS =
+    /^(?:java\.(?:io|lang|net|nio|security|util(?:\.concurrent)?)|javax\.(?:crypto|net(?:\.ssl)?)|android\.(?:app|content|database(?:\.sqlite)?|media|net|os|security|system|util)|kotlinx?(?:\.coroutines)?)(?:\.[A-Z][A-Za-z0-9$]*)+$/;
+
 const IPV4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d)/;
 const URL_LIKE = /[a-z][a-z0-9+.-]*:\/\/[^\s"'<>{}]*|(?<![\p{L}\p{N}:])(?:xmpp|mailto|tel|sips?|geo|data|blob|mxc|matrix|magnet|sms|callto|tg):[^\s"'<>{}]+/giu;
 const TOKEN = /[^\s"'<>(){}[\],;|=]+/gu;
@@ -463,7 +467,7 @@ export class Anonymiser {
         if (!m) return CUT;
         const [, name, port] = m as unknown as [string, string, string | undefined];
         if (this.#w.idents.has(name)) return name + (port ?? '') + (m[3] ? `/${CUT}` : '');
-        if (/^(?:javax?|androidx?|kotlinx?)(?:\.[A-Za-z_$][\w$]*)+$/.test(name)) return name.split('.').every((p) => !this.#names.has(lower(p))) ? name + (port ?? '') : CUT;
+        if (PLATFORM_CLASS.test(name)) return name.split('.').every((p) => !this.#names.has(lower(p))) ? name + (port ?? '') : CUT;
         const segs = name.split('.');
         if (!TLDS.test(name) && segs.some((s) => /[a-z][A-Z]|^[A-Z]|_/.test(s)) && segs.every((s) => this.#w.idents.has(s))) return name + (port ?? '');
         if (FILE.test(name)) return '<file>';

@@ -215,4 +215,10 @@ describe('the anonymous report, attacked', () => {
         // The code's own options and keys stay by name, their values cut.
         expect(made('-file_name {a b} -nick zorblax')).toBe('-file_name … -nick …');
     });
+
+    it('only the platform\u2019s own classes are kept by their dotted name', () => {
+        for (const v of ['java.zorblax.Foo', 'android.zorblax', 'kotlin.zorblax.quux', 'java.io.zorblax']) expect(made(`save failed: ${v}: x`), v).not.toMatch(/zorblax|quux/);
+        expect(made('save failed: java.io.IOException: x')).toContain('java.io.IOException');
+        expect(made('save failed: android.database.sqlite.SQLiteFullException')).toContain('android.database.sqlite.SQLiteFullException');
+    });
 });
