@@ -40,7 +40,7 @@ import { Calls, callOver, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
-import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
+import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
@@ -1288,6 +1288,7 @@ export class Store {
             try {
                 const up = await uploadOnly(this.api, acc, chat, file, {
                     saved: self,
+                    noClear: this.#noClear(acc, chat),
                     gateway: this.#behindGateway(acc, chat),
                     signal: abort.signal,
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
@@ -1430,6 +1431,22 @@ export class Store {
      * on a backend whose transport can carry a file across (the page has
      * no path to give a backend that keeps no filesystem for it).
      */
+    /**
+     * Whether a file goes to libtacky by its path, to be put up there: where
+     * the backend uploads, and in a browser a Megolm chat's (`send_file
+     * -path`: encrypted for Megolm, a megolm+https url); a page upload would
+     * be OMEMO's aesgcm, which such a chat does not send, or in the clear.
+     */
+    #byPath(acc: string, chat: string, file: File): boolean {
+        return !!this.backend.files && (this.backend.hostUploads || (!heldOf(file) && this.#megolmChat(acc, chat)));
+    }
+
+    /** Whether the page may put nothing up in the clear for the chat (`UploadHooks.noClear`): Megolm's and a secret one. OMEMO's slot says so itself. */
+    #noClear(acc: string, chat: string): boolean {
+        const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
+        return row?.matrix?.encrypted === true || this.#secretChat(acc, chat);
+    }
+
     /** Whether the chat's row says Megolm (encrypted with it, or a Matrix chat at a gateway). */
     #megolmChat(acc: string, chat: string): boolean {
         const entry = this.#state.chats.find((c) => sameChat(c, acc, chat));
@@ -1485,14 +1502,7 @@ export class Store {
             this.#sendStaged(id, acc, chat, file, staged);
             return;
         }
-        if (this.backend.hostUploads && this.backend.files) {
-            this.#sendByPath(id, acc, chat, file);
-            return;
-        }
-        // A Megolm chat's file goes up the backend's way (`send_file -path`:
-        // encrypted for Megolm, a megolm+https url); a page upload would be
-        // OMEMO's aesgcm, which such a chat does not send.
-        if (this.backend.files && !heldOf(file) && this.#megolmChat(acc, chat)) {
+        if (this.#byPath(acc, chat, file)) {
             this.#sendByPath(id, acc, chat, file);
             return;
         }
@@ -1714,10 +1724,16 @@ export class Store {
         detach(
             uploadForRow(this.api, acc, chat, file, {
                 ...this.#notes.get(file),
+                noClear: this.#noClear(acc, chat),
                 gateway: this.#behindGateway(acc, chat),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
-            }).then((url) =>
-                this.api.messageUploaded(acc, chat, key, url),
+            }).then(
+                (url) => this.api.messageUploaded(acc, chat, key, url),
+                (err: unknown) => {
+                    // libtacky's own row stays, failed; this one is not the network's doing.
+                    if (err instanceof NotEncrypted) this.ui.toast(err.message, 5000);
+                    throw err;
+                },
             ),
             'message.uploaded',
         );
@@ -2369,8 +2385,13 @@ export class Store {
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
+        // A note, or a file tried again: kept on its row, nothing put up.
+        if (this.#secretChat(acc, chat)) {
+            this.#patchUpload(id, (u) => ({ ...u, error: t('A secret chat carries text only.') }));
+            return;
+        }
         if (this.#overLimitWay(id, acc, chat, file)) return;
-        if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
+        if (this.#byPath(acc, chat, file)) this.#sendByPath(id, acc, chat, file);
         else this.#upload(id, acc, chat, file);
     }
 
@@ -2480,6 +2501,8 @@ export class Store {
             gateway: this.#behindGateway(acc, chat),
             // Saved messages': the upload service (#192).
             saved: this.#selfChat(acc, chat),
+            noClear: this.#noClear(acc, chat),
+            onSent: (answer) => this.#keepRefused(id, file, answer),
             signal: abort.signal,
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the
@@ -2501,7 +2524,7 @@ export class Store {
                  * for ever.
                  */
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
-                setTimeout(() => this.#dropUpload(id), 10_000);
+                this.#dropLater(id);
             })
             .catch((err: unknown) => {
                 if (err instanceof Error && err.name === 'AbortError') {
