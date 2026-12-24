@@ -367,11 +367,13 @@ class PinUnlockTest {
     assertEquals("", PinUnlock.set(ctx, "123456", k2))
     val kept = File(ctx.dir, PinUnlock.FILE)
     val key = hw.keys[PinUnlock.ALIAS]!!.copyOf()
-    org.junit.Assume.assumeTrue(kept.setReadable(false) && !kept.canRead())
+    // a read that fails just now (not a permission: the test runs as any user)
+    val read = PinUnlock.read
+    PinUnlock.read = { f -> if (f == kept) throw java.io.IOException("Input/output error") else read(f) }
     try {
       assertTrue("answered an error", PinUnlock.set(ctx, "654321", k2).isNotEmpty())
     } finally {
-      kept.setReadable(true)
+      PinUnlock.read = read
     }
     assertArrayEquals("the kept wrap's Keystore key is untouched", key, hw.keys[PinUnlock.ALIAS])
     assertArrayEquals(k2, open("123456").second)
