@@ -218,6 +218,27 @@ describe('a chat list never read yet', () => {
         expect(await said()).toBe('No conversations yet.');
     });
 
+    it('with no chat to show, waits for every account before it says there are none', async () => {
+        const BOB = 'bob@another.im';
+        const { transport, said } = await refusedBehindTheGate();
+        transport.event('storage', 'Unlocked', { tier: 'main' });
+        await settle();
+        transport.answer('storage', 'status', 'unlocked');
+        await settle();
+        transport.answerSettings();
+        await settle();
+        transport.answer('account', 'list', [ANN, BOB]);
+        await settle();
+        const token = (acc: string) => transport.calls('chatlist', 'get').filter(([a]) => a.acc === acc).at(-1)![1]!;
+        transport.deliver(['result', token(ANN), []]);
+        expect(await said()).toBe('Loading…');
+        transport.deliver(['error', token(BOB), 'database is locked']);
+        expect(await said()).toBe('Could not load the list.');
+        await vi.advanceTimersByTimeAsync(RESEED_RETRY_MS);
+        transport.deliver(['result', token(BOB), []]);
+        expect(await said()).toBe('No conversations yet.');
+    });
+
     it('a read that fails with the store open says so, and is made again', async () => {
         const { transport, said } = await refusedBehindTheGate();
         await open(transport);

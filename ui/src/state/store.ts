@@ -3109,15 +3109,16 @@ export class Store {
         // A removed account's chats are not ones to keep showing.
         const chats = this.#state.chats.filter((c) => !c.acc || accounts.includes(c.acc));
         const chatsListed = this.#state.chatsListed.filter((a) => accounts.includes(a));
+        const chatsFailed = this.#state.chatsFailed.filter((a) => accounts.includes(a));
         if (was && !accounts.includes(was)) {
-            this.#patch({ accounts, accountsKnown: true, chats, chatsListed });
+            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, chatsFailed });
             // The open chat went with its account. The new front's roster is
             // read with every account's chats below.
             this.#toFront(accounts[0] ?? '', false);
             this.#closeOpen();
         } else {
             // In one patch, so whoever waits for the list finds the account in front with it.
-            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, activeAccount: was || accounts[0] || '' });
+            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, chatsFailed, activeAccount: was || accounts[0] || '' });
             this.#keepFront();
         }
         // Every account's chats, side by side: one that does not answer

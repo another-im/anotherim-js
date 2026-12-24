@@ -3506,11 +3506,12 @@ export class AimChatList extends LitElement {
         return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
     }
 
-    /** In place of an empty list, for an account whose chats were not read yet (issue #301): reading, or it failed and is tried again. */
+    /** In place of an empty list, while the account in front's chats, or with no chat at all any account's, were not read yet (issue #301): reading, or it failed and is tried again. */
     #unlisted() {
         const s = this.store?.state;
-        if (!s || !this.acc || !s.accounts.includes(this.acc) || s.chatsListed.includes(this.acc)) return null;
-        return s.chatsFailed.includes(this.acc) ? listEmpty(t('Could not load the list.')) : listEmpty(t('Loading…'), '', true);
+        const unread = s?.accounts.filter((a) => !s.chatsListed.includes(a)) ?? [];
+        if (!s || !unread.length || (!unread.includes(this.acc) && this.chats.some(isListed))) return null;
+        return unread.every((a) => s.chatsFailed.includes(a)) ? listEmpty(t('Could not load the list.')) : listEmpty(t('Loading…'), '', true);
     }
 
     /** Why the list is empty: the search, the workspace in front, or no chat at all. */
