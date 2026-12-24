@@ -213,7 +213,8 @@ class CallCoordinator(
         val c = calls[callId(acc, sid)] ?: return
         c.phase = Phase.ACTIVE
         if (c.startedAt == 0L) c.startedAt = now()
-        system.active(c.key)
+        // A cellular call answered while ours was connecting: ours comes up on hold, not over it.
+        if (c.id in heldBySystem) backend.hold(c.acc, c.sid, true) else system.active(c.key)
         ui.hideIncoming(c.key)
         ui.showOngoing(ongoingOf(c))
       }
@@ -592,12 +593,10 @@ class CallCoordinator(
    * resumed by it.
    */
   fun systemHold(key: String, on: Boolean) {
-    val c = calls.values.lastOrNull { it.key == key && it.phase == Phase.ACTIVE } ?: return
-    if (on) {
-      if (heldBySystem.add(c.id)) backend.hold(c.acc, c.sid, true)
-    } else if (heldBySystem.remove(c.id)) {
-      backend.hold(c.acc, c.sid, false)
-    }
+    val c = calls.values.lastOrNull { it.key == key && it.phase != Phase.RINGING } ?: return
+    val changed = if (on) heldBySystem.add(c.id) else heldBySystem.remove(c.id)
+    // One not up yet is held as it comes up (backendEvent's Active).
+    if (changed && c.phase == Phase.ACTIVE) backend.hold(c.acc, c.sid, on)
   }
 
   /** The system's mute (a car's or a watch's button): as the notification's Mute. */

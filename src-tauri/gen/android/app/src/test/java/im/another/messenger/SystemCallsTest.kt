@@ -407,4 +407,19 @@ class SystemCallsTest {
     r.telecom.taken[key]!!.ready()
     assertEquals(emptyList<String>(), r.ready)
   }
+
+  @Test fun aCellularCallAnsweredWhileOursConnectsHoldsItAsItComesUp() {
+    val r = Rig()
+    r.coordinator.backendEvent("Outgoing", acc, "o1", bob, false)
+    val t = r.telecom.taken[key]!!
+    t.ready()
+    t.events.hold(true)
+    assertEquals(emptyList<String>(), r.backend.take())
+    r.telecom.take()
+    r.coordinator.backendEvent("Active", acc, "o1", bob, false)
+    assertEquals(listOf("hold o1 true"), r.backend.take())
+    assertEquals("not made active over the cellular call", emptyList<String>(), r.telecom.take())
+    t.events.hold(false)
+    assertEquals(listOf("hold o1 false"), r.backend.take())
+  }
 }
