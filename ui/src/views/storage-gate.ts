@@ -4,6 +4,7 @@ import type { Store } from '../state/store.js';
 import { credentialHelps, keyLossText, mayBeLost, storageControl, type MainFailure, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
 import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js';
+import { trayOf } from '../state/tray.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -76,6 +77,13 @@ import { t } from '../i18n/index.js';
  * after a failure; a locked store cannot be walked past. The status itself is
  * the store's; this element only draws it and runs the actions.
  */
+/**
+ * How long the store's open may take before the wait says it is still
+ * working, with Quit where the app has one (`Backend.OPEN_TIMEOUT_MS` is
+ * half an hour).
+ */
+export const STILL_WORKING_MS = 120_000;
+
 @customElement('aim-storage-gate')
 export class AimStorageGate extends LitElement {
     static override styles = [
@@ -278,6 +286,9 @@ export class AimStorageGate extends LitElement {
     @state() private rev = 0;
     /** Start over's own confirm is up. */
     @state() private confirmStartOver = false;
+    /** The store's open has taken `STILL_WORKING_MS`: said, with Quit where the app can. */
+    @state() private stillWorking = false;
+    #stillTimer: ReturnType<typeof setTimeout> | undefined;
 
     /** The passphrase typed at the prompt of an unsplit store, for its split. */
     #migratePassphrase = '';
@@ -363,6 +374,8 @@ export class AimStorageGate extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        clearTimeout(this.#stillTimer);
+        this.#stillTimer = undefined;
         this.#off?.();
         this.#offKey?.();
         this.#offLocks?.();
@@ -560,6 +573,21 @@ export class AimStorageGate extends LitElement {
 
     override updated(changed: Map<string, unknown>) {
         if (changed.has('status')) this.renderRoot.querySelector<HTMLInputElement>('#pass')?.focus();
+        // The store's open under way: its first status, an update's index
+        // builds, this device's key opening it. libtacky answers none of
+        // them before every account's store is open.
+        const c = this.#control;
+        const opening = this.status === '' || this.upgrading || (this.status === 'locked' && !!(c?.deviceTrying || this.#key?.trying));
+        if (!opening) {
+            clearTimeout(this.#stillTimer);
+            this.#stillTimer = undefined;
+            this.stillWorking = false;
+        } else if (!this.stillWorking && this.#stillTimer === undefined) {
+            this.#stillTimer = setTimeout(() => {
+                this.#stillTimer = undefined;
+                this.stillWorking = true;
+            }, STILL_WORKING_MS);
+        }
     }
 
     override render() {
@@ -763,12 +791,18 @@ export class AimStorageGate extends LitElement {
         // without it (tried again at the next start), an unlock goes to what
         // the gate offers after a cancel.
         const keyring = !!this.#key?.waitingKeyring;
+        // The desktop's: a browser's tab and a phone's app are closed by their own means.
+        const quit = this.stillWorking ? trayOf(this.store) : null;
         return html`<div class="loading" role="status" aria-live="polite">
             <span class="spinner" aria-hidden="true"></span>
             <p>${keyring ? t('Waiting for the system keyring…') : t('Loading…')}</p>
             ${keyring ? html`<p class="blurb keyring-wait">${t('Its unlock window may be behind this one.')}</p>` : nothing}
             ${c ? this.#bar(c) : nothing}
             ${note ? html`<p class="blurb key-loss">${note}</p>` : nothing}
+            ${this.stillWorking
+                ? html`<p class="blurb still-working">${t('Still working. This can take several minutes.')}</p>
+                      ${quit ? html`<button type="button" class="btn btn--quiet quit" @click=${() => void quit.quit()}>${t('Quit')}</button>` : nothing}`
+                : nothing}
             ${keyring
                 ? html`<button type="button" class="btn btn--quiet keyring-skip" @click=${() => this.#key!.stopWaiting()}>
                       ${this.#control?.tierStep === 'encrypt' ? t('Not now') : t('Cancel')}

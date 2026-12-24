@@ -295,20 +295,36 @@ describe('Backend', () => {
     });
 
     // The audit of 2026-11-02, P1: a migration answers when every store file is written out again.
-    it('waits for a storage migration as long as it runs, and still times out its status', async () => {
+    it('waits for a storage migration as long as it runs, for an open up to its bound, and times out the rest', async () => {
         vi.useFakeTimers();
         const transport = new FakeTransport();
         const backend = new Backend(transport);
         await backend.start();
-        const calls = ['decrypt', 'encrypt', 'split', 'set_device_key'].map((m) => backend.request('storage', m, {}));
-        const status = backend.request('storage', 'status', {});
+        const migrations = ['decrypt', 'encrypt', 'split', 'set_device_key'].map((m) => backend.request('storage', m, {}));
+        const unlock = backend.request('storage', 'unlock', {});
+        const opening = backend.request('storage', 'status', {}, { opening: true });
+        const fails = (p: Promise<unknown>) => p.then(() => '', (err: unknown) => String(err));
+        // Read for the main tier (Store.checkMainTier), or any other word:
+        // the usual 30 s, whose failure is what that path acts on.
+        const status = fails(backend.request('storage', 'status', {}));
+        const info = fails(backend.request('storage', 'info', {}));
         vi.advanceTimersByTime(Backend.DEFAULT_TIMEOUT_MS + 1);
-        await expect(status).rejects.toThrow(/must answer every token/);
-        // Minutes on, the migrations are still waited for, and answered.
+        expect(await status).toMatch(/must answer every token/);
+        expect(await info).toMatch(/must answer every token/);
+        // Minutes on (the store's first open after an update), the open
+        // and the migrations are still waited for, and answered.
         vi.advanceTimersByTime(10 * 60_000);
+        expect(backend.pendingCount).toBe(6);
+        transport.deliver(['result', transport.token(4), true]);
+        await expect(unlock).resolves.toBe(true);
+        // A backend that never answers the open ends in an error after all.
+        const late = fails(opening);
+        vi.advanceTimersByTime(Backend.OPEN_TIMEOUT_MS);
+        expect(await late).toMatch(/must answer every token/);
+        // A migration is bounded by libtacky alone.
         expect(backend.pendingCount).toBe(4);
-        calls.forEach((_, i) => transport.deliver(['result', transport.token(i), null]));
-        for (const c of calls) await expect(c).resolves.toBeNull();
+        migrations.forEach((_, i) => transport.deliver(['result', transport.token(i), null]));
+        for (const c of migrations) await expect(c).resolves.toBeNull();
         vi.useRealTimers();
     });
 

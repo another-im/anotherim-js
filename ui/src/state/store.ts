@@ -633,7 +633,7 @@ export class Store {
             // the state directly and the schema table gives it no shape. A
             // close the Android shell asked for and libtacky holds back for a
             // call gates as `call` does (`shellStatus`).
-            const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus()));
+            const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus(true)));
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
@@ -646,6 +646,7 @@ export class Store {
                 return;
             }
         } catch (err) {
+            // An error reply, the backend gone, or no answer in Backend.OPEN_TIMEOUT_MS.
             this.#patch({ fatal: `storage.status did not answer: ${message(err)}` });
             return;
         }
@@ -2995,7 +2996,7 @@ export class Store {
 
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
-        const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus()));
+        const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus(true)));
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.

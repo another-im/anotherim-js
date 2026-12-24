@@ -465,8 +465,11 @@ export class TackyApi {
      * Read before the UI is shown. `StorageGate.qml` blocks on this in the Qt
      * client, so the web shell does the same and must never leave it pending
      * (README.md §6, "worth knowing"). The answer is a bare string.
+     * `opening`: read for the store's open, which it may wait on for
+     * minutes (`Backend.OPENING`).
      */
-    storageStatus(): Promise<StorageStatus> {
+    storageStatus(opening = false): Promise<StorageStatus> {
+        if (opening) return this.#backend.request<StorageStatus>('storage', 'status', {}, { opening });
         return this.wire.storage.status<StorageStatus>({});
     }
 
