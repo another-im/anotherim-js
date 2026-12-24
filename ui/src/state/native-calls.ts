@@ -1,5 +1,7 @@
 import { androidCallbacks, callShell, type AndroidCallShell } from './android-shell.js';
 import { type Call, callOver, ringingAtUs } from './calls.js';
+import { holdScreenOn } from './keep-screen-on.js';
+import { mediaErrorText } from './media-errors.js';
 import { endOtherCalls } from './one-call.js';
 import type { Store } from './store.js';
 
@@ -38,6 +40,9 @@ import type { Store } from './store.js';
  *   it off rather than our last frame frozen, and on again when the app is
  *   back (`Calls.setAway`); the pictures start again then (call-media.ts).
  *
+ * - **the screen**: kept on while a video call shows a picture, ours or
+ *   the peer's; its timeout would lock the phone and turn our camera off.
+ *
  * Everywhere but the Android app there is no shell and this is a null
  * object: `available` is false, every method a no-op, and the web and
  * desktop call views are exactly what they were.
@@ -56,6 +61,8 @@ export class NativeCalls {
     #pendingOpen: { sid: string; acc: string; answered: boolean } | null = null;
     #previous: Record<string, Call> = {};
     #permission: ((granted: boolean) => void) | null = null;
+    /** Lets the screen time out again; null while it may. */
+    #screen: (() => void) | null = null;
 
     constructor(store: Store, shell: AndroidCallShell | null = callShell()) {
         this.#store = store;
@@ -193,12 +200,21 @@ export class NativeCalls {
         this.#store.ui.open('call', { sid: card.key });
     }
 
+    #holdScreen(on: boolean): void {
+        if (on) this.#screen ??= holdScreenOn();
+        else {
+            this.#screen?.();
+            this.#screen = null;
+        }
+    }
+
     #changed(calls: Record<string, Call>): void {
         const shell = this.#shell;
         if (!shell) return;
         const before = this.#previous;
         this.#previous = calls;
         if (calls === before) return;
+        this.#holdScreen(Object.values(calls).some(showsVideo));
         for (const c of Object.values(calls)) {
             const was = before[c.key];
             if (!was) {
@@ -238,6 +254,11 @@ export class NativeCalls {
     }
 }
 
+/** Whether `c` is a video call of ours with a picture on it: our camera, or the peer's. */
+function showsVideo(c: Call): boolean {
+    return c.video && !callOver(c) && !ringingAtUs(c) && (!c.cameraOff || !c.peerCameraOff);
+}
+
 /** `acc`'s call `sid` among the cards (keyed by `callKey`, or the sid alone while no other account has it); `acc` '' takes the card under `sid`. */
 function cardOf(calls: Record<string, Call>, sid: string, acc: string): Call | undefined {
     if (!acc) return calls[sid] ?? Object.values(calls).find((c) => c.sid === sid);
@@ -273,6 +294,16 @@ export function routesOf(v: unknown): AudioRoute[] {
 /** The page's one instance, made at boot; a null object outside the Android app. */
 export function nativeCalls(store: Store): NativeCalls {
     return store.feature('native-calls', (s) => new NativeCalls(s));
+}
+
+/**
+ * On Android the microphone is asked for before a group or voice call is
+ * joined, as it is for a one-to-one call; refused, the join goes on and
+ * that is said. Elsewhere nothing: the system or the browser asks.
+ */
+export async function askMicrophone(store: Store): Promise<void> {
+    if (!callShell()) return;
+    if (!(await nativeCalls(store).requestPermissions(false))) store.ui.toast(mediaErrorText({ name: 'NotAllowedError' }, false), 5000);
 }
 
 /** Boot: make it, so the shell's callbacks are in the window from the start. */

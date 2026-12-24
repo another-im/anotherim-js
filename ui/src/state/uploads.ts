@@ -6,6 +6,7 @@ import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js'
 import { messageAttachments, slotHeaders, type Message, type UploadSlot } from '../protocol/model.js';
 import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { wireBool } from '../protocol/coerce.js';
+import { t } from '../i18n/index.js';
 
 /**
  * One file on its way out, while the page is the thing carrying it.
@@ -110,6 +111,13 @@ export interface UploadHooks {
      * (`ClearBeforeSend`): such a file waits for Send (issue #259).
      */
     sealedOnly?: boolean;
+    /**
+     * The chat's files are not the page's to put up, a Megolm or a secret
+     * chat's: into a slot that encrypts or not at all (`NotEncrypted`).
+     */
+    noClear?: boolean;
+    /** What libtacky answered the send itself, once the bytes were up. */
+    onSent?: (answer: Promise<unknown> | undefined) => void;
     /** Words under the file (`send_file -caption`), and the message it answers. */
     caption?: string;
     replyTo?: MsgKey;
@@ -153,7 +161,7 @@ export async function uploadAndSend(
 ): Promise<string> {
     const { url, thumb, mime, durationMs, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
-    api.messageSendFile(acc, chat, {
+    const answer = api.messageSendFile(acc, chat, {
         url,
         hash,
         caption: hooks.caption,
@@ -176,7 +184,8 @@ export async function uploadAndSend(
         animation: hooks.animation,
         thread: hooks.thread,
         threadParent: hooks.threadParent,
-    });
+    }, !!hooks.onSent);
+    hooks.onSent?.(answer);
     return url;
 }
 
@@ -310,10 +319,19 @@ export class ClearBeforeSend extends Error {
     }
 }
 
+/** A file of an encrypted chat the server would have got in the clear: nothing was put up. */
+export class NotEncrypted extends Error {
+    override name = 'NotEncrypted';
+    constructor() {
+        super(t('Could not encrypt'));
+    }
+}
+
 /** Encrypt into `slot` if it says so, and PUT there: the file itself in pieces, or its ciphertext. */
 async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
     // Thrown, not a failed PUT: a gateway's slot in the clear is not tried again in our own.
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
+    if (hooks.noClear && !slot.encrypt) throw new NotEncrypted();
     let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
     if (slot.encrypt) {

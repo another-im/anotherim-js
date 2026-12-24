@@ -171,7 +171,7 @@ class PushConnectWorkerTest {
     assertEquals(ListenableWorker.Result.success(), run())
     assertEquals(listOf("Picture"), lines(chat("ann@x", "bob@x")!!))
     // Nothing known of the row: still words, never a blank line.
-    assertEquals(listOf("Message"), lines(chat("ann@x", "cid@x")!!))
+    assertEquals(listOf("New message"), lines(chat("ann@x", "cid@x")!!))
   }
 
   /** A push for `jid` as PushServiceImpl handles it now: its summary shown at once, kept as shown. */
@@ -931,5 +931,65 @@ class PushConnectWorkerTest {
     CallsShell.get(app)
     run()
     assertEquals(0, NativeFake.attached)
+  }
+
+  @Test fun theAppTakingTheBackendOverBetweenTwoFramesIsNoBrokenRun() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.install()
+    val answer = NativeFake.onSend
+    // Adopted as the run looks elsewhere: its next frame is refused.
+    NativeFake.onSend = { text ->
+      answer(text)
+      if (text.contains("storage") && text.contains("status")) {
+        NativeFake.adopted = true
+        NativeFake.sendOk = false
+      }
+    }
+    run()
+    assertEquals(0, NativeFake.stopped)
+    assertNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun theNoticeOfAPushThatDidNotDecryptGoesOnceAnAccountIsConnected() {
+    pushFor("bob@x")
+    ShellNotifications.showSealed(app, "\u001f", "another.im", "New message", "", "", 1, silent = true, quietChannel = true)
+    assertNotNull(Robo.chat("\u001f"))
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    run()
+    assertNull(Robo.chat("\u001f"))
+  }
+
+  @Test fun aRunWhoseEndThrowsDoesNotKeepTheNextOneOut() {
+    pushFor("bob@x")
+    NativeFake.startThrows = IllegalStateException("boom")
+    ShellNotifications.clock = { throw IllegalStateException("the notice too") }
+    runCatching { run() }
+    ShellNotifications.clock = { System.currentTimeMillis() }
+    assertEquals(ListenableWorker.Result.success(), run())
+  }
+
+  @Test fun aCallAnsweredOnTheRunsBackendIsNotCutWhenTheRunIsOver() {
+    // A headset's Answer, the app not up: this backend is the call's until it ends.
+    val shell = CallsShell.get(app)
+    val key = CallCoordinator.ringKey("ann@x", "bob@x")
+    shell.coordinator.backendEvent("Incoming", "ann@x", "s1", "bob@x", false)
+    shell.coordinator.answer(key)
+    Backend().install()
+    var polls = 0
+    NativeFake.onPoll = {
+      polls++
+      if (polls == 3) shell.coordinator.backendEvent("Active", "ann@x", "s1", "", false)
+      if (polls == 20) {
+        assertEquals(0, NativeFake.stopped)
+        shell.coordinator.backendEvent("Ended", "ann@x", "s1", "", false, "ended")
+      }
+    }
+    HeadlessSession(app, shell, halted = { if (polls > 5) "stopped by the system" else null }, over = { _, _, _ -> "budget" }, pollMs = 1).go()
+    assertTrue("$polls polls", polls >= 20)
+    assertEquals(1, NativeFake.stopped)
   }
 }

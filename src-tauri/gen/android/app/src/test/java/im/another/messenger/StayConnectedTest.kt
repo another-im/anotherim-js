@@ -276,4 +276,16 @@ class StayConnectedTest {
     val deadline = System.currentTimeMillis() + 5_000
     while (NativeFake.requests.size < n && System.currentTimeMillis() < deadline) Thread.sleep(10)
   }
+
+  @Test fun aStartTheSystemRefusesIsNoCrash() {
+    want(true)
+    val refusing = object : android.content.ContextWrapper(app) {
+      override fun startForegroundService(service: Intent?) = throw IllegalStateException("startForegroundService() not allowed")
+    }
+    ConnectedService.onResume(refusing)
+    ConnectedService.set(refusing, true)
+    // The next resume starts it.
+    ConnectedService.onResume(app)
+    assertNotNull(startedService())
+  }
 }

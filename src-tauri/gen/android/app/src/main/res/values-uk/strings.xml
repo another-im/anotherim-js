@@ -51,6 +51,7 @@
     <string name="notice_reply">Відповісти</string>
     <string name="notice_mark_read">Прочитано</string>
     <string name="notice_not_sent">Не надіслано: %1$s</string>
+    <string name="notice_reply_not_sent">Відповідь не надіслано</string>
     <string name="notice_sending">Надсилається: %1$s</string>
     <plurals name="notice_new_messages">
         <item quantity="one">%d нове повідомлення</item>

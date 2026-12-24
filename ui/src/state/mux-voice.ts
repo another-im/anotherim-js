@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import type { MuxLiveCall } from '../protocol/mux.js';
+import { askMicrophone } from './native-calls.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
@@ -451,6 +452,7 @@ export class MuxVoice extends Observable {
         const k = key(acc, jid);
         this.#joining.add(k);
         try {
+            await askMicrophone(this.#store);
             await this.#store.backend.request('groupcall', 'join', { acc, jid: roomOf(jid).toLowerCase(), video: false });
             // Asked: the call's first <State> takes over from #joining (#inCall), its end lets go.
             return true;

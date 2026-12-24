@@ -2,9 +2,12 @@ import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf, sameChat } from '../protocol/model.js';
-import { callDevices } from './call-devices.js';
+import { androidShell } from './android-shell.js';
+import { callDevices, endMute } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
+import { inTauriShell } from './install.js';
+import { holdScreenOn } from './keep-screen-on.js';
 import { errorText, Observable } from './observable.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
@@ -347,6 +350,16 @@ export function trackNotEncryptedText(track: string): string {
             return '';
     }
 }
+/**
+ * The desktop shell told whether this window is in a group or voice call
+ * (call_window.rs `call_group`): it keeps the computer awake for one as it
+ * does for a one-to-one call's window.
+ */
+function tellInCall(on: boolean): void {
+    if (!inTauriShell() || androidShell()) return;
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('call_group', { on })).catch(() => undefined);
+}
+
 export class GroupCallGrid extends Observable {
     #store: Store;
     #calls = new Map<string, GridCall>();
@@ -378,6 +391,8 @@ export class GroupCallGrid extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        // A page just loaded is in no call yet: one it was in before the reload is told anew.
+        tellInCall(false);
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
                 const a = (args ?? {}) as Args;
@@ -577,7 +592,7 @@ export class GroupCallGrid extends Observable {
             video: wireBool(a.video),
             camera: wireBool(a.camera),
             // A voice channel's call says our microphone itself (a moderator's mute holds it off).
-            muted: kind === 'muxvoice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : (was?.muted ?? false),
+            muted: this.#silent || this.#ownMute(k, kind === 'muxvoice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : undefined),
             preview: str(preview.name) || str(preview.id),
             since: since > 0 ? Math.floor(since / 1000) : 0,
             participants: this.#participants(k, kind, a.participants),
@@ -668,8 +683,19 @@ export class GroupCallGrid extends Observable {
         this.#set({ ...c, participants: this.#participants(k, c.kind, this.#rawParticipants.get(k)) });
     }
 
+    /**
+     * The phone's screen kept on while we are in a call, null while it may
+     * time out: Android has no service for these calls yet, so it cuts their
+     * microphone once the phone locks.
+     */
+    #screen: (() => void) | null = null;
+
     #set(c: GridCall): void {
         this.#calls.set(c.key, c);
+        if (!this.#screen) {
+            this.#screen = holdScreenOn();
+            tellInCall(true);
+        }
         this.changed();
     }
 
@@ -683,12 +709,39 @@ export class GroupCallGrid extends Observable {
         this.#opened.delete(k);
         this.#elsewhere.delete(k);
         this.#mutedBeforeDeaf.delete(k);
+        this.#own.delete(k);
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
         this.#sharing.delete(k);
         if (!this.#calls.delete(k)) return;
-        if (!this.#calls.size && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(false);
+        if (!this.#calls.size) {
+            this.#screen?.();
+            this.#screen = null;
+            tellInCall(false);
+            if (this.#store.state.mediaEngine === 'native') endMute(this.#store);
+            else this.#store.callEngine.setLegsMuted(false);
+        }
         this.changed();
+    }
+
+    /** The native microphone's gain is at 0 (call-devices.ts), whatever libtacky says of the call's own mute. */
+    #silent = false;
+
+    /** The gain went to 0 or came back, by the slider or another window's Mute too: every call's button says so. */
+    micMuted(muted: boolean): void {
+        this.#silent = muted;
+        for (const c of [...this.#calls.values()]) {
+            const now = muted || this.#ownMute(c.key);
+            if (c.muted !== now) this.#set({ ...c, muted: now });
+        }
+    }
+
+    /** Per call: muted by its own Mute (libtacky's word of a voice channel), the gain aside. */
+    #own = new Map<string, boolean>();
+
+    #ownMute(k: string, said?: boolean): boolean {
+        if (said !== undefined) this.#own.set(k, said);
+        return this.#own.get(k) ?? false;
     }
 
     /** The keys of the calls we are in. */
@@ -776,6 +829,7 @@ export class GroupCallGrid extends Observable {
         const c = this.#calls.get(key);
         if (!c) return;
         const muted = !c.muted;
+        this.#own.set(key, muted);
         this.#set({ ...c, muted });
         if (this.#store.state.mediaEngine === 'native') callDevices(this.#store).setMuted('capture', muted);
         else this.#store.callEngine.setLegsMuted(muted);
@@ -784,6 +838,7 @@ export class GroupCallGrid extends Observable {
                 // A voice channel refuses our unmute while a moderator's mute holds: off again, and said.
                 if (c.kind !== 'muxvoice') return;
                 const now = this.#calls.get(key);
+                this.#own.set(key, !muted);
                 if (now) this.#set({ ...now, muted: !muted });
                 if (this.#store.state.mediaEngine === 'native') callDevices(this.#store).setMuted('capture', !muted);
                 else this.#store.callEngine.setLegsMuted(!muted);

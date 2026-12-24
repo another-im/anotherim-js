@@ -344,4 +344,11 @@ class ChatNoticesTest {
     // One showing already is replaced, nothing taken down.
     assertEquals(emptyList<String>(), ChatNotices.overflow(shade, "x", cap = 2))
   }
+
+  @Test fun aVeryLongMessageIsCutSoItsNoticeIsStillPosted() {
+    // Whole, seven of them pass the megabyte Android takes in one call, and notify() throws.
+    val n = ChatNotices.readable(null, "k", "ann@x", "bob@x", "Bob", "", "x".repeat(200_000), 1, 1L).notice
+    assertTrue(n.lines.single().text.length < 5_000)
+    assertEquals("hi", ChatNotices.readable(n, "k", "ann@x", "bob@x", "Bob", "", "hi", 2, 2L).notice.lines.last().text)
+  }
 }

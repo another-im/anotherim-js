@@ -291,4 +291,35 @@ class ShareInboxTest {
     val other = tmp.newFolder("other")
     assertFalse(one === ShareInbox.of(other))
   }
+
+  @Test fun thePageIsAnsweredWhileAShareIsStillBeingCopiedIn() {
+    val inbox = ShareInbox(tmp.root)
+    val started = java.util.concurrent.CountDownLatch(1)
+    val go = java.util.concurrent.CountDownLatch(1)
+    val slow = ShareInbox.Source("a.bin", "application/octet-stream") {
+      started.countDown()
+      go.await()
+      ByteArrayInputStream(byteArrayOf(1, 2, 3))
+    }
+    val pool = java.util.concurrent.Executors.newCachedThreadPool()
+    try {
+      val copying = pool.submit(java.util.concurrent.Callable { inbox.take(req(1), listOf(slow)) })
+      started.await()
+      // The page's asks, on its one thread.
+      assertNull(pool.submit(java.util.concurrent.Callable { inbox.waiting() }).get(2, java.util.concurrent.TimeUnit.SECONDS))
+      // A folder of the picture editor's made meanwhile, and what is there kept.
+      val (id, dir) = inbox.folder()
+      go.countDown()
+      val share = copying.get(5, java.util.concurrent.TimeUnit.SECONDS)!!
+      assertArrayEquals(byteArrayOf(1, 2, 3), File(share.files.single().path).readBytes())
+      inbox.take(req(0, "words"), emptyList())
+      assertTrue(File(share.files.single().path).exists())
+      assertTrue(dir.isDirectory && inbox.keeps(id))
+      inbox.discard(share.id)
+      assertFalse(File(share.files.single().path).exists())
+    } finally {
+      go.countDown()
+      pool.shutdownNow()
+    }
+  }
 }

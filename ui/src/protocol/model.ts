@@ -2028,6 +2028,11 @@ export interface CallRow {
     peer_held?: boolean;
     /** What the peer's video shows (XEP-0507): `camera`, or `screen` while it shares its screen. */
     category?: 'camera' | 'screen';
+    /** When it was answered, in microseconds, as `<Active>`'s; absent from a libtacky whose `calls list` does not say. */
+    since?: number;
+    /** The frame streams of `<VideoTrack>` and `<VideoPreview>` (their `name`) while they are up; absent likewise. */
+    video_track?: string;
+    video_preview?: string;
 }
 
 /** One emoji of a call's SAS, as the two ends read it aloud. */

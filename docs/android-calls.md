@@ -176,7 +176,9 @@ coordinator rings at once from it -- the caller's bare JID under the key
 (`PushConnectWorker`, docs/push.md), unless "Stay connected"'s headless
 session already runs: the run starts the backend headless, connects, and
 receives the XEP-0353 propose the server held, and it stays up while a
-call rings (`PushConnect.RINGING_MAX_MS`, 150 s at most). The propose's
+call rings (`PushConnect.RINGING_MAX_MS`, 150 s at most) and for as long
+as one answered on it lasts (`CallCoordinator.inCall`: from a headset the
+app may never come up to take the backend over). The propose's
 `<Incoming>` carries the same key, so it replaces the push's entry in
 place. From here:
 
@@ -306,6 +308,14 @@ as the app leaves the foreground; a call that rings after that meets the
 store as above, with the backend already up. libtacky itself holds a
 close back while a call or a file transfer is under way and carries it
 out once they end.
+
+The swipe ends the activity, and the last window's end would end the Tauri
+app and the process with it. With a call up or "Stay connected" on,
+`MainActivity.onDestroy` tells wry and tao of a configuration change
+instead, as when the window is recreated: they keep their window, the page
+is destroyed, and the next activity takes the window over by its id
+(`keptWindow`). The process, the backend and the call go on. With neither
+on, the app ends as before.
 
 ## The push → call flow, as a table
 

@@ -95,4 +95,19 @@ class NoticeMarksTest {
     assertEquals(NoticeMarks.Act.POST, NoticeMarks.decide(NoticeMarks.Seen.NEW, false, false, null))
     assertEquals(NoticeMarks.Act.QUIET, NoticeMarks.decide(NoticeMarks.Seen.TOLD, false, false, sealed()))
   }
+
+  @Test fun aRemovedAccountsChatsAreForgotten() {
+    val ctx = FakeContext()
+    NoticeMarks.forget(ctx)
+    for (acc in listOf("ann@x", "ann@xy")) {
+      NoticeMarks.markRead(ctx, "$acc\u001fbob@y", 5L, 6L)
+      PushStamps.note(ctx, "$acc\u001fbob@y", 5L)
+    }
+    NoticeMarks.forgetAccount(ctx, "Ann@x")
+    PushStamps.forgetAccount(ctx, "Ann@x")
+    NoticeMarks.dropCache()
+    assertEquals(setOf("ann@xy\u001fbob@y"), NoticeMarks.load(ctx).keys)
+    assertEquals("""{"ann@xy\u001fbob@y":5}""", ctx.prefs("push_stamps").getString("stamps", null))
+    NoticeMarks.forget(ctx)
+  }
 }

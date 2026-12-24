@@ -1,5 +1,5 @@
 //! The desktop kept awake during a call (Linux): the screen does not blank
-//! or lock and the machine does not idle-suspend from the first call window
+//! or lock and the machine does not idle-suspend from the first call
 //! to the last one gone (call_window.rs says how many there are). The media
 //! are libwebrtc's inside the backend, drawn through `tackyvideo:`, so
 //! WebKit sees no playing video and inhibits nothing itself.
@@ -21,7 +21,7 @@ use crate::inhibit_logic::{self, Held, Step};
 
 static WORKER: Mutex<Option<Sender<usize>>> = Mutex::new(None);
 
-/// There are now `calls` call windows: take or end the inhibition.
+/// There are now `calls` calls: take or end the inhibition.
 pub fn calls(calls: usize) {
     let mut guard = WORKER.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {

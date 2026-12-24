@@ -219,8 +219,8 @@ class PushConnectTest {
     // a 1:1: the chat's name over the text
     val n = PushConnect.notice(notify("""{"acc":"ann@example.org","jid":"bob@example.org","nick":"bob","body":"hi","mention":0}"""), chats, emptyMap(), t0)!!
     assertEquals(PushConnect.Notice("ann@example.org\u001fbob@example.org", "Bob", "hi", "ann@example.org", "bob@example.org"), n)
-    // a 1:1 the list has no name for: the sender's name, then the JID
-    assertEquals("Carol C", PushConnect.notice(notify("""{"acc":"a","jid":"carol@example.org","nick":"Carol C","body":"x"}"""), chats, emptyMap(), t0)!!.title)
+    // a 1:1 the list has no name for: the sender's name with the address, then the JID
+    assertEquals("Carol C (carol@example.org)", PushConnect.notice(notify("""{"acc":"a","jid":"carol@example.org","nick":"Carol C","body":"x"}"""), chats, emptyMap(), t0)!!.title)
     assertEquals("dan@example.org", PushConnect.notice(notify("""{"acc":"a","jid":"dan@example.org","body":"x"}"""), chats, emptyMap(), t0)!!.title)
     // a room: its name, the nick leading the words, keyed by the room's chat JID
     val room = PushConnect.notice(notify("""{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":"lunch?","mention":1}"""), chats, emptyMap(), t0)!!
@@ -251,11 +251,11 @@ class PushConnectTest {
     assertNull(PushConnect.mediaWord(row("""{"content":{"type":"text","body":"hi"}}""")))
     assertNull(PushConnect.mediaWord(row("""{"retracted":true,"content":{"type":"media","attachments":[{"type":"image"}]}}""")))
     assertNull(PushConnect.mediaWord(null))
-    // The notice: its caption when tacky gave one, else the row's word, else "Message".
+    // The notice: its caption when tacky gave one, else the row's word, else "New message".
     val blank = notify("""{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":""}""")
     assertEquals("mira: Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.body)
     assertEquals("Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.text)
-    assertEquals("mira: Message", PushConnect.notice(blank, chats, emptyMap(), t0)!!.body)
+    assertEquals("mira: New message", PushConnect.notice(blank, chats, emptyMap(), t0)!!.body)
     assertEquals("the pond", PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"the pond"}"""), chats, emptyMap(), t0, "Picture")!!.body)
     // One this device cannot read (issue #271): said in the notice's own words, not libtacky's placeholder.
     val sealed = notify("""{"acc":"a","jid":"bob@example.org","nick":"bob","body":"[OMEMO] Message not encrypted for this device","unreadable":"not_for_us"}""")
@@ -463,5 +463,20 @@ class PushConnectTest {
   @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {
     // strict passphrase mode: no key kept (DeviceUnlockTest has the rest)
     assertNull(PushConnect.unlock(ctx))
+  }
+
+  @Test fun aNameNobodyVouchedForNeverTitlesANoticeAlone() {
+    fun title(row: JSONObject?, nick: String = "Mom") = PushConnect.notice(
+      JSONObject().put("acc", "ann@x").put("jid", "eve@y").put("body", "hi").put("nick", nick),
+      PushConnect.chats(JSONArray().apply { row?.let { put(it.put("jid", "eve@y")) } }), emptyMap(), 1L,
+    )!!.title
+    val named = { source: String, from: String -> JSONObject().put("name", "Mom").put("name_source", from).put("source", source) }
+    assertEquals("Mom (eve@y)", title(named("chat", "carried")))
+    assertEquals("Mom (eve@y)", title(named("chat", "pep")))
+    assertEquals("Mom", title(named("roster", "roster")))
+    assertEquals("Mom", title(named("roster", "pep")))
+    // Not listed: the nick is the sender's own word.
+    assertEquals("Mom (eve@y)", title(null))
+    assertEquals("eve@y", title(null, nick = ""))
   }
 }

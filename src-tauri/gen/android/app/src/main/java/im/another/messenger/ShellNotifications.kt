@@ -594,17 +594,20 @@ object ShellNotifications {
   /**
    * A reply that waited for a backend (NoticeActions.done): its "Sending:
    * …" line now says `line`. With no such line left, `append` adds `line`
-   * as a new one (a "Not sent" is still said), else nothing changes.
+   * as a new one (a "Not sent" is still said, on a notice of its own where
+   * the chat's is gone or sealed: ChatNotices.unsent), else nothing changes.
    */
   @Synchronized
-  fun settled(context: Context, rawKey: String, pending: String, line: String, append: Boolean) {
+  fun settled(context: Context, e: NoticeActions.Errand, line: String, append: Boolean) {
     if (!allowed(context)) return
     NoticeWords.install(context)
-    val key = ChatNotices.key(rawKey)
+    val key = ChatNotices.key(e.key)
     val now = clock()
     val shade = shade(context, now)
-    val prev = shade[key] ?: return
-    val n = ChatNotices.settled(prev, pending, line, now) ?: (if (append) ChatNotices.replied(prev, line, now) else null) ?: return
+    val prev = shade[key]
+    val n = ChatNotices.settled(prev, e.text, line, now) ?: (
+      if (append) ChatNotices.unsent(prev, key, e.acc, e.jid, e.title, line, NoticeWords.current.replyNotSent(), sealing || locked(context), now) else null
+    ) ?: return
     post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
   }
 

@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { chatLevel } from '../src/state/mute.js';
+import { chatLevel, mutes as chatMutes, pushMute } from '../src/state/mute.js';
+import { noticeChats } from '../src/state/notice-context.js';
+import { noticeKey } from '../src/push/notice.js';
 import { Store } from '../src/state/store.js';
 import { autoId } from '../src/state/tag-filter.js';
 import { DEFAULT_ID, parseWorkspaces, tags, WORKSPACES_KEY } from '../src/state/tags.js';
-import { workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
+import { workspaceMutes, WORKSPACE_MUTES_KEY, WORKSPACE_RAISED_KEY } from '../src/state/workspace-mutes.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { syncStore } from '../src/state/sync.js';
 import { waitUntil } from './timing.js';
@@ -239,6 +241,126 @@ describe("a workspace's notifications reach push as chat mutes", () => {
             expect(muted()).toBe(0);
         });
         expect(unmute).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('All messages of a window puts its rooms on every message (issue #306)', () => {
+    /** A room on mentions only (its default) in a window set to `notify`, and what the store says of it. */
+    async function garden(notify: '' | 'all' | 'none' | 'mentions' = 'all') {
+        const w = await world();
+        const { store } = w;
+        await tags(store).setEnabled(true);
+        const room = store.state.chats.find((c) => c.groupchat && c.room_state === 'joined' && !c.muted_until)!;
+        const row = () => store.state.chats.find((c) => c.jid === room.jid)!;
+        const mutes = workspaceMutes(store);
+        store.api.chatMentionsOnly(ACC, room.jid);
+        await waitUntil(() => chatLevel(row()) === 'mentions');
+        await waitUntil(() => syncStore(store).synced(ACC) && store.state.chatsListed.includes(ACC));
+        const all = vi.spyOn(store.api, 'chatNotifyAll');
+        const only = vi.spyOn(store.api, 'chatMentionsOnly');
+        const rec = await tags(store).save({ name: 'Garden', filter: { chats: [room.jid], color: 'grey', ...(notify ? { notify } : {}) } });
+        const set = (n: '' | 'all' | 'none' | 'mentions') => workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === rec.id)!, n);
+        const kept = () => syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_RAISED_KEY) ?? null;
+        /** Applied until nothing moves. */
+        const settle = async () => {
+            for (let i = 0; i < 6; i++) {
+                mutes.apply();
+                await new Promise((r) => setTimeout(r, 25));
+            }
+        };
+        return { ...w, room, row, level: () => chatLevel(row()), mutes, all, only, set, kept, settle };
+    }
+
+    it('raised once, told of everywhere alike, and back on mentions only with Default', async () => {
+        const g = await garden();
+        await g.settle();
+        expect(g.level()).toBe('all');
+        expect(g.all).toHaveBeenCalledTimes(1);
+        expect(g.kept()).toEqual({ [g.room.jid]: 'all' });
+        // The live notice, the locked page, the shells' and the worker's lists, the window's badge.
+        const quiet = () => [
+            chatMutes(g.store).silences(ACC, g.room.jid, false) || workspaces(g.store).silences(ACC, g.room.jid, false),
+            noticeChats(g.store)[noticeKey(ACC, g.room.jid.replace('?join', ''))]!.quiet !== 0,
+            pushMute(g.row()) !== null,
+        ];
+        expect(quiet()).toEqual([false, false, false]);
+        await g.set('');
+        await g.settle();
+        expect(g.level()).toBe('mentions');
+        expect(g.only).toHaveBeenCalledTimes(1);
+        expect(g.kept()).toBeNull();
+        expect(quiet()).toEqual([true, true, true]);
+    });
+
+    it('a room on every message of its own stays so when the window lets it go; a chat with a person is left alone', async () => {
+        const g = await garden('');
+        g.store.api.chatNotifyAll(ACC, g.room.jid);
+        await waitUntil(() => g.level() === 'all');
+        g.all.mockClear();
+        await g.set('all');
+        await g.settle();
+        await g.set('');
+        await g.settle();
+        expect(g.level()).toBe('all');
+        expect(g.all).not.toHaveBeenCalled();
+        expect(g.only).not.toHaveBeenCalled();
+        const pavel = g.store.state.chats.find((c) => !c.groupchat)!;
+        await tags(g.store).save({ name: 'People', filter: { chats: [pavel.jid], notify: 'all' } });
+        expect(g.mutes.wanted(pavel, ACC)).toBeUndefined();
+    });
+
+    it('a room the user muted, for good or for a time, or made quiet is not raised', async () => {
+        for (const by of ['off', 'for a time', 'quiet'] as const) {
+            const g = await garden('');
+            if (by === 'quiet') g.store.api.chatNotifyQuiet(ACC, g.room.jid);
+            else g.store.api.chatMute(ACC, g.room.jid, by === 'off' ? 'never' : 3600);
+            await waitUntil(() => g.level() === (by === 'quiet' ? 'quiet' : 'off'));
+            await g.set('all');
+            await g.settle();
+            expect(g.all).not.toHaveBeenCalled();
+            expect(g.level()).toBe(by === 'quiet' ? 'quiet' : 'off');
+            await g.set('');
+            await g.settle();
+            expect(g.only).not.toHaveBeenCalled();
+        }
+    });
+
+    it('set back on mentions only by the user while raised: theirs ("user"), until the window lets it go', async () => {
+        const g = await garden();
+        await g.settle();
+        chatMutes(g.store).mentionsOnly(ACC, g.room.jid);
+        await waitUntil(() => g.level() === 'mentions');
+        await g.settle();
+        expect(g.level()).toBe('mentions');
+        expect(g.kept()).toEqual({ [g.room.jid]: 'user' });
+        expect(g.all).toHaveBeenCalledTimes(1);
+        // Let go and asked again: a new choice of the window's.
+        await g.set('');
+        await g.settle();
+        await g.set('all');
+        await g.settle();
+        expect(g.level()).toBe('all');
+    });
+
+    it('from All to Off, to Mentions, to All and to Default: the room ends where it began', async () => {
+        const g = await garden();
+        await g.settle();
+        for (const [n, level] of [['none', 'off'], ['all', 'all'], ['mentions', 'mentions'], ['all', 'all'], ['none', 'off'], ['', 'mentions']] as const) {
+            await g.set(n);
+            await g.settle();
+            expect([n, g.level()]).toEqual([n, level]);
+        }
+        expect(g.kept()).toBeNull();
+        expect(syncStore(g.store).json(ACC, WORKSPACE_MUTES_KEY) ?? null).toBeNull();
+    });
+
+    it("waits for the store in step with the server, and keeps another device's word", async () => {
+        const g = await garden('');
+        syncStore(g.store).put(ACC, WORKSPACE_RAISED_KEY, { [g.room.jid]: 'user' });
+        await g.set('all');
+        await g.settle();
+        expect(g.all).not.toHaveBeenCalled();
+        expect(g.level()).toBe('mentions');
     });
 });
 

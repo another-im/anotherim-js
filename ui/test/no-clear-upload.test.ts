@@ -1,0 +1,217 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import type { InboundFrame } from '../src/protocol/frames.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import type { NoteMark } from '../src/state/uploads.js';
+import { drafts } from '../src/state/drafts.js';
+import { Store } from '../src/state/store.js';
+import { waitUntil } from './timing.js';
+
+/*
+ * No road that starts an upload puts a file of an encrypted chat on a server
+ * in the clear (review S8-1): the page's own PUT is OMEMO's (a slot that
+ * says `encrypt`); a Megolm chat's file goes by path, for libtacky to
+ * encrypt; a secret chat takes none. Every road against every kind, in a
+ * browser (the page uploads). What cannot go stays on its row, with words.
+ */
+
+/** What the page PUT, as text: the plaintext, or something else (its ciphertext). */
+const puts: string[] = [];
+let failPut = '';
+let holdPut = false;
+vi.mock('../src/protocol/http.js', async (orig) => ({
+    ...(await orig<typeof import('../src/protocol/http.js')>()),
+    httpPut: vi.fn(async (_url: string, body: Blob | ArrayBuffer, opts: { signal?: AbortSignal } = {}) => {
+        puts.push(new TextDecoder().decode(body instanceof Blob ? await body.arrayBuffer() : body));
+        if (holdPut)
+            await new Promise((_, no) => opts.signal?.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError')), { once: true }));
+        if (failPut) throw new Error(failPut);
+    }),
+}));
+vi.mock('../src/protocol/thumbs.js', async (orig) => ({ ...(await orig<typeof import('../src/protocol/thumbs.js')>()), wireVideoThumbnail: async () => null }));
+
+const WORDS = 'nobody else may read this';
+const PEER = 'pavel@another.im';
+const text = (name: string) => new File([WORDS], name, { type: 'text/plain' });
+const blob = (type: string) => new Blob([WORDS], { type });
+
+let running: Backend | null = null;
+afterEach(async () => {
+    puts.length = 0;
+    failPut = '';
+    holdPut = false;
+    vi.restoreAllMocks();
+    await running?.stop();
+    running = null;
+    localStorage.clear();
+});
+
+type Kind = 'plain' | 'OMEMO' | 'Megolm' | 'OTR' | 'Telegram secret';
+
+async function world() {
+    const transport = new MockTransport({ autoScript: false });
+    // What the backend says, and what a test has it say.
+    const wire = { hear: (_: InboundFrame) => {}, hold: null as ((f: InboundFrame) => boolean) | null };
+    const start = transport.start.bind(transport);
+    transport.start = (hear, ...rest) => {
+        wire.hear = hear;
+        return start((f) => {
+            if (!wire.hold?.(f)) hear(f);
+        }, ...rest);
+    };
+    const backend = new Backend(transport, { timeoutMs: 4000 });
+    running = backend;
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const sent: Array<Record<string, unknown>> = [];
+    const send = transport.send.bind(transport);
+    transport.send = (f) => {
+        if (f[0] === 'message' && (f[1] === 'send_file' || f[1] === 'send_album')) sent.push((f[2] ?? {}) as Record<string, unknown>);
+        send(f);
+    };
+    const acc = store.state.activeAccount;
+    await store.openChat(PEER);
+    /** The chat turned to `kind`: the slot's word (libtacky's) and the row's. */
+    const turn = async (kind: Kind) => {
+        await backend.request('omemo', 'set_enabled', { acc, jid: PEER, value: kind === 'OMEMO' ? 1 : 0 });
+        expect(!!(await store.api.messageUploadEncrypt(acc, PEER))).toBe(kind === 'OMEMO');
+        const row = store.state.chats.find((c) => c.jid === PEER)!;
+        const over: Partial<ChatEntry> =
+            kind === 'Megolm' ? ({ matrix: { encrypted: true } } as Partial<ChatEntry>) : kind === 'OTR' ? { kind: 'secret' } : kind === 'Telegram secret' ? { kind: 'mtproto' } : {};
+        wire.hear(['event', 'chatlist', 'Item', { acc, item: { ...row, ...over } }] as never);
+        await waitUntil(() => {
+            const now = store.state.chats.find((c) => c.jid === PEER)!;
+            return now.kind === over.kind || !!now.matrix === !!over.matrix;
+        });
+    };
+    return { store, wire, transport, backend, acc, turn, sent };
+}
+
+type World = Awaited<ReturnType<typeof world>>;
+const settle = () => new Promise((r) => setTimeout(r, 150));
+
+/** Every road that starts an upload: the file or note on it, sent in a chat of `kind`. */
+const ROADS: Record<string, (w: World, kind: Kind) => Promise<void>> = {
+    'a file': async (w, kind) => {
+        await w.turn(kind);
+        w.store.sendFile([text('a.txt')]);
+    },
+    'a voice note': async (w, kind) => {
+        await w.turn(kind);
+        w.store.sendVoice(blob('audio/webm'), 1200);
+    },
+    'a video note': async (w, kind) => {
+        await w.turn(kind);
+        w.store.sendVideoNote(blob('video/webm'), 1200, 240);
+    },
+    'an album': async (w, kind) => {
+        await w.turn(kind);
+        w.store.sendAlbum([text('a.txt'), text('b.txt')], 'two');
+    },
+    'a file put up from the tray': async (w, kind) => {
+        await w.turn(kind);
+        const d = drafts(w.store);
+        const file = text('tray.txt');
+        d.attach(w.acc, PEER, [file]);
+        await settle();
+        w.store.sendFile([file]);
+    },
+    'Retry of a note that failed before the chat was encrypted': async (w, kind) => {
+        await w.turn('plain');
+        failPut = 'http 500';
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await waitUntil(() => w.store.state.uploads.some((u) => u.error));
+        puts.length = 0;
+        failPut = '';
+        await w.turn(kind);
+        w.store.retryUpload(w.store.state.uploads.at(-1)!.id);
+    },
+    'Restart of a file that stalled': async (w, kind) => {
+        await w.turn('plain');
+        holdPut = true;
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await waitUntil(() => puts.length === 1);
+        puts.length = 0;
+        holdPut = false;
+        await w.turn(kind);
+        w.store.restartUpload(w.store.state.uploads.at(-1)!.id);
+    },
+    'the upload a direct transfer fell back to': async (w, kind) => {
+        await w.turn('plain');
+        vi.spyOn(w.store.api, 'messageP2pTarget').mockResolvedValue('pavel@another.im/phone' as never);
+        // The backend asks for the upload only once the chat has turned.
+        let needed: InboundFrame | null = null;
+        w.wire.hold = (f) => (/UploadNeeded/.test(JSON.stringify(f)) ? ((needed = f), true) : false);
+        w.store.sendFile([text('direct.txt')]);
+        await waitUntil(() => needed !== null);
+        w.sent.length = 0;
+        await w.turn(kind);
+        w.wire.hear(needed!);
+    },
+};
+
+describe('no upload of an encrypted chat in the clear, by any road (S8-1)', () => {
+    for (const kind of ['OMEMO', 'Megolm', 'OTR', 'Telegram secret'] as const)
+        for (const [road, go] of Object.entries(ROADS))
+            it(`${kind}: ${road}`, async () => {
+                const w = await world();
+                const toast = vi.spyOn(w.store.ui, 'toast');
+                await go(w, kind);
+                await settle();
+                expect(puts.filter((p) => p.includes(WORDS))).toEqual([]);
+                if (kind === 'OMEMO') expect(puts.length).toBeGreaterThan(0);
+                else expect(puts).toEqual([]);
+                if (road === 'the upload a direct transfer fell back to') {
+                    if (kind !== 'OMEMO') expect(toast).toHaveBeenCalled();
+                    return;
+                }
+                if (kind === 'Megolm') {
+                    // By its path, which libtacky encrypts; a note still a note.
+                    expect(w.sent).toHaveLength(1);
+                    expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
+                    const want: Partial<NoteMark> | null = /note/.test(road) || /Restart/.test(road) ? { kind: road.includes('video') ? 'video_note' : 'voice' } : null;
+                    if (want) expect(w.sent[0]).toMatchObject(want);
+                }
+                if (kind === 'OTR' || kind === 'Telegram secret') {
+                    // Refused in words; what was recorded is kept on its row.
+                    expect(w.sent).toEqual([]);
+                    const row = w.store.state.uploads.at(-1);
+                    if (/note|Restart/.test(road)) expect(row?.error).toBe('A secret chat carries text only.');
+                    else expect(toast).toHaveBeenCalledWith('A secret chat carries text only.', 5000);
+                }
+            });
+
+    it('a chat in the clear still sends its note as it did', async () => {
+        const w = await world();
+        await ROADS['a voice note']!(w, 'plain');
+        await waitUntil(() => w.sent.length === 1);
+        expect(puts).toEqual([WORDS]);
+        expect(w.sent[0]).toMatchObject({ kind: 'voice' });
+    });
+
+    it('a Megolm chat where the backend takes no path: the note stays on its row, with words, nothing put up', async () => {
+        const w = await world();
+        await w.turn('Megolm');
+        Object.defineProperty(w.backend, 'files', { value: undefined, configurable: true });
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+        expect(puts).toEqual([]);
+        expect(w.store.state.uploads.at(-1)!.error).toBe('Could not encrypt');
+    });
+
+    it('a send_file the backend refuses after the upload leaves the note on its row, with the reason', async () => {
+        const w = await world();
+        await w.turn('OMEMO');
+        const send = w.transport.send.bind(w.transport);
+        w.transport.send = (f) => {
+            if (f[0] === 'message' && f[1] === 'send_file' && f[3] !== undefined) queueMicrotask(() => w.wire.hear(['error', f[3]!, 'send_file: not now']));
+            else send(f);
+        };
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+        expect(w.store.state.uploads.at(-1)!.error).toMatch(/not now/i);
+    });
+});

@@ -67,8 +67,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         CallsShell.current()?.let { calls -> calls.onMain { calls.coordinator.backendGone() } }
         fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       }
+    } finally {
+      // Whatever the end threw: left set, every later run would only be put off.
+      running = false
     }
-    running = false
     Log.i(PushServiceImpl.TAG, "connect-on-push: run ended after ${System.currentTimeMillis() - started} ms")
     followUp(ctx)
     return Result.success()

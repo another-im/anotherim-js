@@ -316,4 +316,17 @@ class CallAudioTest {
     audio.ownerChanged()
     assertFalse(audio.active)
   }
+
+  @Test fun theModeTakenBeforeTelecomHadTheCallIsGivenBackAtItsEnd() {
+    val audio = CallAudio(app)
+    val router = Router().apply { owning = false }
+    audio.router = router
+    audio.begin()
+    assertEquals(AudioManager.MODE_IN_COMMUNICATION, am.mode)
+    router.owning = true
+    audio.ownerChanged()
+    // Hung up from a headset: over with Telecom still the owner.
+    audio.end()
+    assertEquals(AudioManager.MODE_NORMAL, am.mode)
+  }
 }

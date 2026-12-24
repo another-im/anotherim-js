@@ -407,4 +407,51 @@ class SystemCallsTest {
     r.telecom.taken[key]!!.ready()
     assertEquals(emptyList<String>(), r.ready)
   }
+
+  @Test fun aCellularCallAnsweredWhileOursConnectsHoldsItAsItComesUp() {
+    val r = Rig()
+    r.coordinator.backendEvent("Outgoing", acc, "o1", bob, false)
+    val t = r.telecom.taken[key]!!
+    t.ready()
+    t.events.hold(true)
+    assertEquals(emptyList<String>(), r.backend.take())
+    r.telecom.take()
+    r.coordinator.backendEvent("Active", acc, "o1", bob, false)
+    assertEquals(listOf("hold o1 true"), r.backend.take())
+    assertEquals("not made active over the cellular call", emptyList<String>(), r.telecom.take())
+    t.events.hold(false)
+    assertEquals(listOf("hold o1 false"), r.backend.take())
+  }
+
+  @Test fun muteOnAPushsAnsweredCallHoldsOnceItsProposeComes() {
+    val r = Rig()
+    r.coordinator.pushRinging(acc, bob)
+    r.coordinator.answer(key)
+    r.coordinator.setMuted(true)
+    assertTrue(r.coordinator.muted)
+    r.backend.take()
+    // No backend took the word before: said again as it answers the call.
+    r.coordinator.backendEvent("Incoming", acc, "i1", bob, false)
+    assertEquals(listOf("accept i1", "mute true"), r.backend.take())
+  }
+
+  @Test fun theRouteAskedOnThePagesThreadWhileCallsComeAndGo() {
+    val r = Rig()
+    val until = System.nanoTime() + 500_000_000L
+    var failed: Throwable? = null
+    val page = Thread {
+      try {
+        while (System.nanoTime() < until) r.system.routes()
+      } catch (e: Throwable) {
+        failed = e
+      }
+    }
+    page.start()
+    while (System.nanoTime() < until) {
+      for (i in 0 until 20) r.system.added("k$i", acc, bob, video = false, incoming = false)
+      for (i in 0 until 20) r.system.ended("k$i", EndCause.LOCAL)
+    }
+    page.join()
+    assertEquals(null, failed)
+  }
 }

@@ -300,6 +300,22 @@ pub async fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(
     }
 }
 
+/// The asking page window is in a group or voice call (`on`), or in none:
+/// those have no window of their own, and the computer is kept awake for
+/// them as for one that has. A page just loaded says none.
+#[tauri::command]
+pub async fn call_group(window: WebviewWindow, on: bool) -> Result<(), String> {
+    from_page(&window)?;
+    group_call(window.label(), on);
+    Ok(())
+}
+
+/// [`call_group`], and a page window gone.
+pub(crate) fn group_call(label: &str, on: bool) {
+    CALLS.group(label, on);
+    keep_awake();
+}
+
 #[cfg(mobile)]
 const MOBILE: &str = "the call is a screen here";
 
@@ -308,14 +324,16 @@ const MOBILE: &str = "the call is a screen here";
 /// idle display sleep disabled, user-initiated (no idle system sleep, no
 /// App Nap) and latency-critical, as FaceTime and Zoom hold one. The shell
 /// does not know whether a call is audio or video, so a voice call keeps
-/// the display on too. On Linux the portal's Inhibit (inhibit.rs) is held
-/// beside it by `desk::awake`; Windows has `awake_win` below.
+/// the display on too. On Linux the portal's Inhibit (inhibit.rs);
+/// Windows has `awake_win` below.
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn keep_awake() {
     #[cfg(target_os = "macos")]
-    awake::sync(CALLS.labels().len());
+    awake::sync(CALLS.calls());
     #[cfg(target_os = "windows")]
-    awake_win::sync(CALLS.labels().len());
+    awake_win::sync(CALLS.calls());
+    #[cfg(all(desktop, unix, not(target_os = "macos")))]
+    crate::inhibit::calls(CALLS.calls());
 }
 
 /// Windows: `SetThreadExecutionState` (`call_windows::execution_state`)
@@ -578,7 +596,6 @@ mod desk {
                 // A finger moves it, the tile as the window, and resizes it
                 // only from its edges (Linux).
                 crate::window_frame::touch_window(&window);
-                awake(CALLS.labels().len());
                 show(&window, showing);
                 Ok(label)
             }
@@ -841,22 +858,11 @@ mod desk {
         CALLS.with(label, |e| e.frame = Some(frame));
     }
 
-    /// The desktop kept from idling and suspending while there are call
-    /// windows (inhibit.rs, Linux); macOS and Windows hold theirs in
-    /// `keep_awake`.
-    fn awake(calls: usize) {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        crate::inhibit::calls(calls);
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        let _ = calls;
-    }
-
     /// A call window is gone: what it kept is written down, and its call hung
     /// up when nobody let it go (its page never came up, the app quitting).
     pub(super) fn gone(app: &AppHandle, label: &str) {
         let Some((e, hang)) = CALLS.gone(label) else { return };
         super::keep_awake();
-        awake(CALLS.labels().len());
         if let Some(frame) = e.frame {
             keep(app, |k| k.frame = Some(frame));
         }
