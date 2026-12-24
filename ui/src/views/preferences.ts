@@ -122,6 +122,7 @@ import './device-test.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import './sheets/log-view.js';
+import './sheets/log-report.js';
 import { errorText } from '../state/observable.js';
 import { shownJid } from '../protocol/jid.js';
 import { chatlistView } from '../state/chatlist-view.js';
@@ -3488,8 +3489,20 @@ export class AimPreferences extends LitElement {
             <span class="trail buttons">
                 <button type="button" class="btn btn--quiet log-open" @click=${() => void this.#openLog(path)}>${t('Open')}</button>
                 <button type="button" class="btn btn--quiet log-send" @click=${() => void this.#sendLog(path)}>${t('Send')}</button>
+                <button type="button" class="btn btn--quiet log-report" @click=${() => this.#openReport(path)}>${t('Anonymous report')}</button>
             </span>
         </div>`;
+    }
+
+    /** The log with nobody in it, looked at and then sent (sheets/log-report.ts). */
+    #openReport(path: string) {
+        const foot = this.#build();
+        const commit = (details: readonly string[]) => details[0] ?? '';
+        const [, ...runtime] = foot.appDetails.slice(0, foot.appDetails.length - __UI_LIBRARIES__.length);
+        this.store.ui.open('log-report', {
+            path,
+            build: [`anotherim-js ${foot.appVersion} (${foot.pkg}), ${commit(foot.appDetails)}`, `libtacky ${foot.tackyVersion} (${foot.target}), ${commit(foot.tackyDetails)}`, ...runtime],
+        });
     }
 
     /** The log as a file to hand on: the end the backend reads back (`log.read`, up to 2 MB), named as today's. */

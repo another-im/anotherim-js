@@ -325,13 +325,19 @@ describe('the log, where the backend has a file', () => {
         const { dailyLogName } = await import('../src/state/log-days.js');
         expect(calls(r, 'log', 'set_file').at(-1)!.a).toMatchObject({ path: `/mock/cache/libtacky/${dailyLogName()}` });
         expect(root.querySelector('.log-path')!.textContent).toBe(`/mock/cache/libtacky/${dailyLogName()}`);
-        expect([...root.querySelectorAll('.log-file .trail button')].map((b) => b.textContent!.trim())).toEqual(['Open', 'Send']);
+        expect([...root.querySelectorAll('.log-file .trail button')].map((b) => b.textContent!.trim())).toEqual(['Open', 'Send', 'Anonymous report']);
         root.querySelector<HTMLButtonElement>('.log-send')!.click();
         await until(() => r.store.ui.state.sheets.some((x) => x.kind === 'share-to'));
         const share = r.store.ui.state.sheets.find((x) => x.kind === 'share-to')!;
         const files = share.props.files as File[];
         expect(files.map((f) => f.name)).toEqual([dailyLogName()]);
         expect(await files[0]!.text()).toBe('one\ntwo\n');
+        // The report opens with the build's lines, which name no one.
+        root.querySelector<HTMLButtonElement>('.log-report')!.click();
+        const report = r.store.ui.state.sheets.find((x) => x.kind === 'log-report')!;
+        expect(report.props.path).toBe(`/mock/cache/libtacky/${dailyLogName()}`);
+        expect((report.props.build as string[])[0]).toMatch(/^anotherim-js \d\S* \(\w+\), commit /);
+        expect((report.props.build as string[])[1]).toMatch(/^libtacky .+, commit /);
         await r.stop();
     });
 });

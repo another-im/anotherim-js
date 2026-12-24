@@ -3745,5 +3745,21 @@
   "Discard changes?": "¿Descartar los cambios?",
   "Discard": "Descartar",
   "Not enough free space on the device.": "No hay suficiente espacio libre en el dispositivo.",
-  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí."
+  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí.",
+  "Anonymous report": "Informe anónimo",
+  "Last hour": "Última hora",
+  "Last day": "Último día",
+  "All days": "Todos los días",
+  "The report names nobody, but the chat sees who sent it.": "El informe no nombra a nadie, pero el chat ve quién lo envía.",
+  "{n} line": {
+    "one": "{n} línea",
+    "many": "{n} líneas",
+    "other": "{n} líneas"
+  },
+  "Delete {n} line": {
+    "one": "Eliminar {n} línea",
+    "many": "Eliminar {n} líneas",
+    "other": "Eliminar {n} líneas"
+  },
+  "Send…": "Enviar…"
 }

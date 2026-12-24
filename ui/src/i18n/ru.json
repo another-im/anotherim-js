@@ -3866,5 +3866,23 @@
   "Discard changes?": "Сбросить изменения?",
   "Discard": "Сбросить",
   "Not enough free space on the device.": "Недостаточно свободного места на устройстве.",
-  "No permission to write the file there.": "Нет разрешения записать туда файл."
+  "No permission to write the file there.": "Нет разрешения записать туда файл.",
+  "Anonymous report": "Анонимный отчёт",
+  "Last hour": "Последний час",
+  "Last day": "Последние сутки",
+  "All days": "Все дни",
+  "The report names nobody, but the chat sees who sent it.": "В отчёте нет имён, но чат видит, кто его отправил.",
+  "{n} line": {
+    "one": "{n} строка",
+    "few": "{n} строки",
+    "many": "{n} строк",
+    "other": "{n} строки"
+  },
+  "Delete {n} line": {
+    "one": "Удалить {n} строку",
+    "few": "Удалить {n} строки",
+    "many": "Удалить {n} строк",
+    "other": "Удалить {n} строки"
+  },
+  "Send…": "Отправить…"
 }

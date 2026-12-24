@@ -294,6 +294,8 @@ export class AimRoomSheet extends LitElement {
     @property({ type: String }) mode: RoomMode = 'join';
     /** What to start from: a link handed in (Join), a name (Create). */
     @property({ type: String }) prefill = '';
+    /** Join: called with the room joined and its chat's address in place of opening the chat (a file waits for it). */
+    @property({ attribute: false }) onJoined: ((acc: string, jid: string) => void) | null = null;
 
     @state() private account = '';
     @state() private advanced = false;
@@ -948,6 +950,7 @@ export class AimRoomSheet extends LitElement {
         if (r.ok) {
             this.#close();
             await mux(this.store).openChannel(this.account, room);
+            this.onJoined?.(this.account, `${room}?join`);
         } else if (r.knocked) this.sent = true;
         // A nick whose characters the server refuses is told in those words (state/nick-chars.ts).
         else this.error = isNickCharsRefusal('', r.error) ? nickCharsRefusal(this.nick.trim() || this.found.defaultNick) : r.error;
@@ -980,7 +983,11 @@ export class AimRoomSheet extends LitElement {
                     else store.ui.toast(t('Could not join {room}: {why}', { room: jid, why: joinErrorText(err) }), 5000);
                 });
         } else chatActions(store).joinRoom(acc, jid, nick, password);
-        if (row?.room_state === 'joined') return this.#close();
+        if (row?.room_state === 'joined') {
+            this.#close();
+            this.onJoined?.(acc, row.jid);
+            return;
+        }
         // The first answer decides: in, or anything but a password, and the room's chat tells the rest.
         this.joining = jid;
         this.passwordError = false;
@@ -991,7 +998,8 @@ export class AimRoomSheet extends LitElement {
     /** The join is the room's chat's now: the sheet goes, the chat opens. */
     #joined(jid: string) {
         this.#close();
-        void this.store.openChat(`${jid}?join`, this.account);
+        if (this.onJoined) this.onJoined(this.account, `${jid}?join`);
+        else void this.store.openChat(`${jid}?join`, this.account);
     }
 
     #joinAnswered(args: Record<string, unknown>) {
@@ -1268,7 +1276,7 @@ export class AimRoomSheet extends LitElement {
 const open = (mode: RoomMode) => (props: Record<string, unknown>, { store }: { store: Store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const prefill = String(props.link ?? props.name ?? '');
-    return html`<aim-room-sheet .store=${store} .acc=${acc} .mode=${mode} .prefill=${prefill}></aim-room-sheet>`;
+    return html`<aim-room-sheet .store=${store} .acc=${acc} .mode=${mode} .prefill=${prefill} .onJoined=${typeof props.onJoined === 'function' ? (props.onJoined as (acc: string, jid: string) => void) : null}></aim-room-sheet>`;
 };
 registerDialog('join-room', { surfaces: ['modal'], width: '440px' }, open('join'));
 registerDialog('create-room', { surfaces: ['modal'], width: '440px' }, open('create'));

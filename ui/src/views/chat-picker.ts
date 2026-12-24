@@ -5,8 +5,8 @@ import { t, tn } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { AddressResolver, gateways, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
-import { isActive } from '../state/chat-actions.js';
-import { bookmarks, openRoom } from '../state/bookmarks.js';
+import { inRoom, isActive } from '../state/chat-actions.js';
+import { bookmarks, openRoom, roomRow } from '../state/bookmarks.js';
 import { isPm } from '../state/muc-pm.js';
 import { isSelfChat, selfEntry, selfMark, selfTitle } from '../state/self-chat.js';
 import { registerDialog } from './sheets/registry.js';
@@ -298,6 +298,8 @@ export class AimChatPicker extends LitElement {
     @property({ type: String }) preselect = '';
     /** Share: files of the page's own (Settings' log, Send) rather than the shell's share; nothing to drop if no chat is picked. */
     @property({ attribute: false }) attach: File[] = [];
+    /** Share: a room that stands first in the list, joined or not (the developers', for a report). */
+    @property({ type: String }) first = '';
     #shared = false;
 
     /** The account whose chats are listed. */
@@ -457,7 +459,22 @@ export class AimChatPicker extends LitElement {
                 presence: null,
             });
         }
+        if (this.first && this.mode === 'share') {
+            const row = roomRow(this.store, acc, this.first);
+            out.unshift({
+                acc,
+                jid: row?.jid ?? this.first,
+                name: row?.name || shortJid(this.first),
+                sub: t('Room'),
+                groupchat: true,
+                self: false,
+                section: 'chats',
+                disabled: false,
+                presence: null,
+            });
+        }
         for (const c of rest) {
+            if (this.first && this.mode === 'share' && roomOf(c.jid) === this.first) continue;
             out.push({
                 acc,
                 jid: c.jid,
@@ -1055,6 +1072,14 @@ export class AimChatPicker extends LitElement {
         if (!c || this.starting) return;
         if (c.kind === 'row' && this.mode === 'share') {
             this.#shared = true;
+            const room = this.first && roomOf(c.jid) === this.first ? roomRow(this.store, c.acc, this.first) : undefined;
+            // Not in it yet: the join sheet, the files into its chat once it is joined there.
+            if (this.first && roomOf(c.jid) === this.first && !(room && inRoom(room))) {
+                const { store, attach } = this;
+                this.#close();
+                store.ui.open('join-room', { acc: c.acc, link: this.first, onJoined: (acc: string, jid: string) => void shareInto(store, acc, jid, attach) });
+                return;
+            }
             if (this.attach.length) void this.#attachTo(c.acc, c.jid);
             else void shareIn(this.store)?.pick(this.share, c.acc, c.jid);
             this.#close();
@@ -1212,6 +1237,7 @@ registerDialog(
             .store=${store}
             .share=${String(props.id ?? '')}
             .attach=${Array.isArray(props.files) ? (props.files as unknown[]).filter((f): f is File => f instanceof File) : []}
+            .first=${String(props.first ?? '')}
             .acc=${String(props.acc ?? '')}
             .preselect=${String(props.jid ?? '')}
         ></aim-chat-picker>`,

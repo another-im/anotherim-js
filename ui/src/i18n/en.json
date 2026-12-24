@@ -146,6 +146,7 @@
   "All accounts in one encrypted file": "",
   "All channels": "",
   "All chats": "",
+  "All days": "",
   "All messages": "",
   "All notices": "",
   "All pinned messages": "",
@@ -181,6 +182,7 @@
   "Android Keystore, with your screen lock": "",
   "Animals & nature": "",
   "Announcements: moderators write": "",
+  "Anonymous report": "",
   "Another account": "",
   "Another broker…": "",
   "Another network": "",
@@ -631,6 +633,10 @@
   "Delete {n} file locally?": {
     "one": "Delete {n} file locally?",
     "other": "Delete {n} files locally?"
+  },
+  "Delete {n} line": {
+    "one": "Delete {n} line",
+    "other": "Delete {n} lines"
   },
   "Delete {n} message locally?": {
     "one": "Delete {n} message locally?",
@@ -1102,6 +1108,8 @@
   "Language, tray, autostart": "",
   "Larger files wait for a tap": "",
   "Largest size for auto-download": "",
+  "Last day": "",
+  "Last hour": "",
   "Last reply just now": "",
   "Last reply on {date}": "",
   "Last reply {n} day ago": {
@@ -2080,6 +2088,7 @@
   "Sending a link shows the site your IP": "",
   "Sending a message": "",
   "Sending as {account}": "",
+  "Send…": "",
   "Sent": "",
   "Sent and Received are both off.": "",
   "Sent by you": "",
@@ -2452,6 +2461,7 @@
   "The proxy was refused": "",
   "The push app was removed; Google push now.": "",
   "The question is too long: {n} characters at most.": "",
+  "The report names nobody, but the chat sees who sent it.": "",
   "The request was answered on another of your devices.": "",
   "The room archives its messages, for newcomers and your other devices.": "",
   "The room did not let you in.": "",
@@ -3416,6 +3426,10 @@
   "{n} key verified": {
     "one": "{n} key verified",
     "other": "{n} keys verified"
+  },
+  "{n} line": {
+    "one": "{n} line",
+    "other": "{n} lines"
   },
   "{n} link": {
     "one": "{n} link",
