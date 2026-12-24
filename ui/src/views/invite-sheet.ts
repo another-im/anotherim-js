@@ -266,7 +266,7 @@ export class AimInviteSheet extends LitElement {
     /** Whose the Delta Chat invite in the field is, then how its exchange stands, or why it was refused. */
     #received() {
         const inv = this.pasted ? parseMailInvite(this.pasted) : null;
-        const j = this.joined ? mailChats(this.store).newest(this.acc, 'joiner') : null;
+        const j = this.joined ? mailChats(this.store).begun(this.acc, this.joined) : null;
         return html`${inv && !this.joined ? html`<p class="caption from">${inv.group ? t('The group {group}, from {address}', { group: inv.group, address: inv.addr }) : t('From {name}, {address}', { name: inv.name || inv.addr, address: inv.addr })}</p>` : nothing}
             ${this.joinError ? html`<p class="error join-error" role="alert">${this.joinError}</p>` : nothing} ${j ? this.#step(j) : nothing}`;
     }

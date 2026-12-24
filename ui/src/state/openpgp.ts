@@ -220,6 +220,14 @@ export class OpenPgp extends Observable {
     setOn(acc: string, module: KeyedModule, on: boolean): void {
         this.#store.api.wire.setting.set({ acc, key: SWITCH[module], value: on ? '1' : '0' });
         this.#switched(acc, module, on);
+        // A setting is told, not asked: what libtacky holds after it is read, and the switch says that.
+        this.#store.api.wire.setting.get({ acc, key: SWITCH[module] }).then(
+            (v) => {
+                const held = wireStr(v) === '1';
+                if (this.#on.get(acc)?.[module] === on && held !== on) this.#switched(acc, module, held);
+            },
+            () => undefined,
+        );
     }
 
     #readSwitches(acc: string): void {

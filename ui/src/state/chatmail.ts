@@ -352,6 +352,14 @@ export class MailChats extends Observable {
         this.changed();
     }
 
+    /** The exchange an invite used here began: its contact's, or for a group's the inviter's that names the group. */
+    begun(acc: string, joined: string): MailJoin | null {
+        const own = this.joining(acc, joined);
+        if (own) return own;
+        const j = this.newest(acc, 'joiner');
+        return j?.group ? j : null;
+    }
+
     /** The exchange with a contact that is not over, or just ended. */
     joining(acc: string, jid: string): MailJoin | null {
         return this.#joins.get(accChatKey(acc, jid)) ?? null;

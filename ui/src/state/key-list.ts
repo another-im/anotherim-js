@@ -94,8 +94,21 @@ export class SealedKeys extends Observable implements KeyList {
     ) {
         super();
         this.#store = store;
+    }
+
+    /** Followed only while a view follows this list: one is kept for every chat opened. */
+    #off: (() => void) | undefined;
+
+    override subscribe(fn: () => void): () => void {
+        const drop = super.subscribe(fn);
         // Tells of OpenPGP's changes too.
-        mailChats(store).subscribe(() => this.changed());
+        this.#off ??= mailChats(this.#store).subscribe(() => this.changed());
+        return () => {
+            drop();
+            if (this.watched) return;
+            this.#off?.();
+            this.#off = undefined;
+        };
     }
 
     get ownLabel(): string {

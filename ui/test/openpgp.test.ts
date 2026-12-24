@@ -6,6 +6,7 @@ import { applyScreenProtect } from '../src/state/screen-protect.js';
 import { MockRefusal } from '../src/protocol/mock/handlers.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
+import { mailChats } from '../src/state/chatmail.js';
 import { pgpRows, sealedKeys } from '../src/state/key-list.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
 import type { Store } from '../src/state/store.js';
@@ -242,6 +243,27 @@ describe('the switch and the key, in our own keys window', () => {
         await until(() => q('aim-trust-list.pgp'));
         expect(openPgp(store).status(ANN)).toMatchObject({ fpr: PGP_OWN, state: 'ready' });
         expect(q('.pgp-error')).toBeNull();
+    });
+
+    it('a switch libtacky did not take goes back to what it holds', async () => {
+        const { store, q } = await own();
+        vi.spyOn(store.api.wire.setting, 'set').mockImplementation(() => undefined);
+        q('.openpgp-enabled')!.click();
+        await until(() => q('.openpgp-enabled')!.getAttribute('aria-checked') === 'false' && !openPgp(store).on(ANN, 'openpgp'));
+    });
+
+    it('a list of keys nobody looks at follows nothing', async () => {
+        const { store } = await world({ openpgp: true });
+        const from = vi.spyOn(mailChats(store), 'subscribe');
+        const list = sealedKeys(store, ANN, 'someone@example.org');
+        expect(from).not.toHaveBeenCalled();
+        const [a, b] = [list.subscribe(() => undefined), list.subscribe(() => undefined)];
+        expect(from).toHaveBeenCalledTimes(1);
+        a();
+        b();
+        list.subscribe(() => undefined)();
+        // Let go with the last one, taken up again with the next.
+        expect(from).toHaveBeenCalledTimes(2);
     });
 
     it('told only as a key is to be made that another device has one, it keeps asking for the code: no "Make a key"', async () => {
