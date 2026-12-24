@@ -2050,6 +2050,8 @@ export type { MediaEngine };
  * which is why the renderer is one component (`views/data-form.ts`).
  */
 export interface DataForm {
+    /** Made from a service's legacy fields (XEP-0077 without a data form): libtacky answers the form by it, so it goes back with it. */
+    legacy?: boolean;
     /** `form` (questions), `result` (an answer, read-only), `submit`, `cancel`; absent reads as `form`. */
     type?: string;
     title?: string;

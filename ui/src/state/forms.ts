@@ -11,6 +11,8 @@ import { fieldTrue } from '../protocol/coerce.js';
  * round trip.
  */
 export interface WireForm {
+    /** Made from a service's legacy fields: `gateway register` answers by it (libtacky 1.5), so it goes back as it came. */
+    legacy?: boolean;
     type?: string;
     title?: string;
     instructions?: string;
