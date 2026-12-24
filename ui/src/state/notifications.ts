@@ -1396,6 +1396,7 @@ export class TauriNotifier implements Notifier {
             ...(silent ? { silent: true } : {}),
             ...reply,
             ...(a.sound && !silent ? { sound: a.sound } : {}),
+            ...(a.acc && a.jid ? { acc: a.acc, jid: a.jid } : {}),
             ...(a.row ? { row: a.row, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
             ...(a.ids?.length ? { ids: a.ids } : {}),
         }).then((v) => {

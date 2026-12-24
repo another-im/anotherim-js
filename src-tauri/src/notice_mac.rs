@@ -39,6 +39,11 @@ pub const ACTION_DISMISS: &str = "com.apple.UNNotificationDismissActionIdentifie
 /// The userInfo keys: the chat's key and the message's id (Message.id).
 pub const INFO_KEY: &str = "key";
 pub const INFO_ROW: &str = "row";
+/// And the account and the chat as libtacky knows them (a room with its
+/// `?join`): the key has them lower-cased and a room bare, which is where a
+/// 1:1 message goes ([target]).
+pub const INFO_ACC: &str = "acc";
+pub const INFO_CHAT: &str = "chat";
 
 /// The identifier's prefix; a key's two parts follow, space-separated.
 const ID_PREFIX: &str = "chat ";
@@ -49,6 +54,27 @@ const SEP: char = '\u{1f}';
 /// A chat key's account and chat; None for a key without the separator.
 pub fn parts(key: &str) -> Option<(&str, &str)> {
     key.split_once(SEP)
+}
+
+/// Where a Reply or a Mark as read of a notice goes: the account and the
+/// chat it was posted with. A notice without them (an earlier version's,
+/// left in Notification Center) has only its key, which does not tell a
+/// room from a person: `room` is what the page says of that chat, and with
+/// nothing said there is no target, never a 1:1 message to a room.
+pub fn target(key: &str, acc: &str, chat: &str, room: Option<bool>) -> Option<(String, String)> {
+    if !acc.is_empty() && !chat.is_empty() {
+        return Some((acc.to_owned(), chat.to_owned()));
+    }
+    let (acc, jid) = parts(key).filter(|(a, j)| !a.is_empty() && !j.is_empty())?;
+    match room? {
+        true => Some((acc.to_owned(), format!("{jid}?join"))),
+        false => Some((acc.to_owned(), jid.to_owned())),
+    }
+}
+
+/// Whether libtacky names this chat as a room.
+fn is_room(jid: &str) -> bool {
+    jid.ends_with("?join")
 }
 
 /// The notification request's identifier for a chat key: "chat ACC JID".
@@ -221,6 +247,8 @@ pub fn shell_posts(hidden: bool, context: bool, throttled: bool, chat: Option<&C
         Some(c) if c.quiet >= 2 => false,
         Some(c) if c.quiet == 1 => a.mention,
         // A room the page did not list: its default is mentions only.
+        None if is_room(&a.jid) => a.mention,
+        // A room's private message.
         None if a.jid.contains('/') => false,
         _ => true,
     }
@@ -236,7 +264,7 @@ fn local(jid: &str) -> &str {
 /// (state/notifications.ts `onNotify`): the chat's name over the message, a
 /// room's with the sender's nick leading the words.
 pub fn words_for(chat: Option<&Chat>, a: &Arrival) -> (String, String) {
-    let room = chat.is_some_and(|c| c.room);
+    let room = chat.is_some_and(|c| c.room) || is_room(&a.jid);
     let name = chat.map(|c| c.name.trim()).filter(|n| !n.is_empty());
     let title = match name {
         Some(n) => n.to_owned(),
@@ -276,6 +304,27 @@ mod tests {
         let summary = "another.im\u{1f}summary";
         assert_eq!(key_of(&identifier(summary)).as_deref(), Some(summary));
         assert_eq!(key_of("not ours"), None);
+    }
+
+    #[test]
+    fn a_reply_goes_where_the_notice_came_from() {
+        let key = "ann@example.org\u{1f}tea@conf.example.org";
+        let to = |a: &str, c: &str| Some((a.to_owned(), c.to_owned()));
+        assert_eq!(target(key, "Ann@example.org", "tea@conf.example.org?join", None), to("Ann@example.org", "tea@conf.example.org?join"));
+        // An earlier version's notice: by what the page says of the chat.
+        assert_eq!(target(key, "", "", Some(true)), to("ann@example.org", "tea@conf.example.org?join"));
+        assert_eq!(target(key, "", "", Some(false)), to("ann@example.org", "tea@conf.example.org"));
+        assert_eq!(target(key, "", "", None), None, "never a 1:1 message to what may be a room");
+        assert_eq!(target("ann@example.org\u{1f}", "", "", Some(false)), None);
+    }
+
+    #[test]
+    fn a_room_as_the_wire_names_it() {
+        let a = Arrival { acc: "ann@x".into(), jid: "tea@conf.x?join".into(), nick: "bob".into(), body: "hi".into(), ..Arrival::default() };
+        // Not listed by the page: only a mention, and titled as a room.
+        assert!(!shell_posts(true, true, false, None, false, &a, false));
+        assert!(shell_posts(true, true, false, None, false, &Arrival { mention: true, ..a.clone() }, false));
+        assert_eq!(words_for(None, &a), ("tea".to_owned(), "bob: hi".to_owned()));
     }
 
     #[test]
