@@ -3750,7 +3750,7 @@
   "Last hour": "Última hora",
   "Last day": "Último día",
   "All days": "Todos los días",
-  "The report names nobody, but the chat sees who sent it.": "El informe no nombra a nadie, pero el chat ve quién lo envía.",
+  "Names are cut, but the chat sees who sent it.": "Sin nombres, pero el chat ve quién lo envía.",
   "{n} line": {
     "one": "{n} línea",
     "many": "{n} líneas",

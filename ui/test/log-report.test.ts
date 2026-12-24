@@ -89,7 +89,7 @@ describe('the anonymous report’s sheet', () => {
         expect(text).toContain('user1@server1 ::');
         expect(text).toContain('connection refused by user');
         expect(text).not.toMatch(/ann@|pavel|Zorblax|holding the session/);
-        expect(root.querySelector('.note')!.textContent).toBe('The report names nobody, but the chat sees who sent it.');
+        expect(root.querySelector('.note')!.textContent).toBe('Names are cut, but the chat sees who sent it.');
     });
 
     it('the span, the search, and lines taken out, one or all found', async () => {
@@ -123,12 +123,16 @@ describe('the anonymous report’s sheet', () => {
     it('Send hands the picker exactly the lines shown, the developers’ room first; nothing is sent', async () => {
         const { store, transport, lines, root } = await opened();
         const send = vi.spyOn(transport, 'send');
+        // One struck out and left so: not in the file, nor in the list any more.
+        const struck = lines()[0]!;
+        root.querySelector<HTMLButtonElement>('.line')!.click();
         root.querySelector<HTMLButtonElement>('.send')!.click();
         await vi.waitFor(() => expect(store.ui.state.sheets.some((s) => s.kind === 'share-to')).toBe(true), WAIT);
         const { files, first } = store.ui.state.sheets.find((s) => s.kind === 'share-to')!.props as { files: File[]; first: string };
         expect(first).toBe(ROOM);
         expect(files.map((f) => [f.name, f.type])).toEqual([['another-im-report.txt', 'text/plain']]);
         expect(await files[0]!.text()).toBe(`${lines().join('\n')}\n`);
+        expect(lines()).not.toContain(struck);
         expect(send.mock.calls.filter(([frame]) => /upload|send_file|join/.test(JSON.stringify(frame)))).toEqual([]);
     });
 

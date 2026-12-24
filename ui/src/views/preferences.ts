@@ -398,6 +398,21 @@ export class AimPreferences extends LitElement {
                 outline: none;
             }
 
+            /* Log file: its three buttons beside the path, under it where there is no room. */
+            .row.log-file {
+                flex-wrap: wrap;
+            }
+
+            .row.log-file > :first-child {
+                flex: 1 1 200px;
+            }
+
+            .row.log-file .trail {
+                flex-wrap: wrap;
+                max-width: 100%;
+                margin-inline: -12px;
+            }
+
             /* Log file's path under its name, whole, in the code face. */
             .log-path {
                 font-family: var(--font-mono);
@@ -3489,7 +3504,7 @@ export class AimPreferences extends LitElement {
             <span class="trail buttons">
                 <button type="button" class="btn btn--quiet log-open" @click=${() => void this.#openLog(path)}>${t('Open')}</button>
                 <button type="button" class="btn btn--quiet log-send" @click=${() => void this.#sendLog(path)}>${t('Send')}</button>
-                <button type="button" class="btn btn--quiet log-report" @click=${() => this.#openReport(path)}>${t('Anonymous report')}</button>
+                ${isDailyLog(path) ? html`<button type="button" class="btn btn--quiet log-report" @click=${() => this.#openReport(path)}>${t('Anonymous report')}</button>` : nothing}
             </span>
         </div>`;
     }

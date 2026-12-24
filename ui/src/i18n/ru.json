@@ -3871,7 +3871,7 @@
   "Last hour": "Последний час",
   "Last day": "Последние сутки",
   "All days": "Все дни",
-  "The report names nobody, but the chat sees who sent it.": "В отчёте нет имён, но чат видит, кто его отправил.",
+  "Names are cut, but the chat sees who sent it.": "Имён нет, но чат видит, кто отправил.",
   "{n} line": {
     "one": "{n} строка",
     "few": "{n} строки",

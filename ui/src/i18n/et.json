@@ -3641,7 +3641,7 @@
   "Last hour": "Viimane tund",
   "Last day": "Viimane ööpäev",
   "All days": "Kõik päevad",
-  "The report names nobody, but the chat sees who sent it.": "Aruandes pole nimesid, kuid vestlus näeb, kes selle saatis.",
+  "Names are cut, but the chat sees who sent it.": "Nimesid pole, kuid vestlus näeb saatjat.",
   "{n} line": {
     "one": "{n} rida",
     "other": "{n} rida"

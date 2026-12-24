@@ -1629,7 +1629,7 @@ describe('Data and storage', () => {
             // On: today's file (a day's, beside the backend's own), then the level and the viewer.
             expect(rows('logs').slice(0, 4)).toEqual(['Enable logging', 'Log file', 'Log level', 'View log']);
             expect(root.querySelector('.logs .log-path')!.textContent).toMatch(/^\/mock\/cache\/libtacky\/anotherim-\d{4}-\d{2}-\d{2}\.log$/);
-            expect([...root.querySelectorAll('.logs .log-file .trail button')].map((b) => b.textContent!.trim())).toEqual(['Open', 'Send']);
+            expect([...root.querySelectorAll('.logs .log-file .trail button')].map((b) => b.textContent!.trim())).toEqual(['Open', 'Send', 'Anonymous report']);
             expect(root.querySelector('.logs .log-warning')).toBeTruthy();
             // The log's own rows stand a step in under its switch.
             expect(root.querySelector('.logs [data-group="log-level"]')!.closest('.child')).toBeTruthy();

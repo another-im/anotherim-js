@@ -6,6 +6,7 @@ import { logFiles } from '../../state/log-days.js';
 import { knownNames } from '../../state/report-names.js';
 import { SUGGESTED } from '../room-sheet.js';
 import { listEmpty, searchField, listStyles } from '../list-row.js';
+import { formStyles } from '../form-styles.js';
 import { ui } from '../primitives.js';
 import { sharedStyles } from '../shared-styles.js';
 import { registerDialog } from './registry.js';
@@ -46,6 +47,7 @@ export async function reportFile(lines: readonly string[]): Promise<File> {
 export class AimLogReport extends LitElement {
     static override styles = [
         sharedStyles,
+        formStyles,
         listStyles,
         ui,
         css`
@@ -60,6 +62,7 @@ export class AimLogReport extends LitElement {
             }
 
             .segmented {
+                grid-template-columns: repeat(3, 1fr);
                 margin-bottom: 10px;
             }
 
@@ -195,6 +198,8 @@ export class AimLogReport extends LitElement {
     }
 
     async #send() {
+        // A line struck out is not sent, its Delete pressed or not.
+        if (this.marked.size) this.#delete(this.marked);
         const lines = this.lines;
         if (!lines?.length || this.sending) return;
         this.sending = true;
@@ -235,7 +240,7 @@ export class AimLogReport extends LitElement {
         // The lines tapped, or all a search found.
         const gone = this.marked.size ? this.marked : this.query.trim() ? new Set(found) : this.marked;
         return html`<aim-sheet data-sheet="log-report" heading=${t('Anonymous report')}>
-            <p class="note">${t('The report names nobody, but the chat sees who sent it.')}</p>
+            <p class="note">${t('Names are cut, but the chat sees who sent it.')}</p>
             <div class="segmented" role="radiogroup" aria-label=${t('Log')}>
                 ${spans.map(
                     ([id, label]) =>
