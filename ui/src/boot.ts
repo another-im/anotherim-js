@@ -491,9 +491,13 @@ export async function main(): Promise<void> {
     startMark('shell');
     bootPhase('shell');
     // Through at the store's first answer (`storage status`): the gate or
-    // the chats are drawn from there, whatever they wait for next.
+    // the chats are drawn from there, whatever they wait for next. Through
+    // as well once the store says it is updating (`storage <Upgrading>`):
+    // libtacky answers no status before that is done, which may take
+    // minutes, and the gate says so (Backend.OPEN_TIMEOUT_MS); the watch
+    // calling it a stall would reload the page under the update.
     const offReady = store.subscribe(() => {
-        if (store.state.storageStatus !== '' || store.state.fatal) {
+        if (store.state.storageStatus !== '' || store.state.fatal || store.state.storageUpgrading) {
             bootReady();
             queueMicrotask(() => offReady());
         }

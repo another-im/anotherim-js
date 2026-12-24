@@ -26,9 +26,11 @@
  *   runs no timer anyway) says so in the page, with Retry and one reload of
  *   its own per launch (state/boot-failure.ts `showBootStall`), and in the log.
  *
- * `ready` is the store's first answer (`storage status`): from there the
- * page draws the gate or the chats, whatever it waits for next (the
- * fingerprint, a tier switch) is drawn as a wait of its own.
+ * `ready` is the store's first answer (`storage status`), or its word that
+ * it is updating (`storage <Upgrading>`, which comes before that answer and
+ * may take minutes): from there the page draws the gate or the chats,
+ * whatever it waits for next (the fingerprint, a tier switch, the update)
+ * is drawn as a wait of its own.
  */
 
 import { hideBootStall, showBootStall } from './state/boot-failure.js';
