@@ -49,14 +49,13 @@ Changed:
   closed by a swipe opens no other chat.
 - Android: one app for everyone. It installs over either of the two there
   were, and your choices stay: Google push, ntfy or another push app, or
-  staying connected. If your notices came through Conversations, Monocles
-  or another chat app, they come through Google push now, where the phone
-  has it, and Settings says so; those apps are no longer offered, since
-  messages got lost that way (forge #267, #268). Whoever had the build
-  without Google keeps being without: Google push is only offered, nothing
-  of Google's runs until you turn it on, and where notices came through a
-  chat app the app stays connected instead, asking first unless you had
-  said yes.
+  staying connected. Conversations, Monocles and other chat apps are no
+  longer offered as push apps: they never delivered a push (forge #267,
+  #268). If one was chosen, Google push takes its place where the phone
+  has it, and Settings says so. Whoever had the build without Google keeps
+  being without: Google push is only offered, nothing of Google's runs
+  until you turn it on, and with a chat app chosen the app stays connected
+  instead, asking first unless you had said yes.
 - Android: Settings, Notifications has two switches, "Use push" (was
   "Push") with "Push through" under it (was "Push app" and "Push through
   Google"), and "Stay connected in the background". Any combination works.
@@ -113,6 +112,12 @@ Changed:
   wrong", "Not enough free space on the device."); its raw text no
   longer goes into the log people send.
 
+- Windows: a notice sounds and flashes the taskbar under a maximised
+  window or a Store app too; games, presentations and Do Not Disturb stay
+  quiet. A notice's click and reply work later from the Action Center,
+  also after the messages were locked, and "Mark read" stands beside
+  Reply.
+
 Fixed:
 
 - A start no longer shows "No conversations yet." before the chats are
@@ -140,8 +145,9 @@ Fixed:
 - Android: message and call notices offer no system "Email contact"; a
   push naming no chat names the account by its name (forge #282).
 - A new push token reaches another server's push target with the app
-  closed (forge #264). A push app that was removed gives way to Google
-  push, and Settings says so (forge #267).
+  closed (forge #264). When a push app is removed, Settings says so;
+  one you had picked yourself is not replaced by Google push unasked
+  (forge #267).
 - A room that asks a CAPTCHA to join is not joined again by itself at
   every start (forge #300).
 - Edit history shows a kept form's files as cards, never their address
