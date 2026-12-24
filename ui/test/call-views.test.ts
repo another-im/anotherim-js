@@ -1798,6 +1798,12 @@ describe('the peer\'s screen and camera at once (libtacky 1.5.0)', () => {
         c.store.ui.open('call', { sid: 's' });
         await c.settle();
         expect(c.shared()!.classList.contains('small')).toBe(true);
+        // Shared anew, the screen is the large one again.
+        c.share(false);
+        await c.settle();
+        c.share(true);
+        await c.settle();
+        expect(c.shared()!.classList.contains('small')).toBe(false);
         const one = await call(false);
         expect(one.shared()).toBeNull();
         expect(one.camera().classList.contains('small')).toBe(false);

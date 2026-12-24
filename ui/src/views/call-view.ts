@@ -1144,6 +1144,8 @@ export class AimCallView extends LitElement {
         const own = ownPicture(c);
         s.self.classList.toggle('screen', own.screen);
         s.selfNative.canvas.classList.toggle('screen', own.screen);
+        // A screen shared anew is the large one again.
+        if (!peerScreenVideo(c)) s.cameraFirst = false;
         // Beside the peer's screen, unless swapped: the camera is the small one.
         const small = twoPictures(c) && !s.cameraFirst;
         for (const el of [s.remote, s.remoteNative.canvas]) {
