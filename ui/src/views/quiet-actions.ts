@@ -90,7 +90,7 @@ export function levelItems(acc: string, chat: ChatEntry, store: Store, now = Dat
             icon: 'notifications',
             checked: level === 'mentions',
             ...(level === 'mentions' && until ? { trail: until } : {}),
-            ...(deaf ? { subtitle: deaf } : {}),
+            ...(deaf ? { subtitle: deaf, whole: true } : {}),
             run: () => m.mentionsOnly(acc, chat.jid),
         },
         { label: t('Quiet'), icon: 'volumeOff', checked: level === 'quiet', run: () => m.quiet(acc, chat.jid) },

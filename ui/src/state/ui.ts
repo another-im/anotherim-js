@@ -86,6 +86,8 @@ export interface MenuItem {
     badge?: number;
     /** A second, dim line under the label: an account's presence or connection, in the account menu. */
     subtitle?: string;
+    /** The second line wraps to be read whole, where it says something of its own rather than a status. */
+    whole?: boolean;
     /** A hover's tip on the item: what its lines leave out (Send as's whole address). */
     tip?: string;
     /** A ring round the item's picture, this colour (an account's, Send as). */

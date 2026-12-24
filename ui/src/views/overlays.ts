@@ -409,7 +409,8 @@ export class AimOverlays extends LitElement {
                 color: var(--text-dim);
             }
 
-            /* Why an item cannot be picked wraps inside the menu, never cut at its edge. */
+            /* Why an item cannot be picked, and a line to be read whole, wrap inside the menu, never cut at its edge. */
+            .menu .label.two > .line2.whole,
             .menu button.item:disabled .label.two > .line2,
             .menu button.item.inactive .label.two > .line2 {
                 white-space: normal;

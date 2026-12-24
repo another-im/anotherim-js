@@ -148,7 +148,7 @@ export function menuItemBody(i: MenuItem, size = 18): TemplateResult {
               >`
             : html`<span class="icon-slot">${i.back ? icon('chevronLeft', size) : i.icon ? icon(i.icon, size) : nothing}</span>`}
         ${i.subtitle
-            ? html`<span class="label two"><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span>`
+            ? html`<span class="label two"><span class="line1">${i.label}</span><span class="line2${i.whole ? ' whole' : ''}">${i.subtitle}</span></span>`
             : html`<span class="label">${i.label}</span>`}
         ${i.trail ? html`<span class="trail">${i.trail}</span>` : nothing}
         ${i.badge ? html`<span class="badge" title=${i.badge >= 1000 ? String(i.badge) : nothing}>${countText(i.badge)}</span>` : nothing}
