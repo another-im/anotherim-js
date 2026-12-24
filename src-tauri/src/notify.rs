@@ -923,15 +923,22 @@ mod mac {
     }
 
     /// A backend frame, on the backend's thread: only a glance here, the
-    /// work on a thread of its own.
+    /// work on a thread of its own, one for all, so a message's read is
+    /// never heard before the message.
     pub fn on_frame(frame: &str) {
         let notify = frame.starts_with(r#"["event","notify",""#);
         let message = frame.starts_with(r#"["event","message",""#) && frame.contains("OwnRead");
         if !(notify || message) || !notify_mac::active() {
             return;
         }
-        let frame = frame.to_owned();
-        std::thread::spawn(move || heard(&frame));
+        static FRAMES: std::sync::LazyLock<Mutex<std::sync::mpsc::Sender<String>>> = std::sync::LazyLock::new(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            let _ = std::thread::Builder::new().name("notice-frames".into()).spawn(move || rx.iter().for_each(|f| heard(&f)));
+            Mutex::new(tx)
+        });
+        if let Ok(tx) = FRAMES.lock() {
+            let _ = tx.send(frame.to_owned());
+        }
     }
 
     fn heard(frame: &str) {
