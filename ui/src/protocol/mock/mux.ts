@@ -481,7 +481,7 @@ mockHandler('mux.leave', (args, ctx) => {
     r.info.members = Math.max(0, (r.info.members ?? 1) - 1);
     // <Left> before the answer, as libtacky's OnLeft tells it: told after it, a
     // loaded machine's late one undid the membership of a join that followed.
-    ctx.emit('mux', 'Left', { acc: ctx.acc, room });
+    ctx.emit('mux', 'Left', { acc: ctx.acc, room, reason: 'left' });
     // The room's rows out of the list, as libtacky's chat list tells them after a leave.
     for (const c of ctx.chats.filter((x) => (x.mux_room && low(x.mux_room) === room) || low(x.jid) === room)) {
         c.room_state = 'idle';

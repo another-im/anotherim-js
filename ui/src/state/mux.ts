@@ -44,6 +44,7 @@ import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
+import { roomFollow } from './room-follow.js';
 import { roomDms } from './mux-dms.js';
 import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
@@ -401,7 +402,7 @@ export class Mux extends Observable {
         if (!why) {
             const s = this.#account(acc);
             s.membership.set(low(room), false);
-            for (const c of this.rowsOf(acc, room)) chatActions(this.#store).removeBookmark(acc, c.jid);
+            for (const c of this.rowsOf(acc, room)) roomFollow(this.#store).left(acc, c.jid);
             this.#pageGone(acc, room);
             void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
@@ -724,7 +725,8 @@ export class Mux extends Observable {
             const s = this.#account(acc);
             s.perms.delete(low(room));
             s.membership.set(low(room), false);
-            for (const c of this.rowsOf(acc, room)) chatActions(this.#store).leaveRoom(acc, c.jid);
+            // The channels left and their bookmarks removed is libtacky's (1.5): a `bookmarks leave` here would put them back.
+            for (const c of this.rowsOf(acc, room)) roomFollow(this.#store).left(acc, c.jid);
             this.#pageGone(acc, room);
             void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
