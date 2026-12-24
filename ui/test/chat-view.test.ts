@@ -1980,6 +1980,33 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    it('blinks nothing in the padlock\'s place in a chat whose keys are known: the closed padlock is the first thing drawn there', async () => {
+        const seen: string[] = [];
+        const proto = customElements.get('aim-chat-view')!.prototype as { updated(...x: unknown[]): void };
+        const drawn = proto.updated;
+        proto.updated = function (this: AimChatView, ...a: unknown[]) {
+            drawn.apply(this, a);
+            if (this.chat?.jid !== PAVEL) return;
+            const b = this.shadowRoot!.querySelector('header .tools .lock, header .tools .looking');
+            seen.push(!b ? '' : b.classList.contains('looking') ? 'key' : b.classList.contains('lock--off') ? 'open' : 'closed');
+        } as typeof proto.updated;
+        const { store, view, event, done } = await page();
+        await settle();
+        await view.updateComplete;
+        // Another chat and back, and a new connection.
+        await store.openChat('reed@example.net');
+        await settle();
+        await store.openChat(PAVEL);
+        await settle();
+        event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        event('conn', 'State', { acc: ACC, state: 'connected' });
+        await settle();
+        await settle();
+        proto.updated = drawn;
+        expect([...new Set(seen.filter(Boolean))]).toEqual(['closed']);
+        await done();
+    });
+
     it('opens the selector on a long press, the click that ends it opening nothing more; a short tap is the window', async () => {
         const { store, view, done } = await page();
         await settle();
