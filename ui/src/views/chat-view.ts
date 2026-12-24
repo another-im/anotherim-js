@@ -45,7 +45,7 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
+import { omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, roomWaitingLine, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
 import { channelName, channelOfRow, isLobby, isVoiceChat } from '../protocol/mux.js';
@@ -5650,7 +5650,8 @@ export class AimChatView extends LitElement {
      * failure is not left to the row alone; a send that went to the others
      * without them (`unreachableSent`) has none, its row's "Not delivered
      * to ..." line saying it. A room that was encrypted and can no longer
-     * be (`held`) says so, with the way to turn encryption off.
+     * be (`held`) says so, with the way to turn encryption off; one that has
+     * not said yet what it is (`waiting`), that it is waited for.
      */
     #plainNotice() {
         const store = this.store;
@@ -5662,6 +5663,8 @@ export class AimChatView extends LitElement {
         </button>`;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
+            // Not in a room we have left or not joined: its Join says enough.
+            if (r.waiting && (chat.room_state === 'joining' || chat.room_state === 'joined')) return html`<div class="plain-notice waiting" role="status"><span>${roomWaitingLine()}</span></div>`;
             if (!r.known) return nothing;
             if (r.enabled && r.unreachable.length && !r.unreachableSent) {
                 const who = r.unreachable

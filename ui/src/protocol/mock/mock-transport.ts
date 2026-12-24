@@ -115,7 +115,7 @@ export class MockTransport implements Transport {
      * room), an OMEMO room since 2026-11-28; the lobby stays open.
      */
     #roomMembers(room: string): string[] | null {
-        if (this.#roomHeld(room)) return null;
+        if (this.#roomHeld(room) || this.#roomSilent(room)) return null;
         const fixed = mockRoomMembers(room);
         if (fixed) return fixed;
         const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === room);
@@ -128,11 +128,19 @@ export class MockTransport implements Transport {
         return this.#featureState.get(`omemo-held:${bare(jid)}`) === true;
     }
 
+    /** A room that has not said yet what it is (mock.roomSilent). */
+    #roomSilent(jid: string): boolean {
+        return this.#featureState.get(`omemo-silent:${bare(jid)}`) === true;
+    }
+
     /** `omemo chat_state`, as tacky answers it. */
     #omemoState(jid: string): Record<string, JsonValue> {
         const room = this.#isRoom(jid);
         const explicit = this.#omemo.has(bare(jid));
         const enabled = this.#omemoOn(jid);
+        if (room && this.#roomSilent(jid)) {
+            return { jid: bare(jid), enabled: true, explicit: false, peer_supports: 'unknown', reason: 'mode_pending', profiles: [], legacy_jids: [] };
+        }
         if (room) {
             const eligible = this.#roomEligible(jid);
             const reason = !eligible ? (enabled ? 'room_was_encrypted' : 'room_not_eligible') : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
@@ -169,9 +177,9 @@ export class MockTransport implements Transport {
         return {
             jid: room,
             eligible,
-            enabled: this.#omemoOn(room),
+            enabled: this.#omemoOn(room) || this.#roomSilent(room),
             // Any other room is open to anyone and semi-anonymous, a server's default (issue #221).
-            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only', 'anonymous'],
+            reasons: eligible ? [] : this.#roomSilent(room) ? ['unknown'] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only', 'anonymous'],
             members: keyed,
             attention: keyed.filter((m) => m.attention).length,
             offered: eligible || this.#omemoOn(room),
