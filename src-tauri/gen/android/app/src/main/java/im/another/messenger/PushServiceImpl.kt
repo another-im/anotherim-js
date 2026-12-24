@@ -698,11 +698,11 @@ class PushServiceImpl : PushService() {
 
     private fun tellUndecryptable(context: Context) {
       val app = context.applicationContext ?: context
-      // Each one may be a message: the catch-up every time, the rest once an hour.
-      missed(app)
       val now = System.currentTimeMillis()
       val p = choicePrefs(app)
       val last = p.getLong("undecryptable_at", 0L)
+      // Each one may be a message: the catch-up every time, the rest once an hour.
+      missed(app)
       if (last != 0L && now >= last && now - last < UNDECRYPTABLE_EVERY_MS) return
       p.edit().putLong("undecryptable_at", now).putBoolean(KEY_REREGISTER, true).commit()
       registeredHere = null

@@ -275,8 +275,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         Log.i(PushServiceImpl.TAG, "connect-on-push: a senderless notice went up less than ${SENDERLESS_EVERY_MS / 60_000} min ago, not again")
         return
       }
-      prefs.edit().putLong(name, now).apply()
-      ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = true, quietChannel = true)
+      // One not shown (a chat's own notice told of it a moment ago) does not use up the quarter hour.
+      if (ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = true, quietChannel = true)) {
+        prefs.edit().putLong(name, now).apply()
+      }
     }
 
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {

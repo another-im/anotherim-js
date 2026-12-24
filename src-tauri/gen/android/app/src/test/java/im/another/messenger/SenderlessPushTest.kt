@@ -252,4 +252,22 @@ class SenderlessPushTest {
     }
     assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
   }
+
+  @Test fun oneNotShownBesideAChatsNoticeDoesNotUseUpTheQuarterHour() {
+    NativeFake.appUp = true
+    var now = System.currentTimeMillis()
+    ShellNotifications.clock = { now }
+    try {
+      // The session told of bob's message; the push for it names no chat and is not shown beside it.
+      ShellNotifications.showLocked(app, "ann@x\u001fbob@x", "bob", PushNotices.newMessages(1), "ann@x", "bob@x", 1, ids = listOf("m1"))
+      senderless()
+      assertTrue(posted().none { it.channelId == PushNotices.QUIET_CHANNEL })
+      // Minutes on another push, nothing told of it: its quiet notice goes up.
+      now += 5 * 60_000L
+      senderless()
+      assertEquals(1, posted().count { it.channelId == PushNotices.QUIET_CHANNEL })
+    } finally {
+      ShellNotifications.clock = { System.currentTimeMillis() }
+    }
+  }
 }
