@@ -337,7 +337,11 @@ class HeadlessSession(
           // push notice goes, the session alerts for what deserves it. Not
           // in the call tier, which reads nothing: there the notice is all
           // that says something came, until a sealed one for a chat replaces it.
-          if (state == "connected" && acc.isNotEmpty() && !run.callOnly) ShellNotifications.withdraw(ctx, "$acc\u001f")
+          if (state == "connected" && acc.isNotEmpty() && !run.callOnly) {
+            ShellNotifications.withdraw(ctx, "$acc\u001f")
+            // That of a push that did not decrypt, which named no account either (PushServiceImpl.undecryptable).
+            ShellNotifications.withdraw(ctx, "\u001f")
+          }
           // Its session is up: a public registration that waited for it goes now.
           if (state == "connected" && acc.isNotEmpty()) {
             val k = PushNotices.noticeJid(acc)

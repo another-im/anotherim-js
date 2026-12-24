@@ -195,6 +195,8 @@ describe('the mute list for the shell', () => {
         await flush();
         // its senderless push notice gives way to the live session
         expect(withdrawn).toContain(`${OTHER}\u001f`);
+        // and so does the one of a push that did not decrypt, which named no account (review K5-7)
+        expect(withdrawn).toContain('\u001f');
         const ask = transport.calls('chatlist', 'get').filter(([a]) => a.acc === OTHER).at(-1)!;
         transport.deliver(['result', ask[1]!, [chat({ jid: TEAM, groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' })] as never]);
         await flush();

@@ -951,4 +951,15 @@ class PushConnectWorkerTest {
     assertNull(chat("ann@x", "bob@x"))
     assertTrue(PushConnect.pending(app).isEmpty())
   }
+
+  @Test fun theNoticeOfAPushThatDidNotDecryptGoesOnceAnAccountIsConnected() {
+    pushFor("bob@x")
+    ShellNotifications.showSealed(app, "\u001f", "another.im", "New message", "", "", 1, silent = true, quietChannel = true)
+    assertNotNull(Robo.chat("\u001f"))
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    run()
+    assertNull(Robo.chat("\u001f"))
+  }
 }
