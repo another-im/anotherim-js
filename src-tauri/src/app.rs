@@ -1701,7 +1701,7 @@ pub fn run() {
     // gone (activation.rs); the single-instance plug-in's own hand-over
     // carries no token, and the window would not come up on Wayland.
     #[cfg(not(target_os = "android"))]
-    if !crate::profile::own_store() {
+    if !crate::profile::own_store() || own_instance().is_some() {
         crate::activation::forward_second_launch();
     }
     // The directories of the app's old ID (im.another.desktop, up to 0.4.5)
@@ -1742,6 +1742,45 @@ pub fn run() {
         }
     };
     app.run(on_run_event);
+}
+
+/// The name an instance with a store of its own goes by (`store-TAG`,
+/// profile.rs): a second launch on Linux finds it on the session bus under
+/// it, and its lock's file is named so. None for the default store, and for
+/// one kept nowhere (`--transient`), which any number may have.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn own_instance() -> Option<String> {
+    if !crate::profile::own_store() || crate::args::names(&crate::args::shell_flags(), "transient") {
+        return None;
+    }
+    crate::profile::store().map(|s| format!("store-{}", s.tag(crate::profile::Os::this())))
+}
+
+/// How long a start waits for the instance holding its store to quit.
+#[cfg(not(target_os = "android"))]
+const STORE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// This process's store held until it ends (store_lock.rs), where no
+/// single-instance plug-in keeps a second launch away: said and ended when
+/// another instance runs on it.
+#[cfg(not(target_os = "android"))]
+fn hold_store(app: &AppHandle) {
+    use crate::store_lock::{Taken, take};
+    static HELD: OnceLock<std::fs::File> = OnceLock::new();
+    let name = own_instance().or_else(|| cfg!(target_os = "openbsd").then(|| "store".to_owned()));
+    let Some(name) = name else { return };
+    match take(&crate::config_file::path(app, &format!("{name}.lock")), STORE_WAIT) {
+        Taken::Held(file) => {
+            let _ = HELD.set(file);
+        }
+        Taken::Busy => {
+            eprintln!("anotherim: another.im is already running on this store");
+            #[cfg(target_os = "windows")]
+            crate::log_windows::say_already_running();
+            std::process::exit(1);
+        }
+        Taken::Unknown(e) => eprintln!("anotherim: the store's lock was not taken, going on without it: {e}"),
+    }
 }
 
 /// Stop every page window's taskbar flash (attention.rs). Directly, since
@@ -1886,23 +1925,26 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     // The server then kicks one session, the loser reconnects, and the two
     // clients knock each other off the server indefinitely: `stream error:
     // conflict`, then `undefined-condition`. Focusing the window that already
-    // exists is what stops that (and taco's lock on the store refuses a
-    // second backend on it anyway).
+    // exists is what stops that.
     //
     // An instance with a store of its own -- `--profile NAME` (profile.rs),
     // or `--config-dir`, `--data-dir` and `--cache-dir` given by hand --
-    // registers no plugin, so it starts beside any other and a second launch
-    // of it is refused by that store's lock rather than focused. An `xmpp:`
-    // link opened from elsewhere then reaches whichever instance the desktop
-    // launches: the default profile.
+    // starts beside any other. A second launch of it is handed over on Linux
+    // under a bus name of its own (`own_instance`); on Windows and macOS the
+    // plugin knows one name per app, so there it is refused by the store's
+    // lock (`hold_store`). An `xmpp:` link opened from elsewhere reaches
+    // whichever instance the desktop launches: the default profile.
     //
     // Not on OpenBSD, where the plugin does not compile (Cargo.toml): the
     // store's lock is what refuses a second launch there.
     #[cfg(not(any(target_os = "android", target_os = "openbsd")))]
-    let builder = if crate::profile::own_store() {
+    let builder = if crate::profile::own_store() && !(cfg!(target_os = "linux") && own_instance().is_some()) {
         builder
     } else {
-        builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        let plugin = tauri_plugin_single_instance::Builder::new();
+        #[cfg(target_os = "linux")]
+        let plugin = plugin.dbus_id(crate::activation::instance_bus());
+        builder.plugin(plugin.callback(|app, argv, _cwd| {
             // `anotherim xmpp:...` from a link clicked elsewhere: kept for
             // the page, which is told one is waiting (`deep_link.rs`).
             if let Some(uri) = crate::deep_link::xmpp_uri_in(argv.iter().skip(1)) {
@@ -1915,7 +1957,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // A second launch with `--background` (the session's autostart
             // reaching a push start, or a script) shows nothing (`relaunched`).
             relaunched(app, argv);
-        }))
+        }).build())
     };
     #[cfg(not(target_os = "android"))]
     let builder = builder
@@ -2027,6 +2069,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
+            // Before anything of the store is opened.
+            #[cfg(not(target_os = "android"))]
+            hold_store(app.handle());
             // The transfer folders of runs gone, removed (files.rs, C3-1);
             // the shell's own folders the user's alone (N3-3).
             crate::files::sweep_xfer(app.handle());

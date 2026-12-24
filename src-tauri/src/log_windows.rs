@@ -167,6 +167,13 @@ pub fn say_webview2_missing() {
     }
 }
 
+/// Say that this store is open in an instance already running.
+pub fn say_already_running() {
+    let (title, text) = startup_text::already_running(ui_lang());
+    // SAFETY: no owner window; the strings outlive the call.
+    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_OK | MB_SETFOREGROUND) };
+}
+
 /// Say the app could not start, and where the log is.
 pub fn say_start_failed(error: &str) {
     let dir = dir().map(|d| d.display().to_string()).unwrap_or_else(|| r"%LOCALAPPDATA%\another.im\logs".to_owned());
