@@ -1086,8 +1086,8 @@ fn deep_link_take() -> Option<String> {
 
 /// Which package of the desktop app this is, for the settings' version
 /// foot: `build_info::package_kind` (flatpak, appimage, deb, rpm, aur, nix,
-/// linux, windows-setup, windows-portable, macos). The Android app's build
-/// is the shell's to say (`buildKind` on its bridge).
+/// linux, windows-setup, windows-portable, macos). The Android app has
+/// one build.
 #[tauri::command]
 fn build_kind() -> String {
     crate::build_info::package_kind()

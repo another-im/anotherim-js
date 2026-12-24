@@ -412,8 +412,8 @@ class PushServiceImpl : PushService() {
      * Register the way PushRoute picks. With a distributor: with it, for
      * this VAPID key, the one PushRegistration.pick settles on, saved with
      * the connector first where it is another (which withdraws the
-     * registration from the old one); where the reader is to pick, nothing is registered and the page is told so ([CHOOSE]); the
-     * endpoint arrives at the service. Not again for a key this process
+     * registration from the old one); where the reader is to pick, nothing
+     * is registered and the page is told so ([CHOOSE]); the endpoint arrives at the service. Not again for a key this process
      * registered already (PushRegistration.needed): the caller then answers
      * with the endpoint kept. With FCM: Firebase's token, which arrives at
      * [fcmToken]; the VAPID key is not needed. Off the main thread: the
@@ -496,8 +496,8 @@ class PushServiceImpl : PushService() {
     const val CHOOSE = "choose a UnifiedPush distributor: several are installed"
 
     /**
-     * The reader picked [pkg] (the bridge's pushThrough): kept,
-     * the next register goes to it, the old one's registration withdrawn by
+     * The reader picked [pkg] (the bridge's pushThrough): kept, the next
+     * register goes to it, the old one's registration withdrawn by
      * the connector as it saves the new one. Not installed: nothing kept.
      */
     fun chooseDistributor(context: Context, pkg: String) {
