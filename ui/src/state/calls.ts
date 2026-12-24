@@ -751,7 +751,7 @@ export class Calls {
             }
             const sender = videoSender(peer.pc);
             if (sender) {
-                await sender.replaceTrack(track);
+                if (!(await putOn(peer, sender, track))) return;
                 local.addTrack(track);
                 this.#update(key, (x) => ({ ...x, video: true, cameraOff: false, localStream: local }));
                 this.#applyTracks(key);
@@ -819,7 +819,7 @@ export class Calls {
                 await this.#offerVideo(key, peer, track, 'screen');
                 return;
             }
-            await sender.replaceTrack(track);
+            if (!(await putOn(peer, sender, track))) return;
             peer.screen = track;
             this.#update(key, (x) => ({ ...x, screen: true, localStream: new MediaStream([track]) }));
             // A camera that was off said so to the peer; its picture is the screen now.
@@ -1226,7 +1226,7 @@ export class Calls {
                     for (const t of fresh.getTracks()) t.stop();
                     return;
                 }
-                if (sender) await sender.replaceTrack(track);
+                if (sender && !(await putOn(peer, sender, track))) return;
                 peer.local.removeTrack(old);
                 old.stop();
                 peer.local.addTrack(track);
@@ -2468,6 +2468,22 @@ function seededState(state: string, incoming: boolean, peerRinging: boolean): Ca
             // proceeded, new, connecting: media is being set up somewhere.
             return incoming || state ? 'connecting' : 'calling';
     }
+}
+
+/**
+ * `track` onto `sender`; false when the call was closed meanwhile, the
+ * track then stopped here: the close stopped only those the call had.
+ */
+async function putOn(peer: Peer, sender: RTCRtpSender, track: MediaStreamTrack): Promise<boolean> {
+    try {
+        await sender.replaceTrack(track);
+    } catch (err) {
+        if (!peer.closed) throw err;
+    }
+    if (!peer.closed) return true;
+    track.onended = null;
+    track.stop();
+    return false;
 }
 
 /** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */

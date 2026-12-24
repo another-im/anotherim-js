@@ -483,3 +483,22 @@ describe('the sender the video goes out on', () => {
         expect(videoSender(pc as unknown as RTCPeerConnection)).toBeNull();
     });
 });
+
+describe('a call hung up while a new track goes on', () => {
+    it('lets the camera or the screen go: nothing else knows of it by then', async () => {
+        for (const what of ['screen', 'camera'] as const) {
+            const { transport, eng, pc } = await upCall(true);
+            const sender = pc.getSenders().find((s) => s.track?.kind === 'video')!;
+            let swapped = () => {};
+            sender.replaceTrack = () => new Promise<void>((resolve) => (swapped = resolve));
+            if (what === 'screen') eng.shareScreen(SID, true);
+            else eng.swapInput('camera');
+            await settle();
+            transport.emit('Ended', { acc: ACC, sid: SID });
+            swapped();
+            await settle();
+            const track = (what === 'screen' ? screens : cameras).at(-1)!;
+            expect([what, track.stopped]).toEqual([what, true]);
+        }
+    });
+});
