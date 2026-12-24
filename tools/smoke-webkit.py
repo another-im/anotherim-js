@@ -14158,7 +14158,6 @@ def SMALL_CLEAR(which):
             "return t.width > 80 && t.left >= st.left && t.right <= st.right && t.top >= st.top && apart(t, own) && row.every((b) => apart(t, b) && apart(own, b)); })()")
 
 
-TAP = "(() => {{ const e = {0}; const r = e.getBoundingClientRect(); for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, {{ pointerId: 7, clientX: r.x + 20, clientY: r.y + 20, bubbles: true, composed: true }})); }})()"
 CALL_BOTH = [
     *CALL_CONNECTED,
     f"anotherim.backend.notify('mock', 'nativeVideo', {{ sid: {SID} }})",
@@ -14183,7 +14182,9 @@ def call_two_videos_screens(theme):
         ], '', 100, theme))
         out.append((f'call two videos swap {sfx}', w, 720, [
             *CALL_BOTH,
-            f"window.__two = [{PEER_CAM}, {SHARED}]; {TAP.format(PEER_CAM)}",
+            f"window.__two = [{PEER_CAM}, {SHARED}]",
+            GtkClick(PEER_CAM),
+            '',
             ('a tap on the small one: the camera has the stage, the screen is small and whole', f"(() => {{ {TWO_JS} return fills(cam) && scr.width < st.width / 2 && Math.abs(scr.width / scr.height - 16 / 9) < 0.05 && getComputedStyle({SHARED_PIC}).objectFit === 'contain'; }})()"),
             ('clear of the buttons, the name and our own picture', SMALL_CLEAR('scr')),
             ('the same two pictures, never made again', f"window.__two[0] === {PEER_CAM} && window.__two[1] === {SHARED}"),
