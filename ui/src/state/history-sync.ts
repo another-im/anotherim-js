@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { HistoryDevice, HistoryStatus } from '../protocol/generated/api.js';
+import type { HistoryStatus } from '../protocol/generated/api.js';
 import { onStoreOpen, type Store } from './store.js';
 import { localJson, localSetJson } from './local.js';
 import { OUTDATED_KEY } from './local-keys.js';
@@ -18,13 +18,11 @@ const CHAT_ASK_MS = 60_000;
  * The account page's one line about it, null for none (off, not read yet,
  * no other device):
  * - `verify`: no other device is verified, so nothing is asked of anyone;
- * - `waiting`: a device on an older version was asked and its user has not said yes;
  * - `fetching`: a device's whole history is being pulled, `done` of `total` chats (0 of 0 before they are listed);
  * - `current`: nothing is waited for.
  */
 export type HistoryLine =
     | { kind: 'verify' }
-    | { kind: 'waiting'; device: number; label: string }
     | { kind: 'fetching'; done: number; total: number }
     | { kind: 'current' };
 
@@ -56,7 +54,7 @@ export function shortFingerprint(fp: string): string {
  * - the switch on the account page, the setting `history_sync` ("0" off,
  *   "1" on; while it is unset the older `history_relay` says), which asks
  *   at once when turned on;
- * - one line under it (`line`) from `history status` and `devices` and the
+ * - one line under it (`line`) from `history status` and the
  *   events;
  * - a chat that shows messages this device cannot read is asked for first
  *   (`askChat`).
@@ -72,7 +70,6 @@ export class HistorySync extends Observable {
     /** The accounts whose status was asked for: read again on their events. */
     #looked = new Set<string>();
     #status = new Map<string, HistoryStatus>();
-    #devices = new Map<string, HistoryDevice[]>();
     /** acc -> the pull under way, as its last <Progress> told it. */
     #progress = new Map<string, { device: number; done: number; total: number }>();
     /** acc\njid -> when that chat was last asked for. */
@@ -91,7 +88,6 @@ export class HistorySync extends Observable {
             this.#progress.delete(acc(a));
             this.#again(acc(a));
         });
-        backend.on('history', 'Waiting', (a) => this.#again(acc(a)));
         backend.on('history', 'DeviceOutdated', (a) => {
             const device = Number(a.device ?? 0);
             if (!acc(a) || !device) return;
@@ -104,7 +100,7 @@ export class HistorySync extends Observable {
         });
         backend.on('omemo', 'LinkVerified', (a) => this.#again(acc(a)));
         onAccountRemoved(backend, (gone) => {
-            if (dropAccount(gone, this.#on, this.#reading, this.#looked, this.#status, this.#devices, this.#progress, this.#chatAsked)) this.changed();
+            if (dropAccount(gone, this.#on, this.#reading, this.#looked, this.#status, this.#progress, this.#chatAsked)) this.changed();
         });
     }
 
@@ -154,13 +150,7 @@ export class HistorySync extends Observable {
         return this.#status.get(acc) ?? null;
     }
 
-    /** `history devices`, null until read; read with the status. */
-    devices(acc: string): HistoryDevice[] | null {
-        if (!this.#looked.has(acc)) this.refresh(acc);
-        return this.#devices.get(acc) ?? null;
-    }
-
-    /** Read the status and the devices again. */
+    /** Read the status again. */
     refresh(acc: string): void {
         if (!acc) return;
         this.#looked.add(acc);
@@ -170,13 +160,6 @@ export class HistorySync extends Observable {
                 if (st && typeof st === 'object') this.#status.set(acc, st);
                 else this.#status.delete(acc);
                 if (!st?.pulling) this.#progress.delete(acc);
-                this.changed();
-            },
-            () => undefined,
-        );
-        backend.request<HistoryDevice[]>('history', 'devices', { acc }).then(
-            (list) => {
-                this.#devices.set(acc, Array.isArray(list) ? list : []);
                 this.changed();
             },
             () => undefined,
@@ -194,12 +177,6 @@ export class HistorySync extends Observable {
         const st = this.status(acc);
         if (!st || st.mode === 'off') return null;
         if (!st.verified) return st.online > 0 || st.unreadable > 0 ? { kind: 'verify' } : null;
-        const waiting = Array.isArray(st.waiting) ? st.waiting : [];
-        if (waiting.length) {
-            const device = Number(waiting[0]);
-            const d = this.#devices.get(acc)?.find((x) => x.device === device);
-            return { kind: 'waiting', device, label: historyDeviceName(d?.label ?? '', device) };
-        }
         const p = this.#progress.get(acc);
         if (st.pulling || p) return { kind: 'fetching', done: p?.done ?? 0, total: p?.total ?? 0 };
         return { kind: 'current' };

@@ -16,17 +16,7 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
  */
 
 const FP = 'ab12cd34'.repeat(8);
-const status = (over: Record<string, unknown> = {}) => ({ mode: 'auto', unreadable: 0, verified: 1, online: 1, pulling: false, waiting: [], ...over });
-const laptop = (over: Record<string, unknown> = {}) => ({
-    device: 4242,
-    label: 'Laptop',
-    fingerprint: FP,
-    jid: `${ACCOUNT}/laptop`,
-    waiting: false,
-    pull: 'done',
-    kept: 0,
-    ...over,
-});
+const status = (over: Record<string, unknown> = {}) => ({ mode: 'auto', unreadable: 0, verified: 1, online: 1, pulling: false, ...over });
 
 async function world() {
     const { transport, backend } = await fakeBackend();
@@ -41,10 +31,9 @@ async function world() {
     return { transport, store, sync, told: () => told };
 }
 
-/** Answer the status and devices reads out now. */
-async function answer(transport: FakeTransport, st: Record<string, unknown>, devices: unknown[] = [laptop()]) {
+/** Answer the status read out now. */
+async function answer(transport: FakeTransport, st: Record<string, unknown>) {
     transport.answer('history', 'status', st as never);
-    transport.answer('history', 'devices', devices as never);
     await flush();
 }
 
@@ -118,24 +107,23 @@ describe('HistorySync, the line', () => {
         const { transport, sync } = await world();
         sync.set(ACCOUNT, true);
         sync.line(ACCOUNT);
-        await answer(transport, status({ verified: 0, online: 0, unreadable: 0 }), []);
+        await answer(transport, status({ verified: 0, online: 0, unreadable: 0 }));
         expect(sync.line(ACCOUNT)).toBeNull();
         sync.refresh(ACCOUNT);
-        await answer(transport, status({ verified: 0, online: 1 }), []);
+        await answer(transport, status({ verified: 0, online: 1 }));
         expect(sync.line(ACCOUNT)).toEqual({ kind: 'verify' });
         sync.refresh(ACCOUNT);
-        await answer(transport, status({ verified: 0, online: 0, unreadable: 12 }), []);
+        await answer(transport, status({ verified: 0, online: 0, unreadable: 12 }));
         expect(sync.line(ACCOUNT)).toEqual({ kind: 'verify' });
     });
 
-    it('names the device it waits for, counts the chats of a pull, and is up to date after', async () => {
+    it('counts the chats of a pull, and is up to date after', async () => {
         const { transport, sync } = await world();
         sync.set(ACCOUNT, true);
         sync.line(ACCOUNT);
-        await answer(transport, status({ waiting: [4242] }), [laptop({ waiting: true })]);
-        expect(sync.line(ACCOUNT)).toEqual({ kind: 'waiting', device: 4242, label: 'Laptop' });
+        await answer(transport, status());
+        expect(sync.line(ACCOUNT)).toEqual({ kind: 'current' });
 
-        // The other device said yes: its pull begins.
         transport.event('history', 'Received', { acc: ACCOUNT, count: 3, chats: [], device: 4242 });
         await answer(transport, status({ pulling: true }));
         expect(sync.line(ACCOUNT)).toEqual({ kind: 'fetching', done: 0, total: 0 });

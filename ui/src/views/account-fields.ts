@@ -934,8 +934,6 @@ function historyLine(store: Store, acc: string, line: HistoryLine): TemplateResu
                 cls: 'history-verify',
                 onClick: () => store.ui.open('encryption-info', { acc, jid: acc }),
             });
-        case 'waiting':
-            return noteRow(t('Waiting for approval on {device}', { device: line.label }), { cls: 'history-line waiting' });
         case 'fetching':
             return noteRow(
                 line.total > 0
