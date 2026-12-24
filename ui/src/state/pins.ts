@@ -463,9 +463,15 @@ export class Pins extends PinLists<OwnPin> {
         return s.openChat === jid ? s.messages.find((m) => keyOf(m) === k) : undefined;
     }
 
+    /** The chat's stored list is here before it is written over: it is one value, the whole list. */
+    async #stocked(acc: string, jid: string): Promise<void> {
+        if (this.#secret(acc, jid)) await this.#readSecret();
+        else if (!syncStore(this.store).loaded(acc)) await syncStore(this.store).load(acc);
+    }
+
     /** Pin message `m` (or the loaded row key `m` names) at the foot of the chat's pins. */
     async pin(acc: string, jid: string, m: Message | MsgKey): Promise<void> {
-        if (this.#secret(acc, jid)) await this.#readSecret();
+        await this.#stocked(acc, jid);
         const row = typeof m === 'string' ? this.#row(jid, m) : m;
         const ids = row ? pinIds(jid, row) : [];
         if (!ids.length) throw new Error('the message has no id to pin it by');
@@ -480,7 +486,7 @@ export class Pins extends PinLists<OwnPin> {
 
     /** Unpin message `m` (a row, or the key of a pinned or loaded row). */
     async unpin(acc: string, jid: string, m: Message | MsgKey): Promise<void> {
-        if (this.#secret(acc, jid)) await this.#readSecret();
+        await this.#stocked(acc, jid);
         const k = typeof m === 'string' ? m : keyOf(m);
         const row = typeof m === 'string' ? this.#row(jid, m) : m;
         const ids = new Set(row ? pinIds(jid, row) : []);

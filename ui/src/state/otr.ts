@@ -263,7 +263,12 @@ export class SecretChats extends Observable {
         const was = this.#smp.get(k) ?? IDLE;
         this.#smp.set(k, { phase: 'progress', question: was.question, mine: false });
         this.changed();
-        this.#run(this.#store.api.wire.otr.smp_respond({ acc, jid, secret }));
+        // Refused: the question stands again, to be answered.
+        this.#run(this.#store.api.wire.otr.smp_respond({ acc, jid, secret }), () => {
+            if (this.#smp.get(k)?.phase !== 'progress') return;
+            this.#smp.set(k, was);
+            this.changed();
+        });
     }
 
     /** Give up the SMP run under way. */

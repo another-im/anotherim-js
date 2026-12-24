@@ -53,6 +53,7 @@ import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { localJson, localSet, localSetJson } from './local.js';
+import { CONFLICTS_KEY, FOLDS_KEY, UNFOLDED_KEY } from './local-keys.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
@@ -100,8 +101,8 @@ interface Account {
     refusals: Map<string, { condition: string; app: string }>;
     /** Rooms we joined or left this session (`mux join`, `<Joined>`, `leave`, `<Left>`): true for in. */
     membership: Map<string, boolean>;
-    /** When a failed permissions read may be asked again (ms), by room or channel. */
-    permsRetry: Map<string, number>;
+    /** When a failed read may be asked again (ms), by what was asked (`asking`'s keys). */
+    retryAt: Map<string, number>;
     /** Our subscriptions by room (mux-0 §8.2), read when first asked, kept by the join, our changes and <SubscriptionsChanged>. */
     subs: Map<string, MuxSubscription[]>;
     /** A room's rules of default subscriptions, read when first asked. */
@@ -130,14 +131,6 @@ const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
 /** The dialog kind of a room's page, the space panel (views/mux-space.ts). */
 export const SPACE_KIND = 'mux-space';
 
-/** Where a room page's folded categories are kept (`Mux.categoryFolded`). */
-const FOLDS_KEY = 'aim.mux.folds';
-/** The changed encryptions told on this device: `acc jid` -> what it claimed (#modeConflict). */
-const CONFLICTS_KEY = 'aim.mux.conflicts';
-
-/** The spaces unfolded in the chat list, this device's alone (`Mux.unfolded`): `acc room` keys. */
-const UNFOLDED_KEY = 'aim.mux.unfolded';
-
 function foldKey(acc: string, room: string): string {
     return `${normJid(acc)} ${roomOf(room).toLowerCase()}`;
 }
@@ -159,8 +152,8 @@ export function isKnock(condition: string, app: string): boolean {
 /** How long a channel's row is waited for after its first join before its chat opens anyway. */
 const ROW_WAIT_MS = 1500;
 
-/** How long a failed permissions read waits before it is asked again. */
-const PERMS_RETRY_MS = 30_000;
+/** How long a failed read (a room, its channels, permissions, rules) waits before it is asked again. */
+const RETRY_MS = 30_000;
 
 /**
  * MUX rooms for the page (libtacky's `mux` module): the services of the
@@ -183,6 +176,9 @@ export class Mux extends Observable {
             // Its room's page goes with it (RVK-4): no channels, a "+" asking a missing account.
             const p = this.page;
             if (p && normJid(p.acc) === normJid(acc)) this.openPage('', null);
+            // Read again: what they held of it goes from the browser's storage (local-keys.ts).
+            this.#foldsRead = null;
+            this.#unfoldedRead = null;
             if (dropAccount(acc, this.#accounts, this.#ruleJoined)) this.changed();
         });
         dropOldFolds();
@@ -226,7 +222,7 @@ export class Mux extends Observable {
             const where = low(String(a.channel || a.room || ''));
             if (!where || !Array.isArray(a.allow)) return;
             s.perms.set(where, { allow: a.allow.map(String), version: String(a.version ?? ''), until: Number(a.until ?? 0) || 0 });
-            s.permsRetry.delete(where);
+            s.retryAt.delete(`p ${where}`);
         });
         on('Joined', (a, s) => {
             const room = low(String(a.room ?? ''));
@@ -245,8 +241,8 @@ export class Mux extends Observable {
         store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
             if (a.state !== 'connected') return;
             const s = this.#accounts.get(String(a.acc ?? ''));
-            if (s?.permsRetry.size) {
-                s.permsRetry.clear();
+            if (s?.retryAt.size) {
+                s.retryAt.clear();
                 this.changed();
             }
         });
@@ -262,7 +258,7 @@ export class Mux extends Observable {
         const ch = this.channel(acc, room, jid);
         const name = lobby ? this.roomName(acc, room) : ch?.name || shownJid(jid);
         const words = t('{channel} changed its encryption. Messages here are encrypted.', { channel: name });
-        const k = `${acc} ${jid}`;
+        const k = foldKey(acc, jid);
         const kept = localJson(CONFLICTS_KEY);
         const told = (kept && typeof kept === 'object' ? kept : {}) as Record<string, string>;
         if (told[k] === claimed) return;
@@ -287,7 +283,7 @@ export class Mux extends Observable {
                 knocked: new Set(),
                 refusals: new Map(),
                 membership: new Map(),
-                permsRetry: new Map(),
+                retryAt: new Map(),
                 subs: new Map(),
                 rules: new Map(),
                 members: new Map(),
@@ -463,7 +459,7 @@ export class Mux extends Observable {
         const s = this.#account(acc);
         const k = low(room);
         const r = s.rooms.get(k);
-        if (!r && !s.asking.has(`r ${k}`) && acc) void this.refreshRoom(acc, k);
+        if (!r && this.#may(s, `r ${k}`) && acc) void this.refreshRoom(acc, k);
         if (!r) return null;
         const member = this.member(acc, k);
         const p = member ? this.permissions(acc, k) : null;
@@ -476,15 +472,30 @@ export class Mux extends Observable {
         };
     }
 
+    /** Whether a draw may ask for `what`: not while it is asked, nor soon after it failed (each answer draws again). */
+    #may(s: Account, what: string): boolean {
+        return !s.asking.has(what) && Date.now() >= (s.retryAt.get(what) ?? 0);
+    }
+
+    /** The room's facts could not be read: the page says so, with Try again (`refreshRoom`). */
+    roomFailed(acc: string, room: string): boolean {
+        const s = this.#account(acc);
+        const k = low(room);
+        return !s.rooms.has(k) && !s.asking.has(`r ${k}`) && s.retryAt.has(`r ${k}`);
+    }
+
     async refreshRoom(acc: string, room: string): Promise<MuxRoom | null> {
         const s = this.#account(acc);
         const k = low(room);
         s.asking.add(`r ${k}`);
         try {
             const r = await this.#ask<MuxRoom>('room', { acc, jid: k });
-            if (r && typeof r === 'object') s.rooms.set(k, { ...r, jid: r.jid || k });
+            if (!r || typeof r !== 'object') throw new Error('no room');
+            s.rooms.set(k, { ...r, jid: r.jid || k });
+            s.retryAt.delete(`r ${k}`);
             return s.rooms.get(k) ?? null;
         } catch {
+            s.retryAt.set(`r ${k}`, Date.now() + RETRY_MS);
             return null;
         } finally {
             s.asking.delete(`r ${k}`);
@@ -497,8 +508,9 @@ export class Mux extends Observable {
         const s = this.#account(acc);
         const k = low(room);
         const c = s.channels.get(k);
-        if (!c && !s.asking.has(`c ${k}`) && acc) void this.refreshChannels(acc, k);
-        return c ? channelOrder(c) : null;
+        if (!c && this.#may(s, `c ${k}`) && acc) void this.refreshChannels(acc, k);
+        // Not read, and not asked again yet: none to show for now.
+        return c ? channelOrder(c) : s.retryAt.has(`c ${k}`) ? [] : null;
     }
 
     /**
@@ -605,8 +617,9 @@ export class Mux extends Observable {
         try {
             const list = await this.#ask<MuxChannel[]>('channels', { acc, room: k });
             s.channels.set(k, Array.isArray(list) ? list : []);
+            s.retryAt.delete(`c ${k}`);
         } catch {
-            if (!s.channels.has(k)) s.channels.set(k, []);
+            s.retryAt.set(`c ${k}`, Date.now() + RETRY_MS);
         } finally {
             s.asking.delete(`c ${k}`);
             this.changed();
@@ -618,14 +631,14 @@ export class Mux extends Observable {
         const s = this.#account(acc);
         const k = low(jid);
         const p = s.perms.get(k);
-        if (!p && !s.asking.has(`p ${k}`) && acc && Date.now() >= (s.permsRetry.get(k) ?? 0)) {
+        if (!p && this.#may(s, `p ${k}`) && acc) {
             s.asking.add(`p ${k}`);
             this.#ask<MuxPermissions>('permissions', { acc, jid: k })
                 .then((v) => {
                     if (v && Array.isArray(v.allow)) s.perms.set(k, v);
                 })
                 // Not a verdict on membership (a public room answers anyone): asked again later, or at the next connect.
-                .catch(() => s.permsRetry.set(k, Date.now() + PERMS_RETRY_MS))
+                .catch(() => s.retryAt.set(`p ${k}`, Date.now() + RETRY_MS))
                 .finally(() => {
                     s.asking.delete(`p ${k}`);
                     this.changed();
@@ -843,7 +856,7 @@ export class Mux extends Observable {
         const s = this.#account(acc);
         const k = low(room);
         const have = s.rules.get(k);
-        if (!have && !s.asking.has(`d ${k}`) && acc && this.member(acc, k)) void this.refreshDefaultRules(acc, k);
+        if (!have && this.#may(s, `d ${k}`) && acc && this.member(acc, k)) void this.refreshDefaultRules(acc, k);
         return have ?? null;
     }
 
@@ -856,6 +869,7 @@ export class Mux extends Observable {
             s.rules.set(k, { version: String(d?.version ?? ''), rules: Array.isArray(d?.rules) ? d.rules : [] });
         } catch {
             // Not ours to read (a guest, a stranger): no rules shown.
+            s.retryAt.set(`d ${k}`, Date.now() + RETRY_MS);
         } finally {
             s.asking.delete(`d ${k}`);
             this.changed();

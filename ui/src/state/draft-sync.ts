@@ -1,7 +1,9 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Batcher } from './batch.js';
-import type { Drafts, EditDraft } from './drafts.js';
+import type { DraftBar, Drafts, EditDraft } from './drafts.js';
 import type { Store } from './store.js';
+import { onAccountRemoved } from './per-account.js';
+import { SECRET_PINS } from './pins.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { setDraftProbe } from './chat-actions.js';
 import { isSecretChatJid } from './secret-chat.js';
@@ -37,7 +39,10 @@ import { isSecretChatJid } from './secret-chat.js';
  * message's own, `Drafts.editDraft`) is kept in this installation's
  * settings too (`EDIT_DRAFTS`), written as the draft is, and put back up at
  * the next start (`Drafts.restoreEdit`), the chat's draft parked under it:
- * a message's key is this device's row, no other device's.
+ * a message's key is this device's row, no other device's. The reply or the
+ * forward over the field is kept the same way (`BAR_DRAFTS`): on Android
+ * every lock reloads the page. A reply whose message is gone by then is not
+ * put back.
  */
 export const DRAFT_SYNC_MS = 3000;
 
@@ -46,6 +51,9 @@ export const SECRET_DRAFTS = 'secret_drafts';
 
 /** The installation setting holding the edits in progress: JSON {"acc\u001fjid": EditDraft}. */
 export const EDIT_DRAFTS = 'edit_drafts';
+
+/** The installation setting holding the replies and forwards waiting over a field: JSON {"acc\u001fjid": DraftBar}. */
+export const BAR_DRAFTS = 'bar_drafts';
 
 const PREFIX = 'draft/';
 
@@ -57,6 +65,7 @@ export class DraftSync {
     #lastEdit = new Map<string, number>();
     #applying = false;
     #openChat = '';
+    #openAcc = '';
     #secretRead = false;
     /** The edits of the last run, read and put back up; written only after that, so none is lost unread. */
     #editsRead: Promise<boolean> | null = null;
@@ -67,6 +76,8 @@ export class DraftSync {
         drafts.onText = (acc, jid, text) => this.#onText(acc, jid, text);
         drafts.onSent = (acc, jid) => this.#onSent(acc, jid);
         drafts.onEdit = (acc, jid) => this.#schedule(acc, jid);
+        drafts.onBar = (acc, jid) => this.#writeBar(acc, jid);
+        onAccountRemoved(store.backend, (acc) => this.#forgetAccount(acc));
         setDraftProbe((c) => !!drafts.get(chatAcc(c, store.state.activeAccount), c.jid).text);
         const sync = syncStore(store);
         sync.on(PREFIX, (acc, key, v, remote) => {
@@ -85,17 +96,21 @@ export class DraftSync {
             for (const [key, v] of sync.entries(acc, PREFIX)) this.#heardStored(acc, key.slice(PREFIX.length), v);
         }
         store.subscribe(() => {
-            const open = store.state.openChat;
-            if (open !== this.#openChat) {
-                const prev = this.#openChat;
+            const { openChat: open, activeAccount: acc } = store.state;
+            if (open !== this.#openChat || acc !== this.#openAcc) {
+                // The chat left goes under the account it was open on: a switch may change both.
+                const [prevAcc, prev] = [this.#openAcc, this.#openChat];
                 this.#openChat = open;
-                if (prev) this.flush(store.state.activeAccount, prev);
+                this.#openAcc = acc;
+                if (prev && prevAcc) this.flush(prevAcc, prev);
             }
             void this.#readSecret();
             void this.#readEdits();
+            void this.#readBars();
         });
         void this.#readSecret();
         void this.#readEdits();
+        void this.#readBars();
         if (typeof window !== 'undefined') {
             window.addEventListener('blur', () => this.flushAll());
             document.addEventListener('visibilitychange', () => {
@@ -146,18 +161,81 @@ export class DraftSync {
     #writeEdit(acc: string, jid: string): void {
         void this.#readEdits().then((read) => {
             if (!read) return;
-            const m = editMap(this.#store.settings.get(EDIT_DRAFTS, ''));
-            const k = key(acc, jid);
-            const e = this.#drafts.editDraft(acc, jid);
-            if (JSON.stringify(m[k] ?? null) === JSON.stringify(e)) return;
-            if (e) m[k] = e;
-            else delete m[k];
-            try {
-                this.#store.settings.set(EDIT_DRAFTS, Object.keys(m).length ? JSON.stringify(m) : '');
-            } catch {
-                // The backend stopped (a lock, a quit): written at the next flush.
-            }
+            this.#keep(EDIT_DRAFTS, editMap, key(acc, jid), this.#drafts.editDraft(acc, jid));
         });
+    }
+
+    /** The bars of the last run, read and put back up; written only after that. */
+    #barsRead: Promise<boolean> | null = null;
+    #readBars(): Promise<boolean> {
+        this.#barsRead ??= this.#store.settings.read(BAR_DRAFTS).then(
+            (raw) => {
+                for (const [k, bar] of Object.entries(barMap(raw))) {
+                    const [acc, jid] = k.split('\u001f') as [string, string];
+                    if (acc && jid) void this.#restoreBar(acc, jid, bar);
+                }
+                return true;
+            },
+            () => {
+                // The backend not up yet: asked again on the next change.
+                this.#barsRead = null;
+                return false;
+            },
+        );
+        return this.#barsRead;
+    }
+
+    async #restoreBar(acc: string, jid: string, bar: DraftBar): Promise<void> {
+        const id = bar.reply?.ids?.[0];
+        if (id) {
+            const r = await this.#store.api.messageGotoReply(acc, jid, { reply_id: id, limit: 1 }).catch(() => null);
+            const at = Number(r?.anchor) || 0;
+            const row = r?.messages?.find((m) => Number(m.timestamp) === at);
+            if (r && (!at || row?.retracted)) {
+                this.#writeBar(acc, jid);
+                return;
+            }
+        }
+        this.#drafts.restoreBar(acc, jid, bar);
+    }
+
+    /** The chat's bar into this device's settings, if it changed since written (after the last run's are read). */
+    #writeBar(acc: string, jid: string): void {
+        void this.#readBars().then((read) => {
+            if (!read) return;
+            const { reply, forward } = this.#drafts.get(acc, jid);
+            // A picture of the page's own does not outlive it.
+            const bar: DraftBar | null = reply ? { reply } : forward ? { forward: { ...forward, thumb: forward.thumb.startsWith('blob:') ? '' : forward.thumb } } : null;
+            this.#keep(BAR_DRAFTS, barMap, key(acc, jid), bar);
+        });
+    }
+
+    /** One chat's entry of a map kept in the installation's settings; null takes it out. */
+    #keep<T>(setting: string, read: (raw: string) => Record<string, T>, k: string, v: T | null): void {
+        const m = read(this.#store.settings.get(setting, ''));
+        if (JSON.stringify(m[k] ?? null) === JSON.stringify(v)) return;
+        if (v) m[k] = v;
+        else delete m[k];
+        try {
+            this.#store.settings.set(setting, Object.keys(m).length ? JSON.stringify(m) : '');
+        } catch {
+            // The backend stopped (a lock, a quit): written at the next flush.
+        }
+    }
+
+    /** An account removed: its words and chats do not stay in this device's settings. */
+    #forgetAccount(acc: string): void {
+        for (const setting of [SECRET_DRAFTS, EDIT_DRAFTS, BAR_DRAFTS, SECRET_PINS]) {
+            void this.#store.settings.read(setting).then(
+                (raw) => {
+                    const m = secretMap(raw);
+                    const gone = Object.keys(m).filter((k) => k.startsWith(key(acc, '')));
+                    for (const k of gone) delete m[k];
+                    if (gone.length) this.#store.settings.set(setting, Object.keys(m).length ? JSON.stringify(m) : '');
+                },
+                () => undefined,
+            );
+        }
     }
 
     /** Publish at the next quiet moment, as a keystroke does, without counting as one. */
@@ -228,6 +306,7 @@ export class DraftSync {
         if (t) clearTimeout(t);
         this.#timers.delete(k);
         this.#writeEdit(acc, jid);
+        this.#writeBar(acc, jid);
         // During an edit, the words it displaced: the edited ones are no draft.
         const text = this.#drafts.words(acc, jid);
         if (text === (this.#published.get(k) ?? '')) return;
@@ -378,6 +457,16 @@ function editMap(raw: string): Record<string, EditDraft> {
     } catch {
         return {};
     }
+}
+
+function barMap(raw: string): Record<string, DraftBar> {
+    const out: Record<string, DraftBar> = {};
+    for (const [k, v] of Object.entries(secretMap(raw) as Record<string, unknown>)) {
+        const { reply, forward } = (v ?? {}) as DraftBar;
+        if (reply && typeof reply.key === 'string' && typeof reply.body === 'string') out[k] = { reply };
+        else if (forward && typeof forward.chat === 'string' && Array.isArray(forward.keys) && typeof forward.thumb === 'string') out[k] = { forward };
+    }
+    return out;
 }
 
 function secretMap(raw: string): Record<string, string> {

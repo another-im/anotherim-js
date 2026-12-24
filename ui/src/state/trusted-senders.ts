@@ -4,8 +4,8 @@ import type { SenderRef } from '../protocol/api.js';
 import type { TrustedSender } from '../protocol/generated/api.js';
 import { listsRoom } from '../protocol/model.js';
 import { bareJid } from '../views/jid.js';
-import { trace } from '../trace.js';
 import { Observable } from './observable.js';
+import { onAccountRemoved } from './per-account.js';
 import { syncStore, type SyncValue } from './sync.js';
 
 /**
@@ -15,25 +15,21 @@ import { syncStore, type SyncValue } from './sync.js';
  * off their files still come (`attachments.ts`), under the same size cap
  * and mobile-data rule.
  *
- * Kept in the account's sync store (`sync.ts`, libtacky's sync/0: sealed to
- * the account's own devices, merged per key, last writer wins), one key per
- * person, so two devices adding different people keep both and a removal
- * (the store's delete) reaches every device:
+ * The list is libtacky's own (`file trusted_senders`, `trust_sender`,
+ * `untrust_sender`, `<TrustedSenders>`): synced in the store's verified
+ * tier, one entry per person, so a device of the account the user has not
+ * verified can neither add anyone nor take anyone off (issue #305). A person
+ * is kept by their real JID wherever it is known; a room's occupant whose
+ * JID the room hides by the XEP-0421 occupant id that room vouches for:
+ * trusted in that room alone, under any nick. Never by nick.
  *
- * - `autodl/<bare JID>` -- a person by their real JID, wherever it is known
- *   (a one-to-one chat, a room that shows it);
- * - `autodl/<room bare JID>/<occupant id>` -- a room's occupant whose JID
- *   the room hides, by the XEP-0421 occupant id that room vouches for:
- *   trusted in that room alone, under any nick. Never by nick.
- *
- * The value is `{"nick", "at"}`: the name they had when trusted, for the
- * list to show, and when (ms), for its order.
- *
- * libtacky's own list (`file trust_sender`, 1.3.0-beta6 on) is what builds
- * before kept: moved here at each `sync <Synced>`, then emptied there,
- * so its gate no longer admits anyone this list does not show.
+ * 0.9 and 0.10 kept the list under `shared` (`autodl/<bare JID>`,
+ * `autodl/<room>/<occupant id>`: {"nick", "at"}), which any device signed in
+ * with the password writes. Nothing there tells who wrote an entry (its
+ * `dev` is the writer's own word), so none is obeyed or moved by itself:
+ * `older` names them, for the user to allow again in Settings.
  */
-export const TRUST_PREFIX = 'autodl/';
+export const OLD_PREFIX = 'autodl/';
 
 interface Value {
     nick?: string;
@@ -42,43 +38,59 @@ interface Value {
 
 export class TrustedSenders extends Observable {
     #store: Store;
-    /** Accounts whose libtacky list is being moved now. */
-    #moving = new Set<string>();
+    #lists = new Map<string, TrustedSender[]>();
+    #reading = new Map<string, Promise<void>>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
-        const sync = syncStore(store);
-        sync.on(TRUST_PREFIX, () => this.changed());
-        // The store in step with the server: libtacky's old list, if any, moves in.
-        store.backend.on('sync', 'Synced', (args) => {
+        syncStore(store).on(OLD_PREFIX, () => this.changed());
+        store.backend.on('file', 'TrustedSenders', (args) => {
             const acc = String(args.acc ?? '');
-            if (acc) void sync.load(acc).then(() => this.#move(acc));
+            if (acc && Array.isArray(args.senders)) this.#take(acc, args.senders as unknown as TrustedSender[]);
+        });
+        onAccountRemoved(store.backend, (acc) => {
+            this.#lists.delete(acc);
+            this.changed();
         });
     }
 
-    /** The account's list as known now, in the order trusted; [] before the store is read (which this starts). */
+    /** The account's list as it is now; whoever is new on it has the open chat's waiting pictures judged again. */
+    #take(acc: string, list: TrustedSender[]): void {
+        const was = this.#lists.get(acc);
+        this.#lists.set(acc, list);
+        this.changed();
+        if (list.some((e) => !was?.some((w) => same(w, e)))) this.#store.rejudgeAttachments();
+    }
+
+    /** The account's list as known now, in the order trusted; [] before it is read (which this starts). */
     list(acc: string): TrustedSender[] {
         if (!acc) return [];
-        const sync = syncStore(this.#store);
-        if (!sync.loaded(acc)) void sync.load(acc);
-        return sync
-            .entries(acc, TRUST_PREFIX)
-            .map(([k, v]) => entryOf(k, v))
-            .filter((e): e is TrustedSender & { at: number } => e !== null)
-            .sort((a, b) => a.at - b.at)
-            .map(({ at: _at, ...e }) => e);
+        if (!this.known(acc)) void this.read(acc);
+        return this.#lists.get(acc) ?? [];
     }
 
     /** Whether the account's list has been read. */
     known(acc: string): boolean {
-        return syncStore(this.#store).loaded(acc);
+        return this.#lists.has(acc);
     }
 
-    /** The account's list, the store read first when it is not yet. */
+    /** The account's list, read first when it is not yet; [] when it cannot be. */
     async read(acc: string): Promise<TrustedSender[]> {
-        await syncStore(this.#store).load(acc);
-        return this.list(acc);
+        if (!this.known(acc)) {
+            let out = this.#reading.get(acc);
+            if (!out) {
+                out = this.#store.api
+                    .fileTrustedSenders(acc)
+                    // An event that came meanwhile is newer than the answer.
+                    .then((got) => void (this.known(acc) || this.#take(acc, got)))
+                    .catch(() => undefined)
+                    .finally(() => this.#reading.delete(acc));
+                this.#reading.set(acc, out);
+            }
+            await out;
+        }
+        return this.#lists.get(acc) ?? [];
     }
 
     /**
@@ -86,19 +98,23 @@ export class TrustedSenders extends Observable {
      * listed, or the room's occupant id listed for that room.
      */
     trusts(acc: string, who: SenderRef): boolean {
-        const sync = syncStore(this.#store);
-        if (who.jid && sync.get(acc, keyOf({ jid: who.jid }))) return true;
-        return !!(who.room && who.occupantId && sync.get(acc, keyOf({ room: who.room, occupantId: who.occupantId })));
+        return this.#entries(acc, who).length > 0;
+    }
+
+    /** The entries that name `who`: by JID, and by occupant id. */
+    #entries(acc: string, who: SenderRef): TrustedSender[] {
+        const keys = keysOf(who);
+        return (this.#lists.get(acc) ?? []).filter((e) => keys.includes(keyOf(refOf(e))));
     }
 
     /** Whether anyone is on the account's list as it is known: none, and no file needs asking about. */
     any(acc: string): boolean {
-        return syncStore(this.#store).entries(acc, TRUST_PREFIX).length > 0;
+        return !!this.#lists.get(acc)?.length;
     }
 
-    /** Whether a bare JID is trusted, the store read first when it is not yet. */
+    /** Whether a bare JID is trusted, the list read first when it is not yet. */
     async trustsJid(acc: string, jid: string): Promise<boolean> {
-        await syncStore(this.#store).load(acc);
+        await this.read(acc);
         return this.trusts(acc, { jid });
     }
 
@@ -109,56 +125,62 @@ export class TrustedSenders extends Observable {
 
     /**
      * Trust `who`, or no longer. Kept by the real JID where it is known,
-     * else by the room's occupant id; a removal takes both keys, so an
-     * occupant trusted by id before the room showed their JID goes too.
+     * else by the room's occupant id; a removal takes both entries, so an
+     * occupant trusted by id before the room showed their JID goes too, and
+     * an older version's entry with them.
      */
     async setTrusted(acc: string, who: SenderRef, on: boolean, nick = ''): Promise<void> {
-        const sync = syncStore(this.#store);
-        if (!sync.loaded(acc)) await sync.load(acc);
-        const byJid = who.jid ? keyOf({ jid: who.jid }) : '';
-        const byOcc = who.room && who.occupantId ? keyOf({ room: who.room, occupantId: who.occupantId }) : '';
+        await this.read(acc);
+        const { api } = this.#store;
         if (on) {
-            const key = byJid || byOcc;
-            if (!key) throw new Error('nobody to trust');
-            if (sync.get(acc, key)) return;
-            await sync.set(acc, key, { nick, at: Date.now() } satisfies Value);
+            if (!this.canTrust(who)) throw new Error('nobody to trust');
+            if (this.trusts(acc, who)) return;
+            this.#take(acc, await api.fileTrustSender(acc, who.jid ? { jid: bareJid(who.jid) } : { room: who.room, occupantId: who.occupantId }, nick));
             return;
         }
-        await Promise.all([byJid, byOcc].filter((k) => k && sync.get(acc, k)).map((k) => sync.set(acc, k, null)));
+        for (const e of this.#entries(acc, who)) this.#take(acc, await api.fileUntrustSender(acc, refOf(e)));
+        await this.dropOlder(acc, who);
     }
 
-    /** libtacky's list of before, moved into the store; a backend without it has nothing to move. */
-    #move(acc: string): void {
-        if (this.#moving.has(acc)) return;
-        this.#moving.add(acc);
-        const api = this.#store.api;
-        void api
-            .fileTrustedSenders(acc)
-            .then(async (old) => {
-                if (!Array.isArray(old) || !old.length) return;
-                trace('media', 'trusted senders: moving libtacky list to the sync store', { count: old.length });
-                const sync = syncStore(this.#store);
-                for (const e of old) {
-                    const who: SenderRef = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
-                    if (!this.canTrust(who)) continue;
-                    const key = keyOf(who);
-                    if (!sync.get(acc, key)) await sync.set(acc, key, { nick: e.nick ?? '', at: Date.now() } satisfies Value);
-                    await api.fileUntrustSender(acc, who);
-                }
-            })
-            .catch((err: unknown) => trace('media', 'trusted senders: libtacky list not moved', { error: err }))
-            .finally(() => this.#moving.delete(acc));
+    /** Whom an older version trusted and this list does not, in the order trusted: shown, never obeyed. */
+    older(acc: string): TrustedSender[] {
+        if (!acc || !this.known(acc)) return [];
+        return syncStore(this.#store)
+            .entries(acc, OLD_PREFIX)
+            .map(([k, v]) => entryOf(k, v))
+            .filter((e): e is TrustedSender & { at: number } => e !== null && !this.trusts(acc, refOf(e)))
+            .sort((a, b) => a.at - b.at)
+            .map(({ at: _at, ...e }) => e);
+    }
+
+    /** Take an older version's entry for `who` away. */
+    async dropOlder(acc: string, who: SenderRef): Promise<void> {
+        const sync = syncStore(this.#store);
+        await Promise.all(keysOf(who).filter((k) => sync.get(acc, k)).map((k) => sync.set(acc, k, null)));
     }
 }
 
-/** The store key for `who`: by bare JID, else by room and occupant id. */
+/** The person an entry names. */
+export function refOf(e: TrustedSender): SenderRef {
+    return e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
+}
+
+const same = (a: TrustedSender, b: TrustedSender) => keyOf(refOf(a)) === keyOf(refOf(b));
+
+/** The keys that could name `who`: by JID, and by room and occupant id. */
+function keysOf(who: SenderRef): string[] {
+    return [who.jid ? keyOf({ jid: who.jid }) : '', who.room && who.occupantId ? keyOf({ room: who.room, occupantId: who.occupantId }) : ''].filter(Boolean);
+}
+
+/** One key per person, as 0.10 wrote them in the store: by bare JID, else by room and occupant id. */
 export function keyOf(who: SenderRef): string {
-    if (who.jid) return TRUST_PREFIX + bareJid(who.jid).toLowerCase();
-    return `${TRUST_PREFIX}${bareJid(who.room ?? '').toLowerCase()}/${who.occupantId ?? ''}`;
+    if (who.jid) return OLD_PREFIX + bareJid(who.jid).toLowerCase();
+    return `${OLD_PREFIX}${bareJid(who.room ?? '').toLowerCase()}/${who.occupantId ?? ''}`;
 }
 
+/** A person an older version kept, by its key and value; null for a key that names nobody. */
 function entryOf(key: string, v: SyncValue): (TrustedSender & { at: number }) | null {
-    const rest = key.slice(TRUST_PREFIX.length);
+    const rest = key.slice(OLD_PREFIX.length);
     if (!rest) return null;
     let val: Value = {};
     try {
@@ -180,15 +202,10 @@ export function trustedSenders(store: Store): TrustedSenders {
     return store.feature('trusted-senders', (s) => new TrustedSenders(s));
 }
 
-/**
- * Someone trusted, here or on another device: the open chat's pictures
- * from them that waited for a tap come now (`Store.rejudgeAttachments`).
- */
+/** Made with the store, so a change made on another device is heard from the start. */
 onStoreOpen((store) => {
+    trustedSenders(store);
     store.useTrustTest((from, occupantId) => isTrusted(store, from, occupantId));
-    syncStore(store).on(TRUST_PREFIX, (_acc, _key, value) => {
-        if (value) store.rejudgeAttachments();
-    });
 });
 
 /**

@@ -56,7 +56,7 @@ import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import { touchWords } from './pointer-words.js';
-import type { Store } from '../state/store.js';
+import type { ChatRef, Store } from '../state/store.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
@@ -102,7 +102,7 @@ import { veiled } from './hide-sender.js';
 import { hiddenSenders } from '../state/hidden-senders.js';
 import { saveAttachment } from './file-actions.js';
 import { presenceTones, presenceWords } from './chat-row-styles.js';
-import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js';
+import type { AimComposer, ComposerBanner, NoteDetail, SendMenuDetail } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
@@ -250,6 +250,13 @@ export function closePlainCard(acc: string, jid: string): void {
     const all = plainClosed();
     if (all.includes(`${acc} ${jid}`)) return;
     localSetJson(PLAIN_CLOSED_KEY, [...all, `${acc} ${jid}`]);
+}
+
+/** The message a chat's draft answers, its bar gone: a note is the answer now, and the next words are not. */
+function takeReply(store: Store, c: ChatRef): MsgKey {
+    const key = drafts(store).get(c.acc, c.jid).reply?.key ?? '';
+    drafts(store).cancelReply(c.acc, c.jid);
+    return key;
 }
 
 /** A row brought into the feed's view, and nothing else moved (feed-follow.ts, shared with the thread pane). */
@@ -3324,7 +3331,7 @@ export class AimChatView extends LitElement {
                                 store.history.gotoReply(e.detail.key);
                             }}
                             @card-action=${this.#onCardAction}
-                            @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
+                            @goto-forwarded=${this.#onRowAction}
                             @open-thread=${(e: CustomEvent<{ key: MsgKey }>) => {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && m) void threads(this.store).open(m);
@@ -3345,14 +3352,10 @@ export class AimChatView extends LitElement {
                             @quick-response=${(e: CustomEvent<{ key: MsgKey; value: string; index: number }>) => {
                                 if (this.store) void this.#quickResponse(this.store, e.detail.key, e.detail.value, e.detail.index);
                             }}
-                            @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
-                            @restart-upload=${(e: CustomEvent<{ id: string }>) => this.store?.restartUpload(e.detail.id)}
-                            @restart-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => {
-                                if (this.store && this.chat) this.store.restartTransfer(this.acc, this.chat.jid, e.detail.key, e.detail.ts);
-                            }}
-                            @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
-                                if (this.store && this.chat) void this.#resendLong(this.store, e.detail.key, e.detail.way);
-                            }}
+                            @retry-upload=${this.#onRowAction}
+                            @restart-upload=${this.#onRowAction}
+                            @restart-transfer=${this.#onRowAction}
+                            @long-resend=${this.#onRowAction}
                             @unblock-sender=${() => {
                                 if (this.store && this.chat) blocking(this.store).unblock(this.acc, this.chat.jid);
                             }}
@@ -3360,16 +3363,16 @@ export class AimChatView extends LitElement {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                             }}
-                            @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
+                            @cancel-download=${this.#onRowAction}
                             @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                                 if (this.store) void saveAttachment(this.store, e.detail);
                             }}
                             @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
                                 if (this.store) void openOrSave(this.store, e.detail, this.acc);
                             }}
-                            @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
-                            @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
-                            @cancel-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => this.store?.cancelTransfer(e.detail.key, e.detail.ts)}
+                            @accept-transfer=${this.#onRowAction}
+                            @decline-transfer=${this.#onRowAction}
+                            @cancel-transfer=${this.#onRowAction}
                             @wheel=${this.#unpinListener}
                             @touchmove=${this.#unpinListener}
                             @keydown=${this.#unpinListener}
@@ -3394,6 +3397,16 @@ export class AimChatView extends LitElement {
                       .staged=${this.staged}
                       .transfers=${this.transfers}
                       .direct=${this.direct}
+                      @retry-upload=${this.#onRowAction}
+                      @restart-upload=${this.#onRowAction}
+                      @cancel-download=${this.#onRowAction}
+                      @cancel-transfer=${this.#onRowAction}
+                      @restart-transfer=${this.#onRowAction}
+                      @accept-transfer=${this.#onRowAction}
+                      @decline-transfer=${this.#onRowAction}
+                      @long-resend=${this.#onRowAction}
+                      @goto-forwarded=${this.#onRowAction}
+                      @shield-menu=${this.#onShieldMenu}
                       @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                           if (this.store) void saveAttachment(this.store, e.detail);
                       }}
@@ -4040,7 +4053,7 @@ export class AimChatView extends LitElement {
 
     #body() {
         // A file going into a thread is drawn in its pane (thread-pane.ts).
-        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && !u.thread);
+        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && (u.acc ?? this.acc) === this.acc && !u.thread);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
             return html`<div class="blank"><p>${t('No messages here yet.')}</p></div>`;
@@ -5076,8 +5089,41 @@ export class AimChatView extends LitElement {
     // -- the rows' requests ------------------------------------------------
 
     #find(key: MsgKey): Message | undefined {
-        return rowsByKey(this.messages).get(key);
+        return rowsByKey(this.messages).get(key) ?? this.#inThread(key);
     }
+
+    /** The row in the thread open beside the chat: its events come here too (`#onRowAction`). */
+    #inThread(key: MsgKey): Message | undefined {
+        const th = modules.threads && this.store ? threads(this.store) : null;
+        return th?.pane ? th.history.state.messages.find((m) => keyOf(m) === key) : undefined;
+    }
+
+    /** What a row asks of its files and its send, on the timeline and in the thread pane alike. */
+    #onRowAction = (e: Event) => {
+        const { store, chat, acc } = this;
+        if (!store || !chat) return;
+        const d = (e as CustomEvent<{ id: string; key: MsgKey; ts?: number; url: string; way: LongWay; chat: string }>).detail;
+        switch (e.type) {
+            case 'retry-upload':
+                return store.retryUpload(d.id);
+            case 'restart-upload':
+                return store.restartUpload(d.id);
+            case 'cancel-download':
+                return store.cancelDownload(d.url);
+            case 'cancel-transfer':
+                return store.cancelTransfer(d.key, d.ts);
+            case 'restart-transfer':
+                return store.restartTransfer(acc, chat.jid, d.key, d.ts);
+            case 'accept-transfer':
+                return store.acceptTransfer(d.key);
+            case 'decline-transfer':
+                return store.declineTransfer(d.key);
+            case 'long-resend':
+                return void this.#resendLong(store, d.key, d.way);
+            case 'goto-forwarded':
+                return void this.#gotoForwarded(d.chat, d.ts ?? 0);
+        }
+    };
 
     /**
      * A right-click or long press: the menu the features contributed, with
@@ -5227,7 +5273,8 @@ export class AimChatView extends LitElement {
         // tells nobody that someone is typing.
         const secret = isSecret(chat);
         // The account not connected: the sends look inactive and ask first (state/offline-send.ts).
-        const hold = sendHold(store, this.acc);
+        const { acc } = this;
+        const hold = sendHold(store, acc);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         // A room followed without joining (MUC/Sub): its gate stands in for
@@ -5248,8 +5295,9 @@ export class AimChatView extends LitElement {
             @sender-pick=${this.#onSenderPick}
             ?disabled=${!!out}
             .hold=${hold}
-            .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
-            .fileGate=${(n: number) => askPlainRoomFiles(store, this.acc, chat.jid, n)}
+            .chatRef=${{ acc, jid: chat.jid }}
+            .sendGate=${() => askOfflineSend(store, acc)}
+            .fileGate=${(n: number) => askPlainRoomFiles(store, acc, chat.jid, n)}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5269,13 +5317,17 @@ export class AimChatView extends LitElement {
             .staged=${this.staged}
             .pictures=${pictureEdit(store)}
             @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).tray, e.detail.id)}
-            ?voice=${!secret && canRecord()}
-            ?video=${!secret && canRecordVideo()}
+            ?voice=${!secret && !isMtproto(chat) && canRecord()}
+            ?video=${!secret && !isMtproto(chat) && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
-            @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
-                store.sendVoice(e.detail.blob, e.detail.durationMs)}
-            @video-note=${(e: CustomEvent<{ blob: Blob; durationMs: number; width?: number }>) =>
-                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
+            @voice-note=${(e: CustomEvent<NoteDetail>) => {
+                const to = e.detail.to ?? { acc, jid: chat.jid };
+                store.sendVoice(e.detail.blob, e.detail.durationMs, to, takeReply(store, to));
+            }}
+            @video-note=${(e: CustomEvent<NoteDetail>) => {
+                const to = e.detail.to ?? { acc, jid: chat.jid };
+                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0, to, takeReply(store, to));
+            }}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 if (!e.detail.text.trim() && modules.threads) threads(store).chatFieldEmpty();
@@ -5369,14 +5421,23 @@ export class AimChatView extends LitElement {
         const body = messageBody(m).trim();
         if (!body) return;
         const reply = replyKey(m);
+        // Failed in the thread open beside the chat: into that thread again.
+        const pane = this.#inThread(key) ? threads(store).pane : null;
+        const thread = pane ? { thread: pane.thread, ...(pane.parent ? { threadParent: pane.parent } : {}) } : {};
         if (way === 'file') {
-            if (!(await askPlainRoomFiles(store, this.acc, this.chat?.jid ?? '', 1))) return;
-            store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply });
+            const at = { acc: this.acc, jid: this.chat?.jid ?? '' };
+            if (!(await askPlainRoomFiles(store, at.acc, at.jid, 1)) || !this.#still(at)) return;
+            store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply, ...thread });
             return;
         }
         splitMessage(body, partLimit(longThreshold(limitFromError(m.error) || learnedLimit(this.acc)))).forEach((p, i) =>
-            store.send(p.text, i === 0 ? reply : ''),
+            store.send(p.text, i === 0 ? reply : '', [], thread),
         );
+    }
+
+    /** Whether the chat a question was asked over is still the open one: what waited for the answer is that chat's. */
+    #still(at: ChatRef): boolean {
+        return this.acc === at.acc && this.chat?.jid === at.jid;
     }
 
     /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
@@ -5395,8 +5456,9 @@ export class AimChatView extends LitElement {
     async #quickResponse(store: Store, key: MsgKey, value: string, index: number) {
         const m = this.#find(key);
         const r = m?.responses?.[index];
+        const at = { acc: this.acc, jid: this.chat?.jid ?? '' };
         if (this.chat && r && r.value === value && (await opensApp(store, this.acc, this.chat.jid, r, !!m?.encryption))) return;
-        if (await askOfflineSend(store, this.acc)) store.send(value);
+        if ((await askOfflineSend(store, at.acc)) && this.#still(at)) store.send(value);
     }
 
     /**

@@ -612,7 +612,7 @@ export class AimThreadPane extends LitElement {
     #rows(pane: ThreadPane, names: Record<string, string>) {
         // Files going into this thread: the page's own rows, last, until
         // the backend's row quoting each takes its place (as the timeline's).
-        const uploading = this.uploads.filter((u) => u.chat === pane.jid && u.thread === pane.thread);
+        const uploading = this.uploads.filter((u) => u.chat === pane.jid && (u.acc ?? pane.acc) === pane.acc && u.thread === pane.thread);
         const stored = this.hist?.messages ?? [];
         const list = uploading.some((u) => u.url) ? stored.filter((m) => !standsFor(uploading, m)) : stored;
         if (!list.length && !uploading.length) {

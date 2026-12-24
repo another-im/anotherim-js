@@ -403,6 +403,19 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
     });
 
+    it('a send whose keys wait for a decision says so in the reader\'s words, with a way to the keys beside Retry', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 14, is_outgoing: true, server_status: 'failed', fail_reason: 'encrypt', error: 'no usable recipients for kati@another.im: 2 of its devices\' keys await a trust decision (blind trust is off)' });
+        await el.updateComplete;
+        const line = el.shadowRoot!.querySelector('.failed-line')!;
+        expect(line.querySelector('.why')?.textContent).toBe('Not sent: their keys wait for your decision');
+        expect([...line.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Show keys', 'Retry']);
+        const opened = vi.fn();
+        el.addEventListener('open-encryption', opened);
+        line.querySelector<HTMLButtonElement>('.keys')!.click();
+        expect(opened).toHaveBeenCalledOnce();
+    });
+
     it('says a room private message failed as we are not in the room, not the room\'s words (interop #52)', async () => {
         expect(failReasonText('not-in-room')).toBe('Not sent: you are not in this room');
         const el = await mount(document.createElement('aim-message-row'));

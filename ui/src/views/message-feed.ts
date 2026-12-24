@@ -73,13 +73,16 @@ export function feedContext(
     const ownName = selfName(store, acc);
     // Read once per render: a room nobody is hidden in folds nothing.
     const hiding = !!store && groupchat && hiddenSenders(store).keys(acc, roomOf(jid)).size > 0;
+    const people = store && groupchat ? mentionSource(store, acc, { jid, groupchat }) : null;
+    // Not within the draw: what it writes redraws the feed.
+    if (hiding) queueMicrotask(() => hiddenSenders(store).learn(acc, roomOf(jid), people?.here?.() ?? []));
     return {
         store,
         acc,
         jid,
         groupchat,
         names,
-        people: store && groupchat ? mentionSource(store, acc, { jid, groupchat }) : null,
+        people,
         marks: hist?.marks ?? NO_MARK_SET,
         highlight: hist?.highlight ?? '',
         again,

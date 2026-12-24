@@ -205,6 +205,20 @@ describe('ChatHistory live events', () => {
         expect(history.state.catchupBusy).toBe(false);
     });
 
+    it('a drop inside a catch-up draws the ticks held, so the next catch-up puts none of them over newer ones', async () => {
+        const { transport, history } = await opened();
+        const tick = () => history.state.messages.find((m) => m.timestamp === 200)?.remote_status;
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, remote_status: 'delivered' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(tick()).toBe('delivered');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 200, remote_status: 'read' });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT });
+        expect(tick()).toBe('read');
+    });
+
     it('takes a <New> in a thread with no root here onto the timeline, and leaves one in a rooted thread to its pane', async () => {
         const { transport, history } = await opened(true);
         // Cheogram's reply in a room: a thread of a new id, which no row here is the root of.

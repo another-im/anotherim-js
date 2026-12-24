@@ -43,7 +43,9 @@ import { ownName } from './person-name.js';
  * keeps the Matrix ID beside the name instead, which people read
  * (`user%server@gw` -> `@user:server`). Anyone else keeps the bare JID.
  * In plain text (a notification's title) the mark is the network's name:
- * "Mari Kask (Telegram)".
+ * "Mari Kask (Telegram)". A domain that only calls itself a gateway
+ * (`GatewayChat.claimed`) is no gateway here: any server can say so, and
+ * the address is what tells its people from the network's.
  */
 
 type Named = Pick<ChatEntry, 'jid' | 'name' | 'name_source' | 'source' | 'groupchat' | 'pm' | 'peer'>;
@@ -86,7 +88,7 @@ export function hinted(h: StrangerHint): boolean {
 /** The hint for someone at `jid`: the bare JID, the Matrix ID behind a Matrix gateway, the network's mark behind any other. */
 export function addressHint(jid: string, gateway: GatewayChat | null): StrangerHint {
     const bare = bareJid(jid);
-    if (!gateway) return { address: shownJid(bare), network: null, label: '' };
+    if (!gateway || gateway.claimed) return { address: shownJid(bare), network: null, label: '' };
     // A gateway of no type yet (network-badge.ts `networkKnown`): no mark until it says.
     if (!networkKnown(gateway)) return { address: '', network: null, label: gatewayName(gateway) };
     const network = networkOfKind(gateway.kind);
@@ -129,7 +131,7 @@ export function strangerHint(store: Store | null | undefined, acc: string, c: Na
             g = null;
         }
     }
-    if (g && inRoster(store, acc, c, jid)) return NO_HINT;
+    if (g && !g.claimed && inRoster(store, acc, c, jid)) return NO_HINT;
     const h = addressHint(jid, g);
     // A name that is the address already says it.
     if (h.address && h.address === (c.name ?? '').trim().toLowerCase()) return NO_HINT;

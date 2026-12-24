@@ -437,7 +437,10 @@ export class AimMuxRoom extends LitElement {
                     ? html`<button slot="actions" type="button" class="btn join" ?disabled=${this.joining} @click=${() => void this.#join()}>
                           ${info.join_model === 'knock' ? t('Ask to join') : t('Join')}
                       </button>`
-                    : html`<p class="caption">${t('Loading…')}</p>`}
+                    : m.roomFailed(this.acc, room)
+                      ? html`<p class="error unread" role="alert">${t('Could not read the room.')}</p>
+                            <button slot="actions" type="button" class="btn again" @click=${() => void m.refreshRoom(this.acc, room)}>${t('Try again')}</button>`
+                      : html`<p class="caption">${t('Loading…')}</p>`}
         </aim-sheet>`;
     }
 

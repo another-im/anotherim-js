@@ -894,12 +894,14 @@ export class AimContactInfo extends LitElement {
         const v = this.vcard;
         const loading = !v && vcardProfiles(this.store).loading(this.acc, this.acc);
         const facts = v && hasProfile(v) ? this.#profileFacts(v, shownName) : nothing;
-        const empty = !loading && !(v && hasProfile(v));
+        const unread = !v && vcardProfiles(this.store).failed(this.acc, this.acc);
+        const empty = !loading && !unread && !(v && hasProfile(v));
         return html`<section class="card info profile" aria-label=${t('Profile')}>
             <div class="rows">
                 ${loading
                     ? html`<div class="field fact vcard vcard-loading" role="status"><span class="text tx"><span class="caption lb">${t('Loading profile…')}</span></span></div>`
                     : facts}
+                ${unread ? noteRow(t('Could not read your profile.'), { cls: 'profile-unread' }) : nothing}
                 ${empty ? noteRow(t('Add an email, a phone, your work, where you are and more.'), { cls: 'profile-empty' }) : nothing}
                 ${this.#visibilityRows()}
                 ${actionRow({

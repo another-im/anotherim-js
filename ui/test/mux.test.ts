@@ -425,6 +425,31 @@ describe('the mux state', () => {
         expect(m.member(ACC, 'p@m')).toBe(false);
     });
 
+    it('takes a failed read of a room or its channels as no answer: not asked at every redraw, again at the next connect', async () => {
+        const { transport, store } = await setup();
+        const m = mux(store);
+        // Every answer draws again, and a draw asks what it lacks.
+        const draw = () => void (m.room(ACC, 'p@m'), m.channels(ACC, 'p@m'));
+        m.subscribe(draw);
+        draw();
+        transport.fail('mux', 'room', 'The service did not answer');
+        transport.fail('mux', 'channels', 'The service did not answer');
+        await flush();
+        expect(transport.calls('mux', 'room')).toHaveLength(1);
+        expect(transport.calls('mux', 'channels')).toHaveLength(1);
+        expect(m.roomFailed(ACC, 'p@m')).toBe(true);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(transport.calls('mux', 'room')).toHaveLength(2);
+        expect(transport.calls('mux', 'channels')).toHaveLength(2);
+        transport.answer('mux', 'channels', [{ jid: 'p@m', kind: 'text' }]);
+        transport.answer('mux', 'room', { jid: 'p@m', name: 'Project' });
+        await flush();
+        expect(m.channels(ACC, 'p@m')).toHaveLength(1);
+        expect(m.room(ACC, 'p@m')?.name).toBe('Project');
+        expect(m.roomFailed(ACC, 'p@m')).toBe(false);
+    });
+
     it("draws a list's rooms without asking each room for its channels, and works the order out once (RV-PR138 M5)", async () => {
         const { transport, store } = await setup();
         const m = mux(store);

@@ -126,9 +126,12 @@ describe('devices where the backend owns the media', () => {
         d.setMuted('capture', true);
         d.setMuted('capture', false);
         d.setVolume('playback', 7);
-        expect(transport.sent).toEqual([
+        // The gain before the mute is kept while it stands (test/mute-ends-with-call.test.ts).
+        expect(transport.sent.map((f) => f.slice(0, 3))).toEqual([
             ['audio', 'set_volume', { kind: 'capture', volume: 0.35 }],
+            ['setting', 'set', { key: 'audio_input_muted_from', value: '0.35' }],
             ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
+            ['setting', 'set', { key: 'audio_input_muted_from', value: '' }],
             ['audio', 'set_volume', { kind: 'capture', volume: 0.35 }],
             // Clamped, as `AudioDevices::setVolume` qBounds it.
             ['audio', 'set_volume', { kind: 'playback', volume: 1 }],

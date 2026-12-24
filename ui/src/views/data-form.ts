@@ -212,6 +212,12 @@ export class AimDataForm extends LitElement {
                 font-size: var(--font-size-large);
             }
 
+            .problem {
+                margin: 4px 0 0;
+                color: var(--negative);
+                font-size: var(--font-size-small);
+            }
+
             .instructions {
                 margin: 0 0 16px;
                 color: var(--text-dim);
@@ -249,6 +255,9 @@ export class AimDataForm extends LitElement {
      */
     @property({ attribute: false }) media: Record<string, string> = {};
 
+    /** What is wrong with an answer, by the field's `var`: said under its box. */
+    @property({ attribute: false }) problems: Record<string, string> = {};
+
     /** Answers, keyed by the field's `var`, always as a list as XEP-0004 has them. */
     @state() private values: Record<string, string[]> = {};
 
@@ -256,9 +265,17 @@ export class AimDataForm extends LitElement {
         if (changed.has('form')) this.values = seed(this.form);
     }
 
-    /** The current answers. Exposed so a caller can validate before submitting. */
+    /** The current answers. Exposed so a caller can validate before submitting. A text of several lines goes as it was typed, a list of addresses without its blank lines. */
     get answers(): Record<string, string[]> {
-        return { ...this.values };
+        const out = { ...this.values };
+        for (const f of this.form?.fields ?? []) {
+            const v = out[fieldVar(f)];
+            if (!v) continue;
+            const lines = v.map((s) => s.trim());
+            if (f.type === 'jid-multi') out[fieldVar(f)] = lines.filter((s) => s !== '');
+            else if (f.type === 'text-multi' && lines.every((s) => s === '')) out[fieldVar(f)] = [];
+        }
+        return out;
     }
 
     /** Every required field has an answer. */
@@ -392,10 +409,8 @@ export class AimDataForm extends LitElement {
                         @input=${(e: Event) =>
                             this.#set(
                                 f,
-                                (e.target as HTMLTextAreaElement).value
-                                    .split('\n')
-                                    .map((s) => s.trim())
-                                    .filter((s) => s !== ''),
+                                // As typed: cleaned while typing, the box lost its blank lines and the caret its place.
+                                (e.target as HTMLTextAreaElement).value.split('\n'),
                             )}
                     ></textarea>
                 </div>`;
@@ -448,6 +463,7 @@ export class AimDataForm extends LitElement {
             }
             default: {
                 const media = f.media ? (this.media[fieldVar(f)] ?? this.media[f.media.cid]) : undefined;
+                const problem = this.problems[fieldVar(f)] ?? '';
                 return html`<div class="field">
                     ${this.#label(f)}
                     ${media ? html`<img class="media" src=${media} alt=${f.label || t('CAPTCHA')} />` : nothing}
@@ -457,9 +473,12 @@ export class AimDataForm extends LitElement {
                         name=${fieldVar(f)}
                         autocomplete=${autocomplete(f)}
                         ?required=${f.required}
+                        aria-invalid=${problem ? 'true' : nothing}
+                        aria-describedby=${problem ? `${id(f)}-problem` : nothing}
                         .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value)[0] ?? ''}
                         @input=${(e: Event) => this.#set(f, [(e.target as HTMLInputElement).value])}
                     />
+                    ${problem ? html`<p class="problem" id="${id(f)}-problem" role="alert">${problem}</p>` : nothing}
                 </div>`;
             }
         }

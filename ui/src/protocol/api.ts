@@ -757,12 +757,12 @@ export class TackyApi {
         return this.wire.blocking.list<string[]>({ acc });
     }
 
-    block(acc: string, jids: string[]): void {
-        this.wire.tell.blocking.block({ acc, jid: jids });
+    block(acc: string, jids: string[]): Promise<unknown> {
+        return this.wire.blocking.block({ acc, jid: jids });
     }
 
-    unblock(acc: string, jids: string[]): void {
-        this.wire.tell.blocking.unblock({ acc, jid: jids });
+    unblock(acc: string, jids: string[]): Promise<unknown> {
+        return this.wire.blocking.unblock({ acc, jid: jids });
     }
 
     // -- chats and history ---------------------------------------------

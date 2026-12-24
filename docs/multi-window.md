@@ -46,7 +46,9 @@ deleted. No record is taken away by itself (0.9 swept empty workspaces).
 
 A window's notification setting still reaches push: `state/workspace-mutes.ts`
 mutes the chats a window silences with libtacky's own per-chat mutes (a
-device with Use workspaces off leaves them as they are).
+device with Use workspaces off leaves them as they are). All messages puts
+the window's rooms that are on mentions only on every message, and Default
+puts them back; a room the user muted, made quiet or set back is left alone.
 
 `state/workspaces.ts` draws the records for the chat list: `list` is every
 record, `tiles` the docked ones, and `current` is the dock's front tile in

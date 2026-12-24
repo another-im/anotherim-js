@@ -3512,6 +3512,11 @@ export class AimMessageRow extends LitElement {
         this.#fire('unblock-sender', { key: keyOf(this.message) });
     };
 
+    #showKeys = (e: Event) => {
+        e.stopPropagation();
+        this.#fire('open-encryption', {});
+    };
+
     #retrySend = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('retry-message', { key: keyOf(this.message) });
@@ -3569,8 +3574,11 @@ export class AimMessageRow extends LitElement {
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
             (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
             (upload ? t('Upload failed') : t('Not sent'));
+        // Nothing goes before the keys are settled: Retry alone would fail the same way.
+        const keys = m.fail_reason === 'encrypt' && NO_TRUSTED_KEY.test(m.error ?? '');
         return html`<div class="failed-line">
             <span class="why">${why}</span>
+            ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
         </div>`;
     }
@@ -5711,6 +5719,9 @@ export function isLocalUpload(m: Message): boolean {
     return !!a && !!a.path && !a.url && !(a.p2p === true || a.p2p === 1);
 }
 
+/** "no usable recipients for JID: ...": their keys await a decision, or (the group) none is trusted. */
+const NO_TRUSTED_KEY = /\bno usable recipients for \S+: (?:.*\bawaits? a trust decision\b|(none of its devices is trusted))/;
+
 /**
  * libtacky's words for a failed send (`Message.error`), in the
  * reader's language where they are a case it names, else as they are: whatever refused
@@ -5721,6 +5732,9 @@ export function sendErrorText(error: string): string {
     const tooLarge = tooLargeText(error);
     if (tooLarge) return tooLarge;
     if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
+    // OMEMO with nobody to encrypt to, for their keys' trust (libtacky 1.4.0).
+    const untrusted = NO_TRUSTED_KEY.exec(error);
+    if (untrusted) return untrusted[1] ? t('Not sent: you trust none of their devices') : t('Not sent: their keys wait for your decision');
     if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
     // The file, or the copy the backend staged of it, could not be opened
     // (`file not readable`): plain words, never

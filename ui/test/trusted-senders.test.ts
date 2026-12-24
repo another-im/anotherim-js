@@ -15,7 +15,7 @@ import { WAIT } from './timing.js';
 /*
  * "Always download files" (the user, 2026-11-22: "we should have an
  * option to whitelist a sender (basically we can virtually add them to
- * contacts)"; the owner, 2026-12-03: a person, kept in the sync store):
+ * contacts)"; the owner, 2026-12-03: a person):
  * the switch in a person's menu and "Always download from" under Data and
  * storage's auto-download switch, a page of its own with Remove on each.
  */
@@ -111,5 +111,37 @@ describe('Always download files', () => {
             expect(root.querySelector('.trusted-empty')).not.toBeNull();
         }, WAIT);
         expect(trust.list(acc)).toEqual([]);
+    });
+
+    it("shows whom an older version trusted on a card of its own: Allow puts them on the list, Remove all forgets the rest (issue #305)", async () => {
+        const { store, overlays, acc } = await opened();
+        const trust = trustedSenders(store);
+        await trust.read(acc);
+        for (const [i, jid] of [STRANGER, 'thief@example.org'].entries()) store.backend.notify('mock', 'syncRemote', { key: `autodl/${jid}`, value: JSON.stringify({ at: i }) });
+        await vi.waitFor(() => expect(trust.older(acc)).toHaveLength(2), WAIT);
+        accountMenuItems(store, acc).find((i) => i.label === 'Settings')!.run();
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('storage')}"]`)!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.trusted-open')!.textContent).toContain('Waiting for your choice');
+        root.querySelector<HTMLElement>('.trusted-open')!.click();
+        await el.updateComplete;
+        const old = () => [...root.querySelectorAll<HTMLButtonElement>('.trusted-older .trusted-old')];
+        expect(old().map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual([`${STRANGER} Allow`, 'thief@example.org Allow']);
+        old()[0]!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(old()).toHaveLength(1);
+        }, WAIT);
+        expect(root.querySelector('.trusted-senders .trusted-sender')!.textContent).toContain(STRANGER);
+        root.querySelector<HTMLButtonElement>('.trusted-old-drop')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.trusted-older')).toBeNull();
+        }, WAIT);
+        expect(trust.list(acc).map((e) => e.jid)).toEqual([STRANGER]);
     });
 });

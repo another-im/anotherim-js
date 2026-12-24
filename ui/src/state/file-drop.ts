@@ -26,6 +26,7 @@
  * navigation as well (`src-tauri/src/navigation.rs`).
  */
 
+import { ownLabel } from '../protocol/tauri-transport.js';
 import { heldFile } from './held-file.js';
 
 /** What the shell says about a drag of files over the window. */
@@ -203,7 +204,11 @@ export function shellDrops(): DropShell | null {
 /** The desktop shell's drops: `file-drop`, and `file_dropped` for the bytes. */
 export const tauriDrops: DropShell = {
     onDrop(fn) {
-        void import('@tauri-apps/api/event').then(({ listen }) => listen<ShellDrop>('file-drop', (e) => fn(e.payload)));
+        // This window's drops alone: a listener with no target hears those on every other page window too.
+        const label = ownLabel();
+        void import('@tauri-apps/api/event').then(({ listen }) =>
+            listen<ShellDrop>('file-drop', (e) => fn(e.payload), label ? { target: { kind: 'AnyLabel', label } } : undefined),
+        );
     },
     async read(path) {
         const { invoke } = await import('@tauri-apps/api/core');

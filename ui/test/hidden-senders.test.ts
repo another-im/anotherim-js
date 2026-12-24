@@ -112,6 +112,37 @@ describe('the hidden list', () => {
         expect(hidden.veils(acc, ROOM, two)).toBe(false);
     });
 
+    it('keeps them hidden when the server gives the room new occupant ids, by the JID the room shows; unhide takes both keys', async () => {
+        const { store, acc } = await opened();
+        const hidden = hiddenSenders(store);
+        const old = [{ nick: 'kalev', jid: 'kalev@example.org/phone', occupant_id: 'occ-k' }] as Occupant[];
+        const now = [{ nick: 'kalev', jid: 'kalev@example.org/phone', occupant_id: 'occ-new' }, { nick: 'reed', jid: 'reed@example.org/x', occupant_id: 'occ-r' }] as Occupant[];
+        const renewed = msg({ id: 'n', occupant_id: 'occ-new' });
+        await hidden.hide(acc, ROOM, senderOf(msg({ occupant_id: 'occ-k' }), old)!);
+        expect(hidden.veils(acc, ROOM, renewed, now)).toBe(true);
+        expect(hidden.veils(acc, ROOM, msg({ id: 'r', occupant_id: 'occ-r', nick: 'reed' }), now)).toBe(false);
+        // Stopped on a row of either id, and on one whose JID is not shown (they left).
+        await hidden.unhide(acc, ROOM, senderOf(renewed, now)!);
+        expect(syncStore(store).entries(acc, 'hide/')).toEqual([]);
+        await hidden.hide(acc, ROOM, senderOf(msg({ occupant_id: 'occ-k' }), old)!);
+        await hidden.unhide(acc, ROOM, senderOf(msg({ occupant_id: 'occ-k' }))!);
+        expect(syncStore(store).entries(acc, 'hide/')).toEqual([]);
+    });
+
+    it('adds the JID to one hidden by the id alone while they are in the room; a room that shows no JID guesses nothing', async () => {
+        const { store, acc } = await opened();
+        const hidden = hiddenSenders(store);
+        await hidden.hide(acc, ROOM, senderOf(msg({ occupant_id: 'occ-k' }))!);
+        const before = syncStore(store).entries(acc, 'hide/').map(([k]) => k);
+        expect(before).toEqual([`hide/${ROOM}/occ:occ-k`]);
+        hidden.learn(acc, ROOM, [{ nick: 'kalev', occupant_id: 'occ-k' }, { nick: 'reed', jid: 'reed@example.org', occupant_id: 'occ-r' }] as Occupant[]);
+        expect(syncStore(store).entries(acc, 'hide/').map(([k]) => k)).toEqual(before);
+        // The same nick under a new id, no JID: someone else, as far as anyone knows.
+        expect(hidden.veils(acc, ROOM, msg({ id: 'n', occupant_id: 'occ-new' }), [{ nick: 'kalev', occupant_id: 'occ-new' }] as Occupant[])).toBe(false);
+        hidden.learn(acc, `${ROOM}?join`, [{ nick: 'kalev', jid: 'Kalev@example.org/phone', occupant_id: 'occ-k' }] as Occupant[]);
+        expect(syncStore(store).json(acc, `hide/${ROOM}/jid:kalev@example.org`)).toMatchObject({ nick: 'kalev', occ: 'occ-k' });
+    });
+
     it('hides by nick where the room gives no occupant id and no JID', async () => {
         const { store, acc } = await opened();
         const hidden = hiddenSenders(store);

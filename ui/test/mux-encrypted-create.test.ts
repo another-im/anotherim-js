@@ -5,6 +5,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { roomOf } from '../src/protocol/model.js';
+import { forgetLocal } from '../src/state/local-keys.js';
 import { mux } from '../src/state/mux.js';
 import '../src/views/features.js';
 import '../src/views/room-sheet.js';
@@ -183,5 +184,9 @@ describe('a room that says another encryption than it did', () => {
         conflict(backend, 'clear');
         await new Promise((r) => setTimeout(r, 30));
         expect(store.ui.state.dialog).toBeNull();
+        // What it was told of goes with the account.
+        expect(localStorage.getItem('aim.mux.conflicts')).toContain(MUX_ROOM);
+        forgetLocal(ACC);
+        expect(localStorage.getItem('aim.mux.conflicts')).toBeNull();
     });
 });

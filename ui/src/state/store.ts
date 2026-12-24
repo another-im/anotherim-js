@@ -40,7 +40,7 @@ import { Calls, callOver, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
-import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
+import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
@@ -255,6 +255,12 @@ export interface SignInServer {
     i2p?: boolean;
     /** The sign-in protocol (state/sign-in-protocol.ts): false signs in over RFC 6120 SASL; absent keeps the account's. */
     sasl2?: boolean;
+}
+
+/** One chat of one account. */
+export interface ChatRef {
+    acc: string;
+    jid: string;
 }
 
 /** How long `afterOpen` waits for a chat's first page. */
@@ -921,21 +927,24 @@ export class Store {
      * which calls this.
      */
     send(body: string, replyTo: MsgKey = '', mentions: Mention[] = [], options: SendOptions & ThreadSend = {}): void {
-        const { activeAccount, openChat } = this.#state;
-        const { thread, threadParent, ...opts } = options.thread ? options : { ...options, ...this.#roomThread(activeAccount, openChat) };
-        if (!activeAccount || !openChat || !body.trim()) return;
+        this.#sendText(this.#state.activeAccount, this.#state.openChat, body, replyTo, mentions, options);
+    }
+
+    #sendText(acc: string, chat: string, body: string, replyTo: MsgKey, mentions: Mention[], options: SendOptions & ThreadSend): void {
+        const { thread, threadParent, ...opts } = options.thread ? options : { ...options, ...this.#roomThread(acc, chat) };
+        if (!acc || !chat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
         const fit = fitMentions(body, mentions);
-        const sent = this.api.messageSend(activeAccount, openChat, body, {
+        const sent = this.api.messageSend(acc, chat, body, {
             ...(replyTo ? { replyTo } : {}),
             ...(fit.length ? { mentions: fit } : {}),
             ...opts,
             ...threadArgs({ thread, threadParent }),
         });
         detach(sent, 'message.send');
-        this.#sentHere(activeAccount, openChat);
+        this.#sentHere(acc, chat);
     }
 
     /**
@@ -1193,7 +1202,7 @@ export class Store {
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
         for (const f of files) this.#sends.delete(f);
-        const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
+        const ids = files.map((f, i) => this.#pendingRow(acc, chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
         const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
@@ -1201,7 +1210,8 @@ export class Store {
                 const shares = got.filter((s): s is AlbumShare => !!s);
                 if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
                 else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
-                else if (caption) this.send(caption, replyTo, fit, opts);
+                // None went up: the words alone, unless every row was cancelled.
+                else if (caption && ids.some((id) => this.#state.uploads.some((u) => u.id === id))) this.#sendText(acc, chat, caption, replyTo, fit, opts);
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event.
@@ -1288,6 +1298,7 @@ export class Store {
             try {
                 const up = await uploadOnly(this.api, acc, chat, file, {
                     saved: self,
+                    noClear: this.#noClear(acc, chat),
                     gateway: this.#behindGateway(acc, chat),
                     signal: abort.signal,
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
@@ -1430,6 +1441,22 @@ export class Store {
      * on a backend whose transport can carry a file across (the page has
      * no path to give a backend that keeps no filesystem for it).
      */
+    /**
+     * Whether a file goes to libtacky by its path, to be put up there: where
+     * the backend uploads, and in a browser a Megolm chat's (`send_file
+     * -path`: encrypted for Megolm, a megolm+https url); a page upload would
+     * be OMEMO's aesgcm, which such a chat does not send, or in the clear.
+     */
+    #byPath(acc: string, chat: string, file: File): boolean {
+        return !!this.backend.files && (this.backend.hostUploads || (!heldOf(file) && this.#megolmChat(acc, chat)));
+    }
+
+    /** Whether the page may put nothing up in the clear for the chat (`UploadHooks.noClear`): Megolm's and a secret one. OMEMO's slot says so itself. */
+    #noClear(acc: string, chat: string): boolean {
+        const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
+        return row?.matrix?.encrypted === true || this.#secretChat(acc, chat);
+    }
+
     /** Whether the chat's row says Megolm (encrypted with it, or a Matrix chat at a gateway). */
     #megolmChat(acc: string, chat: string): boolean {
         const entry = this.#state.chats.find((c) => sameChat(c, acc, chat));
@@ -1467,7 +1494,7 @@ export class Store {
     #send(acc: string, chat: string, file: File): void {
         // The page's row exists from the moment the file is chosen, whichever
         // way the bytes end up going.
-        const id = this.#pendingRow(chat, file);
+        const id = this.#pendingRow(acc, chat, file);
         this.#route(id, acc, chat, file);
     }
 
@@ -1485,14 +1512,7 @@ export class Store {
             this.#sendStaged(id, acc, chat, file, staged);
             return;
         }
-        if (this.backend.hostUploads && this.backend.files) {
-            this.#sendByPath(id, acc, chat, file);
-            return;
-        }
-        // A Megolm chat's file goes up the backend's way (`send_file -path`:
-        // encrypted for Megolm, a megolm+https url); a page upload would be
-        // OMEMO's aesgcm, which such a chat does not send.
-        if (this.backend.files && !heldOf(file) && this.#megolmChat(acc, chat)) {
+        if (this.#byPath(acc, chat, file)) {
             this.#sendByPath(id, acc, chat, file);
             return;
         }
@@ -1714,10 +1734,16 @@ export class Store {
         detach(
             uploadForRow(this.api, acc, chat, file, {
                 ...this.#notes.get(file),
+                noClear: this.#noClear(acc, chat),
                 gateway: this.#behindGateway(acc, chat),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
-            }).then((url) =>
-                this.api.messageUploaded(acc, chat, key, url),
+            }).then(
+                (url) => this.api.messageUploaded(acc, chat, key, url),
+                (err: unknown) => {
+                    // libtacky's own row stays, failed; this one is not the network's doing.
+                    if (err instanceof NotEncrypted) this.ui.toast(err.message, 5000);
+                    throw err;
+                },
             ),
             'message.uploaded',
         );
@@ -1859,7 +1885,7 @@ export class Store {
             this.retryUpload(id);
             return;
         }
-        const acc = this.#state.activeAccount;
+        const acc = u.acc ?? this.#state.activeAccount;
         this.#stagedRows.get(id)?.cancel();
         this.#stagedRows.delete(id);
         const abort = this.#uploadAborts.get(id);
@@ -1908,7 +1934,7 @@ export class Store {
         const u = this.#state.uploads.find((x) => x.id === id);
         const file = this.#uploadFiles.get(id);
         if (!u || !u.error || !file) return;
-        const acc = this.#state.activeAccount;
+        const acc = u.acc ?? this.#state.activeAccount;
         // A file whose bytes are gone (a pasted picture Android's clipboard
         // took back, a picked file removed since) would only fail the same
         // way again, the row going and coming back with the same words, and
@@ -2331,10 +2357,12 @@ export class Store {
     /**
      * Send a recorded voice note: an upload like any file's, marked `voice`
      * with its length so the other side draws a player (`message send_file`
-     * `-kind voice -duration`, as `ChatModel::sendVoice` sends it).
+     * `-kind voice -duration`, as `ChatModel::sendVoice` sends it). To the
+     * chat it was begun in (`to`), whichever is open by now, answering
+     * `replyTo`, and into the thread open there, as a file is.
      */
-    sendVoice(blob: Blob, durationMs: number): void {
-        this.#sendNote(blob, { kind: 'voice', duration: durationMs });
+    sendVoice(blob: Blob, durationMs: number, to?: ChatRef, replyTo: MsgKey = ''): void {
+        this.#sendNote(blob, { kind: 'voice', duration: durationMs }, to, replyTo);
     }
 
     /**
@@ -2344,21 +2372,22 @@ export class Store {
      * (libtacky's `SfsNode`), so a client that knows no circles plays a
      * short square clip.
      */
-    sendVideoNote(blob: Blob, durationMs: number, side = 0): void {
-        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) });
+    sendVideoNote(blob: Blob, durationMs: number, side = 0, to?: ChatRef, replyTo: MsgKey = ''): void {
+        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) }, to, replyTo);
     }
 
-    #sendNote(blob: Blob, note: NoteMark): void {
-        const { activeAccount, openChat } = this.#state;
-        if (!activeAccount || !openChat || !blob.size) return;
+    #sendNote(blob: Blob, note: NoteMark, to: ChatRef = { acc: this.#state.activeAccount, jid: this.#state.openChat }, replyTo: MsgKey = ''): void {
+        const { acc, jid } = to;
+        if (!acc || !jid || !blob.size) return;
         const video = note.kind === 'video_note';
         const stem = video ? 'video-message' : 'voice-message';
         const file = new File([blob], `${stem}-${new Date().toISOString().replace(/[:.]/g, '-')}.${noteExtension(blob.type || (video ? 'video/webm' : 'audio/webm'))}`, {
             type: blob.type || (video ? 'video/webm' : 'audio/webm'),
         });
         this.#notes.set(file, note);
-        this.#startUpload(activeAccount, openChat, file);
-        this.#sentHere(activeAccount, openChat);
+        this.#sends.set(file, { ...(replyTo ? { replyTo } : {}), ...this.#roomThread(acc, jid) });
+        this.#startUpload(acc, jid, file);
+        this.#sentHere(acc, jid);
     }
 
     /** A recorded note's marking, by the file object, so a retry sends it the same way. */
@@ -2368,20 +2397,26 @@ export class Store {
     #sends = new WeakMap<File, { caption?: string; replyTo?: MsgKey; mentions?: Mention[] } & ThreadSend>();
 
     #startUpload(acc: string, chat: string, file: File): void {
-        const id = this.#pendingRow(chat, file);
+        const id = this.#pendingRow(acc, chat, file);
+        // A note, or a file tried again: kept on its row, nothing put up.
+        if (this.#secretChat(acc, chat)) {
+            this.#patchUpload(id, (u) => ({ ...u, error: t('A secret chat carries text only.') }));
+            return;
+        }
         if (this.#overLimitWay(id, acc, chat, file)) return;
-        if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
+        if (this.#byPath(acc, chat, file)) this.#sendByPath(id, acc, chat, file);
         else this.#upload(id, acc, chat, file);
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */
-    #pendingRow(chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
+    #pendingRow(acc: string, chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
         // Tapped while it goes up, it opens as it will once sent (`localUrl`).
         if (!heldOf(file)) this.#attachments.lend(localUrl('up', id), { plain: file }, !/^(image|audio|video)\//i.test(file.type));
         const pending: PendingUpload = {
             id,
+            acc,
             chat,
             name: file.name,
             size: file.size,
@@ -2481,6 +2516,8 @@ export class Store {
             gateway: this.#behindGateway(acc, chat),
             // Saved messages': the upload service (#192).
             saved: this.#selfChat(acc, chat),
+            noClear: this.#noClear(acc, chat),
+            onSent: (answer) => this.#keepRefused(id, file, answer),
             signal: abort.signal,
             onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
             // Our own row is drawn from the file we already hold. The url
@@ -2503,7 +2540,7 @@ export class Store {
                  * for ever.
                  */
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
-                setTimeout(() => this.#dropUpload(id), 10_000);
+                this.#dropLater(id);
             })
             .catch((err: unknown) => {
                 if (err instanceof Error && err.name === 'AbortError') {

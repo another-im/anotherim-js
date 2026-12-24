@@ -158,8 +158,12 @@ export class AimDeviceTest extends LitElement {
             ${this.running && !mic ? html`<video autoplay muted playsinline .srcObject=${this.#stream}></video>` : nothing}`;
     }
 
+    /** Counts the starts and stops: a device that opens after its start was stopped, or left, is closed. */
+    #run = 0;
+
     /** Opens the device and starts the bar or the picture. Public for the tests. */
     async start(): Promise<void> {
+        const run = ++this.#run;
         this.error = '';
         const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
         if (!md?.getUserMedia) {
@@ -168,13 +172,18 @@ export class AimDeviceTest extends LitElement {
         }
         const mic = this.kind === 'microphone';
         const id = await this.#browserId(md);
+        if (run !== this.#run) return;
         this.fallback = !!this.deviceId && !id;
         const pick: MediaTrackConstraints | boolean = id ? { deviceId: { exact: id } } : true;
         let stream: MediaStream;
         try {
             stream = await md.getUserMedia(mic ? { audio: pick } : { video: pick });
         } catch (err) {
-            this.error = refusal(err);
+            if (run === this.#run) this.error = refusal(err);
+            return;
+        }
+        if (run !== this.#run) {
+            for (const tr of stream.getTracks()) tr.stop();
             return;
         }
         this.#stream = stream;
@@ -184,6 +193,7 @@ export class AimDeviceTest extends LitElement {
 
     /** Closes the device; the bar or the picture goes with it. */
     stop(): void {
+        this.#run++;
         cancelAnimationFrame(this.#frame);
         this.#frame = 0;
         for (const tr of this.#stream?.getTracks() ?? []) tr.stop();

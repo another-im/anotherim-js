@@ -329,7 +329,8 @@ export class Guest extends Observable {
     #drop(): void {
         const acc = this.acc;
         if (!acc) return;
-        clearTimeout(this.#timer);
+        // Whoever waits for this session (a join under way) hears that it is gone.
+        this.#settle(false);
         this.acc = '';
         this.jid = '';
         this.connected = false;
@@ -361,8 +362,10 @@ export class Guest extends Observable {
         this.phase = 'joining';
         if (this.problem !== 'no-anonymous' && this.problem !== 'foreign') this.problem = '';
         this.changed();
+        const left = () => (this.phase as string) !== 'joining';
         if (!(await this.#session())) {
-            this.phase = 'page';
+            // Left while it connected: the page after leaving stays.
+            if (!left()) this.phase = 'page';
             this.changed();
             return false;
         }
@@ -384,7 +387,9 @@ export class Guest extends Observable {
             this.changed();
             return false;
         }
+        if (left()) return false;
         await m.refreshChannels(this.acc, link.room);
+        if (left()) return false;
         const channels: MuxChannel[] = m.channels(this.acc, link.room) ?? [];
         // The voice channel the link names ("Invite to voice"), else the room's first.
         const voices = channels.filter((c) => c.kind === 'voice');

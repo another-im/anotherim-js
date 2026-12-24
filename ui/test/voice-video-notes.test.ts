@@ -609,6 +609,19 @@ describe('sending a video message', () => {
         await backend.stop();
     });
 
+    it('goes to the chat it was begun in, not the one open by then', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const [a, b] = store.state.chats;
+        await store.openChat(b!.jid);
+        store.sendVoice(new Blob([new Uint8Array(8)], { type: 'audio/mp4' }), 1200, { acc: store.state.activeAccount, jid: a!.jid });
+        store.sendVideoNote(new Blob([new Uint8Array(8)], { type: 'video/mp4' }), 1200, 384, { acc: store.state.activeAccount, jid: a!.jid });
+        expect(store.state.uploads.map((u) => u.chat)).toEqual([a!.jid, a!.jid]);
+        await backend.stop();
+    });
+
     it('names a voice message by its container too', async () => {
         const transport = new MockTransport({ autoScript: false });
         const backend = new Backend(transport, { timeoutMs: 2000 });
