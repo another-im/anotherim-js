@@ -288,8 +288,6 @@ class MainActivity : TauriActivity() {
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (!hasFocus) StickyMeta.keys.clear()
-    // The presence prompt took the focus: it is on screen (PresenceUnlock.SystemPrompt's wait to show).
-    if (!hasFocus) PresenceUnlock.SystemPrompt.focusLost()
   }
 
   /** Touches: the keyboard's pad dropped while typing (KeyboardTouchpad), the screen's always through. */

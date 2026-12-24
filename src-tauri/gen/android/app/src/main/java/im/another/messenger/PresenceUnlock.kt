@@ -559,10 +559,11 @@ object PresenceUnlock {
    * AUTH_DEVICE_CREDENTIAL), and Android 11 takes a CryptoObject with it.
    *
    * A prompt that never shows (the phone's biometric service stuck until a
-   * reboot, forge #303) is not waited for: unless it was seen ([shown]: the
-   * activity's window lost the focus to it, or it reported a finger) or
-   * answered within [appearMs], it is taken down and answers
-   * [UnlockFailure.NO_PROMPT]. Once seen, the person has [answerMs].
+   * reboot, forge #303) is not waited for: once our own window has had the
+   * focus for [appearMs] with no answer and no finger reported, nothing is
+   * over it, and the prompt is taken down and answers
+   * [UnlockFailure.NO_PROMPT]. While it is up (or the person is elsewhere)
+   * our window has no focus, and the person has [answerMs].
    */
   class SystemPrompt(
     private val activity: Activity,
@@ -585,11 +586,23 @@ object PresenceUnlock {
       }
     }
 
-    @Volatile private var seen = false
+    /** The system took the prompt: the time to show counts from here (a cold start's main thread may get to it late). */
+    @Volatile private var launched = false
 
-    /** The prompt is on screen (the activity lost the focus to it): it gets the person's time from here. */
-    fun shown() {
-      seen = true
+    /** The prompt reported a finger: it is up, whatever the focus says. */
+    @Volatile private var touched = false
+
+    /** Why the prompt is to be taken down, once it is; "" when it was answered. */
+    private fun outcome(answered: CountDownLatch): String {
+      val since = System.nanoTime()
+      var bare = since
+      while (!answered.await(LOOK_MS, TimeUnit.MILLISECONDS)) {
+        val now = System.nanoTime()
+        if (now - since >= answerMs * 1_000_000) return CANCELLED
+        if (!launched || touched || !activity.hasWindowFocus()) bare = now
+        else if (now - bare >= appearMs * 1_000_000) return UnlockFailure.NO_PROMPT
+      }
+      return ""
     }
 
     /** Which authenticators this prompt allows. */
@@ -603,66 +616,55 @@ object PresenceUnlock {
       fun answered(a: Answer) {
         if (answer.compareAndSet(null, a)) latch.countDown()
       }
-      seen = false
-      active = this
-      try {
-        activity.runOnUiThread {
-          try {
-            launch.launch(
-              activity, title, subtitle, authenticators, cipher, cancel,
-              object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                  answered(Answer(result.cryptoObject?.cipher ?: cipher, ""))
-                }
+      activity.runOnUiThread {
+        try {
+          launch.launch(
+            activity, title, subtitle, authenticators, cipher, cancel,
+            object : BiometricPrompt.AuthenticationCallback() {
+              override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                answered(Answer(result.cryptoObject?.cipher ?: cipher, ""))
+              }
 
-                override fun onAuthenticationError(code: Int, message: CharSequence) {
-                  val word = UnlockFailure.fromPrompt(code)
-                  if (word != CANCELLED) Log.w(TAG, "the prompt failed: $code $message")
-                  answered(Answer(null, word))
-                }
+              override fun onAuthenticationError(code: Int, message: CharSequence) {
+                val word = UnlockFailure.fromPrompt(code)
+                if (word != CANCELLED) Log.w(TAG, "the prompt failed: $code $message")
+                answered(Answer(null, word))
+              }
 
-                // A finger that did not match, or the sensor's hint: the prompt is up.
-                override fun onAuthenticationFailed() = shown()
+              // A finger that did not match, or the sensor's hint: the prompt is up.
+              override fun onAuthenticationFailed() {
+                touched = true
+              }
 
-                override fun onAuthenticationHelp(helpCode: Int, helpString: CharSequence) = shown()
-              },
-            )
-          } catch (e: RuntimeException) {
-            Log.w(TAG, "the prompt could not be put up: $e")
-            answered(Answer(null, UnlockFailure.STUCK))
-          }
+              override fun onAuthenticationHelp(helpCode: Int, helpString: CharSequence) {
+                touched = true
+              }
+            },
+          )
+          launched = true
+        } catch (e: RuntimeException) {
+          Log.w(TAG, "the prompt could not be put up: $e")
+          answered(Answer(null, UnlockFailure.STUCK))
         }
-        // Not seen and not answered in [appearMs]: the system never put it up.
-        if (!latch.await(appearMs, TimeUnit.MILLISECONDS) && !seen) {
-          Log.w(TAG, "the prompt did not show within $appearMs ms")
-          activity.runOnUiThread { cancel.cancel() }
-          answered(Answer(null, UnlockFailure.NO_PROMPT))
-        }
-        // Long enough for anyone; past it the prompt is taken down and the action ends.
-        if (!latch.await(answerMs, TimeUnit.MILLISECONDS)) {
-          activity.runOnUiThread { cancel.cancel() }
-          answered(Answer(null, CANCELLED))
-        }
-        return answer.get() ?: Answer(null, CANCELLED)
-      } finally {
-        if (active === this) active = null
       }
+      val why = outcome(latch)
+      if (why.isNotEmpty()) {
+        Log.w(TAG, "the prompt is taken down: $why")
+        activity.runOnUiThread { cancel.cancel() }
+        answered(Answer(null, why))
+      }
+      return answer.get() ?: Answer(null, CANCELLED)
     }
 
     companion object {
-      /** How long a prompt has to show or answer before it is taken as never shown. */
+      /** How long our window may keep the focus under a prompt before it is taken as never shown. */
       @Volatile var appearMs = 5_000L
 
       /** How long a shown prompt waits for the person. */
       @Volatile var answerMs = 5 * 60_000L
 
-      /** The prompt out now, if any: told when the activity loses the focus to it. */
-      @Volatile private var active: SystemPrompt? = null
-
-      /** The activity's window lost the focus (MainActivity.onWindowFocusChanged): the prompt out, if any, is on screen. */
-      fun focusLost() {
-        active?.shown()
-      }
+      /** How often the focus is looked at while a prompt is out. */
+      private const val LOOK_MS = 50L
     }
   }
 

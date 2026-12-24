@@ -68,7 +68,8 @@ class UnlockFailureTest {
     val codes = mapOf(
       BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE to UnlockFailure.STUCK,
       BiometricPrompt.BIOMETRIC_ERROR_UNABLE_TO_PROCESS to UnlockFailure.STUCK,
-      BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT to UnlockFailure.STUCK,
+      // Nobody touched the sensor in its time: no fault of the service.
+      BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT to UnlockFailure.INTERRUPTED,
       BiometricPrompt.BIOMETRIC_ERROR_VENDOR to UnlockFailure.STUCK,
       BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT to UnlockFailure.NO_HARDWARE,
       BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT to UnlockFailure.LOCKOUT,
@@ -95,13 +96,31 @@ class UnlockFailureTest {
     assertEquals(UnlockFailure.KEYSTORE, UnlockFailure.fromKeystore(KeyStoreException("keystore2 is not responding")))
     assertEquals(UnlockFailure.KEYSTORE, UnlockFailure.fromKeystore(IllegalBlockSizeException().apply { initCause(KeyStoreException("busy")) }))
     assertEquals(UnlockFailure.KEYSTORE, UnlockFailure.fromKeystore(ProviderException("binder died")))
+    // What Android 13 says is for good (keystore2's VALUE_CORRUPTED, KEY_NOT_FOUND, KEY_PERMANENTLY_INVALIDATED) is no "try again"; a busy one (SYSTEM_ERROR) is.
+    fun keystore2(code: Int) = java.security.InvalidKeyException("init", android.security.KeyStoreException::class.java
+      .getDeclaredConstructor(Int::class.javaPrimitiveType, String::class.java).apply { isAccessible = true }.newInstance(code, "x"))
+    assertEquals(UnlockFailure.DAMAGED, UnlockFailure.fromKeystore(keystore2(8)))
+    assertEquals(UnlockFailure.GONE, UnlockFailure.fromKeystore(keystore2(7)))
+    assertEquals(UnlockFailure.GONE, UnlockFailure.fromKeystore(keystore2(17)))
+    assertEquals(UnlockFailure.KEYSTORE, UnlockFailure.fromKeystore(keystore2(4)))
     assertTrue(UnlockFailure.ALL.all { UnlockFailure.isWord(it) })
     assertEquals(UnlockFailure.ALL.size, UnlockFailure.ALL.toSet().size)
   }
 
   // -- the system prompt ---------------------------------------------------------
 
-  private fun activity(): Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+  private fun window() = Robolectric.buildActivity(Activity::class.java).setup().windowFocusChanged(true)
+
+  private fun activity(): Activity = window().get()
+
+  /** Until the prompt was launched, the main thread going on. */
+  private fun launched(silent: Silent) {
+    val until = System.currentTimeMillis() + 2000
+    while (silent.callback == null && System.currentTimeMillis() < until) {
+      shadowOf(Looper.getMainLooper()).idle()
+      Thread.sleep(5)
+    }
+  }
 
   /** The prompt asked on a thread of its own, `then` once it is up, its answer when it came. */
   private fun ask(prompt: PresenceUnlock.SystemPrompt, then: () -> Unit, waitUp: Boolean = true): PresenceUnlock.Answer? {
@@ -181,15 +200,11 @@ class UnlockFailureTest {
   @Test fun aShownPromptWaitsForThePersonPastTheTimeToShow() {
     PresenceUnlock.SystemPrompt.appearMs = 100L
     val silent = Silent()
-    val prompt = PresenceUnlock.SystemPrompt(activity(), launch = silent)
-    val answer = ask(prompt, {
-      // Up on screen: the activity lost the focus to it (MainActivity.onWindowFocusChanged).
-      val until = System.currentTimeMillis() + 2000
-      while (silent.callback == null && System.currentTimeMillis() < until) {
-        shadowOf(Looper.getMainLooper()).idle()
-        Thread.sleep(5)
-      }
-      PresenceUnlock.SystemPrompt.focusLost()
+    val window = window()
+    val answer = ask(PresenceUnlock.SystemPrompt(window.get(), launch = silent), {
+      launched(silent)
+      // Up on screen: the activity's window lost the focus to it.
+      window.windowFocusChanged(false)
       // Longer than the time to show; the person answers then.
       Thread.sleep(400)
       silent.callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, "Too many attempts")
@@ -198,15 +213,53 @@ class UnlockFailureTest {
     assertTrue(!silent.cancel!!.isCanceled)
   }
 
+  @Test fun aPromptOverAWindowThatNeverHadTheFocusIsNotTakenDown() {
+    // The gate's own prompt before the window's first focus, or the other half of a split screen in use: no focus to lose.
+    PresenceUnlock.SystemPrompt.appearMs = 100L
+    val silent = Silent()
+    val window = window().windowFocusChanged(false)
+    val answer = ask(PresenceUnlock.SystemPrompt(window.get(), launch = silent), {
+      launched(silent)
+      Thread.sleep(400)
+      silent.callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, "Too many attempts")
+    }, waitUp = false)!!
+    assertEquals(UnlockFailure.LOCKOUT, answer.error)
+    assertTrue(!silent.cancel!!.isCanceled)
+  }
+
+  @Test fun theTimeToShowStartsWhenThePromptIsLaunched() {
+    // A cold start's busy main thread puts it up late.
+    PresenceUnlock.SystemPrompt.appearMs = 200L
+    val late = PresenceUnlock.SystemPrompt.Launcher { _, _, _, _, _, _, callback ->
+      callback.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, "Too many attempts")
+    }
+    val answer = ask(PresenceUnlock.SystemPrompt(activity(), launch = late), { Thread.sleep(600) }, waitUp = false)!!
+    assertEquals(UnlockFailure.LOCKOUT, answer.error)
+  }
+
+  @Test fun aStuckPromptIsSaidOnceThePersonIsBackFromElsewhere() {
+    // The prompt never shows; the person pulls the shade down or leaves the app, then comes back: not five minutes of nothing.
+    PresenceUnlock.SystemPrompt.appearMs = 150L
+    val silent = Silent()
+    val window = window()
+    val started = System.currentTimeMillis()
+    val answer = ask(PresenceUnlock.SystemPrompt(window.get(), launch = silent), {
+      launched(silent)
+      window.windowFocusChanged(false)
+      Thread.sleep(400)
+      assertTrue(!silent.cancel!!.isCanceled)
+      window.windowFocusChanged(true)
+    }, waitUp = false)!!
+    assertEquals(UnlockFailure.NO_PROMPT, answer.error)
+    assertTrue(silent.cancel!!.isCanceled)
+    assertTrue(System.currentTimeMillis() - started < 5_000)
+  }
+
   @Test fun aFingerThatDidNotMatchIsAShownPromptToo() {
     PresenceUnlock.SystemPrompt.appearMs = 100L
     val silent = Silent()
     val answer = ask(PresenceUnlock.SystemPrompt(activity(), launch = silent), {
-      val until = System.currentTimeMillis() + 2000
-      while (silent.callback == null && System.currentTimeMillis() < until) {
-        shadowOf(Looper.getMainLooper()).idle()
-        Thread.sleep(5)
-      }
+      launched(silent)
       silent.callback!!.onAuthenticationFailed()
       Thread.sleep(300)
       silent.callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "cancelled")

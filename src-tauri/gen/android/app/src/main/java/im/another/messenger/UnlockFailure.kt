@@ -1,6 +1,8 @@
 package im.another.messenger
 
 import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.security.KeyStoreException
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.UserNotAuthenticatedException
 import javax.crypto.AEADBadTagException
@@ -17,7 +19,7 @@ import javax.crypto.AEADBadTagException
  * Keystore's, so src/test maps every one without a phone.
  */
 object UnlockFailure {
-  /** The fingerprint or face service did not answer (HW_UNAVAILABLE, UNABLE_TO_PROCESS, TIMEOUT, VENDOR, ...). */
+  /** The fingerprint or face service did not answer (HW_UNAVAILABLE, UNABLE_TO_PROCESS, VENDOR, ...). */
   const val STUCK = "unlock:stuck"
 
   /** The phone has no fingerprint or face hardware (HW_NOT_PRESENT). */
@@ -35,7 +37,7 @@ object UnlockFailure {
   /** No PIN, pattern or password set (NO_DEVICE_CREDENTIAL). */
   const val NO_CREDENTIAL = "unlock:no-credential"
 
-  /** The system took the prompt down (CANCELED: another app, the screen off). */
+  /** The system took the prompt down (CANCELED: another app, the screen off; TIMEOUT: nobody touched the sensor in its time). */
   const val INTERRUPTED = "unlock:interrupted"
 
   /** The prompt never showed and nothing answered within [PresenceUnlock.SystemPrompt.appearMs]. */
@@ -50,7 +52,7 @@ object UnlockFailure {
   /** The key is lost for good (KeyPermanentlyInvalidatedException, no entry, no sealed file). */
   const val GONE = "unlock:gone"
 
-  /** The sealed key does not open under its Keystore key (AEADBadTagException): a real decrypt failure. */
+  /** The sealed key does not open under its Keystore key (AEADBadTagException, a corrupted Keystore entry): a real decrypt failure. */
   const val DAMAGED = "unlock:damaged"
 
   /** Every word above. */
@@ -69,7 +71,7 @@ object UnlockFailure {
   fun fromPrompt(code: Int): String =
     when (code) {
       BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> PresenceUnlock.CANCELLED
-      BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> INTERRUPTED
+      BiometricPrompt.BIOMETRIC_ERROR_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> INTERRUPTED
       BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT -> LOCKOUT
       BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT -> LOCKOUT_PERMANENT
       BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS -> NO_BIOMETRICS
@@ -82,6 +84,8 @@ object UnlockFailure {
    * A Keystore exception as the page's word, by what is in its cause chain
    * (the Keystore wraps them: IllegalBlockSizeException around a
    * KeyStoreException, InvalidKeyException around UserNotAuthenticated).
+   * Android 13 also says which Keystore errors are for good: a key gone or
+   * corrupted would fail for ever, so it is no "try again".
    */
   fun fromKeystore(e: Throwable): String {
     var c: Throwable? = e
@@ -91,6 +95,12 @@ object UnlockFailure {
         is KeyPermanentlyInvalidatedException, is PresenceUnlock.KeyGone -> return GONE
         is UserNotAuthenticatedException -> return NOT_CONFIRMED
         is AEADBadTagException -> return DAMAGED
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && c is KeyStoreException) {
+        when (c.numericErrorCode) {
+          KeyStoreException.ERROR_KEY_DOES_NOT_EXIST -> return GONE
+          KeyStoreException.ERROR_KEY_CORRUPTED -> return DAMAGED
+        }
       }
       c = c.cause
       depth++

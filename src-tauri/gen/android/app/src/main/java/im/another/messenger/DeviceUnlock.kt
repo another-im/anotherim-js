@@ -255,7 +255,8 @@ object DeviceUnlock {
         if (err == PresenceUnlock.CANCELLED) return err
         if (first == null) first = err
       }
-      return first ?: NO_KEY
+      // The other key could not be read just now, and may be the one.
+      return passing ?: first ?: NO_KEY
     } finally {
       keys.forEach { it.second.fill(0) }
     }
@@ -403,8 +404,9 @@ object DeviceUnlock {
       "locked" -> {
         // No prompt when no K1 unseals.
         var passing: String? = null
-        val k1 = unsealFile(file(context)) { passing = it } ?: unsealFile(pending(context)) { if (passing == null) passing = it }
-        (k1 ?: return noKey(passing?.takeIf { it == UnlockFailure.KEYSTORE || it == UnlockFailure.NOT_CONFIRMED })).fill(0)
+        val keys = candidates(context) { passing = it }
+        if (keys.isEmpty()) return noKey(passing)
+        keys.forEach { it.second.fill(0) }
         main.with { k2 -> withEachKey(context) { k1 -> refusal(request.send("storage", "unlock", unlockArgs(k1, k2).toString())) } }
       }
       "call" -> main.with { k2 -> refusal(request.send("storage", "unlock", unlockArgs(null, k2).toString())) }

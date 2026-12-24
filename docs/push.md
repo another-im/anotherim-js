@@ -375,7 +375,7 @@ the pushes:
   person backed out of the prompt, an `unlock:<word>` when the prompt or
   the Keystore failed (UnlockFailure.kt: `stuck`, `no-hardware`,
   `lockout`, `lockout-permanent`, `no-biometrics`, `no-credential`,
-  `interrupted`, `no-prompt` for a prompt that did not show within 5 s,
+  `interrupted`, `no-prompt` for one that left the app's window its focus for 5 s,
   `keystore`, `not-confirmed`, `gone`, `damaged`), else libtacky's words.
   The gate puts each in one short line (forge #303: a stuck biometric
   service is not a damaged store) and offers Start over only for `gone`,
