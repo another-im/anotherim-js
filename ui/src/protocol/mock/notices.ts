@@ -14,7 +14,8 @@ import { mockHandler } from './handlers.js';
  * `groupcall <Warning>` from a MUX voice channel (`kind` muxvoice): `code`
  * not-member, banned, channel-full, sfu-down, resource-constraint,
  * no-e2ee, relay-unavailable, e2ee-refused (`reason` its words, '' for
- * none) or e2ee-downgrade (the dialog asking whether to join anyway).
+ * none) or e2ee-downgrade (the dialog asking whether to join anyway, for a
+ * channel that still encrypts).
  *
  *     anotherim.backend.request('mock', 'voiceWarning', { jid: 'another.voice@mux.another.im', code: 'channel-full' })
  */
