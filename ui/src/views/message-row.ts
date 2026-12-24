@@ -12,6 +12,7 @@ import './video-note.js';
 import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
+import type { ClearFile } from '../state/clear-files.js';
 import { transferFileOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
@@ -2285,8 +2286,8 @@ export class AimMessageRow extends LitElement {
     /** The finger let go: the row eases back, and the transform goes once it is home. */
     @property({ type: Boolean, reflect: true }) settling = false;
 
-    /** Ours, not yet with the server, and the account not connected: it goes when the network is back. */
-    @property({ type: Boolean }) queued = false;
+    /** Ours, not yet with the server: what it waits for, in words (the network, its room: state/room-away.ts); '' while it is on its way. */
+    @property() queued = '';
 
     #settle: ReturnType<typeof setTimeout> | undefined;
 
@@ -2477,6 +2478,10 @@ export class AimMessageRow extends LitElement {
      * handed it: no Retry could send it, so the row says so instead.
      */
     @property({ type: Boolean }) fileGone = false;
+    /** Our message whose file went up unencrypted into a room encrypted now: whether the file is here to go up again (state/clear-files.ts). */
+    @property({ attribute: false }) clearFile: ClearFile = '';
+    /** Our message that can only go in the clear (chat-actions.ts `onlyPlain`): its button says that, and asks. */
+    @property({ type: Boolean }) onlyPlain = false;
 
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
@@ -3532,6 +3537,12 @@ export class AimMessageRow extends LitElement {
         this.#fire('open-encryption', {});
     };
 
+    /** The composer's file picker: what is chosen waits in its tray, sent as any file is. */
+    #chooseFile = (e: Event) => {
+        e.stopPropagation();
+        this.#fire('choose-file', {});
+    };
+
     #retrySend = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('retry-message', { key: keyOf(this.message) });
@@ -3553,6 +3564,16 @@ export class AimMessageRow extends LitElement {
         if (this.fileGone) {
             return html`<div class="failed-line">
                 <span class="why">${t('Not sent: the file is no longer on this device')}</span>
+            </div>`;
+        }
+        if (this.clearFile) {
+            return html`<div class="failed-line">
+                <span class="why">${t('Not sent: the file was uploaded unencrypted')}</span>
+                ${this.clearFile === 'here'
+                    ? html`<button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>`
+                    : this.clearFile === 'gone'
+                      ? html`<button class="retry-send choose-file" @click=${this.#chooseFile}>${t('Choose the file again')}</button>`
+                      : nothing}
             </div>`;
         }
         // An upload of our own that failed (the file still only on its
@@ -3600,7 +3621,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="failed-line">
             <span class="why">${why}</span>
             ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
-            <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
+            <button class="retry-send" @click=${this.#retrySend}>${this.onlyPlain ? t('Send without encryption…') : t('Retry')}</button>
         </div>`;
     }
 
@@ -5293,7 +5314,7 @@ export class AimMessageRow extends LitElement {
             return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if (server === 'pending' && this.queued) {
-            const words = t('Waiting for network');
+            const words = this.queued;
             return html`<span class="queued" role="img" aria-label=${words} title=${words}>${icon('schedule', 12)}</span>`;
         }
         if (server !== '') {

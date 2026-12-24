@@ -255,6 +255,30 @@ class FileHandoutTest {
     assertTrue(beside.exists())
   }
 
+  @Test fun theSharedCopyOfALoggedOutAccountsFileGoesAndAnothersStays() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache)
+    fun share(acc: String): File {
+      val id = h.begin("photo.jpg", "image/jpeg")
+      h.ownedBy(id, acc)
+      return h.toShared(h.take(id))
+    }
+    val bobs = share("bob@x")
+    // The name the other app sees is the file's own.
+    assertEquals("photo.jpg", bobs.name)
+    assertTrue(FileHandout.forgetAccount(cache, "ann@x"))
+    assertTrue(bobs.exists())
+    val anns = share("ann@x")
+    assertFalse(bobs.exists())
+    FileHandout.forgetAccount(cache, "Ann@X")
+    assertFalse(anns.exists())
+    // One of no account (the log) is nobody's.
+    val log = share("")
+    assertEquals(File(cache, "shared/photo.jpg"), log)
+    FileHandout.forgetAccount(cache, "ann@x")
+    assertTrue(log.exists())
+  }
+
   // -- names, the edges ---------------------------------------------------------
 
   @Test fun anExtensionTooLongToBeOneIsCutWithTheRest() {

@@ -4,6 +4,9 @@ import type { MessageReader } from '../protocol/generated/api.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { clearFiles } from '../state/clear-files.js';
+import { onlyPlain } from './chat-actions.js';
+import { waitingWords } from '../state/room-away.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
 import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
@@ -143,6 +146,8 @@ export function messageRow(
         .direct=${o.direct}
         .directDevice=${store && o.direct?.peer ? deviceNames(store).name(acc, o.direct.peer) : ''}
         ?fileGone=${o.fileGone ?? false}
+        ?onlyPlain=${!!store && m.server_status === 'failed' && onlyPlain(store, acc, { jid, groupchat }, m)}
+        .clearFile=${store ? clearFiles(store).of(acc, jid, m) : ''}
         ?contactKnown=${o.contactKnown ?? false}
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}
         .local=${o.local ?? null}
@@ -186,7 +191,7 @@ export function messageRow(
         .marks=${!!f.marks.key && f.marks.key === mk ? f.marks.ranges : NO_MARKS}
         .pressed=${o.pressed ?? ''}
         ?liveResponses=${o.liveResponses ?? false}
-        ?queued=${!!store && m.is_outgoing && m.server_status === 'pending' && store.state.connState[acc] !== 'connected'}
+        .queued=${store && m.is_outgoing && m.server_status === 'pending' ? waitingWords(store, acc, jid) : ''}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
         .pendingAction=${store && !m.is_outgoing && m.actions?.length ? quickPending(store).pending(acc, jid, mk) : ''}
     ></aim-message-row>`;

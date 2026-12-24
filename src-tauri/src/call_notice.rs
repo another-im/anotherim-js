@@ -85,7 +85,7 @@ pub async fn notify_call(
     {
         tauri::async_runtime::spawn_blocking(move || {
             use tauri::Manager;
-            let image = icon.as_deref().and_then(|url| crate::notify::icon_file(&app, url));
+            let image = icon.as_deref().and_then(|url| crate::notify::icon_file(&app, url, ""));
             let notices = app.state::<CallNotices>();
             crate::notice_ids::show_unlocked(
                 &notices.shown,

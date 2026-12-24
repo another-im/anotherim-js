@@ -257,6 +257,12 @@ export class GatewayChats extends Observable {
         return this.#dead.has(k);
     }
 
+    /** Whether the peer's domain is being asked what it is, its answer still out. */
+    asking(acc: string, jid: string): boolean {
+        const domain = peerDomain(acc, jid) || selfDomain(acc, jid);
+        return !!domain && this.#asking.has(`${acc}|${domain}`);
+    }
+
     /**
      * What the peer's domain is, once its `disco info` has answered (or
      * failed): the gateway the chat goes through or is with, or null --

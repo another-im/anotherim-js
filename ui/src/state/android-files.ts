@@ -24,6 +24,8 @@ export interface AndroidFileShell {
     /** One piece of base64: '' or `error:…` (`error:too-large` past the shell's cap). */
     fileAppend(id: string, base64: string): string;
     fileAbort(id: string): void;
+    /** Hand-out `id` is a file of a chat of `acc`'s: its shared copy goes when the account is logged out. Absent before 0.11. */
+    fileOf?(id: string, acc: string): void;
     /**
      * A file the backend left in the app's transfer folder (`file export`),
      * staged by its path and never read by the page or the bridge: its id,
@@ -114,8 +116,11 @@ async function handOver(
     bytes: Uint8Array,
     finish: (id: string) => string,
     ok: (answer: string) => boolean,
+    acc = '',
 ): Promise<string> {
-    const answer = finish(await handOut(shell, name, mime, bytes));
+    const id = await handOut(shell, name, mime, bytes);
+    if (acc) shell.fileOf?.(id, acc);
+    const answer = finish(id);
     if (!ok(answer)) throw failed(answer);
     return answer;
 }
@@ -132,23 +137,24 @@ export async function saveToDownloads(
     return answer.slice('saved:'.length);
 }
 
-/** Through the share sheet, titled `title`. */
-export async function shareBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string): Promise<void> {
-    await handOver(shell, name, mime, bytes, (id) => shell.shareFile(id, title), (a) => a === 'share');
+/** Through the share sheet, titled `title`; `acc`: whose chat the file is from. */
+export async function shareBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string, acc = ''): Promise<void> {
+    await handOver(shell, name, mime, bytes, (id) => shell.shareFile(id, title), (a) => a === 'share', acc);
 }
 
-/** Open: to whatever views its type, else the share sheet titled `title`. */
-export async function openBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string): Promise<void> {
-    await handOver(shell, name, mime, bytes, (id) => shell.openFile(id, title), (a) => a === 'view' || a === 'share');
+/** Open: to whatever views its type, else the share sheet titled `title`; `acc`: whose chat the file is from. */
+export async function openBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string, acc = ''): Promise<void> {
+    await handOver(shell, name, mime, bytes, (id) => shell.openFile(id, title), (a) => a === 'view' || a === 'share', acc);
 }
 
 /**
  * The same hand-outs for a file on the backend's disk (`path`, in the
  * transfer folder): staged by its path (`fileAdopt`), so a file of any size
  * goes out without a byte of it in the page. Null in a shell
- * that cannot take a path, which the caller then hands the bytes.
+ * that cannot take a path, which the caller then hands the bytes. `acc`:
+ * whose chat the files are from.
  */
-export function byPath(shell: AndroidFileShell): {
+export function byPath(shell: AndroidFileShell, acc = ''): {
     save(path: string, name: string, mime: string, notice: string): string;
     share(path: string, name: string, mime: string, title: string): void;
     open(path: string, name: string, mime: string, title: string): void;
@@ -158,6 +164,7 @@ export function byPath(shell: AndroidFileShell): {
     const over = (path: string, name: string, mime: string, finish: (id: string) => string, ok: (a: string) => boolean): string => {
         const id = adopt(path, name, mime);
         if (id.startsWith('error:')) throw failed(id);
+        if (acc) shell.fileOf?.(id, acc);
         const answer = finish(id);
         if (!ok(answer)) throw failed(answer);
         return answer;

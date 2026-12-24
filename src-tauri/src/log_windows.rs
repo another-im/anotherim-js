@@ -174,6 +174,13 @@ pub fn say_already_running() {
     unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_OK | MB_SETFOREGROUND) };
 }
 
+/// Say what the uninstaller could not delete (uninstall_windows.rs).
+pub fn say_data_left(what: &str) {
+    let (title, text) = startup_text::data_left(ui_lang(), what);
+    // SAFETY: no owner window; the strings outlive the call.
+    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(title), MB_OK | MB_ICONERROR | MB_SETFOREGROUND) };
+}
+
 /// Say the app could not start, and where the log is.
 pub fn say_start_failed(error: &str) {
     let dir = dir().map(|d| d.display().to_string()).unwrap_or_else(|| r"%LOCALAPPDATA%\another.im\logs".to_owned());

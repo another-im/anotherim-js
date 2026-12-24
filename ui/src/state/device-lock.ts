@@ -679,9 +679,10 @@ onStoreOpen((store) => {
  * or screen lock where the presence key is bound to it in hardware, Touch
  * ID on a Mac, Windows Hello. '' elsewhere: Linux, whose key needs nobody
  * and is never dropped; a phone with no secure screen lock, which the
- * presence rows' note covers; a store not split yet.
+ * presence rows' note covers; a store not split yet. With the app's PIN
+ * (docs/android-pin.md) the phone needs no lock of its own.
  */
-export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'deviceHardware'>, dk: Pick<DesktopKey, 'os' | 'presence'> | null): string {
+export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'deviceHardware'> & { pinSet?: boolean }, dk: Pick<DesktopKey, 'os' | 'presence'> | null): string {
     if (!c.split) return '';
     if (dk) {
         const p = dk.presence;
@@ -689,6 +690,7 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
         if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Locks when the PC sleeps; opens with Windows Hello.');
         return '';
     }
+    if (c.pinSet) return t('Opens with your PIN.');
     return c.deviceTiers && c.deviceHardware === true
         ? t('Locks with the phone and opens again with your screen lock.')
         : '';

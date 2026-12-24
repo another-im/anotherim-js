@@ -45,6 +45,7 @@ import { onUploadStatus } from './upload-fallback.js';
 import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { MailChats } from './chatmail.js';
 import type { GatewayChats } from './gateway-chat.js';
+import type { OmemoChats } from './omemo-chat.js';
 import type { OpenPgp } from './openpgp.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
@@ -950,8 +951,18 @@ export class Store {
             });
         const mail = this.#mailChat(acc, chat) ? this.peekFeature<MailChats>('chatmail') : undefined;
         // Delta Chat refuses before a row is written: tried again, or said with the words put back.
-        detach(mail ? mail.send(acc, chat, body, send) : send(), 'message.send');
+        const go = () => detach(mail ? mail.send(acc, chat, body, send) : send(), 'message.send');
+        // A contact written to for the first time, whose chat is not known for what it is yet: in a moment (state/omemo-chat.ts).
+        const first = !mail && !this.#isRoom(acc, chat) && !this.#wroteTo(acc, chat);
+        if (!first || !this.peekFeature<OmemoChats>('omemo-chat')?.holdFirst(acc, chat, go)) go();
         this.#sentHere(acc, chat);
+    }
+
+    /** Whether a message of ours is in the chat, as far as the page holds it. */
+    #wroteTo(acc: string, chat: string): boolean {
+        const { activeAccount, openChat, messages, chats } = this.#state;
+        if (acc === activeAccount && chat === openChat && messages.some((m) => m.is_outgoing)) return true;
+        return chats.find((c) => sameChat(c, acc, chat))?.last_message?.is_outgoing === true;
     }
 
     /**
@@ -1022,7 +1033,7 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean } & SendOptions & ThreadSend = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean; notes?: ReadonlyArray<NoteMark | undefined> } & SendOptions & ThreadSend = {}): void {
         const opts: FileSendOptions = {
             ...(extra.silent ? { silent: true } : {}),
             // A GIF (state/gifs.ts): `send_file -animation 1`, played muted and looping.
@@ -1039,6 +1050,8 @@ export class Store {
         let any = false;
         files = [...files];
         this.#takeOwed(activeAccount, openChat, files);
+        // Recorded notes sent once before (clear-files.ts): notes again.
+        [...files].forEach((file, i) => extra.notes?.[i] && this.#notes.set(file, extra.notes[i]));
         for (const file of files) {
             if (opts.silent || opts.animation || opts.spoiler) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption
@@ -1445,6 +1458,11 @@ export class Store {
      */
     useTrustTest(fn: (from: string, occupantId: string) => boolean | Promise<boolean>): void {
         this.#attachments.useTrustTest(fn);
+    }
+
+    /** Whether attachments are kept for `acc` in the page's caches: not once it was logged out (account-files.ts). */
+    keepFilesOf(acc: string, on: boolean): void {
+        this.#attachments.forgetAccount(acc, on);
     }
 
     /**
@@ -2144,6 +2162,11 @@ export class Store {
         return this.#attachments.bytes(url);
     }
 
+    /** The bytes of an unencrypted file of ours the page still has, never fetched (state/clear-files.ts). */
+    heldAttachment(acc: string, url: string): Promise<BlobPart | null> {
+        return this.#attachments.onHand(acc, url);
+    }
+
     async saveAttachment(url: string, name: string, mime = '', options?: SaveOptions): Promise<string> {
         // By path where the host takes one: the file never comes into the
         // page, whatever its size.
@@ -2169,7 +2192,7 @@ export class Store {
         if (!files || !this.backend.hostUploads) return null;
         const android = androidFiles();
         if (android) {
-            const paths = byPath(android);
+            const paths = byPath(android, this.#state.activeAccount);
             return paths ? { files, android: paths } : null;
         }
         return files.saveFrom ? { files, android: null } : null;
@@ -2192,10 +2215,11 @@ export class Store {
     async shareAttachment(url: string, name: string, mime = ''): Promise<void> {
         const android = androidFiles();
         if (!android) throw new Error('no share sheet here');
+        const acc = this.#state.activeAccount;
         const out = this.#handOutByPath()?.android;
         const path = out ? await this.#attachments.toFile(url, name) : null;
         if (out && path !== null) return out.share(path, name, mime, t('Share'));
-        await shareBytes(android, name, mime, await this.#attachments.bytes(url), t('Share'));
+        await shareBytes(android, name, mime, await this.#attachments.bytes(url), t('Share'), acc);
     }
 
     /**
@@ -2206,10 +2230,11 @@ export class Store {
     async openAttachmentOnDevice(url: string, name: string, mime = ''): Promise<void> {
         const android = androidFiles();
         if (!android) throw new Error('no viewer here');
+        const acc = this.#state.activeAccount;
         const out = this.#handOutByPath()?.android;
         const path = out ? await this.#attachments.toFile(url, name) : null;
         if (out && path !== null) return out.open(path, name, mime, t('Open with'));
-        await openBytes(android, name, mime, await this.#attachments.bytes(url), t('Open with'));
+        await openBytes(android, name, mime, await this.#attachments.bytes(url), t('Open with'), acc);
     }
 
     /**

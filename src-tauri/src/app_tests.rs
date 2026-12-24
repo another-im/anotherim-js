@@ -881,6 +881,13 @@ fn files(cx: &Ctx) {
     assert_eq!(trimmed, json!([1, 10, 5, 5]), "the copy not pending is removed, the pending one kept");
     assert!(std::path::Path::new(k1.as_str().unwrap()).exists() && !std::path::Path::new(k2.as_str().unwrap()).exists());
 
+    // account_files_forget: the logged-out account's copy goes, whatever its age; a file elsewhere stays.
+    let k3 = keep(b"mine.jpg", b"123");
+    let elsewhere = app.path().app_cache_dir().unwrap().join("not-ours.txt");
+    std::fs::write(&elsewhere, b"x").unwrap();
+    assert_eq!(ok(&main, "account_files_forget", json!({ "acc": "ann@example.org", "paths": [k3.clone(), elsewhere], "all": false })), json!([]));
+    assert!(!std::path::Path::new(k3.as_str().unwrap()).exists() && std::path::Path::new(k1.as_str().unwrap()).exists() && elsewhere.exists());
+
     // file_adopt: a shared file moved from the shell's incoming copy into the outbox, nothing else.
     let share = app.path().app_cache_dir().unwrap().join("incoming").join("s-1");
     std::fs::create_dir_all(&share).unwrap();

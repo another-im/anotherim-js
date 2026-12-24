@@ -32,6 +32,12 @@ export interface OmemoRoomState {
      * whatever `enabled` libtacky gives with it): what is written waits.
      */
     waiting: boolean;
+    /**
+     * The user switched encryption off here, and the room has not said yet
+     * what it is: his switch stands meanwhile (`known`, not `enabled`), as
+     * libtacky writes there in the clear at once.
+     */
+    off: boolean;
     known: boolean;
     /**
      * A MUX channel other than its lobby (libtacky's `channel`): always
@@ -80,6 +86,7 @@ export interface OmemoRoomState {
 const UNKNOWN: OmemoRoomState = {
     known: false,
     waiting: false,
+    off: false,
     channel: false,
     eligible: false,
     enabled: false,
@@ -111,6 +118,7 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     return {
         known: !waiting,
         waiting,
+        off: false,
         channel,
         eligible,
         // A MUX channel is on by libtacky's word alone, whatever the room says of itself just now.
@@ -228,13 +236,15 @@ export class OmemoRooms extends Observable {
     #reading = new Map<string, number>();
     /** What each room said before the connection was made anew: it stands while the room has not answered again. */
     #before = new Map<string, OmemoRoomState>();
+    /** The status whose off is being asked about (`#askOff`). */
+    #askingOff = new Map<string, OmemoRoomState>();
     #gen = 0;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#state, this.#reading, this.#before)) this.changed();
+            if (dropAccount(acc, this.#state, this.#reading, this.#before, this.#askingOff)) this.changed();
         });
         // A gateway's name, for a room of its (`gatewayOf`).
         gatewayChats(store).subscribe(() => this.changed());
@@ -247,7 +257,7 @@ export class OmemoRooms extends Observable {
             });
         on('RoomStatus', (acc, room, args) => {
             this.#reading.delete(accChatKey(acc, room));
-            this.#set(acc, room, roomStateFrom(args.status));
+            this.#told(acc, room, args.status);
         });
         // Only for a room this already knows: <Enabled> also speaks of 1:1 chats.
         on('Enabled', (acc, room, args) => {
@@ -257,7 +267,7 @@ export class OmemoRooms extends Observable {
             const on = wireBool(args.value);
             // A room open to anyone or anonymous is not made eligible by an <Enabled>: the <RoomStatus> after a change says so.
             if (on && !was.held && roomOmemoImpossible(was)) return;
-            this.#set(acc, room, { ...was, enabled: on, held: on && was.held, eligible: (on && !was.held) || was.eligible, offered: on || was.offered });
+            this.#set(acc, room, { ...was, enabled: on, off: was.off && !on, held: on && was.held, eligible: (on && !was.held) || was.eligible, offered: on || was.offered });
         });
         on('MembersUnreachable', (acc, room, args) => {
             const was = this.#state.get(accChatKey(acc, room)) ?? { ...UNKNOWN };
@@ -265,6 +275,7 @@ export class OmemoRooms extends Observable {
             if (!was.known) this.get(acc, room);
         });
         store.onConnected((acc) => {
+            dropAccount(acc, this.#askingOff);
             for (const k of [...this.#state.keys(), ...this.#reading.keys()]) {
                 if (!k.startsWith(`${acc}\n`)) continue;
                 const s = this.#state.get(k);
@@ -316,14 +327,7 @@ export class OmemoRooms extends Observable {
                 (st) => {
                     if (this.#reading.get(k) !== gen) return;
                     this.#reading.delete(k);
-                    const now = roomStateFrom(st);
-                    // An unreachable list that came while the read was out stands.
-                    const was = this.#state.get(k);
-                    if (was?.unreachable.length && !now.unreachable.length) {
-                        now.unreachable = was.unreachable;
-                        now.unreachableSent = was.unreachableSent;
-                    }
-                    this.#set(acc, room, now);
+                    this.#told(acc, room, st, this.#state.get(k));
                 },
                 () => undefined,
             );
@@ -341,12 +345,43 @@ export class OmemoRooms extends Observable {
         const s = on ? this.get(acc, room) : this.#read(acc, room);
         if (on && !s.eligible) return;
         this.#reading.delete(accChatKey(acc, room));
-        this.#set(acc, room, { ...s, known: true, waiting: false, enabled: on, held: on && s.held });
+        this.#set(acc, room, { ...s, known: true, waiting: false, off: s.off && !on, enabled: on, held: on && s.held });
         this.#store.api.omemoSetEnabled(acc, room, on);
+    }
+
+    /** libtacky's status, read or told; an unreachable list `was` got while the read was out stands. */
+    #told(acc: string, room: string, status: unknown, was?: OmemoRoomState): void {
+        const now = roomStateFrom(status);
+        if (was?.unreachable.length && !now.unreachable.length) {
+            now.unreachable = was.unreachable;
+            now.unreachableSent = was.unreachableSent;
+        }
+        this.#set(acc, room, now);
+        if (now.waiting && !wireBool((status as { enabled?: unknown }).enabled)) this.#askOff(acc, room, now);
+    }
+
+    /**
+     * A room that has not said what it is, and not on: by the user's switch,
+     * or by nobody's (a libtacky before 1.4.5, a service that tells of no
+     * room). `chat_state`'s `explicit` alone tells the two apart, and only
+     * the user's off is shown; for anything else the room is waited for.
+     */
+    #askOff(acc: string, room: string, s: OmemoRoomState): void {
+        const k = accChatKey(acc, room);
+        this.#askingOff.set(k, s);
+        this.#store.api.omemoChatState(acc, `${room}?join`).then(
+            (st) => {
+                if (this.#askingOff.get(k) !== s) return;
+                this.#askingOff.delete(k);
+                if (wireBool(st?.explicit) && !wireBool(st?.enabled)) this.#set(acc, room, { ...s, known: true, waiting: false, off: true });
+            },
+            () => undefined,
+        );
     }
 
     #set(acc: string, room: string, s: OmemoRoomState): void {
         const k = accChatKey(acc, room);
+        this.#askingOff.delete(k);
         const was = s.waiting ? this.#before.get(k) : undefined;
         this.#state.set(k, was ?? s);
         this.changed();

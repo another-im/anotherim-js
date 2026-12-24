@@ -122,10 +122,17 @@ pub mod backend_handover;
 pub mod private_files;
 // One running instance's transfer folder (files.rs), plain std (`make test-shell`).
 pub mod xfer_runs;
+// What a logged-out account leaves in the shell's folders (files.rs), plain std (`make test-shell`).
+pub mod account_files;
 // One instance per store of its own (a profile, directories by hand): plain
 // `std`, tested alone under `make test-shell`.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 pub mod store_lock;
+// Windows: the messages and keys deleted for the uninstaller, over
+// uninstall's folders, plain std (`make test-shell`).
+pub mod uninstall;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod uninstall_windows;
 #[cfg(feature = "desktop")]
 mod background;
 // The app host's windows (a webxdc app sealed in a window of its own):

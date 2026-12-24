@@ -37,12 +37,15 @@ import { dismissRootLayer } from '../state/shell.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
 import { omemoRooms, unheardRow } from '../state/omemo-room.js';
+import { omemoChats } from '../state/omemo-chat.js';
+import { encryptionGateway } from '../state/gateway-chat.js';
 import { isPm } from '../state/muc-pm.js';
 import { mailChats } from '../state/chatmail.js';
 import { selectedText } from './text-selection.js';
 import { touchWords } from './pointer-words.js';
 import { isXdcFile } from '../protocol/webxdc.js';
 import { apps } from '../state/apps.js';
+import { clearFiles, wentUpClear } from '../state/clear-files.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -67,6 +70,20 @@ export function canRetry(m: Message): boolean {
  */
 export function canResendPlain(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>, m: Message): boolean {
     return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt' && !isSealedAlbum(m) && !isForcedChannel(store, acc, chat);
+}
+
+/**
+ * Whether going out in the clear is the only way for a message that was to
+ * be encrypted: its contact is behind a gateway and the chat is off. Its
+ * plain retry keeps it encrypted, on purpose, and fails for ever.
+ */
+export function onlyPlain(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>, m: Message): boolean {
+    return !chat.groupchat && canResendPlain(store, acc, chat, m) && !!encryptionGateway(store, acc, chat.jid) && omemoChats(store).isOff(acc, chat.jid);
+}
+
+/** Whether Retry can do anything for a failed message of ours. */
+export function offersRetry(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>, m: Message): boolean {
+    return canRetry(m) && !uploadGone(store.state.goneFiles, m) && ['', 'here'].includes(clearFiles(store).of(acc, chat.jid, m)) && !onlyPlain(store, acc, chat, m);
 }
 
 /**
@@ -178,6 +195,14 @@ export function uploadGone(gone: Record<string, true>, m: Message): boolean {
  * url -- the backend's own upload, since the page's never reaches a row.
  */
 export function retry(store: Store, acc: string, chat: string, m: Message): void {
+    if (wentUpClear(m)) {
+        // Its link never goes: the file goes up anew, and this row, which said it had not, goes.
+        void clearFiles(store).again(acc, chat, m).then((sent) => {
+            if (sent) void deleteLocally(store, acc, [{ chat, message: m }], { asked: true });
+        });
+        return;
+    }
+    if (onlyPlain(store, acc, { jid: chat, groupchat: /\?join$/.test(chat) }, m)) return void confirmResendPlain(store, acc, chat, m);
     const first = messageAttachments(m)[0];
     if (uploadGone(store.state.goneFiles, m)) {
         store.ui.toast(t('Not sent: the file is no longer on this device'), 5000);
@@ -599,7 +624,7 @@ export async function confirmResendPlain(store: Store, acc: string, chat: string
  * this device alone, since the message never left it.
  */
 contribute('failed-message', 100, ({ acc, chat, message: m }, store) => [
-    !uploadGone(store.state.goneFiles, m) && { label: t('Retry'), icon: 'refresh', run: () => retry(store, acc, chat.jid, m) },
+    offersRetry(store, acc, chat, m) && { label: t('Retry'), icon: 'refresh', run: () => retry(store, acc, chat.jid, m) },
     canResendPlain(store, acc, chat, m) && {
         label: t('Send without encryption…'),
         icon: 'lockOpen',

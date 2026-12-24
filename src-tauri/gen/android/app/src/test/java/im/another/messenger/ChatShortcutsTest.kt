@@ -133,6 +133,18 @@ class ChatShortcutsTest {
     assertEquals("cid@z" to "bob@y", ChatShortcuts.sharedTo(app, intent))
   }
 
+  @Test fun aLoggedOutAccountsShortcutsAndPicturesGoAndAnothersStay() {
+    ChatShortcuts.publish(app, """[{"acc":"ann@x","jid":"bob@y","name":"Bob","avatar":"$PNG"},{"acc":"cid@z","jid":"bob@y","name":"Bob","avatar":"$PNG"}]""")
+    ChatShortcuts.forgetAccount(app, "Ann@x")
+    assertEquals(setOf(ChatShortcuts.idOf("cid@z\u001fbob@y")), ids())
+    assertNull(ChatShortcuts.picture("ann@x\u001fbob@y"))
+    assertNotNull(ChatShortcuts.picture("cid@z\u001fbob@y"))
+    // Not published again at the person's return.
+    ChatShortcuts.drop(app)
+    ChatShortcuts.reopen(app)
+    assertEquals(setOf(ChatShortcuts.idOf("cid@z\u001fbob@y")), ids())
+  }
+
   @Test fun aDirectSharesChatGoesToThePageWithTheShare() {
     ChatShortcuts.publish(app, list("bob@x" to "Bob"))
     val to = ChatShortcuts.sharedTo(app, Intent(Intent.ACTION_SEND).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, ChatShortcuts.idOf("ann@x\u001fbob@x")))!!

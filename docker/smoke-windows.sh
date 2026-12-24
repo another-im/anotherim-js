@@ -66,6 +66,9 @@ done
 grep -qF '"Start with Windows"' "$app/src-tauri/windows/hooks.nsh" || { echo "smoke-windows.sh: hooks.nsh has no Start with Windows box" >&2; exit 1; }
 echo "==> the installer's script has the finish page's Start with Windows box"
 
+echo "==> the uninstaller's box for the messages and keys"
+"$app/docker/test-windows-uninstall.sh" "$(dirname "$nsi")"
+
 echo "==> the embed test, cross-built"
 (cd "$app/src-tauri" && cargo test --locked --target $triple --test embed --no-run)
 embed=$(ls -t "$CARGO_TARGET_DIR/$triple/debug/deps/"embed-*.exe | head -1)

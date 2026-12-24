@@ -30,6 +30,10 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
   class Staged(val file: File, val name: String, val mime: String) {
     var size: Long = 0
       internal set
+
+    /** The account whose chat it is from ([ownedBy]); "" for none (a log, a backup). */
+    var acc: String = ""
+      internal set
   }
 
   private val open = HashMap<String, Staged>()
@@ -154,6 +158,12 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
   private fun lastByte(f: File): Int =
     java.io.RandomAccessFile(f, "r").use { r -> if (r.length() == 0L) -1 else r.run { seek(length() - 1); read() } }
 
+  /** The hand-out `id` is a file of a chat of `acc`'s: its shared copy goes with the account ([forgetAccount]). */
+  @Synchronized
+  fun ownedBy(id: String, acc: String) {
+    open[id]?.acc = acc
+  }
+
   /** The finished file, no longer tracked here: the caller moves or removes it. */
   @Synchronized
   fun take(id: String): Staged = open.remove(id) ?: throw IOException("no such file")
@@ -168,9 +178,10 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
    * an earlier share left there is gone; the file to put in the URI.
    */
   fun toShared(s: Staged): File {
-    val dir = File(cacheDir, SHARED_DIR)
+    val root = File(cacheDir, SHARED_DIR)
+    prune(root)
+    val dir = if (s.acc.isEmpty()) root else File(root, accountDir(s.acc))
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
-    prune(dir)
     val dest = File(dir, s.name)
     if (!s.file.renameTo(dest)) {
       s.file.copyTo(dest, overwrite = true)
@@ -243,6 +254,17 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     fun pruneOld(cacheDir: File, now: Long = System.currentTimeMillis()): Int =
       listOf(SHARED_DIR, LogExport.DIR).flatMap { File(cacheDir, it).listFiles().orEmpty().toList() }
         .count { now - it.lastModified() > HANDED_MS && it.deleteRecursively() }
+
+    /** The folder under cache/shared for a copy of a file of `acc`'s: a folder's name whatever the address. */
+    fun accountDir(acc: String): String =
+      "acc-" + java.security.MessageDigest.getInstance("SHA-256").digest(acc.lowercase().toByteArray(Charsets.UTF_8))
+        .take(16).joinToString("") { "%02x".format(it) }
+
+    /**
+     * `acc` was logged out: the copy of a file of its handed to another app
+     * goes. An app that has it open reads on from what it opened.
+     */
+    fun forgetAccount(cacheDir: File, acc: String): Boolean = File(File(cacheDir, SHARED_DIR), accountDir(acc)).deleteRecursively()
 
     /** How long a file opened or shared, or a log export, is left for the app it went to. */
     const val HANDED_MS = 24 * 60 * 60 * 1000L

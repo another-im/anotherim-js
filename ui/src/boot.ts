@@ -245,7 +245,14 @@ export async function main(): Promise<void> {
             // `?unlockfail=unlock:stuck` (any UnlockFailure word): the fingerprint's prompt fails so.
             // `?storage=call&keyonly`: the stand-in keeps the keys that store was made with.
             const kept = params.has('keyonly') && params.get('storage') === 'call' ? btoa('k'.repeat(32)) : '';
-            store.feature('storage', (s) => new StorageControl(s, mockDeviceUnlockShell(s, kind, params.get('unlockfail') ?? '', kept)));
+            let shell = mockDeviceUnlockShell(store, kind, params.get('unlockfail') ?? '', kept);
+            // `?pin=none|set|bio` (with `pinwait`, `biofail`): the app's PIN too, 123456 where one is set (mock/app-pin.ts).
+            const pin = params.get('pin');
+            if (pin) {
+                const { withAppPin } = await import('./protocol/mock/app-pin.js');
+                shell = withAppPin(shell, pin, { wait: Number(params.get('pinwait')) || 0, biofail: params.get('biofail') ?? '' });
+            }
+            store.feature('storage', (s) => new StorageControl(s, shell));
         } else {
             const { load, os } = mockDesktopKeyShell(kind);
             desktopKey(store, load, os);

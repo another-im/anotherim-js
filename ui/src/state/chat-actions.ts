@@ -6,6 +6,7 @@ import { chatAcc, isClosedChat, roomOf, sameChat, type ChatEntry } from '../prot
 import { parseXmppUri } from '../protocol/xmpp-uri.js';
 import type { Store } from './store.js';
 import type { DestroyedRoom } from './destroyed-rooms.js';
+import { roomAway } from './room-away.js';
 import type { RoomRemoval } from './room-removals.js';
 import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
@@ -766,6 +767,8 @@ export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: D
     switch (chat.room_state) {
         case 'error': {
             const reason = joinFailure(chat);
+            // Not over: libtacky joins it again by itself.
+            if (roomAway(chat)) return reason;
             return reason ? t('Join failed: {reason}', { reason }) : t('Join failed');
         }
         case 'joining':
@@ -845,7 +848,8 @@ export function joinErrorText(err: unknown): string {
  * way in, or set to join (autojoin, which the next connect or the bookmark
  * fetch joins), takes the composer as ever: libtacky writes a message after
  * the join presence, so the room takes it once we are in, and an OMEMO one
- * waits for the members' keys. An account that is not connected is no
+ * waits for the members' keys. So does a room whose service is away for now
+ * (room-away.ts): libtacky keeps what is written till it is back. An account that is not connected is no
  * room's business: its sends wait, a room's for the join (RetryPending).
  */
 export interface RoomGate {
@@ -890,7 +894,7 @@ export interface RoomGate {
 const NICK_REFUSALS = new Set(['conflict', 'policy-violation', 'not-acceptable', 'jid-malformed', 'nick-not-accepted']);
 
 /** A room that put us out (state/room-removals.ts), in a line: who did it, when the room says. */
-function removalText({ how, actor }: RoomRemoval): string {
+export function removalText({ how, actor }: RoomRemoval): string {
     switch (how) {
         case 'kicked':
             return actor ? t('You were kicked from this room by {nick}.', { nick: actor }) : t('You were kicked from this room.');
@@ -907,7 +911,7 @@ function removalText({ how, actor }: RoomRemoval): string {
     }
 }
 
-export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval): RoomGate | null {
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval, asked = false): RoomGate | null {
     if (!chat.groupchat) return null;
     // Said whether or not the account is connected: nothing brings it back.
     if (destroyed && chat.room_state !== 'joined' && chat.room_state !== 'joining') {
@@ -918,6 +922,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     if (verifying && chat.room_state !== 'joined') {
         return { why: t('This room asks you to verify before it lets you in.'), failed: false, nick: false, verify: true };
     }
+    if (roomAway(chat, removed, asked)) return null;
     // Not in it: how the room put us out, when it did (state/room-removals.ts).
     const out = {
         why: removed ? removalText(removed) : t('You are not in this room.'),

@@ -3327,7 +3327,7 @@ export class AimPreferences extends LitElement {
             detail = desktop && deviceKeyed
                 ? deviceKeyStatus(dk.os, dk.presence, c.split)
                 : phoneKeyed
-                  ? androidKeyStatus(c.deviceStrongBox === true, c.split && c.deviceHardware === true)
+                  ? androidKeyStatus(c.deviceStrongBox === true, c.split && c.deviceHardware === true && !c.pinSet)
                   : t('With your passphrase.');
         } else if (status === 'pending-encrypt') {
             detail = t('Turns on at the next start.');
@@ -3365,6 +3365,7 @@ export class AimPreferences extends LitElement {
             // warning is said once, where encryption starts
             // (storage-gate.ts, `keyLossText`).
             ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
+            ...(status === 'unlocked' ? this.#pinRows(c) : []),
             action[status]
                 ? actionRow({
                       title: action[status]!,
@@ -3412,13 +3413,45 @@ export class AimPreferences extends LitElement {
      * (`phoneKeyed`): there only the note is left.
      */
     #presenceRows(c: StorageControl, phoneKeyed = false): unknown[] {
-        if (!c.split || !c.deviceTiers) return [];
+        if (!c.split || !c.deviceTiers || c.pinSet) return [];
         const note = c.deviceHardware === false ? t('No secure screen lock, so the key is not protected by hardware.') : '';
         return [
             phoneKeyed
                 ? nothing
                 : infoRow({ label: t('Key to your messages'), value: html`<span class="presence-kind">${t('Android Keystore, with your screen lock')}</span>` }),
             note ? noteRow(note, { cls: 'presence-note' }) : nothing,
+        ];
+    }
+
+    /**
+     * The app's PIN on Android (docs/android-pin.md): made, or changed, in
+     * its own sheet (views/pin-steps.ts), and the fingerprint beside it.
+     * There is no turning it off but with the database's encryption.
+     */
+    #pinRows(c: StorageControl): unknown[] {
+        if (!c.pinShell || !c.deviceOn) return [];
+        const pin = c.pinState;
+        const steps = (mode: string) => this.store.ui.open('app-pin', { mode });
+        return [
+            childRow(
+                actionRow({
+                    title: pin.set ? t('Change PIN') : t('Create a PIN'),
+                    cls: 'app-pin',
+                    disabled: c.busy,
+                    onClick: () => steps(pin.set ? 'change' : 'create'),
+                }),
+            ),
+            pin.set && (pin.canBiometrics || pin.biometrics)
+                ? childRow(
+                      toggleRow({
+                          title: t('Unlock with fingerprint or face'),
+                          checked: pin.biometrics,
+                          cls: 'pin-biometrics',
+                          disabled: c.busy,
+                          onChange: (on) => steps(on ? 'bio-on' : 'bio-off'),
+                      }),
+                  )
+                : nothing,
         ];
     }
 
@@ -3484,6 +3517,12 @@ export class AimPreferences extends LitElement {
     async #setDbEncryption(on: boolean) {
         if (on) {
             const c = this.#storage!;
+            // With the app's PIN on Android: through its steps, as a first start (views/pin-steps.ts).
+            if (c.pinShell) {
+                this.store.ui.open('app-pin', { mode: 'encrypt' });
+                this.rev++;
+                return;
+            }
             if (!(await c.encryptWithDevice())) this.store.ui.toast(c.error || t('No keyring was found on this system.'), 5000);
             this.rev++;
             return;

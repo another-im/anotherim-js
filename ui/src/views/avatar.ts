@@ -1,6 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { unescapeNode } from '../protocol/jid.js';
 import { initials } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
@@ -60,12 +59,6 @@ export function useNetworkBadges(s: NetworkBadgeSource | null): void {
         for (const el of live) el.requestUpdate();
     });
     for (const el of live) el.requestUpdate();
-}
-
-/** What an address offers for initials: an escaped one (XEP-0106, a mail address behind a gateway) by what is before its own '@'. */
-function localName(jid: string): string {
-    const n = nickOf(jid);
-    return n.includes('\\') ? unescapeNode(n).split('@')[0]! || n : n;
 }
 
 /**
@@ -294,7 +287,7 @@ export class AimAvatar extends LitElement {
     override render() {
         // With no name, an occupant's initial is their nick's, the resource
         // of `room/nick` -- never the room's local part.
-        const label = this.name || this.nick || localName(this.jid) || this.jid;
+        const label = this.name || this.nick || nickOf(this.jid) || this.jid;
         if (this.mark) {
             return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;
         }

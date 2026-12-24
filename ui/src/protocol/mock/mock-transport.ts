@@ -141,7 +141,9 @@ export class MockTransport implements Transport {
         const explicit = this.#omemo.has(bare(jid));
         const enabled = this.#omemoOn(jid);
         if (room && this.#roomSilent(jid)) {
-            return { jid: bare(jid), enabled: true, explicit: false, peer_supports: 'unknown', reason: 'mode_pending', profiles: [], legacy_jids: [] };
+            // The user's off comes first (libtacky RoomUnheard).
+            const off = this.#omemo.get(bare(jid)) === false;
+            return { jid: bare(jid), enabled: !off, explicit, peer_supports: 'unknown', reason: off ? 'room_not_eligible' : 'mode_pending', profiles: [], legacy_jids: [] };
         }
         if (room) {
             const eligible = this.#roomEligible(jid);
@@ -181,7 +183,7 @@ export class MockTransport implements Transport {
             // A MUX room that says it is encrypted, or nothing yet, has no switch (mux SealedByOmemo).
             channel: this.#chats.some((c) => c.groupchat && bare(c.jid) === room && (['omemo', 'unknown', 'unsupported'].includes(c.mux_encryption ?? '') || c.mux_lobby_choice === 'required')),
             eligible,
-            enabled: this.#omemoOn(room) || this.#roomSilent(room),
+            enabled: this.#omemoOn(room) || (this.#roomSilent(room) && this.#omemo.get(room) !== false),
             // Any other room is open to anyone and semi-anonymous, a server's default (issue #221).
             reasons: eligible ? [] : this.#roomSilent(room) ? ['unknown'] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only', 'anonymous'],
             members: keyed,

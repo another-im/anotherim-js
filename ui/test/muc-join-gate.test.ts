@@ -4,8 +4,9 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { joinFailure, roomGate } from '../src/state/chat-actions.js';
+import { joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
 import { drafts } from '../src/state/drafts.js';
+import { roomAway } from '../src/state/room-away.js';
 import { Store } from '../src/state/store.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
@@ -81,7 +82,7 @@ describe('the words for a failed join', () => {
             failed: true,
             nick: true,
         });
-        for (const room_error of ['forbidden', 'registration-required', 'not-authorized', 'service-unavailable', 'item-not-found']) {
+        for (const room_error of ['forbidden', 'registration-required', 'not-authorized', 'item-not-found']) {
             expect(roomGate(room({ room_state: 'error', room_error }), true)?.nick).toBe(false);
         }
     });
@@ -262,6 +263,73 @@ describe('a room we cannot write to', () => {
         gate.shadowRoot.querySelector<HTMLButtonElement>('.join')!.click();
         expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ autojoin: 1 }));
         el.remove();
+        await p.done();
+    });
+});
+
+/*
+ * A room we mean to be in whose service is away for a while (it comes back
+ * after its server's restart): libtacky (1.5.0-rc1) joins it again by itself
+ * and keeps what is written `pending` till it is in. Nothing forbids
+ * writing, one calm line says why, and it does not change with every try.
+ */
+describe('a room whose service is away', () => {
+    const AWAY = { autojoin: true, room_state: 'error', room_error: 'remote-server-not-found', room_reason: 'Room server unreachable' };
+    const LINE = "The room's server did not answer.";
+
+    it('is told from a refusal that is meant: only what libtacky tries again by itself, of a room we are set to join', () => {
+        for (const room_error of ['remote-server-not-found', 'remote-server-timeout', 'service-unavailable', 'recipient-unavailable', 'internal-server-error', 'resource-constraint']) {
+            expect(roomAway(room({ room_state: 'error', room_error }))).toBe(true);
+            expect(roomGate(room({ room_state: 'error', room_error }), true)).toBeNull();
+            expect(roomAway(room({ room_state: 'error', room_error, autojoin: false }))).toBe(false);
+        }
+        for (const room_error of ['', 'forbidden', 'registration-required', 'conflict', 'not-authorized', 'item-not-found', 'gone', 'jid-malformed', 'nick-not-accepted', 'policy-violation']) {
+            expect(roomAway(room({ room_state: 'error', room_error }))).toBe(false);
+        }
+        const out = room({ room_state: 'disconnected' });
+        const by = (how: string) => ({ how, actor: '', reason: '' }) as never;
+        for (const how of ['shutdown', 'dropped']) expect(roomGate(out, true, false, undefined, by(how))).toBeNull();
+        for (const how of ['kicked', 'banned', 'unmembered', 'members-only']) expect(roomGate(out, true, false, undefined, by(how))).not.toBeNull();
+        expect(roomStatusLine(room(AWAY))).toBe(LINE);
+    });
+
+    it('takes a message, which waits with a clock, and says why in one line that stands through every try', async () => {
+        const p = await page();
+        const toast = vi.spyOn(p.store.ui, 'toast');
+        const line = () => p.view.shadowRoot!.querySelector('.plain-notice')?.textContent!.trim() ?? '';
+        const lines = new Set<string>();
+        const mark = () => {
+            const rows = [...p.view.shadowRoot!.querySelectorAll('aim-message-row')] as unknown as Array<Shadowed & { message?: { id?: string } }>;
+            return rows.find((r) => r.message?.id === 'm-waits')?.shadowRoot;
+        };
+        p.event('message', 'New', {
+            acc: p.acc,
+            jid: p.chat,
+            message: {
+                id: 'm-waits', timestamp: Date.now() * 1000, from_jid: `${ROOM}/ann`, is_outgoing: true, own_id: 'o-waits', body: 'hello', reactions: {},
+                reply_to_ts: 0, server_status: 'pending', fail_reason: '', encryption: '', content: { type: 'text', body: 'hello' },
+            } as unknown as JsonValue,
+        });
+        for (let i = 0; i < 3; i++) {
+            p.row(AWAY);
+            await p.redraw();
+            lines.add(line());
+            expect(p.gate()).toBeNull();
+            expect(p.composer()!.disabled).toBe(false);
+            p.row({ room_state: 'joining', room_error: '', room_reason: '' });
+            await p.redraw();
+            lines.add(line());
+        }
+        expect([...lines]).toEqual([LINE]);
+        expect(toast).not.toHaveBeenCalled();
+        const clock = mark()!.querySelector('.queued')!;
+        expect(clock.getAttribute('aria-label')).toBe('Waiting for the room to answer…');
+        // Nothing failed, so nothing offers to try again.
+        expect(mark()!.querySelector('.failed-line')).toBeNull();
+        p.row({ room_state: 'joined' });
+        await p.redraw();
+        expect(line()).toBe('');
+        expect(mark()!.querySelector('.queued')).toBeNull();
         await p.done();
     });
 });

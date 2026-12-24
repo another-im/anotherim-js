@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import type { Push } from './push.js';
 import type { RoomMirror } from './room-mirror.js';
 import { consentedBots } from './webapp-consent.js';
+import { accountFiles } from './account-files.js';
 import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
@@ -286,7 +287,8 @@ export class AccountsState extends Observable {
      * Its push registration is withdrawn first, while the session can still
      * send the disable, so the server stops pushing for an account this
      * device no longer has; and this device is taken off the account's OMEMO
-     * lists (`#retire`), so contacts stop encrypting to it.
+     * lists (`#retire`), so contacts stop encrypting to it. What it leaves
+     * readable outside the store goes after it (account-files.ts).
      */
     remove(acc: string): void {
         if (this.#removing.has(acc)) return;
@@ -298,14 +300,20 @@ export class AccountsState extends Observable {
         forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');
         const retired = this.#retire(acc);
-        if (!push && !retired) {
+        const files = accountFiles(this.#store);
+        const noted = files.before(acc);
+        const go = () => {
             this.#store.api.accountRemove(acc);
+            void files.after(acc);
+        };
+        if (!push && !retired && !noted) {
+            go();
             return;
         }
         this.#removing.add(acc);
-        void Promise.allSettled([push?.forget(acc), retired]).then(() => {
+        void Promise.allSettled([push?.forget(acc), retired, noted]).then(() => {
             this.#removing.delete(acc);
-            this.#store.api.accountRemove(acc);
+            go();
         });
     }
 

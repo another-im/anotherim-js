@@ -1,0 +1,108 @@
+import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { messageAttachments, type Attachment, type Message } from '../protocol/model.js';
+import { heldFile } from './held-file.js';
+import { Observable } from './observable.js';
+import type { Store } from './store.js';
+import type { NoteMark } from './uploads.js';
+
+/*
+ * Our own message whose file went up unencrypted, into a room that is
+ * encrypted now (libtacky since 1.4.5, fail_reason `encrypt`): its link is
+ * never sent, so sending the message again can only fail the same way. The
+ * file itself goes up anew, encrypted, where it is still here: the shell's
+ * copy of it, or the bytes the page kept. Where it is not, it has to be
+ * chosen again.
+ */
+
+/**
+ * Whether `m` is such a row, told by its own data: failed `encrypt` though
+ * nothing of it is stamped encrypted, with a file at an open address. Every
+ * other `encrypt` failure is of a message that was to be encrypted.
+ */
+export function wentUpClear(m: Message): boolean {
+    return (
+        m.is_outgoing &&
+        m.server_status === 'failed' &&
+        m.fail_reason === 'encrypt' &&
+        !m.encryption &&
+        messageAttachments(m).some((a) => /^https?:\/\//i.test(a.url))
+    );
+}
+
+/** `here`: every file of the row can go up again; `gone`: not; `asking`: not known yet; '' for any other row. */
+export type ClearFile = '' | 'asking' | 'here' | 'gone';
+
+export class ClearFiles extends Observable {
+    #store: Store;
+    #known = new Map<string, ClearFile>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+    }
+
+    of(acc: string, jid: string, m: Message): ClearFile {
+        if (!wentUpClear(m)) return '';
+        const k = `${acc}\n${jid}\n${keyOf(m)}`;
+        const known = this.#known.get(k);
+        if (known) return known;
+        this.#known.set(k, 'asking');
+        void this.#files(acc, m).then((files) => this.#say(k, files ? 'here' : 'gone'));
+        return 'asking';
+    }
+
+    #say(k: string, now: ClearFile): void {
+        this.#known.set(k, now);
+        this.changed();
+    }
+
+    /** The row's files sent as a message of their own, with its words, encrypted as the room is now; false when one is no longer here. */
+    async again(acc: string, jid: string, m: Message): Promise<boolean> {
+        const files = await this.#files(acc, m);
+        if (!files) {
+            this.#say(`${acc}\n${jid}\n${keyOf(m)}`, 'gone');
+            return false;
+        }
+        const { activeAccount, openChat } = this.#store.state;
+        // Left meanwhile: a file goes into the chat that is open.
+        if (activeAccount !== acc || openChat !== jid) return false;
+        const replyTo: MsgKey = replyKey(m);
+        const caption = m.content?.caption?.trim();
+        this.#store.sendFile(files, {
+            ...(caption ? { caption } : {}),
+            ...(replyTo ? { replyTo } : {}),
+            ...(m.thread ? { thread: m.thread } : {}),
+            notes: messageAttachments(m).map(noteOf),
+        });
+        return true;
+    }
+
+    async #files(acc: string, m: Message): Promise<File[] | null> {
+        const out: File[] = [];
+        for (const a of messageAttachments(m)) {
+            const f = await this.#file(acc, a).catch(() => null);
+            if (!f) return null;
+            out.push(f);
+        }
+        return out;
+    }
+
+    /** The file behind `a` as it was picked: the shell's copy by its path, else what the page holds; never fetched. */
+    async #file(acc: string, a: Attachment): Promise<File | null> {
+        const name = a.name || 'file';
+        if (a.path && this.#store.backend.hostUploads && (await this.#store.api.fileOnDisk(acc, a.path))) {
+            return heldFile(name, a.mime, { path: a.path, share: '', size: a.size, durationMs: a.duration ?? 0, adopted: a.path });
+        }
+        const bytes = await this.#store.heldAttachment(acc, a.url);
+        return bytes ? new File([bytes], name, { type: a.mime }) : null;
+    }
+}
+
+function noteOf(a: Attachment): NoteMark | undefined {
+    if (a.kind !== 'voice' && a.kind !== 'video_note') return undefined;
+    return { kind: a.kind, duration: a.duration ?? 0, ...(a.width && a.height ? { width: a.width, height: a.height } : {}) };
+}
+
+export function clearFiles(store: Store): ClearFiles {
+    return store.feature('clear-files', (s) => new ClearFiles(s));
+}
