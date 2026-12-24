@@ -338,7 +338,7 @@ export function omemoRooms(store: Store): OmemoRooms {
 
 /**
  * Whether a MUX room or channel is marked as not encrypted (its row, the
- * composer): a channel made so, and a room whose lobby is in the clear,
+ * composer): a channel made so, and a private room whose lobby is in the clear,
  * once it is known that we do not encrypt there all the same (mux-0 §6.4
  * rule 4: a group some of whose members do).
  */
@@ -346,5 +346,6 @@ export function isClearRoom(store: Store, acc: string, c: ChatEntry): boolean {
     if (isClearChannel(c)) return true;
     if (!c.groupchat || !isLobby(c) || c.mux_encryption !== 'none') return false;
     const s = omemoRooms(store).get(acc, c.jid);
-    return s.known && !s.enabled;
+    // Open to anyone, or its members' addresses hidden: nobody takes such a room for encrypted, and it needs no mark.
+    return s.known && !s.enabled && !s.reasons.some((r) => r === 'not_members_only' || r === 'anonymous');
 }

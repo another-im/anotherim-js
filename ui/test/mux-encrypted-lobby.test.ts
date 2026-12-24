@@ -84,8 +84,9 @@ describe("the encryption of a room's own chat", () => {
         expect(canResendPlain(store, ACC, lobby(), failed)).toBe(false);
     });
 
-    it('none: an open padlock, the note over the field and the mark on its row', async () => {
+    it('none, in a private room: an open padlock, the note over the field and the mark on its row', async () => {
         const { store, lobby } = await world('none');
+        store.api.omemoRoomStatus = () => Promise.resolve({ jid: MUX_ROOM, eligible: true, enabled: false, offered: true, reasons: [], members: [] } as never);
         const v = await view(store, lobby().jid);
         await waitUntil(() => !!v.lock());
         expect(v.lock()!.classList.contains('lock--off')).toBe(true);
@@ -95,6 +96,16 @@ describe("the encryption of a room's own chat", () => {
         document.body.append(list);
         await list.updateComplete;
         expect(list.shadowRoot!.querySelectorAll('.state.clear')).toHaveLength(1);
+    });
+
+    it('none, in a room anyone can join: the padlock alone, no note and no mark', async () => {
+        const { store, lobby } = await world('none');
+        store.api.omemoRoomStatus = () => Promise.resolve({ jid: MUX_ROOM, eligible: false, enabled: false, offered: false, reasons: ['not_members_only'], members: [] } as never);
+        const v = await view(store, lobby().jid);
+        await waitUntil(() => !!v.lock());
+        expect(v.lock()!.classList.contains('lock--off')).toBe(true);
+        expect(v.composer()!.note).toBe('');
+        expect(isClearRoom(store, ACC, lobby())).toBe(false);
     });
 
     it('none, but we encrypt there all the same: nothing says it is not encrypted', async () => {

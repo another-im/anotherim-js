@@ -627,13 +627,13 @@ export default defineConfig({
     base: './',
     // The About card's version is package.json's, read here rather than
     // imported, so the page carries the number without bundling the file --
-    // said without a patch of .0, as the releases are named since 0.7 (the
+    // said without a patch of .0, a beta's too ("0.11-beta2"), as the releases are named since 0.7 (the
     // user, 2026-10-23: "we will start versioning like this now instead of
     // 1.1.0 and 0.7.0"); npm, Cargo and Tauri still need all three parts.
     define: {
         __APP_VERSION__: JSON.stringify(
             (JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }).version.replace(
-                /^(\d+\.\d+)\.0$/,
+                /^(\d+\.\d+)\.0(?=$|-)/,
                 '$1',
             ),
         ),
