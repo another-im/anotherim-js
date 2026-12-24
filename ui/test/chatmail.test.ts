@@ -531,6 +531,21 @@ describe('the invite', () => {
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props.uri])).toEqual([['invite', MAIL_ERIN_CODE]]);
     });
 
+    it('one with another key asks with both keys to compare, the safe answer in front', async () => {
+        const { store, transport } = await mail();
+        const real = store.api.wire.chatmail.contact.bind(store.api.wire.chatmail);
+        vi.spyOn(store.api.wire.chatmail, 'contact').mockImplementation(async (a) => (a.jid === MAIL_ERIN ? { ...((await real(a)) as object), fpr: 'AB'.repeat(20) } : await real(a)) as never);
+        vi.spyOn(store.api.wire.chatmail, 'join').mockRejectedValueOnce(new BackendError('chatmail', 'join', 'x', `CHATMAIL KEY_DIFFERS ${MAIL_ERIN_FPR}`));
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        const el = await mount('aim-invite-sheet', { store, acc: ANN, uri: MAIL_ERIN_CODE, network: 'chatmail' });
+        await until(() => mailChats(store).gateway(ANN) && el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')?.disabled === false);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
+        await until(() => ask.mock.calls.length);
+        const spaced = (f: string) => f.match(/.{1,8}/g)!.join(' ');
+        expect(ask.mock.calls[0]![0]).toMatchObject({ danger: true, safeFocus: true, list: [`In the invite: ${spaced(MAIL_ERIN_FPR)}`, `Known so far: ${spaced('AB'.repeat(20))}`] });
+        expect(transport.calls('chatmail', 'join')).toEqual([]);
+    });
+
     it('words every refusal, by its code or by its text', () => {
         const err = (code: string, text = 'x') => new BackendError('chatmail', 'join', text, code);
         const both: Array<[string, string, string]> = [

@@ -3945,5 +3945,7 @@
     "one": "{n} clave tuya por revisar",
     "many": "{n} claves tuyas por revisar",
     "other": "{n} claves tuyas por revisar"
-  }
+  },
+  "In the invite: {key}": "En la invitación: {key}",
+  "Known so far: {key}": "Conocida hasta ahora: {key}"
 }

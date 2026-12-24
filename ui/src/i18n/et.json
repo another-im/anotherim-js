@@ -3829,5 +3829,7 @@
   "{n} key of yours to review": {
     "one": "{n} sinu võti vajab ülevaatamist",
     "other": "{n} sinu võtit vajavad ülevaatamist"
-  }
+  },
+  "In the invite: {key}": "Kutses: {key}",
+  "Known so far: {key}": "Seni teada: {key}"
 }

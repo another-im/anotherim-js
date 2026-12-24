@@ -309,6 +309,7 @@ export class AimInviteSheet extends LitElement {
                 const yes = await this.store.ui.confirm({
                     title: t('Accept the new key?'),
                     text: t('This invite has another key than the one known so far. Compare it with them first.'),
+                    list: await this.#bothKeys(code),
                     confirm: t('Accept new key'),
                     danger: true,
                     safeFocus: true,
@@ -318,6 +319,15 @@ export class AimInviteSheet extends LitElement {
         } finally {
             this.joining = false;
         }
+    }
+
+    /** The two keys of a KEY_DIFFERS question, to be read out to the person. */
+    async #bothKeys(code: string): Promise<string[]> {
+        const inv = parseMailInvite(code);
+        const gateway = mailChats(this.store).gateway(this.acc);
+        const known = inv && gateway ? await this.store.api.wire.chatmail.contact({ acc: this.acc, jid: `${inv.addr.replace('@', '\\40')}@${gateway}` }).then((c) => c.fpr.toUpperCase(), () => '') : '';
+        const spaced = (f: string) => f.match(/.{1,8}/g)?.join(' ') ?? f;
+        return [...(inv ? [t('In the invite: {key}', { key: spaced(inv.fpr) })] : []), ...(known ? [t('Known so far: {key}', { key: spaced(known) })] : [])];
     }
 
     async #toggleCamera() {
