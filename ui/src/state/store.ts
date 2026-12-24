@@ -1644,6 +1644,7 @@ export class Store {
         }
         if (ok === 'unknown') return this.#roomFirst(id, acc, chat, file);
         this.#asksOwed.delete(file);
+        this.#refused.delete(file);
         if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
     }
 

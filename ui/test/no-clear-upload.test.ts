@@ -656,6 +656,42 @@ describe('a file for a contact whose devices are not known yet', () => {
         expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
     });
 
+    it('let go after a refusal, in an app not connected: refused no more, a later try waits for no word', async () => {
+        roomWaitForTest(80);
+        const { w, say, asked } = await contact('plain');
+        Object.defineProperty(w.backend, 'hostUploads', { value: true, configurable: true });
+        asked.mockResolvedValue(false);
+        const row = () => w.store.state.uploads.at(-1);
+        const tried = async () => {
+            const was = row()!.id;
+            w.store.retryUpload(was);
+            await waitUntil(() => (row() && row()!.id !== was && !!row()!.error) || w.sent.length > 0);
+        };
+        say(none);
+        // Owed though the chat is known by then: Send had passed the question over.
+        w.store.oweAsk(w.acc, PEER, true);
+        w.store.sendFile([text('a.txt')]);
+        await waitUntil(() => row()?.error === 'Not sent');
+        w.wire.hear(['event', 'conn', 'State', { acc: w.acc, state: 'waiting' }] as never);
+        // A yes, and libtacky takes it not this time.
+        asked.mockResolvedValue(true);
+        const send = w.transport.send.bind(w.transport);
+        w.transport.send = (f) => {
+            if (f[0] === 'message' && f[1] === 'send_file' && f[3] !== undefined) queueMicrotask(() => w.wire.hear(['error', f[3]!, 'send_file: not now']));
+            else send(f);
+        };
+        await tried();
+        expect(row()!.error).toMatch(/not now/i);
+        expect(asked).toHaveBeenCalledTimes(2);
+        w.transport.send = send;
+        // His devices are not known any more, and offline nobody can say.
+        say(LOOKING);
+        await tried();
+        roomWaitForTest();
+        expect(w.sent).toHaveLength(1);
+        expect(asked).toHaveBeenCalledTimes(2);
+    });
+
     it('the late question passed over, the word gone for the moment: still owed, nothing goes in the clear unasked', async () => {
         const { w, say, asked } = await contact('plain');
         const state = vi.mocked(w.store.api.omemoChatState);
