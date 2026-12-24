@@ -71,6 +71,15 @@ pub fn valid(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
         && name != "."
         && name != ".."
+        && !(cfg!(windows) && is_device(name))
+}
+
+/// Whether Windows takes `name` for a device (`con`, `nul.x`, `com1`), which
+/// no folder can be called.
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let numbered = |p: &str| stem.strip_prefix(p).is_some_and(|n| n.len() == 1 && n != "0" && n.as_bytes()[0].is_ascii_digit());
+    matches!(stem.as_str(), "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
 }
 
 /// The profile `args` (the command line after the program) or `env` (the
@@ -641,6 +650,17 @@ mod tests {
 
     fn v(args: &[&str]) -> Vec<String> {
         args.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_windows_device_is_no_profile() {
+        for bad in ["con", "NUL", "aux.work", "com1", "LPT9"] {
+            assert!(is_device(bad), "{bad}");
+            assert_eq!(valid(bad), !cfg!(windows), "{bad}");
+        }
+        for ok in ["work", "console", "com", "com0", "com10", "null"] {
+            assert!(!is_device(ok) && valid(ok), "{ok}");
+        }
     }
 
     #[test]
