@@ -820,6 +820,15 @@ describe('the app per message (libtacky#85)', () => {
         expect(host.running).toBe(1);
         fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: false });
         expect(host.running).toBe(0);
+        // OpenPGP chosen for a chat that was in the clear is a change of the same kind; given up with OMEMO on, it is none.
+        await host.open(ACC, PAVEL, m, a);
+        fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: false });
+        await host.open(ACC, PAVEL, m, a);
+        fire('ox/Enabled', { acc: ACC, jid: PAVEL, value: true });
+        expect(host.running).toBe(0);
+        await host.open(ACC, PAVEL, m, a);
+        fire('ox/Enabled', { acc: ACC, jid: PAVEL, value: false });
+        expect(host.running).toBe(1);
     });
 
     it.each([

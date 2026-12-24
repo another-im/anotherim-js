@@ -124,11 +124,11 @@ function inRoster(store: Store | null | undefined, acc: string, c: Named, jid: s
 export function strangerHint(store: Store | null | undefined, acc: string, c: Named | null | undefined): StrangerHint {
     if (!c || !unvouchedName(c)) return NO_HINT;
     const jid = bareJid(c.peer || c.jid);
-    // A Delta Chat contact by their mail address, not by the gateway's spelling of it.
-    if (store && mailChats(store).carries(acc, jid)) return { address: mailAddress(jid), network: null, label: '' };
     let g: GatewayChat | null = null;
     if (store) {
         try {
+            // A Delta Chat contact by their mail address, not by the gateway's spelling of it.
+            if (mailChats(store).carries(acc, jid)) return { address: mailAddress(jid), network: null, label: '' };
             g = gatewayChats(store).want(acc, jid);
         } catch {
             g = null;

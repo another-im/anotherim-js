@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PGP_CHANGED, PGP_CODE, PGP_EXPIRED, PGP_OWN, PGP_PEER } from '../src/protocol/mock/openpgp.js';
+import { menuItems } from '../src/views/menus.js';
 import { MockRefusal } from '../src/protocol/mock/handlers.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
@@ -89,6 +90,17 @@ describe('off, nothing of OpenPGP shows', () => {
             document.body.innerHTML = '';
         }
         expect(seen).toEqual([]);
+    });
+
+    it('the build is asked as the store opens, once: no menu asks for it', async () => {
+        const w = await world({});
+        await settle(50);
+        expect(w.transport.calls('library', 'version')).toHaveLength(1);
+        w.transport.sent = [];
+        // Nor any chat, on an account whose switch was never touched.
+        expect(openPgp(w.store).chosenOff(ANN, PGP_PEER)).toBe(false);
+        menuItems('chat-row', { acc: ANN, chat: w.store.state.chats.find((c) => !c.groupchat)! } as never, w.store);
+        expect(w.transport.sent).toEqual([]);
     });
 
     it('a library without them has no switch at all', async () => {
@@ -289,6 +301,7 @@ describe('a chat', () => {
 
     it('one set to OpenPGP while that is off says so in the composer’s place, with no way to send', async () => {
         const { store, transport } = await world();
+        store.api.wire.setting.set({ acc: ANN, key: 'openpgp_enabled', value: '0' });
         store.api.wire.setting.set({ acc: ANN, key: `openpgp.chat.${PGP_PEER}`, value: '1' });
         const p = await page(store, PGP_PEER);
         await until(() => p.root.querySelector('aim-sealed-gate'));
