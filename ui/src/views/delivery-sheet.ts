@@ -453,7 +453,7 @@ export class AimDeliverySheet extends LitElement {
                         <span class="mark" aria-hidden="true"></span>
                         <span>
                             <p class="line">${deliveryLine(a)}</p>
-                            ${a.detail ? html`<p class="detail">${a.detail}</p>` : nothing}
+                            ${a.detail && a.pushProblem !== 'error' ? html`<p class="detail">${a.detail}</p>` : nothing}
                         </span>
                     </div>`,
                 ])}

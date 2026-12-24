@@ -114,7 +114,7 @@ describe("the room's picture in Room details", () => {
         const { transport, root, pick } = await mounted('owner');
         await pick(new File(['x'], 'notes.txt', { type: 'text/plain' }));
         expect(transport.calls('muc', 'set_avatar')).toEqual([]);
-        expect(root.querySelector('.picture-status.error')!.textContent).toBe('Unsupported image format');
+        expect(root.querySelector('.picture-status.error')!.textContent).toBe('That picture could not be read.');
     });
 
     it('offers Remove once the room has a picture, which sends set_avatar without data', async () => {

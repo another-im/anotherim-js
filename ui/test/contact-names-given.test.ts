@@ -51,7 +51,7 @@ describe('the profile screen (issue #261)', () => {
         const overlays = await overlaysFor(r.store);
         r.store.ui.open('profile-setup');
         const el = await sheetEl(overlays, 'aim-profile-setup');
-        const said = () => el.shadowRoot!.textContent!.includes("As the state's sign-in stated it.");
+        const said = () => el.shadowRoot!.textContent!.includes("From your state sign-in.");
         expect(said()).toBe(false);
         await profileSetup(r.store).begin(r.acc, { display_name: 'Mari Maasikas', given_name: 'Mari', family_name: 'Maasikas' });
         await until(said);

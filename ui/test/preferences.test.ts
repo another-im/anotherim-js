@@ -181,10 +181,10 @@ describe('BackendNotices', () => {
         const { transport, store } = await setup();
         const n = new BackendNotices(store);
         transport.event('backend', 'Dead', { error: 'no store' });
-        expect(n.message).toBe('The backend stopped: no store');
+        expect(n.message).toBe('another.im has stopped working. Restart it. (no store)');
         vi.advanceTimersByTime(60_000);
-        expect(n.message).toBe('The backend stopped: no store');
-        expect(new BackendNotices(store).message).toBe('The backend stopped: no store');
+        expect(n.message).toBe('another.im has stopped working. Restart it. (no store)');
+        expect(new BackendNotices(store).message).toBe('another.im has stopped working. Restart it. (no store)');
         n.dismiss();
         expect(n.message).toBe('');
         vi.useRealTimers();

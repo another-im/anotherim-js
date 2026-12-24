@@ -75,6 +75,10 @@ export function reasonWords(text: string): string {
     const s = text.trim().replace(COMMAND, '$1');
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
+    // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
+    if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
+    if (s.includes('the main tier is closed')) return t('Your messages are locked');
+    if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {

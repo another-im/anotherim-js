@@ -153,10 +153,8 @@ describe('AccountSettings', () => {
         });
         expect([s.avatarBusy, s.avatarStatus]).toEqual([true, 'Publishing']);
         transport.event('avatar', 'Progress', { acc: ACC, message: 'Uploading avatar data...' });
-        expect(s.avatarStatus).toBe('Uploading avatar data...');
-        // Another account's progress is not ours.
-        transport.event('avatar', 'Progress', { acc: 'other@x', message: 'nope' });
-        expect(s.avatarStatus).toBe('Uploading avatar data...');
+        // libtacky's own English steps are not for a reader (V12-8).
+        expect(s.avatarStatus).toBe('Publishing');
         transport.answer('avatar', 'publish', '');
         await flush();
         expect([s.avatarBusy, s.avatarStatus, s.avatarError]).toEqual([false, '', false]);

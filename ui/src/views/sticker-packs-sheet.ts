@@ -5,6 +5,7 @@ import type { StickerPack } from '../protocol/generated/api.js';
 import type { Store } from '../state/store.js';
 import { PACK_MAX_FILES, stickers } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
+import { rawReason } from '../state/reason.js';
 import { BackendError } from '../protocol/backend.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -25,7 +26,7 @@ export type PacksTab = 'all' | 'mine';
  */
 export function createFailure(err: unknown): string {
     const why = err instanceof BackendError ? errorText(err).trim() : '';
-    if (!why || /^(no reply in |the backend stopped|backend not started)/.test(why)) return t('Could not create the pack');
+    if (!why || /^(no reply in |the backend stopped|backend not started)/.test(rawReason(err))) return t('Could not create the pack');
     return t('Could not create the pack: {reason}', { reason: why });
 }
 

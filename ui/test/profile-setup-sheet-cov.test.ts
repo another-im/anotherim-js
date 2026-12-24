@@ -55,7 +55,7 @@ describe('the profile screen', () => {
         expect(root.querySelector('.error')).toBeNull();
         pick([new File(['x'], 'a.txt', { type: 'text/plain' })]);
         await until(() => !!root.querySelector('.error'));
-        expect(root.querySelector('[role=alert]')!.textContent).toBe('Unsupported image format');
+        expect(root.querySelector('[role=alert]')!.textContent).toBe('That picture could not be read.');
         await r.stop();
     });
 

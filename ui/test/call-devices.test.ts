@@ -454,7 +454,7 @@ describe('the call engine', () => {
         expect(mediaErrorText({ name: 'NotAllowedError' }, true)).toBe('Camera or microphone access is off for another.im.');
         expect(mediaErrorText({ name: 'NotFoundError' }, false)).toBe('No microphone was found.');
         expect(mediaErrorText({ name: 'NotReadableError' }, true)).toBe('The camera or microphone is in use by another application.');
-        expect(mediaErrorText({ name: 'NoMediaDevices' }, false)).toContain('HTTPS');
+        expect(mediaErrorText({ name: 'NoMediaDevices' }, false)).toContain('https');
         expect(mediaErrorText(new Error('boom'), false)).toBe('microphone unavailable: boom');
     });
 
