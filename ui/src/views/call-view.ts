@@ -443,6 +443,11 @@ export class AimCallView extends LitElement {
                 text-align: center;
             }
 
+            /* Under the call window's own buttons, so a long name does not run beneath them (issue #249). */
+            .wintools + .band {
+                padding-top: 64px;
+            }
+
             .stage--video .band {
                 background: linear-gradient(rgb(0 0 0 / 60%), rgb(0 0 0 / 0%));
                 text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
