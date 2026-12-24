@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend, BackendError } from '../src/protocol/backend.js';
 import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { errorCode, errorCondition, reason, reasonWords, refusedAs } from '../src/state/reason.js';
+import { uploadError } from '../src/state/store.js';
 import { readFailure } from '../src/state/room-members.js';
 import { refusal } from '../src/state/otr.js';
 import { megolmRefusalText } from '../src/state/matrix.js';
@@ -24,6 +25,16 @@ describe('reasonWords', () => {
 
     it("leaves a server's own text as it came", () => {
         expect(reasonWords('The room is closed for repairs')).toBe('The room is closed for repairs');
+    });
+
+    it("never says the app's own words for a server's text that holds them", () => {
+        for (const text of ['the backend stopped: gone', 'no reply in 5ms', 'the main tier is closed', 'MESSAGE ROOM_UNKNOWN']) {
+            expect(reason(new BackendError('muc', 'join', text, '', 'forbidden', 'auth'))).toBe(`Not allowed (${text})`);
+            expect(reason(new BackendError('muc', 'join', text, '', 'undefined-condition', 'cancel'))).toBe(text);
+            expect(uploadError(new BackendError('message', 'send_file', text, '', 'forbidden', 'auth'), new File([], 'x'))).toBe(`Not allowed (${text})`);
+        }
+        expect(Backend.tierRefusal('the main tier is closed', '', 'forbidden')).toBe(false);
+        expect(Backend.tierRefusal('the main tier is closed')).toBe(true);
     });
 });
 

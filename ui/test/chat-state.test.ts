@@ -10,7 +10,8 @@ import { AuthorNames } from '../src/state/authors.js';
 import { ChatSearch, DEBOUNCE_MS } from '../src/state/chat-search.js';
 import { Drafts } from '../src/state/drafts.js';
 import { OmemoChats } from '../src/state/omemo-chat.js';
-import { DEAD_MS, gatewayChats } from '../src/state/gateway-chat.js';
+import { DEAD_MS, REGISTERED, gatewayChats } from '../src/state/gateway-chat.js';
+import { gateways } from '../src/state/gateways.js';
 import { Selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -245,10 +246,10 @@ describe('OmemoChats', () => {
             await flush();
             await flush();
         };
-        // A Telegram user at a gateway: its domain says gateway/telegram.
-        await open('100200300@telegram.example', () =>
-            transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }),
-        );
+        // A user at a gateway our server lists.
+        const identities = [{ category: 'gateway', type: 'telegram', name: 'Telegram' }];
+        gateways(store).apply(ACC, [{ jid: 'telegram.example', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities }]);
+        await open('100200300@telegram.example', null);
         // A gateway that is gone: no server answers for it.
         await open('4242@tg.example', () => transport.fail('disco', 'info', 'remote-server-not-found: tg.example'));
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
@@ -261,6 +262,16 @@ describe('OmemoChats', () => {
         transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
         await flush();
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+    });
+
+    it("asks for a room's state by its chat's address, which libtacky knows for a room's before it has heard it", async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        omemo.getRoom(ACC, 'new@conference.example');
+        expect(transport.calls('omemo', 'chat_state').map(([a]) => a.jid)).toEqual(['new@conference.example?join']);
+        transport.answer('omemo', 'chat_state', { jid: 'new@conference.example', enabled: true, explicit: false, peer_supports: 'yes', reason: 'channel', profiles: ['v2'] });
+        await flush();
+        expect(omemo.getRoom(ACC, 'new@conference.example').profiles).toEqual(['v2']);
     });
 
     // The 2026-10-30 audit of 0.7.16, L1: a domain marked down was left
@@ -302,7 +313,7 @@ describe('OmemoChats', () => {
     // The 2026-10-30 audit of 0.7.16, L2: a gateway whose disco#info failed
     // for a passing reason (restarting, an IQ timeout) became a plain chat
     // whose users' keys were fetched again.
-    it('takes a domain whose disco#info failed as a gateway when the roster holds its own JID (an XEP-0100 registration), and fetches no keys for its users', async () => {
+    it('takes a domain whose disco#info failed as a gateway when the account is linked to it, and fetches no keys for its users', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const booted = store.begin();
@@ -321,6 +332,7 @@ describe('OmemoChats', () => {
         await booted;
         expect(store.state.activeAccount).toBe(ACC);
         expect(store.state.roster.map((r) => r.jid)).toContain('tg.example');
+        store.settings.set(REGISTERED, JSON.stringify([`${ACC} tg.example`]));
         const omemo = new OmemoChats(store);
         const USER = '4242@tg.example';
         omemo.get(ACC, USER);
@@ -332,7 +344,7 @@ describe('OmemoChats', () => {
         expect(omemo.get(ACC, USER)).toMatchObject({ known: true, enabled: false });
         await flush();
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
-        // A domain the roster knows nothing of stays a plain chat after a failure, as before.
+        // Any other domain stays a plain chat after a failure, as before.
         const CAROL = 'carol@other.example';
         omemo.get(ACC, CAROL);
         transport.fail('disco', 'info', 'service-unavailable');

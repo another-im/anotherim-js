@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { chatActions, isListed, roomGate } from '../src/state/chat-actions.js';
@@ -330,6 +330,66 @@ describe('MUX rooms', () => {
         await w.connect();
         expect(levels(w)).toEqual([{ acc: ACC, room: LOBBY, channel: ch('plain'), level: 'all' }]);
         expect(w.sent('subscribe')).toEqual([]);
+        await w.done();
+    });
+
+    it('leaves a clear channel at the default `mentions`, which the service can tell; one encrypted or not known yet is raised, and `none` in any', async () => {
+        const w = await world(
+            [
+                muxed(LOBBY, { mux_encryption: 'none' }),
+                muxed(ch('clear'), { mux_encryption: 'none' }),
+                muxed(ch('off'), { mux_encryption: 'none' }),
+                muxed(ch('sealed'), { mux_encryption: 'omemo' }),
+                muxed(ch('unknown'), { mux_encryption: 'unknown' as never }),
+            ],
+            {
+                mucsub: new Set([SUB, MUX]),
+                levels: [LOBBY, ch('clear'), ch('sealed'), ch('unknown')].map((channel) => ({ channel, level: 'mentions', origin: 'default' })).concat({ channel: ch('off'), level: 'none', origin: 'default' }),
+            },
+        );
+        vi.spyOn(w.store.api, 'omemoRoomStatus').mockResolvedValue({ enabled: false, reasons: ['not_members_only'] } as never);
+        await w.connect();
+        const raised = [ch('off'), ch('sealed'), ch('unknown')];
+        expect(levels(w).map((a) => a.channel)).toEqual(raised);
+        // "Reset to default" there holds over a reconnect.
+        w.srv.levels = w.srv.levels!.map((l) => (l.channel === ch('clear') ? { ...l, origin: 'default' } : l));
+        w.transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        await w.connect();
+        expect(levels(w)).toHaveLength(raised.length);
+        await w.done();
+    });
+
+    it('asks for the levels of a room once a connect, however many of its channels say they are joined', async () => {
+        const names = ['a', 'b', 'c'];
+        const w = await world([muxed(LOBBY), ...names.map((n) => muxed(ch(n)))], {
+            mucsub: new Set([SUB, MUX]),
+            levels: [LOBBY, ...names.map(ch)].map((channel) => ({ channel, level: 'all', origin: 'explicit' })),
+        });
+        await w.connect();
+        for (const n of names) {
+            w.transport.event('muc', 'Joined', { acc: ACC, jid: ch(n), nick: 'ann' });
+            await w.go();
+        }
+        expect(w.transport.calls('mux', 'subscriptions')).toHaveLength(1);
+        w.transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        await w.connect();
+        expect(w.transport.calls('mux', 'subscriptions')).toHaveLength(2);
+        await w.done();
+    });
+
+    it('a level picked while the pass goes over the channels stands', async () => {
+        const levels0 = [LOBBY, ch('a'), ch('b')].map((channel) => ({ channel, level: 'none', origin: 'default' }));
+        const w = await world([muxed(LOBBY), muxed(ch('a')), muxed(ch('b'))], { mucsub: new Set([SUB, MUX]), levels: levels0 });
+        const send = w.transport.send.bind(w.transport);
+        w.transport.send = (f) => {
+            // "Nothing" picked for b as a is being set.
+            if (f[0] === 'mux' && f[1] === 'set_subscription' && (f[2] as { channel: string }).channel === ch('a')) {
+                w.srv.levels = w.srv.levels!.map((l) => (l.channel === ch('b') ? { ...l, origin: 'explicit' } : l));
+            }
+            send(f);
+        };
+        await w.connect();
+        expect(levels(w).map((a) => a.channel)).toEqual([LOBBY, ch('a')]);
         await w.done();
     });
 

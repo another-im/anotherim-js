@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Drafts } from '../src/state/drafts.js';
 import type { Message } from '../src/protocol/model.js';
 import { attachDraftSync, DRAFT_SYNC_MS, SECRET_DRAFTS, stampMs } from '../src/state/draft-sync.js';
+import { DECIDE_MS, omemoChats } from '../src/state/omemo-chat.js';
 import { flush, type FakeTransport } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -82,6 +83,29 @@ describe('a draft whose timer outlives the backend', () => {
         sync.flush(ANN, REED);
         sync.flush(ANN, MOLE);
         expect(written(transport).map((w) => w[2])).toEqual(['one', 'two']);
+    });
+});
+
+describe('a first line that waits for what its chat is (state/omemo-chat.ts)', () => {
+    const NEW = 'mira@elsewhere.example';
+    it('is the chat\'s draft until it goes, so a process that ends meanwhile loses nothing; words typed since are the draft after it', async () => {
+        for (const typed of ['', 'and one more']) {
+            const { transport, d, store } = await synced({ [ANN]: [chatRow({ jid: NEW })] });
+            omemoChats(store);
+            Object.assign(store.state, { activeAccount: ANN, openChat: NEW, messages: [] });
+            d.setText(ANN, NEW, 'hello there');
+            d.send(ANN, NEW);
+            expect(d.get(ANN, NEW).text).toBe('');
+            expect(transport.calls('message', 'send')).toEqual([]);
+            expect(written(transport)).toEqual([[ANN, `draft/${NEW}`, 'hello there']]);
+            if (typed) d.setText(ANN, NEW, typed);
+            await vi.advanceTimersByTimeAsync(DECIDE_MS + 1);
+            expect(transport.calls('message', 'send').map(([a]) => a.body)).toEqual(['hello there']);
+            await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 1);
+            if (typed) expect(written(transport).at(-1)).toEqual([ANN, `draft/${NEW}`, typed]);
+            else expect(transport.calls('sync', 'delete').map(([a]) => a.key).concat(transport.calls('sync', 'set').slice(1).map(([a]) => a.key))).toEqual([`draft/${NEW}`]);
+            vi.useRealTimers();
+        }
     });
 });
 

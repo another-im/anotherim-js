@@ -29,7 +29,7 @@ export function wentUpClear(m: Message): boolean {
     );
 }
 
-/** `here`: every file of the row can go up again; `gone`: not; `asking`: not known yet; '' for any other row. */
+/** `here`: every file of the row can go up again; `gone`: not; `asking`: not known yet, or going up now; '' for any other row. */
 export type ClearFile = '' | 'asking' | 'here' | 'gone';
 
 export class ClearFiles extends Observable {
@@ -56,16 +56,27 @@ export class ClearFiles extends Observable {
         this.changed();
     }
 
-    /** The row's files sent as a message of their own, with its words, encrypted as the room is now; false when one is no longer here. */
-    async again(acc: string, jid: string, m: Message): Promise<boolean> {
+    /**
+     * The row's files sent as a message of their own, with its words,
+     * encrypted as the room is now. `landed` is called once libtacky has a
+     * row for each of them: until then the old row is all that is left of
+     * the message should the page go, so it stays, offering nothing while
+     * they are on their way.
+     */
+    async again(acc: string, jid: string, m: Message, landed: () => void): Promise<void> {
+        const k = `${acc}\n${jid}\n${keyOf(m)}`;
+        if (this.#known.get(k) === 'asking') return;
+        this.#say(k, 'asking');
         const files = await this.#files(acc, m);
-        if (!files) {
-            this.#say(`${acc}\n${jid}\n${keyOf(m)}`, 'gone');
-            return false;
-        }
+        if (!files) return this.#say(k, 'gone');
         const { activeAccount, openChat } = this.#store.state;
         // Left meanwhile: a file goes into the chat that is open.
-        if (activeAccount !== acc || openChat !== jid) return false;
+        if (activeAccount !== acc || openChat !== jid) return this.#say(k, 'here');
+        const out = new Set(files);
+        const ended = (file: File, sent: boolean) => {
+            if (!sent) return this.#say(k, 'here');
+            if (out.delete(file) && !out.size) landed();
+        };
         const replyTo: MsgKey = replyKey(m);
         const caption = m.content?.caption?.trim();
         this.#store.sendFile(files, {
@@ -73,8 +84,8 @@ export class ClearFiles extends Observable {
             ...(replyTo ? { replyTo } : {}),
             ...(m.thread ? { thread: m.thread } : {}),
             notes: messageAttachments(m).map(noteOf),
+            ended,
         });
-        return true;
     }
 
     async #files(acc: string, m: Message): Promise<File[] | null> {

@@ -68,6 +68,8 @@ class BootTransport extends FakeTransport {
             return;
         }
         const answers: Record<string, JsonValue> = {
+            // The gateway is our server's (state/gateways.ts).
+            'search.services': [{ jid: 'telegram.example.test', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] }],
             'storage.status': 'plaintext',
             'audio.engine': this.engine,
             'account.list': this.accounts,

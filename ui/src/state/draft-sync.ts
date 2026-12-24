@@ -75,6 +75,7 @@ export class DraftSync {
         this.#drafts = drafts;
         drafts.onText = (acc, jid, text) => this.#onText(acc, jid, text);
         drafts.onSent = (acc, jid) => this.#onSent(acc, jid);
+        drafts.onHeld = (acc, jid) => this.flush(acc, jid);
         drafts.onEdit = (acc, jid) => this.#schedule(acc, jid);
         drafts.onBar = (acc, jid) => this.#writeBar(acc, jid);
         onAccountRemoved(store.backend, (acc) => this.#forgetAccount(acc));

@@ -1,6 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { formValues, type WireForm } from './forms.js';
+import { gatewayChats } from './gateway-chat.js';
 import { gateways, REGISTER_NS } from './gateways.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
@@ -255,7 +256,10 @@ export function linkSession(store: Store, acc: string, jid: string, name = '', k
     const live = all.get(key);
     if (live) return live.ctl;
     const unhold = gateways(store).linking(acc, jid);
-    const ctl = new GatewayRegistration(store.backend, acc, jid, () => gateways(store).setRegistered(acc, jid, true));
+    const ctl = new GatewayRegistration(store.backend, acc, jid, () => {
+        gateways(store).setRegistered(acc, jid, true);
+        void gatewayChats(store).linked(acc, jid, true);
+    });
     all.set(key, { ctl, unhold });
     // Kept for a page reloaded mid-login (the messages closed as an Android
     // phone with no secure lock leaves the app for Telegram, a Mac's sleep):

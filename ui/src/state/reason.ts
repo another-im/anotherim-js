@@ -34,6 +34,11 @@ export function errorCondition(err: unknown): string {
     return c === 'unknown' || c === 'undefined-condition' ? '' : c;
 }
 
+/** Whether the error came with a code or a condition, one that says nothing too: its text may be a server's. */
+export function detailed(err: unknown): boolean {
+    return err instanceof BackendError && !!(err.code || err.condition);
+}
+
 /** What tells one refusal: libtacky's code (a pattern over its words), the stanza error's conditions, and the English words of a libtacky that sends neither. */
 export interface RefusalSigns {
     code?: RegExp;
@@ -103,6 +108,19 @@ export function roomSilentLine(): string {
     return t('The room did not answer.');
 }
 
+/** The words for a failure the app itself, or a libtacky without codes, put in its own text; '' for any other. */
+function ownWords(s: string): string {
+    // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
+    if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
+    // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
+    if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
+    if (s.includes('the main tier is closed')) return t('Your messages are locked');
+    if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
+    // An upload into a room this device never heard (libtacky 1.4.5).
+    if (/\{?MESSAGE ROOM_UNKNOWN\}?$/.test(s)) return roomSilentLine();
+    return '';
+}
+
 /**
  * A failure's text in the reader's words: a stanza error condition in front
  * said in short words, the server's own text kept after them as the detail
@@ -112,20 +130,15 @@ export function roomSilentLine(): string {
  * gets the words in place of the condition, and nothing for one that says
  * nothing. `condition`, the one the error reply named beside its text (1.5.0),
  * is said for a text that names none, in whatever language that is. Anything
- * else stays as it came.
+ * else stays as it came. `foreign`: the text came with a code or a condition,
+ * so it may be a server's, and the app's own words are not looked for in it.
  */
-export function reasonWords(text: string, condition = ''): string {
+export function reasonWords(text: string, condition = '', foreign = !!condition): string {
     const s = text.trim().replace(COMMAND, '$1');
-    // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
-    if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
-    // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
-    if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
-    if (s.includes('the main tier is closed')) return t('Your messages are locked');
-    if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
+    const own = foreign ? '' : ownWords(s);
+    if (own) return own;
     // An edit, a retraction or a reaction to a Delta Chat contact whose key is not here.
     if (/\bno (Delta Chat )?key (is )?(known|here) for\b/i.test(s)) return t('Exchange invites with them first.');
-    // An upload into a room this device never heard (libtacky 1.4.5).
-    if (/\{?MESSAGE ROOM_UNKNOWN\}?$/.test(s)) return roomSilentLine();
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {
@@ -153,7 +166,7 @@ export function reason(err: unknown): string {
     const code = errorCode(err);
     if (/^TACKY TIER call\b/.test(code)) return t('Your messages are locked');
     if (code === 'MESSAGE ROOM_UNKNOWN') return roomSilentLine();
-    return reasonWords(rawReason(err), errorCondition(err));
+    return reasonWords(rawReason(err), errorCondition(err), detailed(err));
 }
 
 /**
@@ -163,5 +176,5 @@ export function reason(err: unknown): string {
  * goes back by libtacky's own `message <Reactions>`.
  */
 export function reactionReason(err: unknown): string {
-    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err));
+    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err), detailed(err));
 }

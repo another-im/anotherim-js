@@ -73,7 +73,7 @@ export interface ForwardTarget {
 
 /**
  * The targets a message would go to in the clear, as libtacky decides it
- * (`omemo chat_state`: a room by its bare JID, a contact by theirs); a
+ * (`omemo chat_state`: a room by its chat's address, a contact by their bare JID); a
  * chat through a gateway and a room's private message never encrypt. One
  * whose state cannot be read counts as clear: asking once too often is
  * better than a file going out readable without a word.
@@ -83,7 +83,7 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
         targets.map(async (r) => {
             if (!r.groupchat && (r.jid.includes('/') || gatewayChats(store).encryptionGateway(acc, r.jid))) return true;
             try {
-                const st = await store.api.omemoChatState(acc, r.groupchat ? roomOf(r.jid) : r.jid);
+                const st = await store.api.omemoChatState(acc, r.groupchat ? `${roomOf(r.jid)}?join` : r.jid);
                 return !wireBool((st as { enabled?: unknown }).enabled);
             } catch {
                 return true;
