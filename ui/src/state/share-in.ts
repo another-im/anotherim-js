@@ -148,7 +148,8 @@ export function shareTarget(
     const account = accounts.find((a) => a.toLowerCase() === acc);
     if (!account) return null;
     const mine = chats.filter((c) => chatAcc(c, activeAccount).toLowerCase() === acc);
-    const row = mine.find((c) => roomOf(c.jid).toLowerCase() === jid);
+    // As it is written first: two people of a room may differ in a nick's case alone.
+    const row = mine.find((c) => roomOf(c.jid) === roomOf(s.jid ?? '')) ?? mine.find((c) => roomOf(c.jid).toLowerCase() === jid);
     if (row) return row;
     return mine.length ? null : undefined;
 }
@@ -338,7 +339,8 @@ export async function shareInto(store: Store, acc: string, jid: string, files: r
     store.ui.closeAll();
     // The chat first, so it is there while the files are read in.
     await store.openChat(jid, acc).catch(() => undefined);
-    const on = store.state.activeAccount || acc;
+    // The account picked, not the one in front by now: the chat's page may have taken a while.
+    const on = acc || store.state.activeAccount;
     const d = drafts(store);
     if (words) d.addWords(on, jid, words);
     if (files.length) d.attach(on, jid, files);
