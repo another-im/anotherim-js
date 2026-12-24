@@ -601,6 +601,7 @@
   "Could not read that picture": "No se pudo leer esa imagen",
   "Could not read the log.": "No se pudo leer el registro.",
   "Could not read the server info.": "No se pudo leer la información del servidor.",
+  "Could not read your profile.": "No se pudo leer tu perfil.",
   "Could not read {name}": "No se pudo leer {name}",
   "Could not remove the picture": "No se pudo quitar la imagen",
   "Could not remove the sticker: {reason}": "No se pudo quitar el sticker: {reason}",

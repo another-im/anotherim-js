@@ -593,6 +593,7 @@
   "Could not read that picture": "Seda pilti ei õnnestunud lugeda",
   "Could not read the log.": "Logi ei õnnestunud lugeda.",
   "Could not read the server info.": "Serveri teavet ei õnnestunud lugeda.",
+  "Could not read your profile.": "Sinu profiili ei õnnestunud lugeda.",
   "Could not read {name}": "Faili {name} ei õnnestunud lugeda",
   "Could not remove the picture": "Pilti ei õnnestunud eemaldada",
   "Could not remove the sticker: {reason}": "Kleepsu ei õnnestunud eemaldada: {reason}",

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { EMPTY_PROFILE, fieldsOf, localTime, vcardProfiles, type ProfileFields } from '../state/vcard-profiles.js';
+import { fieldsOf, localTime, vcardProfiles, type ProfileFields } from '../state/vcard-profiles.js';
 import { profileVisibility, visibilityNote } from '../state/profile-visibility.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -185,7 +185,8 @@ export class AimProfileEditor extends LitElement {
             offCover();
             offColor();
         };
-        p.ensure(this.acc, this.acc);
+        // One that could not be read before is asked again.
+        p.ensure(this.acc, this.acc, p.failed(this.acc, this.acc));
         void this.#visibility.read();
         this.#fill();
     }
@@ -196,14 +197,13 @@ export class AimProfileEditor extends LitElement {
         this.#off = undefined;
     }
 
-    /** The fields from our card, once: an edit under way is never overwritten by a late answer. */
+    /** The fields from our card, once it is read (none published reads as an empty one): an edit under way is never overwritten by a late answer. */
     #fill() {
         if (this.fields) return;
         const p = vcardProfiles(this.store);
         const card = p.get(this.acc, this.acc);
-        if (!card && p.loading(this.acc, this.acc)) return;
-        const c = card ?? { ...EMPTY_PROFILE, email: [], tel: [], url: [], impp: [] };
-        this.fields = fieldsOf(c);
+        if (card) this.fields = fieldsOf(card);
+        else p.ensure(this.acc, this.acc);
     }
 
     #set(k: TextKey, value: string) {
@@ -360,6 +360,13 @@ export class AimProfileEditor extends LitElement {
         void this.rev;
         const f = this.fields;
         const p = vcardProfiles(this.store);
+        if (!f && p.failed(this.acc, this.acc)) {
+            return html`<aim-sheet data-sheet="profile-edit" heading=${t('Edit profile')}>
+                <p class="row note unread" role="alert">${t('Could not read your profile.')}</p>
+                <button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => this.done()}>${t('Cancel')}</button>
+                <button slot="actions" type="button" class="btn again" @click=${() => p.ensure(this.acc, this.acc, true)}>${t('Try again')}</button>
+            </aim-sheet>`;
+        }
         if (!f) {
             return html`<aim-sheet data-sheet="profile-edit" heading=${t('Edit profile')}>
                 <p class="row note loading" role="status">${t('Loading profile…')}</p>
