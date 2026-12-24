@@ -343,6 +343,17 @@ class CallSurfaceTest {
     assertEquals("bob@x", tap.getStringExtra(ShellNotifications.EXTRA_JID))
   }
 
+  /** As issue #282's message notices: Android 10+ adds "Email contact" for a JID it takes for an address, unless told not to. */
+  @Test fun noCallNoticeOffersTheSystemsSmartActions() {
+    shell
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    assertFalse("ringing", ringing()!!.allowSystemGeneratedContextualActions)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
+    assertFalse("missed", Robo.notices().values.single().allowSystemGeneratedContextualActions)
+    val ongoing = CallNotifier(app).ongoingNotification(CallCoordinator.Ongoing("s2", "ann@x", "bob@x", false, false, false, 0))
+    assertFalse("ongoing", ongoing.allowSystemGeneratedContextualActions)
+  }
+
   /** Issue #279: two calls that rang each other share the peer, so the notice; the end of one leaves the other's. */
   @Test fun ourCallEndedByTheirsLeavesTheirsRinging() {
     shell
