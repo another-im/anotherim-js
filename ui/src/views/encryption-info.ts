@@ -4,7 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
-import { mailChats } from '../state/chatmail.js';
+import { mailAddress, mailChats } from '../state/chatmail.js';
 import { keyList, sealedKeys, type KeyList } from '../state/key-list.js';
 import { openPgp, pgpWhyNot } from '../state/openpgp.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
@@ -623,7 +623,7 @@ export class AimEncryptionInfo extends LitElement {
         const contact = mail?.contact(this.acc, this.jid);
         const why = mail ? (contact && !contact.verified ? (contact.fpr ? t('Not verified. Exchange invites with {name}.', { name }) : t('No key yet. Exchange invites with {name}.', { name })) : '') : pgpWhyNot(openPgp(this.store).chat(this.acc, this.jid).reason, name);
         const on = !!mail?.on(this.acc) || openPgp(this.store).on(this.acc, 'openpgp');
-        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading(true)} .subheading=${this.inline ? '' : `${name} · ${shownJid(this.jid)}`} ?inline=${this.inline} ?take-focus=${this.inline}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading(true)} .subheading=${this.inline ? '' : `${name} · ${mail ? mailAddress(this.jid) : shownJid(this.jid)}`} ?inline=${this.inline} ?take-focus=${this.inline}>
             ${why
                 ? html`<section class="card status sealed" role="status">
                       <span class="glyph">${icon('info', 22)}</span>
@@ -985,7 +985,7 @@ export class AimEncryptionInfo extends LitElement {
         const room = roomOf(this.jid).toLowerCase();
         const mode = roomModeLine(this.store.state.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === room));
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
-        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
+        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading(st.reasons.includes('chatmail'))} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section
                 class="card status room ${st.known && !mode ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}

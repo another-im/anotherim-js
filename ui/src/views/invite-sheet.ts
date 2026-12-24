@@ -202,22 +202,11 @@ export class AimInviteSheet extends LitElement {
             html`<button type="button" class=${this.network === network ? 'on' : ''} data-network=${network} aria-pressed=${this.network === network ? 'true' : 'false'} @click=${() => this.#pick(network)}>${word}</button>`;
         return html`<aim-sheet data-sheet="invite" heading=${t('Invite a contact')}>
             ${both ? html`<div class="segmented" role="group" aria-label=${t('Their app')}>${choice('xmpp', 'XMPP')} ${choice('chatmail', 'Delta Chat')}</div>` : nothing}
-            <p class="caption">${mail ? t('Let them scan this, or send them the link. It works for 7 days.') : t('Let them scan this, or send them the link. It works once.')}</p>
-            <div class="qr">
-                ${link ? html`<aim-qr-code .value=${link}></aim-qr-code>` : (mail ? !this.mailError && !this.uri : s.busy && !this.pasted) ? t('Making a code…') : nothing}
-            </div>
-            <label class="sr-only" for="invite-link">${t('Invitation link')}</label>
-            <input id="invite-link" class="link" type="text" readonly .value=${link} />
-            <div class="buttons">
-                <button class="btn btn--quiet copy" ?disabled=${!link} @click=${() => this.store.ui.copy(link, t('Link copied'))}>
-                    ${t('Copy link')}
-                </button>
-                <button class="btn btn--quiet new" ?disabled=${!mail && s.busy} @click=${() => (mail ? void this.#mailCode(true) : this.#code?.create())}>${t('New code')}</button>
-            </div>
+            ${mail && this.uri && !link ? nothing : this.#ours(mail, link)}
             ${mail && this.mailError ? html`<p class="error mail-error" role="alert">${this.mailError}</p>` : nothing}
             ${both ? this.#answered() : nothing}
 
-            <div class="rule"></div>
+            ${mail && this.uri && !link ? nothing : html`<div class="rule"></div>`}
 
             <form class="field" @submit=${this.#accept}>
                 <label class="top" for="invite-paste">${t('Received an invitation?')}</label>
@@ -248,6 +237,23 @@ export class AimInviteSheet extends LitElement {
             ${s.accepted ? html`<p class="caption accepted">${t('Contact request sent to {jid}.', { jid: s.accepted })}</p>` : nothing}
             ${s.error ? html`<p class="error">${s.error}</p>` : nothing}
         </aim-sheet>`;
+    }
+
+    /** Our own code and link. Opened on somebody's Delta Chat invite the sheet makes none, and shows no empty place for one. */
+    #ours(mail: boolean, link: string) {
+        const s = this.invite;
+        return html`<p class="caption">${mail ? t('Let them scan this, or send them the link. It works for 7 days.') : t('Let them scan this, or send them the link. It works once.')}</p>
+            <div class="qr">
+                ${link ? html`<aim-qr-code .value=${link}></aim-qr-code>` : (mail ? !this.mailError && !this.uri : s.busy && !this.pasted) ? t('Making a code…') : nothing}
+            </div>
+            <label class="sr-only" for="invite-link">${t('Invitation link')}</label>
+            <input id="invite-link" class="link" type="text" readonly .value=${link} />
+            <div class="buttons">
+                <button class="btn btn--quiet copy" ?disabled=${!link} @click=${() => this.store.ui.copy(link, t('Link copied'))}>
+                    ${t('Copy link')}
+                </button>
+                <button class="btn btn--quiet new" ?disabled=${!mail && s.busy} @click=${() => (mail ? void this.#mailCode(true) : this.#code?.create())}>${t('New code')}</button>
+            </div>`;
     }
 
     /** Someone who used our Delta Chat code while the sheet is up. */

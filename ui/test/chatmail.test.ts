@@ -81,6 +81,40 @@ describe('whose a chat is', () => {
     });
 });
 
+describe('what a person reads of it', () => {
+    it('is their mail address, not the gateway’s spelling of it: in the keys window and in a picture’s initials', async () => {
+        const { store } = await mail();
+        const el = await mount('aim-encryption-info', { store, acc: ANN, jid: MAIL_BOB });
+        await until(() => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading') === 'OpenPGP keys');
+        expect((el.shadowRoot!.querySelector('aim-sheet') as unknown as { subheading: string }).subheading).toBe('Bob · bob@example.org');
+        const face = await mount('aim-avatar', { acc: ANN, jid: MAIL_BOB });
+        expect(face.shadowRoot!.textContent!.trim()).toBe('B');
+    });
+
+    it('a group’s window says OpenPGP over its state', async () => {
+        const { store } = await mail();
+        const el = await mount('aim-encryption-info', { store, acc: ANN, jid: MAIL_GROUP, room: true });
+        await until(() => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading') === 'OpenPGP keys');
+        // Its members' OMEMO keys are nothing to review there.
+        const bar = await mount('aim-key-review-bar', { store, acc: ANN, jid: ROOM, room: true, name: 'Weekend' });
+        await settle(100);
+        expect((bar as unknown as { due: boolean }).due).toBe(false);
+    });
+
+    it('a sheet opened on somebody’s invite has no empty place for a code of ours', async () => {
+        const { store, transport } = await mail();
+        const el = await mount('aim-invite-sheet', { store, acc: ANN, uri: MAIL_ERIN_CODE, network: 'chatmail' });
+        await until(() => el.shadowRoot!.querySelector('.from'));
+        expect(el.shadowRoot!.querySelector('.qr, #invite-link')).toBeNull();
+        expect(transport.calls('chatmail', 'invite')).toEqual([]);
+        // Asked for with the choice, it is made.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-network=xmpp]')!.click();
+        await settle();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-network=chatmail]')!.click();
+        await until(() => el.shadowRoot!.querySelector<HTMLInputElement>('#invite-link')?.value.startsWith('https://i.delta.chat/'));
+    });
+});
+
 describe('the chat', () => {
     it('has the ordinary padlock, closed, and no way to send unencrypted', async () => {
         const { store } = await mail();

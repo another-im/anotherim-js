@@ -194,6 +194,8 @@ export class AimKeyReviewBar extends LitElement {
         }
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
+        // A Delta Chat group: its members' OMEMO keys seal nothing there.
+        if (this.room && mailChats(store).carries(this.acc, subject)) return false;
         const keys = this.#keys();
         return wantsReview(keys.rows) || (!keys.sealed && ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0);
     }

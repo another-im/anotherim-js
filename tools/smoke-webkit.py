@@ -11406,7 +11406,7 @@ def openpgp_screens(theme, width, suffix):
         ('mail join', [
             *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL,
             f"anotherim.store.ui.open('invite', {{ acc: 'ann@another.im', uri: '{OPG_ERIN_CODE}' }})",
-            ('whose it is', f"!!{OPG_INV}.querySelector('.from')"),
+            ('whose it is, and no empty place for a code of ours', f"!!{OPG_INV}.querySelector('.from') && !{OPG_INV}.querySelector('.qr')"),
             f"{OPG_INV}.querySelector('.accept').click()",
             ('the steps are told', f"!!{OPG_INV}.querySelector('.step')"),
             OPG_DOWN(OPG_INV),
@@ -11415,7 +11415,9 @@ def openpgp_screens(theme, width, suffix):
         ('mail room', [
             *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_GROUP),
             ('the ordinary padlock, closed', f"{LOCK}?.getAttribute('aria-pressed') === 'true'"),
+            ("no OMEMO keys of its members to review", f"{CHAT}.querySelector('aim-key-review-bar')?.hidden !== false"),
             f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: 'weekend7hq@mail.another.im', room: true }})",
+            ('its window names OpenPGP, not OMEMO', f"{OPG_EI}.querySelector('aim-sheet').getAttribute('heading').startsWith('OpenPGP keys')"),
             fits,
         ]),
     ]

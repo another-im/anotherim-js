@@ -49,6 +49,13 @@ export class AimSealedGate extends LitElement {
                 min-width: 10em;
                 overflow-wrap: anywhere;
             }
+
+            /* Both answers on one line, under the words where they do not fit beside them. */
+            .ways {
+                display: flex;
+                gap: 8px;
+                margin-inline-start: auto;
+            }
         `,
     ];
 
@@ -71,7 +78,7 @@ export class AimSealedGate extends LitElement {
                 : this.why === 'openpgp-off'
                   ? t('This chat uses OpenPGP, which is off.')
                   : t('Exchange invites with {name} to write here.', { name });
-        return html`<span class="why" role="status">${words}</span>${this.can ? this.#ways() : nothing}`;
+        return html`<span class="why" role="status">${words}</span>${this.can ? html`<span class="ways">${this.#ways()}</span>` : nothing}`;
     }
 
     #ways() {
