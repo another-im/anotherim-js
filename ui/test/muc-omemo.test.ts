@@ -8,6 +8,7 @@ import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_GATEWAY_ROOM } from '../src/protocol/mock/rooms.js';
 import { omemoRooms, roomOmemoImpossible, roomStateFrom, roomSwitchable } from '../src/state/omemo-room.js';
+import { roomWord } from '../src/state/room-word.js';
 import { Store } from '../src/state/store.js';
 import { canEnable, roomEncryptionReason, roomEncryptionTitle } from '../src/views/encryption-info.js';
 import { unreachableReason } from '../src/state/omemo-room.js';
@@ -68,7 +69,7 @@ function status(over: Partial<OmemoRoomStatus>): OmemoRoomStatus {
 }
 
 /** The mock backend with the room open, every frame the page sent kept, and a way to deliver an event. */
-async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
+async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false, chatState?: { enabled: boolean; explicit: boolean }) {
     const transport = new MockTransport({ autoScript: false });
     let inject: (f: InboundFrame) => void = () => undefined;
     const start = transport.start.bind(transport);
@@ -81,6 +82,7 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
     const store = new Store(backend);
     await store.begin();
     if (stub) vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue(stub);
+    if (chatState) vi.spyOn(store.api, 'omemoChatState').mockResolvedValue(chatState as never);
     // The mock's Telegram group is in the chat list only once asked for.
     if (room === GATEWAY_ROOM) {
         backend.notify('mock', 'gateway_room', {});
@@ -228,6 +230,41 @@ describe('the padlock in a room', () => {
             expect(lock()!.classList.contains('lock--off')).toBe(false);
             await done();
         });
+
+    it('shows the user\'s own off in a room not heard yet: the open padlock and its ordinary words, no line; its answer draws the room', async () => {
+        const OFF = status({ eligible: false, enabled: false, offered: false, reasons: ['unknown'], members: [], member_list: 'none' });
+        const { store, lock, notice, event, redraw, done } = await page(OFF, ROOM, false, { enabled: false, explicit: true });
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(lock()!.title).toBe('Not end-to-end encrypted');
+        expect(notice()).toBeNull();
+        const el = await info(store);
+        expect(el.shadowRoot!.querySelector('.status .title')!.textContent).toBe('Not encrypted');
+        expect(el.shadowRoot!.querySelector('.status .why')!.textContent).toBe('Turned off by you. Messages in this room are sent without end-to-end encryption.');
+        expect(el.shadowRoot!.querySelector('.status')!.classList.contains('off')).toBe(true);
+        el.remove();
+        // The upload guard goes by libtacky's word alone: it still waits.
+        expect(await roomWord(store.api, ACC, ROOM)).toBe('unknown');
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({ enabled: false }) as unknown as JsonValue });
+        await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(roomSwitchable(omemoRooms(store).get(ACC, ROOM))).toBe(true);
+        await done();
+    });
+
+    it('draws no padlock for an off nobody chose, nor for one asked about before the room answered', async () => {
+        const SILENT = status({ eligible: false, enabled: false, offered: false, reasons: ['unknown'], members: [], member_list: 'none' });
+        const { store, lock, notice, event, redraw, done } = await page(SILENT, ROOM, false, { enabled: false, explicit: false });
+        expect(lock()).toBeNull();
+        expect(notice()!.textContent!.trim()).toBe('Waiting for the room to answer…');
+        let say: (v: unknown) => void = () => undefined;
+        vi.spyOn(store.api, 'omemoChatState').mockReturnValue(new Promise((r) => (say = r as typeof say)) as never);
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: SILENT as unknown as JsonValue });
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+        say({ enabled: false, explicit: true });
+        await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        await done();
+    });
 
     it('stays as it was known while the room has not answered a new connection', async () => {
         const { store, lock, notice, conn, redraw, done } = await page();
