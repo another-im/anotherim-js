@@ -48,6 +48,7 @@ import './pinned-bar.js';
 import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
+import { askLobbyChoice, lobbyChoice } from '../state/lobby-choice.js';
 import { roomModeGate } from './room-mode.js';
 import { channelName, channelOfRow, isClearChannel, isLobby, isVoiceChat } from '../protocol/mux.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
@@ -2508,6 +2509,8 @@ export class AimChatView extends LitElement {
                 !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < 40 || this.#typing();
             this.#anchor = el ? topRow(el) : null;
         }
+        // A group that became a MUX room where not everyone encrypts asks once, as it opens.
+        if (changed.has('chat') && this.store && this.chat) askLobbyChoice(this.store, this.acc, this.chat);
         // The count is the open chat's; a switch starts it over.
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) {
@@ -5712,14 +5715,20 @@ export class AimChatView extends LitElement {
                     ${link}
                 </div>`;
             }
-            if (r.held) {
+            // One that became a MUX room waits for the user's word in the same way (state/lobby-choice.ts).
+            const choice = chat.mux_lobby_choice === 'required';
+            if (r.held || choice) {
                 return html`<div class="plain-notice unreachable held" role="alert">
                     ${icon('lock', 16)}
                     <span>${roomHeldLine()}</span>
                     <button
                         type="button"
                         class="link"
-                        @click=${() => void this.#disableEncryption(chat, () => omemoRooms(store).setEnabled(this.acc, chat.jid, false))}
+                        @click=${() =>
+                            void this.#disableEncryption(chat, () => {
+                                if (choice) void lobbyChoice(store, this.acc, chat.jid, 'clear');
+                                else omemoRooms(store).setEnabled(this.acc, chat.jid, false);
+                            })}
                     >
                         ${t('Disable encryption')}
                     </button>

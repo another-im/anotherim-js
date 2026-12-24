@@ -986,6 +986,37 @@ mockHandler('mock.muxEncryption', (args, ctx) => {
 });
 
 /**
+ * Not a backend method: a room we encrypted in is a MUX room now in which not
+ * everyone does (mux-0 §6.4 rule 4): `ask` once whether to go on encrypting,
+ * or, where that is not possible any more, `required`, which holds what is
+ * written until `mux lobby_choice` says clear.
+ *
+ *     anotherim.backend.notify('mock', 'lobbyChoice', { jid: 'another@mux.another.im', state: 'ask' })
+ */
+mockHandler('mock.lobbyChoice', (args, ctx) => {
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === low(ctx.jid));
+    if (!row) throw new Error('item-not-found');
+    row.mux_encryption = 'none';
+    row.mux_lobby_choice = String(args.state ?? 'ask');
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    return null;
+});
+
+mockHandler('mux.lobby_choice', (args, ctx) => {
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === low(String(args.room ?? '')));
+    const choice = String(args.choice ?? '');
+    if (!['encrypt', 'clear', 'dismiss'].includes(choice)) throw new Error('mux lobby_choice: -choice is encrypt, clear or dismiss');
+    if (!row) throw new Error(`mux lobby_choice: there is nothing to choose in ${String(args.room ?? '')}`);
+    if (row.mux_lobby_choice === 'required' && choice !== 'clear') return 'required';
+    if (row.mux_lobby_choice) {
+        delete row.mux_lobby_choice;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        ctx.emit('mux', 'LobbyChoice', { acc: ctx.acc, room: low(row.jid), state: '' });
+    }
+    return '';
+});
+
+/**
  * Not a backend method: whether the mock's MUX service makes encrypted
  * rooms (`on`, off until told; the services are read once, so say it before
  * New room opens), and what it makes in place of the encryption asked for

@@ -232,6 +232,8 @@ export type DialogSpec =
           /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
           alternate?: string;
           onAlternate?: () => void;
+          /** The two ways are the whole answer: no Cancel button beside them (the X and Esc still close it). */
+          noCancel?: boolean;
           resolve: (ok: boolean) => void;
       }
     | {
@@ -694,7 +696,7 @@ export class Ui {
      * Ask which of two ways to go: `'confirm'` for the default button,
      * `'alternate'` for the one beside it, null on cancel or Esc.
      */
-    choose(opts: { title: string; text?: string; confirm: string; alternate: string; danger?: boolean }): Promise<'confirm' | 'alternate' | null> {
+    choose(opts: { title: string; text?: string; confirm: string; alternate: string; danger?: boolean; noCancel?: boolean }): Promise<'confirm' | 'alternate' | null> {
         return new Promise((resolve) => {
             this.#cancelDialog();
             this.#patch({
@@ -706,6 +708,7 @@ export class Ui {
                     confirm: opts.confirm,
                     danger: opts.danger,
                     alternate: opts.alternate,
+                    noCancel: opts.noCancel,
                     onAlternate: () => {
                         this.#patch({ dialog: null });
                         resolve('alternate');
