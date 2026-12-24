@@ -24,6 +24,20 @@ export async function waitUntil(done: () => boolean): Promise<void> {
     }, WAIT);
 }
 
+const realTurn = setImmediate;
+
+/** `p` once it is done, under `vi.useFakeTimers`: the clock goes on 5 ms at a time meanwhile, what is no timer (a module loading) getting its turn. */
+export async function soon<T>(p: Promise<T>): Promise<T> {
+    let over = false;
+    const end = () => void (over = true);
+    p.then(end, end);
+    while (!over) {
+        await vi.advanceTimersByTimeAsync(5);
+        await new Promise<void>((r) => void realTurn(r));
+    }
+    return p;
+}
+
 /**
  * The knocks the mock stages after `connected` even with its script off,
  * Lena's 800 ms on (mock/contacts.ts) and the Telegram gateway's 1600 ms on

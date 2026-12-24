@@ -99,6 +99,10 @@ import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
 import { modules } from '../build-config.js';
+import { openRoom, roomRow } from '../state/bookmarks.js';
+import { inRoom } from '../state/chat-actions.js';
+import { notConnectedTitle } from '../state/offline-send.js';
+import { DEVELOPERS_ROOM } from './room-sheet.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { ROOM_MARKERS_PUBLIC, SEND_CHAT_MARKERS } from '../state/readers.js';
@@ -727,7 +731,12 @@ export class AimPreferences extends LitElement {
                 gap: 6px;
             }
 
-            /* About's version rows: the words open the details, the icon copies. */
+            .about-buttons {
+                display: grid;
+                gap: 8px;
+            }
+
+            /* About's version rows: a press opens the details. */
             .version-open {
                 flex: 1;
                 min-width: 0;
@@ -1011,13 +1020,13 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * The store fields the page reads (About's media engine,
-     * `#encryptionRows`, the search's account), as one key: the list re-read
-     * after `account <Removed>` has to redraw the search's account.
+     * The store fields the page reads (About's media engine and
+     * connection, `#encryptionRows`, the search's account), as one key: the
+     * list re-read after `account <Removed>` has to redraw the search's account.
      */
     #drawnState(): string {
         const st = this.store.state;
-        return `${st.mediaEngine}\n${st.storageStatus}\n${st.activeAccount}\n${st.accounts.join(' ')}`;
+        return `${st.mediaEngine}\n${st.storageStatus}\n${st.activeAccount}\n${st.accounts.join(' ')}\n${st.connState[st.activeAccount] ?? ''}`;
     }
 
     override disconnectedCallback() {
@@ -1338,8 +1347,8 @@ export class AimPreferences extends LitElement {
             ];
         }
         return [
-            // Version (the owner, 2026-12-14): the front, the back, everything; a tap opens the details, the icon copies.
-            card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky')]),
+            // Version: the front, the back, a tap opening the details of each; one button copies it all (the owner, 2026-12-24).
+            card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky'), this.#aboutButtons()]),
             card({ title: t('Licenses'), cls: 'licenses-own' }, [
                 actionRow({ title: 'anotherim-js', subtitle: t('Free software under the MPL 2.0'), cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
                 actionRow({ title: 'libtacky', subtitle: t('Free software under the GPL 3.0 or later'), cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
@@ -1400,7 +1409,7 @@ export class AimPreferences extends LitElement {
      * parts the build carries), one per line, and a click or Enter copies
      * the line with them.
      */
-    /** About's row for the app or libtacky: what it is and what it runs on; open, its details; its icon copies it. */
+    /** About's row for the app or libtacky: what it is and what it runs on; open, its details. */
     #versionRow(which: 'app' | 'tacky'): unknown[] {
         const foot = this.#build();
         const details = which === 'app' ? foot.appDetails : foot.tackyDetails;
@@ -1422,12 +1431,11 @@ export class AimPreferences extends LitElement {
                     t('with media engine (tacky-media {version}) using {backend}', { version: foot.tackyVersion, backend: media })
                   : '';
         const more = which === 'app' ? [...rest, `built ${__BUILD_DATE__}`] : rest;
-        // The icon copies everything, the bug report's whole text (the owner, 2026-12-14).
-        return this.#detailRow(which, title, subtitle, more, this.#aboutText());
+        return this.#detailRow(which, title, subtitle, more);
     }
 
-    /** One version row: a tap opens its lines in place, its icon copies `copy`. */
-    #detailRow(which: string, title: string, subtitle: string, lines: readonly string[], copy: string): unknown[] {
+    /** One version row: a tap opens its lines in place. */
+    #detailRow(which: string, title: string, subtitle: string, lines: readonly string[]): unknown[] {
         const key = `version-${which}`;
         const open = this.folds.has(key);
         return [
@@ -1436,12 +1444,40 @@ export class AimPreferences extends LitElement {
                     <span class="title"><strong>${title}</strong></span>
                     ${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}
                 </button>
-                <button type="button" class="tool version-copy copy-build" title=${t('Copy')} @click=${() => void this.store.ui.copy(copy, t('Copied'))}>
-                    ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy')}</span>
-                </button>
             </div>`,
             open ? blockRow(html`<ul class="version-details">${lines.map((x) => html`<li>${x}</li>`)}</ul>`, 'version-more') : nothing,
         ];
+    }
+
+    /** Under the two rows: everything copied, the bug report's whole text; and the developers' room. */
+    #aboutButtons() {
+        const { activeAccount: acc, connState } = this.store.state;
+        // Joining takes a connection; a room we are in opens without one.
+        const offline = this.#inDevelopersRoom(acc) ? '' : notConnectedTitle(connState[acc]);
+        return blockRow(
+            html`<button type="button" class="btn btn--quiet copy-build" @click=${() => void this.store.ui.copy(this.#aboutText(), t('Copied'))}>
+                    ${icon('contentCopy', 18)} ${t('Copy version info')}
+                </button>
+                ${acc
+                    ? html`<button type="button" class="btn btn--quiet developers-chat" title=${offline || DEVELOPERS_ROOM} ?disabled=${!!offline} @click=${() => this.#openDevelopersRoom(acc)}>
+                          ${icon('forum', 18)} ${t('Chat with the developers')}
+                      </button>`
+                    : nothing}`,
+            'about-buttons',
+        );
+    }
+
+    /** The developers' room in place of Settings: its chat, or the Join room sheet with its address in when we are not in it. */
+    #openDevelopersRoom(acc: string) {
+        const joined = this.#inDevelopersRoom(acc);
+        this.store.ui.closeKind('preferences');
+        if (joined) void openRoom(this.store, acc, DEVELOPERS_ROOM);
+        else this.store.ui.open('join-room', { acc, name: DEVELOPERS_ROOM });
+    }
+
+    #inDevelopersRoom(acc: string): boolean {
+        const row = roomRow(this.store, acc, DEVELOPERS_ROOM);
+        return !!row && inRoom(row);
     }
 
     /** This build, as About shows and copies it: both version lines and their details, the build date. */

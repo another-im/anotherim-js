@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { sameChat } from '../protocol/model.js';
-import { groupCallGrid, type GridCall } from './group-call-grid.js';
+import { downWords, groupCallGrid, legDown, type GridCall } from './group-call-grid.js';
 import { muxVoice } from './mux-voice.js';
 import type { Store } from './store.js';
 import type { SheetSpec } from './ui.js';
@@ -37,8 +37,20 @@ export function gridCallTitle(store: Store, c: GridCall): string {
     return entry?.name || t('Group call');
 }
 
-/** How long we have been in it, ms; null while still joining. */
+/**
+ * What stands in place of the clock of a call that is not up: "Connecting…"
+ * while joining; in a Muji call with others none of whose media is up, that or
+ * "Not connected" once every leg failed. '' for a call that is up.
+ */
+export function gridCallDown(c: GridCall): string {
+    if (c.phase !== 'live' || !c.since) return downWords('connecting');
+    const legs = c.participants.map((p) => legDown(c, p));
+    if (!legs.length || legs.includes('')) return '';
+    return downWords(legs.includes('connecting') ? 'connecting' : 'failed');
+}
+
+/** How long we have been in it, ms; null while it is not up (`gridCallDown`). */
 export function gridCallElapsed(c: GridCall, now = Date.now()): number | null {
-    if (c.phase !== 'live' || !c.since) return null;
+    if (gridCallDown(c)) return null;
     return Math.max(0, now - c.since);
 }

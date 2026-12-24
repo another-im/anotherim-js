@@ -64,6 +64,9 @@ export function readTyped(text: string): Typed {
 /** The rooms a server's own people are pointed to first, by the account's domain: a new user's first room a tap away. */
 export const SUGGESTED: Record<string, string[]> = { 'another.im': ['discuss@conference.another.im'] };
 
+/** The room the app's developers are in (Settings, About). */
+export const DEVELOPERS_ROOM = SUGGESTED['another.im']![0]!;
+
 /** How long the sheet waits on a join's first answer before it leaves the outcome to the room's chat. */
 export const JOIN_WAIT_MS = 4000;
 

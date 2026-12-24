@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_BIG_ROOM, MOCK_READ_POINTS } from '../src/protocol/mock/big-room.js';
@@ -8,6 +8,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import { soon } from './timing.js';
 
 /*
  * A chat opened with new messages shows the history it has stored above
@@ -47,9 +48,17 @@ Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
 });
 
 const ARCHIVE_MS = 1500;
-const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+/*
+ * On a clock of the test's own, 16 ms a frame: what is drawn "before the
+ * archive answers" is counted in frames, not in how long a loaded machine
+ * took to draw them.
+ */
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const frame = () => wait(16);
 
-async function page(args: Record<string, unknown>) {
+const page = (args: Record<string, unknown>) => soon(opened(args));
+
+async function opened(args: Record<string, unknown>) {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 5000 });
     await backend.start();
     const store = new Store(backend);
@@ -130,7 +139,7 @@ async function page(args: Record<string, unknown>) {
     return { store, view, asked, rows, divider, split, loading, readTs, under, firstUnread, frames, done };
 }
 
-type Page = Awaited<ReturnType<typeof page>>;
+type Page = Awaited<ReturnType<typeof opened>>;
 
 /** Frames until the first one with a row drawn (the first paint). */
 async function firstPaint(p: Page): Promise<void> {
@@ -142,6 +151,9 @@ async function firstPaint(p: Page): Promise<void> {
 }
 
 describe('a chat opened with new messages over a hole in the store', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
     it('draws the stored rows above the "New messages" divider within a frame of the first paint, with no Loading', async () => {
         // 300 stored and read, a reconnect's hole above them, 2 new.
         const p = await page({ messages: 302, unread: 2, hole: 'read' });
@@ -168,7 +180,7 @@ describe('a chat opened with new messages over a hole in the store', () => {
             const back = p.asked.filter((a) => a.method === 'message.history' && a.args.before !== undefined);
             expect(back.some((a) => Number(a.args.before) === p.firstUnread())).toBe(true);
             // Once it answered, the divider still stands between the old rows and the new.
-            await new Promise((r) => setTimeout(r, ARCHIVE_MS));
+            await wait(ARCHIVE_MS);
             await p.frames(1);
             expect(p.split().below).toBe(2);
             expect(p.split().above).toBeGreaterThanOrEqual(25);
@@ -212,7 +224,7 @@ describe('a chat opened with new messages over a hole in the store', () => {
             expect(drawn.filter((t) => t <= p.readTs).length).toBeGreaterThanOrEqual(25);
             expect(p.loading()).toBeNull();
             // The rows past it come across the hole, the divider over the first.
-            await new Promise((r) => setTimeout(r, ARCHIVE_MS + 200));
+            await wait(ARCHIVE_MS + 200);
             await p.frames(3);
             expect(p.divider()).not.toBeNull();
             expect(p.under()).toBe(p.firstUnread());

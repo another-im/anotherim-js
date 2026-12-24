@@ -2,7 +2,7 @@ import { workspaces } from './workspaces.js';
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { useSharedPinNotices } from './pin-lines.js';
-import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, type ChatEntry, type Message } from '../protocol/model.js';
+import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -516,9 +516,13 @@ export class Notifications {
             // else the word Spoiler, never its words; said in the page's language.
             const shown = this.#rowOf(acc, jid, Number(args.timestamp), row);
             const said = wireStr(args.body);
-            const words = flag(args.spoiler)
-                ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
-                : noticeWords(said, shown);
+            // One this device cannot read (`unreadable`): said so, never
+            // libtacky's "[OMEMO] ..." placeholder.
+            const words = wireStr(args.unreadable)
+                ? unreadableWords()
+                : flag(args.spoiler)
+                  ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
+                  : noticeWords(said, shown);
             // No new message but one read already that a correction made
             // unread again (libtacky 1.4, `edited`): its words as they are
             // now, said to be edited; quiet, as libtacky's `quiet` has it.
@@ -1012,12 +1016,12 @@ export class Notifications {
     /** Stops waiting for the store on behalf of the last tap. */
     #pendingTap?: () => void;
 
-    /** Whether the store can place the notice's chat: the accounts are in, and the chat list of its account when that is ours. */
+    /** Whether the store can place the notice's chat: the accounts are in, and the chat list of its account when that is ours (or its read failed). */
     #settled(acc: string): boolean {
-        const { accountsKnown, chatsListed } = this.#store.state;
+        const { accountsKnown, chatsListed, chatsFailed } = this.#store.state;
         if (!accountsKnown) return false;
         const ours = this.#ours(acc);
-        return !ours || chatsListed.includes(ours);
+        return !ours || chatsListed.includes(ours) || chatsFailed.includes(ours);
     }
 
     /**

@@ -26,7 +26,7 @@ import { mentionRangesIn, styled } from '../src/views/styled.js';
 import '../src/views/features.js';
 import '../src/views/composer.js';
 import '../src/views/message-row.js';
-import { PICKER_ABSENT_MAX, type AimComposer } from '../src/views/composer.js';
+import { PICKER_ABSENT_MAX, PICKER_HERE_MAX, type AimComposer } from '../src/views/composer.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
@@ -484,6 +484,18 @@ describe('<aim-composer> @-picker', () => {
         await type(c, '@all and Bobby x');
         await key(c, 'Enter');
         expect(sent[0]!.mentions).toEqual([{ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone' }]);
+    });
+
+    it('lists fifty of those in the room at most for a query, and typing narrows them', async () => {
+        const many: MentionCandidate[] = Array.from({ length: 300 }, (_, i) => ({ nick: `p${String(i).padStart(3, '0')}` }));
+        const c = await composer(source(many));
+        await type(c, '@');
+        const nicks = options(c).map((o) => o.querySelector('.nick')!.textContent);
+        expect(nicks).toHaveLength(PICKER_HERE_MAX + 1);
+        expect(nicks.slice(0, 2)).toEqual(['p000', 'p001']);
+        expect(nicks.at(-1)).toBe('Everyone in the room');
+        await type(c, '@p29');
+        expect(options(c).map((o) => o.querySelector('.nick')!.textContent)).toEqual(Array.from({ length: 10 }, (_, i) => `p29${i}`));
     });
 
     it('lists the absent after Everyone, twenty at most for a query, and a nick-less one is sent by address (RV18 L8, M2)', async () => {

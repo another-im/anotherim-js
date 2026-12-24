@@ -3099,6 +3099,51 @@ SCREENS = [
         GtkClick("window.__row().shadowRoot.querySelector('blockquote pre.pre .pre-copy')"),
         ('the quoted block copies its own text', "window.__copied[1] === 'quoted'"),
     ]),
+    # Issue #256: a block whose fence names a language, in colours, under the
+    # shell's policy. Theirs under OMEMO, ours, theirs in the red bubble (not
+    # encrypted) with one in a quote, and one naming none we know; then the
+    # whole again under an amber accent. Each text is what was sent, no line
+    # moved as the colours came, every colour is 4.5:1 off its ground, and two
+    # crafted 19,000-letter blocks keep the page answering.
+    *[(f'code colours{suffix}{" amber" if amber else ""} {theme}', w, h, [
+        OPEN_PAVEL,
+        *([
+            "anotherim.store.api.chatStyle = true",
+            "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            "",
+            f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
+            f"{WPS}.querySelector('.accents [data-accent=\"amber\"]').click()",
+            f"{WPS}.querySelector('button.apply').click()",
+            ("our bubbles are the chat's own accent's", f"{SHELL}.querySelector('aim-chat-view').hasAttribute('own-accent')"),
+        ] if amber else []),
+        "window.__blocks = { js: \"// Retry with a growing pause\\nexport async function retry(fn, tries = 3) {\\n  for (let i = 0; i < tries; i++) {\\n    try { return await fn(`try ${i}`); } catch (e) { if (!/timeout|busy/.test(e)) throw new Error('gave up'); }\\n  }\\n}\", "
+        "python: '@cache\\ndef total(rows: list) -> float:\\n    \"\"\"Sum of the open rows.\"\"\"\\n    return sum(r[\"amount\"] * 1.2 for r in rows if r is not None)  # with tax', "
+        "yaml: '# compose\\nservices:\\n  web:\\n    image: \"nginx:1.27\"\\n    ports: [8080]\\n    restart: true', "
+        "diff: '--- a/run.sh\\n+++ b/run.sh\\n@@ -1,2 +1,2 @@\\n set -e\\n-exec ./old\\n+exec ./new --fast', "
+        "html: '<!-- a card --><a href=\"/x?a=1&amp;b=2\" class=\"card\">don\\'t <b>panic</b></a>', "
+        "bash: 'for f in *.log; do\\n  gzip -9 \"$f\" # keep the last\\ndone', tcl: 'proc greet {who} { puts \"hi $who\" }' }; "
+        "window.__send = (lang, own, enc, quote, text) => { const code = text ?? window.__blocks[lang]; const b = { kind: 'pre', text: code, lang, fence: true }; anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: own, ...(own ? { remote_status: 'delivered' } : {}), ...(enc ? { encryption: 'omemo' } : {}), content: { type: 'text', body: 'code:' + lang + (text ? ':long' : '') }, styled: quote ? [{ kind: 'quote', depth: 1, blocks: [b] }] : [b] } }); }",
+        f"window.__code = (body) => {ROWS}.find((r) => r.message?.content?.body === 'code:' + body)?.shadowRoot.querySelector('pre.pre code')",
+        "window.__send('js', false, true); window.__send('python', true, true); window.__send('yaml', false, false); window.__send('diff', true, true); window.__send('html', false, false, true); window.__send('bash', false, true); window.__send('tcl', true, true)",
+        "",
+        *[step for lang in ('js', 'python', 'yaml', 'diff', 'html', 'bash') for step in (
+            f"window.__code('{lang}').scrollIntoView({{ block: 'center' }})",
+            (f'{lang}: coloured, its text what was sent', f"!!window.__code('{lang}').querySelector('span[class^=c-]') && window.__code('{lang}').textContent === window.__blocks['{lang}']"),
+        )],
+        ('a language not known is drawn as ever', "window.__code('tcl').children.length === 0 && window.__code('tcl').textContent === window.__blocks.tcl && !window.__code('tcl').closest('pre').classList.contains('pre--code')"),
+        ('every colour 4.5:1 or more off the ground it is on', "(() => { const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number); const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const bad = []; for (const l of ['js', 'python', 'yaml', 'diff', 'html', 'bash']) { const pre = window.__code(l).closest('pre'); const bg = getComputedStyle(pre).backgroundColor; if (/rgba|\\//.test(bg)) bad.push(l + ' ' + bg); for (const e of [pre, ...pre.querySelectorAll('span')]) { const a = lum(getComputedStyle(e).color), b = lum(bg); const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (r < 4.5) bad.push(l + ' ' + e.className + ' ' + r.toFixed(2)); } } if (bad.length) throw new Error(bad.join(', ')); return true; })()"),
+        ('the colours take no room: the block without them is as large', "(() => { const c = window.__code('js'); const was = c.closest('pre').getBoundingClientRect(); const copy = c.closest('pre').cloneNode(true); copy.querySelector('code').textContent = c.textContent; const host = c.closest('pre').parentNode; const keep = c.closest('pre'); keep.style.display = 'none'; host.insertBefore(copy, keep); const now = copy.getBoundingClientRect(); copy.remove(); keep.style.display = ''; return Math.abs(was.width - now.width) < 1 && Math.abs(was.height - now.height) < 1; })()"),
+        *([
+            "window.__late = 0; { let t = performance.now(); window.__beat = setInterval(() => { const n = performance.now(); window.__late = Math.max(window.__late, n - t); t = n; }, 20); } window.__send('js', false, true, false, '(/' + 'a'.repeat(18998)); window.__send('json', false, true, false, '\"\\\\' + '\\\\\"'.repeat(9499))",
+            "",
+            "window.__code('js:long').scrollIntoView({ block: 'center' })",
+            "window.__code('json:long').scrollIntoView({ block: 'center' })",
+            ('a crafted block is coloured, its text whole', "window.__code('json:long').textContent.length === 19000 && !!window.__code('json:long').querySelector('.c-string')"),
+            ('the page answered all along', "(() => { clearInterval(window.__beat); if (window.__late > 1500) throw new Error('late ' + Math.round(window.__late) + ' ms'); return true; })()"),
+        ] if not amber and not suffix and theme == 'night' else []),
+        "window.__code('yaml').scrollIntoView({ block: 'center' })",
+        "",
+    ], '&shellcsp', None, theme) for w, h, suffix, amber in ((1100, 1300, '', False), (1100, 1300, '', True), (390, 1300, ' phone', False)) for theme in ('night', 'day')],
     # A file's own menu and the words': Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
     # is its menu alone (one Save…/Copy URL, its own url, Forward… of it
@@ -7693,10 +7738,14 @@ for _theme in ('night', 'day'):
         SCREENS.append((f'settings licenses{_phone} {_theme}', _w, _h, [
             *_open,
             ('the page is About: Version, then Licenses -- the app under the MPL 2.0, libtacky under the GPL 3.0 or later, the open source components counted', f"{LIC_TITLE} === 'About' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version,Licenses' && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'Free software under the MPL 2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'Free software under the GPL 3.0 or later' && /^\\d+ open source components? (is|are) used in this project$/.test({PREFS}.querySelector('.license-components .sub')?.textContent.trim() ?? '') && !{PREFS}.querySelector('.licenses-own .desc')"),
-            ('the two version rows, each with its copy button', f"{PREFS}.querySelectorAll('.about-build .version-row').length === 2 && {PREFS}.querySelectorAll('.about-build .version-copy').length === 2"),
             f"{PREFS}.querySelector('.license-components').click()", '',
             _loaded,
             ('All notices last, a way back to About', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices') && !!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back'))"),
+            ('nothing wider than the window', LIC_FITS),
+        ], '&tray', None, _theme))
+        SCREENS.append((f'about version{_phone} {_theme}', _w, _h, [
+            *_open,
+            ('the two version rows, under them one copy button and the developers\' room, each the width of the rows, their words whole', f"(() => {{ const box = {PREFS}.querySelector('.about-build .about-buttons'); const all = [...{PREFS}.querySelectorAll('.about-build .btn')]; const w = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight); return {PREFS}.querySelectorAll('.about-build .version-row').length === 2 && all.map((b) => b.classList[2]).join() === 'copy-build,developers-chat' && all.every((b) => Math.abs(b.getBoundingClientRect().width - w) < 2 && b.scrollWidth <= b.clientWidth + 1 && !b.disabled); }})()"),
             ('nothing wider than the window', LIC_FITS),
         ], '&tray', None, _theme))
         SCREENS.append((f'settings licenses group{_phone} {_theme}', _w, _h, [
@@ -7716,6 +7765,17 @@ for _theme in ('night', 'day'):
             f"{PREFS}.querySelector('.license-libtacky').click()",
             ('and libtacky\'s', f"({PREFS}.querySelector('.license-text')?.textContent ?? '').includes('GNU GENERAL PUBLIC LICENSE')"),
         ], '&tray', None, _theme))
+
+# About's Chat with the developers, in the room already: Settings gives way to its chat.
+SCREENS += [(f'about developers chat{_s}', _w, _h, [
+    "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'discuss@conference.another.im', autojoin: 1 })",
+    ('the room is in the list', "anotherim.store.state.chats.some((c) => c.jid === 'discuss@conference.another.im?join')"),
+    "anotherim.store.ui.open('preferences', { section: 'licenses' })",
+    ('the button is there', f"!!{PREFS}.querySelector('.developers-chat')"),
+    f"{PREFS}.querySelector('.developers-chat').click()",
+    '',
+    ('the room is in sight, nothing over it', f"anotherim.store.state.openChat === 'discuss@conference.another.im?join' && !anotherim.store.ui.state.sheets.length && !!{CHAT}.querySelector('aim-composer')?.getClientRects().length"),
+]) for _s, _w, _h in (('', 1100, 760), (' phone', 380, 760))]
 
 # Settings, Notifications, over the mock's desktop stand-in (`?tray`), which
 # plays the app's sound as the desktop app does. The rows are drawn into the
@@ -10078,6 +10138,37 @@ def destroyed_screens(theme):
 
 SCREENS += destroyed_screens('night') + destroyed_screens('day')
 
+# A room that put us out (issue #299): kicked, then banned with a long
+# reason. The gate says how, by whom and why; after a ban its button is a
+# try, not a plain Join. Desktop and phone, Night and Day.
+def put_out(kind, code, actor, reason):
+    room = "acc: 'ann@another.im', jid: 'tacky@conference.another.im'"
+    emit = "anotherim.backend.notify('mock', 'emit', { module: 'muc', name: '%s', args: { " + room + ", nick: 'ann', %s } })"
+    return (f"anotherim.backend.notify('bookmarks', 'leave', {{ {room} }}); "
+            + emit % (kind, f"actor: '{actor}', reason: '{reason}'") + '; '
+            + emit % ('Left', f'involuntary: true, codes: [{code}, 110]'))
+
+
+def removed_screens(theme):
+    out = []
+    long = 'spam ' * 60
+    for kind, w in (('', 1100), (' phone', 380)):
+        fits = f"(() => {{ const g = {CHAT}.querySelector('aim-room-gate'); const r = g.getBoundingClientRect(); return [...g.shadowRoot.querySelectorAll('button, .why, .reason')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.bottom <= innerHeight; }}) && g.scrollWidth <= g.clientWidth + 1; }})()"
+        out.append((f'put out of a room{kind} {theme}', w, 720, [
+            OPEN_ROOM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            put_out('Kicked', 307, 'vm-gajim', 'kiwi kick'),
+            ('kicked: by whom, why, and Join', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'You were kicked from this room by vm-gajim.' && g.querySelector('.reason').textContent === 'Reason: kiwi kick' && g.querySelector('.join').textContent.trim() === 'Join'; }})()"),
+            ('it fits', fits),
+            put_out('Banned', 301, 'vm-gajim', long),
+            ('banned: a try, the long reason cut', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'You were banned from this room by vm-gajim.' && g.querySelector('.reason').textContent.endsWith('…') && g.querySelector('.join').textContent.trim() === 'Try again'; }})()"),
+            ('the long reason fits', fits),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += removed_screens('night') + removed_screens('day')
+
 # Following a room without joining it (MUC/Sub):
 # the mock's conference.another.im speaks it. Join room, a room's address
 # typed: "Follow" beside Join once the service has said so. Follow: the
@@ -10887,7 +10978,10 @@ def network_badge_screens(theme, width=1100):
         (f'network badge list {theme}{phone}', width, 720, [
             f"anotherim.store.settings.set('status_dots', '1')",
             # The mock's rows carry no presence: Mari online, her row wears the badge and the online dot.
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            # Through the store, as tacky says it: a dot set on the list's rows alone
+            # went with the next list the shell handed down (Lena's request
+            # landing late on a loaded machine).
+            f"anotherim.backend.notify('mock', 'presence', {{ jid: '{TG_PEER}', show: 'available' }})",
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
@@ -10896,7 +10990,7 @@ def network_badge_screens(theme, width=1100):
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === 'pavel@another.im' ? {{ ...c, presence: 'available' }} : c); }})()",
+            "anotherim.backend.notify('mock', 'presence', { jid: 'pavel@another.im', show: 'available' })",
             # The ring (corner-mark.ts, design v3's kit): the surface's own colour cut round the mark, 1 to 1.5px, the same on both.
             ('one thin ring of the surface\'s colour round the dot and the badge, the same on both',
              f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const sh = els.map((e) => getComputedStyle(e).boxShadow); const m = sh.map((x) => /(rgba?\\([^)]*\\)) 0px 0px 0px ([\\d.]+)px$/.exec(x.trim())); const p = document.createElement('span'); p.style.color = 'var(--surface)'; f.appendChild(p); const surface = getComputedStyle(p).color; p.remove(); return m.every((x) => !!x && +x[2] >= 1 && +x[2] <= 1.5) && sh[0] === sh[1] && m[0][1] === surface; }})()"),
@@ -10943,7 +11037,7 @@ def network_badge_screens(theme, width=1100):
             "",
             f"{PREFS}.querySelector('.network-badges').click()",
             ('badges off: the list wears no badge', f"anotherim.store.settings.get('network_badges') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a))"),
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            f"anotherim.backend.notify('mock', 'presence', {{ jid: '{TG_PEER}', show: 'available' }})",
             ('the dots kept', f"!!{LIST}.querySelector('.face .dot')"),
             f"{PREFS}.querySelector('.network-badges').click()",
             f"{PREFS}.querySelector('.status-dots').click()",
@@ -13592,6 +13686,19 @@ for _theme, _suffix, _w in (('night', '', 1100), ('day', ' day', 1100), ('night'
         f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
         "",
         ('Call anyway: the grid says Unencrypted under its title, inside the window', f"(() => {{ const e = {MUJIGRID}?.querySelector('[data-testid=groupcall-e2ee]'); return !{OVERLAYS}.querySelector('.dialog') && !!e && e.dataset.unencrypted === '1' && e.textContent.trim() === 'Unencrypted' && e.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+    ], '', None, _theme))
+
+# The same in a call of two (issue #276): asked too, the clock not running and
+# the tile saying "Not connected" while nothing flows; both gone after the yes.
+for _theme, _suffix, _w in (('night', '', 1100), ('day', ' phone', 380)):
+    SCREENS.append((f'muji call of two{_suffix}', _w, 720, [
+        "anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 1, unsealed: 1 })",
+        "",
+        ('asked in a call of two, the call under it not connected', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent.trim() === 'Call without encryption?' && {MUJIGRID}.querySelector('.status').textContent === 'Not connected' && {MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]').shadowRoot.querySelector('[data-mark=down]').textContent === 'Not connected'"),
+        ('the tile\'s words inside its chip, the chip inside the tile', f"(() => {{ const t = {MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]'); const r = t.getBoundingClientRect(), n = t.shadowRoot.querySelector('.name').getBoundingClientRect(), m = t.shadowRoot.querySelector('[data-mark=down]').getBoundingClientRect(); return m.width > 0 && m.right <= n.right && n.right <= r.right; }})()"),
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
+        "",
+        ('Call anyway: the clock runs, no such words', f"!{OVERLAYS}.querySelector('.dialog') && /^\\d+:\\d\\d$/.test({MUJIGRID}.querySelector('.status').textContent) && !{MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]').shadowRoot.querySelector('[data-mark=down]')"),
     ], '', None, _theme))
 
 # A MatrixRTC call's shared screen (libtacky 1.3.0-rc11): it comes only to

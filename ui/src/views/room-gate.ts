@@ -25,7 +25,9 @@ import { gateStyles } from './composer-gates.js';
  * its owner named in the destroy, when there is one. The composer under
  * it is disabled, the draft in it kept. A room followed without joining
  * (MUC/Sub, state/room-follow.ts) offers "Join to write": one tap joins it,
- * under the subscription's nick, and the subscription stays.
+ * under the subscription's nick, and the subscription stays. A room that
+ * put us out (state/room-removals.ts) says how, by whom and why; after a
+ * ban the way back in reads "Try again".
  */
 @customElement('aim-room-gate')
 export class AimRoomGate extends LitElement {
@@ -37,8 +39,14 @@ export class AimRoomGate extends LitElement {
                 flex-wrap: wrap;
                 padding: 10px 16px;
             }
-            .why {
+            .said {
                 flex: 1 1 12em;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+            .why,
+            .reason {
+                display: block;
             }
         `,
     ];
@@ -54,13 +62,13 @@ export class AimRoomGate extends LitElement {
         const g = this.gate;
         if (!g) return nothing;
         if (g.destroyed) {
-            return html`<span class="why" role="status">${g.why}</span>
+            return html`${this.#said(g)}
                 ${g.destroyed.altRoom
                     ? html`<button class="btn btn--quiet alt" @click=${this.#goAlt}>${t('Go to the new room')}</button>`
                     : nothing}
                 <button class="btn btn--quiet remove" @click=${this.#remove}>${t('Remove')}</button>`;
         }
-        return html`<span class="why" role="status">${g.why}</span>
+        return html`${this.#said(g)}
             ${g.nick ? html`<button class="btn btn--quiet nick" @click=${this.#pickNick}>${t('Change my nickname…')}</button>` : nothing}
             ${g.password
                 ? html`<button class="btn btn--quiet password" @click=${this.#askPassword}>${t('Enter password…')}</button>`
@@ -69,6 +77,13 @@ export class AimRoomGate extends LitElement {
                 : html`<button class="btn btn--quiet join" @click=${() => this.#join(g.followed && this.store ? roomFollow(this.store).nickOf(this.acc, this.jid) : '')}>
                       ${g.failed ? t('Try again') : g.followed ? t('Join to write') : t('Join')}
                   </button>`}`;
+    }
+
+    /** Why, and under it the reason whoever did it gave. */
+    #said(g: RoomGate) {
+        return html`<div class="said" role="status">
+            <span class="why">${g.why}</span>${g.reason ? html`<bdi class="reason">${t('Reason: {reason}', { reason: g.reason })}</bdi>` : nothing}
+        </div>`;
     }
 
     #join(nick = '', password = '') {

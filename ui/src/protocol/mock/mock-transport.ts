@@ -1794,7 +1794,9 @@ export class MockTransport implements Transport {
                 const chat = this.#chats.find((c) => c.jid === jid);
                 // The oldest row a correction made unread again, where the chat opens.
                 const again = (this.#history[jid] ?? []).filter((m) => m.unread_again).sort((a, b) => a.timestamp - b.timestamp)[0];
-                return { timestamp: MOCK_READ_POINTS.get(jid) ?? 0, unread: chat?.unread ?? 0, ...(again ? { unread_again_id: rowId(again), unread_again_ts: again.timestamp } : {}) };
+                // `count: 0` (libtacky 1.3.0-rc4): no tally; the row unread again is said all the same.
+                const counted = args.count === 0 || args.count === false ? {} : { unread: chat?.unread ?? 0 };
+                return { timestamp: MOCK_READ_POINTS.get(jid) ?? 0, ...counted, ...(again ? { unread_again_id: rowId(again), unread_again_ts: again.timestamp } : {}) } as JsonValue;
             }
             case 'message.mark_own_read': {
                 // One thread read (a room's threads view): mock/room-threads.ts.

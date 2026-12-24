@@ -257,6 +257,9 @@ class PushConnectTest {
     assertEquals("Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.text)
     assertEquals("mira: Message", PushConnect.notice(blank, chats, emptyMap(), t0)!!.body)
     assertEquals("the pond", PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"the pond"}"""), chats, emptyMap(), t0, "Picture")!!.body)
+    // One this device cannot read (issue #271): said in the notice's own words, not libtacky's placeholder.
+    val sealed = notify("""{"acc":"a","jid":"bob@example.org","nick":"bob","body":"[OMEMO] Message not encrypted for this device","unreadable":"not_for_us"}""")
+    assertEquals("Encrypted message you can't read on this device", PushConnect.notice(sealed, chats, emptyMap(), t0)!!.body)
   }
 
   @Test fun ourMuteListKeepsANoticeQuietAsThePageDoes() {

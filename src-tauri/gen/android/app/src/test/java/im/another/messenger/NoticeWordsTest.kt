@@ -42,6 +42,7 @@ class NoticeWordsTest {
     assertEquals(en.messagesFrom("3 new messages", "bob"), res.messagesFrom("3 new messages", "bob"))
     assertEquals(en.you(), res.you())
     assertEquals(en.newMessage(), res.newMessage())
+    assertEquals(en.unreadable(), res.unreadable())
     assertEquals(en.incomingCall(), res.incomingCall())
     assertEquals(en.openToAnswer(), res.openToAnswer())
     assertEquals(en.wantsContact(""), res.wantsContact(""))

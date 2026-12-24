@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
-import { roomOf } from '../protocol/model.js';
+import { roomOf, sameChat } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
@@ -207,8 +207,29 @@ export function shownNick(nick: string): string {
     return m ? m[1]! : nick;
 }
 
+/** What a participant is called: their chat's name here when their JID is known, else their nick (a random one in a call made from a chat). */
+export function participantName(store: Store, acc: string, p: Pick<GridParticipant, 'nick' | 'jid'>): string {
+    const entry = p.jid ? store.state.chats.find((x) => sameChat(x, acc, p.jid)) : undefined;
+    return entry?.name || shownNick(p.nick);
+}
+
 export function gridKey(acc: string, jid: string): string {
     return `${acc}\n${roomOf(jid).toLowerCase()}`;
+}
+
+/**
+ * Whether a Muji participant's media is not up: `connecting` (libtacky's `leg`
+ * is `expected` or `connecting`) or `failed` (`failed`, `ended`); '' once it is
+ * `active`, and in a call with no legs (MatrixRTC, a voice channel).
+ */
+export function legDown(c: Pick<GridCall, 'kind'>, p: GridParticipant): '' | 'connecting' | 'failed' {
+    if (c.kind !== 'muji' || !p.leg || p.leg === 'active') return '';
+    return p.leg === 'failed' || p.leg === 'ended' ? 'failed' : 'connecting';
+}
+
+/** `legDown` in words, '' for media that is up. */
+export function downWords(down: '' | 'connecting' | 'failed'): string {
+    return down === 'failed' ? t('Not connected') : down ? t('Connecting…') : '';
 }
 
 /** A State event's participants as tiles, in the order libtacky lists them; joined ones only. */
@@ -328,6 +349,8 @@ export class GroupCallGrid extends Observable {
     #sharing = new Map<string, Set<string>>();
     /** The calls whose unencrypted-leg question is on screen (`#askClear`). */
     #asking = new Set<string>();
+    /** Per call: whose unencrypted leg the user said no to, by nick. */
+    #refused = new Map<string, Set<string>>();
     /** The calls whose screen was opened once already: put aside, it is not pushed up again. */
     #opened = new Set<string>();
     /** The calls a page draws itself (`drawnElsewhere`): no sheet, no strip. */
@@ -445,15 +468,18 @@ export class GroupCallGrid extends Observable {
      * them, and only a yes lets the leg go unencrypted (`join` with
      * `allow_clear`). The yes holds for the whole call: every leg refused so
      * far and every later one (libtacky's AllowClearNow), which the
-     * question says.
+     * question says. A no holds for that participant while the call lasts.
      */
     async #askClear(acc: string, jid: string, nick: string): Promise<void> {
         const k = gridKey(acc, jid);
         if (!jid || this.#asking.has(k)) return;
-        const who = nick || t('a participant');
-        // A yes helps a call of three or more: in one of two, only said.
+        // Their app may dial again every few seconds (Monocles): a no is not asked again.
+        if (this.#refused.get(k)?.has(nick)) return;
         const c = this.#calls.get(k);
-        if (!c || !c.participants.some((p) => p.nick !== nick)) {
+        const p = c?.participants.find((x) => x.nick === nick);
+        const who = p ? participantName(this.#store, acc, p) : nick || t('a participant');
+        // They are not in the call any more: a yes would dial no one, so it is only said.
+        if (!c || !this.#here(c, nick)) {
             this.#store.ui.toast(t("Can't encrypt the call with {name}", { name: who }), 5000);
             return;
         }
@@ -467,7 +493,11 @@ export class GroupCallGrid extends Observable {
                 danger: true,
                 safeFocus: true,
             });
-            if (!ok || !(await this.#stillIn(acc, jid, since))) return;
+            if (!ok) {
+                if (this.#calls.get(k)?.since === since) this.#refused.set(k, (this.#refused.get(k) ?? new Set<string>()).add(nick));
+                return;
+            }
+            if (!(await this.#stillIn(acc, jid, nick, since))) return;
             // in_call: libtacky refuses it (NOT_IN_CALL) rather than joining the room afresh when the call ended meanwhile.
             await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true, in_call: true });
         } catch (err) {
@@ -482,17 +512,22 @@ export class GroupCallGrid extends Observable {
     /**
      * Whether the yes still has its call: libtacky's own list names the
      * room, and the page holds the same call it asked about (the same
-     * `since`). The list's answer comes after any <Left> or <State>
+     * `since`) with the one it asked about still in it. The list's answer comes after any <Left> or <State>
      * libtacky said before it, so a call that ended under the question, or
      * a later call in the same room (which `in_call` alone would take the
      * yes for), is seen here; `in_call` then closes the moment between the
      * answer and the join.
      */
-    async #stillIn(acc: string, jid: string, since: number): Promise<boolean> {
+    async #stillIn(acc: string, jid: string, nick: string, since: number): Promise<boolean> {
         const calls = await this.#store.backend.request<JsonValue>('groupcall', 'list', { acc });
         const listed = Array.isArray(calls) && calls.some((c) => !!c && typeof c === 'object' && !Array.isArray(c) && roomOf(str(c.jid)) === roomOf(jid));
         const c = this.#calls.get(gridKey(acc, jid));
-        return listed && !!c && c.since === since;
+        return listed && !!c && c.since === since && this.#here(c, nick);
+    }
+
+    /** Whether the one a refused leg was with is in the call; anyone at all, where libtacky named nobody. */
+    #here(c: GridCall, nick: string): boolean {
+        return nick ? c.participants.some((p) => p.nick === nick) : c.participants.length > 0;
     }
 
     #state(acc: string, a: Args): void {
@@ -602,6 +637,7 @@ export class GroupCallGrid extends Observable {
         const acc = this.#calls.get(k)?.acc;
         if (acc !== undefined && this.#calls.get(k)?.kind !== 'muji') this.#store.callEngine.dropScreen(acc);
         this.#sids.delete(k);
+        this.#refused.delete(k);
         this.#legPreview.delete(k);
         this.#opened.delete(k);
         this.#elsewhere.delete(k);

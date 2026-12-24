@@ -34,6 +34,7 @@
     <string name="checking_messages">Uute sõnumite kontrollimine</string>
     <string name="notice_you">Sina</string>
     <string name="notice_new_message">Uus sõnum</string>
+    <string name="notice_unreadable">Krüpteeritud sõnum, mida selles seadmes ei saa lugeda</string>
     <string name="notice_mentioned">Mainis sind</string>
     <string name="notice_mentioned_count">Mainis sind · %1$s</string>
     <string name="notice_messages_from">%2$s: %1$s</string>

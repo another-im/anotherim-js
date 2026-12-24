@@ -193,6 +193,26 @@ describe('UnreadTotal.of: an account\'s share', () => {
         expect(told()).toBe(1);
     });
 
+    it("counts an account the moment it is enabled when the rows are the store's, and none once disabled", async () => {
+        const { transport, backend } = await fakeBackend();
+        const state = { accounts: [ANN, WORK], activeAccount: ANN, chats: [chat(MIRA, 1), chat(BOSS, 3, { acc: WORK })] } as unknown as AppState;
+        const total = new UnreadTotal({ backend, api: new TackyApi(backend), state, subscribe: () => () => undefined });
+        await flush();
+        // Work starts disabled; the store's rows hold its list all the same.
+        transport.answer('account', 'list', [ANN]);
+        await flush();
+        expect([total.of(WORK), total.total]).toEqual([0, 1]);
+        // Enabled with no change of the store's list (offline, say): counted at once.
+        transport.event('account', 'Enabled', { acc: WORK });
+        expect([total.of(WORK), total.total]).toEqual([3, 4]);
+        transport.event('account', 'Disabled', { acc: WORK });
+        expect([total.of(WORK), total.total]).toEqual([0, 1]);
+        transport.event('account', 'Enabled', { acc: WORK });
+        expect(total.total).toBe(4);
+        // Nothing of its own is read: the rows are the store's.
+        expect(transport.calls('chatlist', 'get')).toEqual([]);
+    });
+
     it("re-reads only the account whose list changed, and counts the new list", async () => {
         const { transport, total } = await counted({ [ANN]: [chat(MIRA, 1)], [WORK]: [chat(BOSS, 3)] });
         transport.event('chatlist', 'Changed', { acc: WORK });
