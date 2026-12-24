@@ -25,6 +25,17 @@
 //! in the Tauri shell that is `AppHandle::emit`, which is `Send` and does not
 //! re-enter -- and return.
 
+/// std's, but a line that cannot be written is let go of rather than a
+/// panic: the terminal the app was started from may be closed (`anotherim &`),
+/// and a panic then ended whatever thread had something to say, or the app.
+#[allow(unused_macros)]
+macro_rules! eprintln {
+    ($($line:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($line)*);
+    }};
+}
+
 // The application itself, with the `desktop` feature (the name predates
 // Android: it means "the Tauri app", on any platform). Without it this crate
 // is the libtacky binding alone, which is what the tests exercise.
