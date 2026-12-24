@@ -32,6 +32,8 @@ const COMMANDS: &[&str] = &[
     "log_prune",
     "log_choice",
     "log_open",
+    "log_files",
+    "log_file_read",
     "file_dropped",
     "file_dropped_hold",
     "file_dropped_release",

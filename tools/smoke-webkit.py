@@ -764,6 +764,12 @@ KEYS = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelecto
 OPEN_KEYS = ["(() => { const all = (r, out = []) => { r.querySelectorAll('.key-toggle[aria-expanded=false]').forEach((e) => out.push(e)); r.querySelectorAll('*').forEach((e) => e.shadowRoot && all(e.shadowRoot, out)); return out; }; all(document).forEach((b) => b.click()); })()", ""]
 KEYS_CLOSED = "((root) => { const d = [...root.querySelectorAll('.device')]; return d.length > 0 && d.every((x) => x.querySelector('.key-toggle').getAttribute('aria-expanded') === 'false' && [...x.querySelectorAll('aim-fingerprint, .no-key')].every((f) => f.getBoundingClientRect().height === 0)); })"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
+REPORT = f"{OVERLAYS}.querySelector('aim-log-report')?.shadowRoot"
+# The desktop shell's word on the day's log files, for the anonymous report.
+LOG_SHELL = """(() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); const at = (s) => { const x = new Date(d - s * 1000); return `[${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())} ${p(x.getHours())}:${p(x.getMinutes())}:${p(x.getSeconds())}.120 info] `; };
+const some = ['ann@another.im ::tacky::client1.bookmarks: pond@conference.another.im: the join failed (not-authorized); joining again in 30 s', '::tacky::client1: connection refused by 192.0.2.17 at https://up.example.org/a?sig=sekrit', '::tacky::client1: shared pin of 1766543210123456 in pond@conference.another.im from pond@conference.another.im/Pavel dropped: not allowed to pin there', "::c: Unknown stanza\\n<message xmlns='jabber:client' from='pavel@another.im/Zorblax' to='ann@another.im' type='chat' id='a1b2c3d4'><body>See you at Zorblax</body></message>", 'shell.android: push: the app is in front, its live session tells of it'];
+const text = Array.from({ length: 60 }, (_, i) => at(300 - i) + some[i % some.length]).join('\\n') + '\\n';
+window.__TAURI_INTERNALS__ = { transformCallback: () => 1, invoke: async (c) => c === 'log_files' ? ['anotherim-2026-12-24.log'] : c === 'log_file_read' ? text : null }; })()"""
 # An account's page (account-page.ts), opened from its row in Settings, Accounts.
 ACCT = PREFS  # an account's page is Settings' pane now (PR #178): aim-account-head, aim-account-color, aim-account-fields
 ACCT_FIELDS = f"{ACCT}.querySelector('aim-account-fields').shadowRoot"
@@ -6083,6 +6089,31 @@ SCREENS = [
         ('on again: applied again', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'"),
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
+        for theme, suffix in (('night', ''), ('day', ' day'))],
+    # The log's anonymous report (views/sheets/log-report.ts), the shell's day
+    # files stood in for: its row in Settings, the report looked at, and the
+    # picker it goes to, the developers' room first.
+    *[(f'log report {part}{phone}{suffix}', w, 760, [
+        LOG_SHELL,
+        "anotherim.store.settings.set('log_to_file', '1')",
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        ('Open, Send and Anonymous report stand in the log file row, inside the window', f"(() => {{ const b = [...{PREFS}.querySelectorAll('.log-file .trail button')]; return b.map((x) => x.textContent.trim()).join() === 'Open,Send,Anonymous report' && b.every((x) => {{ const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1; }}); }})()"),
+        *([f"{PREFS}.querySelector('.log-file').scrollIntoView({{ block: 'center' }})"] if part == 'row' else [
+            f"{PREFS}.querySelector('.log-report').click()",
+            ('the report is made, nobody in it', f"(() => {{ const l = [...({REPORT}?.querySelectorAll('.line') ?? [])].map((x) => x.textContent).join('\\n'); return l.startsWith('another.im anonymous report') && l.includes('user1@server1 ') && l.includes('the join failed') && !/ann@|pavel|zorblax|192\\.0|sekrit/i.test(l); }})()"),
+            f"(() => {{ const i = {REPORT}.querySelector('#report-search'); i.value = 'Pavel'; i.dispatchEvent(new Event('input')); }})()",
+            ('a name searched for is not there', f"!{REPORT}.querySelector('.line') && {REPORT}.querySelector('.count').textContent === '0 lines'"),
+            f"(() => {{ const i = {REPORT}.querySelector('#report-search'); i.value = ''; i.dispatchEvent(new Event('input')); }})()", '',
+            f"{REPORT}.querySelectorAll('.line')[9].click()",
+            ('a line tapped is offered for deletion', f"{REPORT}.querySelector('.delete')?.textContent === 'Delete 1 line' && [...{REPORT}.querySelectorAll('.segmented button, .btn')].every((b) => b.getBoundingClientRect().right <= innerWidth)"),
+            *([] if part == 'sheet' else [
+                f"{REPORT}.querySelector('.send').click()",
+                ('the picker, discuss first', f"{OVERLAYS}.querySelector('aim-chat-picker')?.shadowRoot.querySelector('.picker-row')?.dataset.jid.startsWith('discuss@conference.another.im')"),
+            ]),
+        ]),
+    ], '', None, theme)
+        for part in ('row', 'sheet', 'picker')
+        for w, phone in ((1100, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
     # The editor's Reset changes only its text, with no confirm; Cancel
     # leaves what is in force; the commented default theme saved changes

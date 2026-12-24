@@ -135,6 +135,33 @@ fn names_in(dir: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The day's files beside `path` (today's file), the newest first: what the
+/// anonymous report reads (ui/src/state/log-days.ts).
+pub fn files_beside(path: &str) -> Result<Vec<String>, String> {
+    let file = checked(path)?;
+    let names = names_in(file.parent().ok_or("no folder")?);
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    Ok(in_order(&refs).into_iter().rev().map(str::to_owned).collect())
+}
+
+/// The most of one file [read_beside] gives, its end: a file moves aside long before.
+pub const READ_BYTES: u64 = 8 * 1024 * 1024;
+
+/// One of those files as text, only a day's log beside `path` by its bare name.
+pub fn read_beside(path: &str, name: &str) -> Result<String, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let file = checked(path)?;
+    if place_of(name).is_none() {
+        return Err("not a log file".into());
+    }
+    let mut f = std::fs::File::open(file.with_file_name(name)).map_err(|e| e.to_string())?;
+    let size = f.metadata().map_err(|e| e.to_string())?.len();
+    f.seek(SeekFrom::Start(size.saturating_sub(READ_BYTES))).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    f.take(READ_BYTES).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Remove the days before the `keep` that end with today's file `path`, in its folder.
 pub fn prune(path: &str, keep: usize) -> Result<(), String> {
     let file = checked(path)?;
@@ -333,6 +360,29 @@ mod tests {
         prune(dir.join("anotherim-2026-12-08.log").to_str().unwrap(), 7).unwrap();
         assert_eq!(left(&dir), vec!["anotherim-2026-12-02.log", "anotherim-2026-12-02.log.2", "anotherim-2026-12-03.log", "keep.txt"]);
         assert!(prune(dir.join("keep.txt").to_str().unwrap(), 7).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_days_files_are_read_newest_first_and_nothing_else() {
+        let dir = scratch("beside");
+        for n in ["anotherim-2026-12-22.log", "anotherim-2026-12-23.log", "anotherim-2026-12-23.log.2", "anotherim-2026-12-23.log.10", "notes.txt"] {
+            std::fs::write(dir.join(n), format!("{n}\n")).unwrap();
+        }
+        let today = dir.join("anotherim-2026-12-23.log");
+        let today = today.to_str().unwrap();
+        assert_eq!(
+            files_beside(today).unwrap(),
+            vec!["anotherim-2026-12-23.log", "anotherim-2026-12-23.log.10", "anotherim-2026-12-23.log.2", "anotherim-2026-12-22.log"]
+        );
+        assert_eq!(read_beside(today, "anotherim-2026-12-23.log.2").unwrap(), "anotherim-2026-12-23.log.2\n");
+        for no in ["notes.txt", "../anotherim-2026-12-23.log", "/etc/passwd", "", CHOICE_FILE] {
+            assert!(read_beside(today, no).is_err(), "{no}");
+        }
+        assert!(read_beside(dir.join("notes.txt").to_str().unwrap(), "anotherim-2026-12-23.log").is_err());
+        assert!(files_beside(dir.join("notes.txt").to_str().unwrap()).is_err());
+        std::fs::write(today, b"caf\xc3 half\n").unwrap();
+        assert!(read_beside(today, "anotherim-2026-12-23.log").unwrap().ends_with(" half\n"), "bytes that are no text do not fail the read");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

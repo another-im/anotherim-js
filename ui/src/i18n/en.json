@@ -146,6 +146,7 @@
   "All accounts in one encrypted file": "",
   "All channels": "",
   "All chats": "",
+  "All days": "",
   "All messages": "",
   "All notices": "",
   "All pinned messages": "",
@@ -181,6 +182,7 @@
   "Android Keystore, with your screen lock": "",
   "Animals & nature": "",
   "Announcements: moderators write": "",
+  "Anonymous report": "",
   "Another account": "",
   "Another broker…": "",
   "Another network": "",
@@ -633,6 +635,10 @@
   "Delete {n} file locally?": {
     "one": "Delete {n} file locally?",
     "other": "Delete {n} files locally?"
+  },
+  "Delete {n} line": {
+    "one": "Delete {n} line",
+    "other": "Delete {n} lines"
   },
   "Delete {n} message locally?": {
     "one": "Delete {n} message locally?",
@@ -1120,6 +1126,8 @@
     "one": "Last push: {n} minute ago",
     "other": "Last push: {n} minutes ago"
   },
+  "Last day": "",
+  "Last hour": "",
   "Last reply just now": "",
   "Last reply on {date}": "",
   "Last reply {n} day ago": {
@@ -1369,6 +1377,7 @@
   "Name": "",
   "Name of the place (optional)": "",
   "Name, who can join, moderation": "",
+  "Names are cut, but the chat sees who sent it.": "",
   "Need attention: {n}": "",
   "Needs Megolm.": "",
   "Needs a newer app.": "",
@@ -2101,6 +2110,7 @@
   "Sending a link shows the site your IP": "",
   "Sending a message": "",
   "Sending as {account}": "",
+  "Send…": "",
   "Sent": "",
   "Sent and Received are both off.": "",
   "Sent by you": "",
@@ -3450,6 +3460,10 @@
   "{n} key verified": {
     "one": "{n} key verified",
     "other": "{n} keys verified"
+  },
+  "{n} line": {
+    "one": "{n} line",
+    "other": "{n} lines"
   },
   "{n} link": {
     "one": "{n} link",

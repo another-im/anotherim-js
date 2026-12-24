@@ -11,6 +11,10 @@ new words: the end-to-end tests find controls by their English labels.
 - With Tabbed interface on, a tab's number leaves muted chats out while
   another chat in it waits unread; with only muted ones waiting it is
   their number, grey, as before (forge #285).
+- Settings, Advanced settings, Logs and debug: "Anonymous report" beside
+  Open and Send makes a copy of the log for the developers with names,
+  addresses and messages taken out. It is shown first, lines can be found
+  and deleted, and it goes only where and when you send it.
 
 ## 0.10.3 — 2026-12-18
 

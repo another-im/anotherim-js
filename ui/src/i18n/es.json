@@ -3782,5 +3782,21 @@
   "Edit {name}": "Editar {name}",
   "The picture editor could not be opened": "No se pudo abrir el editor de imágenes",
   "The editor gave no picture back": "El editor no devolvió ninguna imagen",
-  "The edited picture could not be read": "No se pudo leer la imagen editada"
+  "The edited picture could not be read": "No se pudo leer la imagen editada",
+  "Anonymous report": "Informe anónimo",
+  "Last hour": "Última hora",
+  "Last day": "Último día",
+  "All days": "Todos los días",
+  "Names are cut, but the chat sees who sent it.": "Sin nombres, pero el chat ve quién lo envía.",
+  "{n} line": {
+    "one": "{n} línea",
+    "many": "{n} líneas",
+    "other": "{n} líneas"
+  },
+  "Delete {n} line": {
+    "one": "Eliminar {n} línea",
+    "many": "Eliminar {n} líneas",
+    "other": "Eliminar {n} líneas"
+  },
+  "Send…": "Enviar…"
 }

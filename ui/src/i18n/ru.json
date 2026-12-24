@@ -3906,5 +3906,23 @@
   "Edit {name}": "Изменить {name}",
   "The picture editor could not be opened": "Не удалось открыть редактор картинок",
   "The editor gave no picture back": "Редактор не вернул картинку",
-  "The edited picture could not be read": "Не удалось прочитать изменённую картинку"
+  "The edited picture could not be read": "Не удалось прочитать изменённую картинку",
+  "Anonymous report": "Анонимный отчёт",
+  "Last hour": "Последний час",
+  "Last day": "Последние сутки",
+  "All days": "Все дни",
+  "Names are cut, but the chat sees who sent it.": "Имён нет, но чат видит, кто отправил.",
+  "{n} line": {
+    "one": "{n} строка",
+    "few": "{n} строки",
+    "many": "{n} строк",
+    "other": "{n} строки"
+  },
+  "Delete {n} line": {
+    "one": "Удалить {n} строку",
+    "few": "Удалить {n} строки",
+    "many": "Удалить {n} строк",
+    "other": "Удалить {n} строки"
+  },
+  "Send…": "Отправить…"
 }
