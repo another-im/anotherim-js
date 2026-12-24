@@ -462,6 +462,23 @@ export function pgpWhyNot(reason: string, name: string): string {
     }
 }
 
+/** Never a code: libtacky's alphabet (ox.tcl CODE_ALPHABET) has no zero. What `backedUp` asks with. */
+const NO_CODE = '0000-0000-0000-0000-0000-0000';
+
+/**
+ * Whether the server holds a backup of the account's key, asked by a restore
+ * that cannot open one; for a device that has no key, where it changes
+ * nothing. Only "there is none" is a no: with no answer there may be one.
+ */
+export async function backedUp(store: Store, acc: string): Promise<boolean> {
+    try {
+        await store.api.wire.ox.restore({ acc, code: NO_CODE });
+        return true;
+    } catch (err) {
+        return errorCode(err) ? errorCode(err) !== 'OX NO_BACKUP' : !/no key backup/i.test(rawReason(err));
+    }
+}
+
 /** Why the key could not be made, backed up or taken over: by libtacky's code first, else by its text; its own words for the rest. */
 export function keyRefusal(err: unknown): string {
     const code = errorCode(err);

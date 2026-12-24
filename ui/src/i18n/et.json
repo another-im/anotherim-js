@@ -3836,5 +3836,6 @@
   "Leave {room}? Only a new invite brings you back.": "Kas lahkuda ruumist {room}? Tagasi saad ainult uue kutsega.",
   "Remove {name} from the group? Everyone in it is told.": "Kas eemaldada {name} rühmast? Sellest saavad teada kõik liikmed.",
   "Your new backup code was not shown. Make another in My keys.": "Sinu uut varukoodi ei näidatud. Loo uus aknas „Minu võtmed“.",
-  "The key known so far could not be read.": "Seni teada võtit ei õnnestunud lugeda."
+  "The key known so far could not be read.": "Seni teada võtit ei õnnestunud lugeda.",
+  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Vanemad OpenPGP sõnumid jäävad siin loetamatuks ja varasem varukood lakkab töötamast."
 }

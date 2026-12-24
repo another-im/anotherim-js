@@ -5,7 +5,7 @@ import { saveCancelled } from '../protocol/transport.js';
 import type { Store } from '../state/store.js';
 import { mailChats } from '../state/chatmail.js';
 import { sealedKeys } from '../state/key-list.js';
-import { keyRefusal, openPgp, type KeyedModule } from '../state/openpgp.js';
+import { backedUp, keyRefusal, openPgp, type KeyedModule } from '../state/openpgp.js';
 import { holdSecure } from '../state/screen-protect.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -275,9 +275,14 @@ export class AimOpenpgpOwn extends LitElement {
 
     /** The code is lost: another key, once the user knows what that costs. */
     async #fresh(): Promise<void> {
+        // The new key's backup takes the place of the one there (`#begin`).
+        this.busy = true;
+        const ends = await backedUp(this.store, this.acc);
+        this.busy = false;
+        if (!this.isConnected) return;
         const ok = await this.store.ui.confirm({
             title: t('Make a new key?'),
-            text: t('Older OpenPGP messages stay unreadable on this device.'),
+            text: ends ? t('Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.') : t('Older OpenPGP messages stay unreadable on this device.'),
             confirm: t('Make a new key'),
             danger: true,
             safeFocus: true,

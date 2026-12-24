@@ -5,7 +5,7 @@ import { menuItems } from '../src/views/menus.js';
 import { applyScreenProtect } from '../src/state/screen-protect.js';
 import { MockRefusal } from '../src/protocol/mock/handlers.js';
 import { BackendError } from '../src/protocol/backend.js';
-import { keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
+import { backedUp, keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
 import { mailChats } from '../src/state/chatmail.js';
 import { pgpRows, sealedKeys } from '../src/state/key-list.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
@@ -290,13 +290,41 @@ describe('the switch and the key, in our own keys window', () => {
         const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false);
         await until(() => !q<HTMLButtonElement>('.fresh')!.disabled);
         q('.fresh')!.click();
-        await settle();
-        expect(ask.mock.calls[0]![0]).toMatchObject({ danger: true, safeFocus: true });
+        await until(() => ask.mock.calls.length);
+        expect(ask.mock.calls[0]![0]).toMatchObject({ danger: true, safeFocus: true, text: 'Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.' });
+        await until(() => !q<HTMLButtonElement>('.fresh')!.disabled);
         expect(transport.calls('ox', 'ensure')).toHaveLength(0);
         ask.mockResolvedValueOnce(true);
         q('.fresh')!.click();
         await until(() => q('.code'));
         expect(transport.calls('ox', 'ensure')).toEqual([{ acc: ANN, new: true }]);
+    });
+
+    it('the question speaks of an earlier code only where the server has a backup, and in doubt it does', async () => {
+        const { store } = await world({ openpgp: true });
+        const answers: Array<[unknown, boolean]> = [
+            [new BackendError('ox', 'restore', 'x', 'OX NO_BACKUP'), false],
+            [new BackendError('ox', 'restore', 'no key backup on the server'), false],
+            [new BackendError('ox', 'restore', 'x', 'OX BAD_CODE'), true],
+            [new BackendError('ox', 'restore', 'x', 'OX OFFLINE'), true],
+            [new BackendError('ox', 'restore', 'no reply in 30000ms'), true],
+        ];
+        for (const [err, there] of answers) {
+            const ask = vi.spyOn(store.api.wire.ox, 'restore').mockRejectedValueOnce(err);
+            expect(await backedUp(store, ANN), String((err as BackendError).code || (err as Error).message)).toBe(there);
+            // Zeros are in no code libtacky makes: this can open nothing.
+            expect(ask.mock.calls[0]![0]).toEqual({ acc: ANN, code: '0000-0000-0000-0000-0000-0000' });
+            ask.mockRestore();
+        }
+        const { store: bare, q } = await own(({ backend }) => backend.notify('mock', 'pgpElsewhere', {}));
+        vi.spyOn(bare.ui, 'prompt').mockResolvedValue(null);
+        q('.openpgp-enabled')!.click();
+        await until(() => q('.fresh') && !q<HTMLButtonElement>('.fresh')!.disabled);
+        vi.spyOn(bare.api.wire.ox, 'restore').mockRejectedValueOnce(new BackendError('ox', 'restore', 'x', 'OX NO_BACKUP'));
+        const said = vi.spyOn(bare.ui, 'confirm').mockResolvedValue(false);
+        q('.fresh')!.click();
+        await until(() => said.mock.calls.length);
+        expect(said.mock.calls[0]![0]).toMatchObject({ text: 'Older OpenPGP messages stay unreadable on this device.' });
     });
 
     it('a key already here makes no new code by itself: that would end the one in the drawer', async () => {
