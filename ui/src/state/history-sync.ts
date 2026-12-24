@@ -1,6 +1,8 @@
 import { t } from '../i18n/index.js';
 import type { HistoryDevice, HistoryStatus } from '../protocol/generated/api.js';
 import { onStoreOpen, type Store } from './store.js';
+import { localJson, localSetJson } from './local.js';
+import { OUTDATED_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
@@ -25,6 +27,12 @@ export type HistoryLine =
     | { kind: 'waiting'; device: number; label: string }
     | { kind: 'fetching'; done: number; total: number }
     | { kind: 'current' };
+
+/** Another device of the account, on an old version. */
+export interface OutdatedDevice {
+    device: number;
+    label: string;
+}
 
 /** A device as a person knows it: the name it gave itself, else its number. */
 export function historyDeviceName(label: string, device: number): string {
@@ -84,10 +92,11 @@ export class HistorySync extends Observable {
             this.#again(acc(a));
         });
         backend.on('history', 'Waiting', (a) => this.#again(acc(a)));
-        // Told once per device, until it is updated: it shares neither history nor trust with this one.
-        backend.on('history', 'DeviceOutdated', (a) =>
-            store.ui.toast(t('{device} runs an old version. Update it.', { device: historyDeviceName(String(a.label ?? ''), Number(a.device ?? 0)) }), 8000),
-        );
+        backend.on('history', 'DeviceOutdated', (a) => {
+            const device = Number(a.device ?? 0);
+            if (!acc(a) || !device) return;
+            this.#keepOutdated(acc(a), [...this.outdated(acc(a)).filter((d) => d.device !== device), { device, label: String(a.label ?? '') }]);
+        });
         backend.on('history', 'Received', (a) => this.#again(acc(a)));
         // A device of ours verified (by hand or by a QR link) changes who is asked.
         backend.on('omemo', 'TrustChanged', (a) => {
@@ -194,6 +203,32 @@ export class HistorySync extends Observable {
         const p = this.#progress.get(acc);
         if (st.pulling || p) return { kind: 'fetching', done: p?.done ?? 0, total: p?.total ?? 0 };
         return { kind: 'current' };
+    }
+
+    // -- a device on an old version -------------------------------------------
+
+    /**
+     * The account's devices on a version not supported beside this one
+     * (`history <DeviceOutdated>`: no mutes, pins, trust or keys pass
+     * between them). libtacky tells of each once, over restarts too, and
+     * not when it was updated: kept here until the user puts the line away.
+     */
+    outdated(acc: string): OutdatedDevice[] {
+        const all = localJson(OUTDATED_KEY) as Record<string, unknown> | null;
+        const list = all && typeof all === 'object' ? all[acc] : null;
+        if (!Array.isArray(list)) return [];
+        return list.filter((d): d is OutdatedDevice => typeof d?.device === 'number' && typeof d.label === 'string');
+    }
+
+    /** The user put the line about `device` away. */
+    dismissOutdated(acc: string, device: number): void {
+        this.#keepOutdated(acc, this.outdated(acc).filter((d) => d.device !== device));
+    }
+
+    #keepOutdated(acc: string, list: OutdatedDevice[]): void {
+        const { [acc]: _was, ...rest } = (localJson(OUTDATED_KEY) ?? {}) as Record<string, unknown>;
+        localSetJson(OUTDATED_KEY, list.length ? { ...rest, [acc]: list } : rest);
+        this.changed();
     }
 
     // -- a chat --------------------------------------------------------------

@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
+import { render } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { HistorySync, historyDeviceName, shortFingerprint } from '../src/state/history-sync.js';
+import { forgetLocal } from '../src/state/local-keys.js';
+import { historyRows } from '../src/views/account-fields.js';
 import type { Store } from '../src/state/store.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
@@ -47,6 +50,7 @@ async function answer(transport: FakeTransport, st: Record<string, unknown>, dev
 
 afterEach(() => {
     document.body.replaceChildren();
+    localStorage.clear();
 });
 
 describe('HistorySync, the switch', () => {
@@ -193,12 +197,33 @@ describe('HistorySync, a chat with unreadable messages', () => {
 });
 
 describe('HistorySync, a device on an old version', () => {
-    it('is said in one line, by its name or its number', async () => {
-        const { transport, store } = await world();
+    const outdated = (transport: FakeTransport, device: number, label: string) =>
+        transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device, jid: `${ACCOUNT}/x`, label });
+
+    it('is one line by its name or number, no popup, there after a restart, until put away or the account goes', async () => {
+        const { transport, store, sync } = await world();
         const toast = vi.fn();
         (store as unknown as { ui: unknown }).ui = { toast };
-        transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device: 4242, jid: `${ACCOUNT}/laptop`, label: 'Laptop' });
-        transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device: 77, jid: `${ACCOUNT}/x`, label: '' });
-        expect(toast.mock.calls.map(([w]) => w)).toEqual(['Laptop runs an old version. Update it.', 'Device 77 runs an old version. Update it.']);
+        sync.set(ACCOUNT, true);
+        sync.line(ACCOUNT);
+        await answer(transport, status());
+        const draw = (s: Store) => {
+            const box = document.createElement('div');
+            render(historyRows(s, ACCOUNT), box);
+            return { lines: [...box.querySelectorAll('.history-outdated .title')].map((x) => x.textContent!.trim()), current: !!box.querySelector('.history-line.current'), box };
+        };
+        expect(draw(store)).toMatchObject({ lines: [], current: true });
+        outdated(transport, 4242, 'Laptop');
+        outdated(transport, 4242, 'Laptop');
+        outdated(transport, 77, '');
+        const said = ['Laptop runs an old version. Update it.', 'Device 77 runs an old version. Update it.'];
+        expect(draw(store)).toMatchObject({ lines: said, current: false });
+        expect(toast).not.toHaveBeenCalled();
+        const again = await world();
+        expect(again.sync.outdated(ACCOUNT).map((d) => d.device)).toEqual([4242, 77]);
+        draw(store).box.querySelector<HTMLButtonElement>('.history-outdated')!.click();
+        expect(draw(store).lines).toEqual([said[1]]);
+        forgetLocal(ACCOUNT);
+        expect(draw(store)).toMatchObject({ lines: [], current: true });
     });
 });

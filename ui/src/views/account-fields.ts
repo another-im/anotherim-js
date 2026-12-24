@@ -4,7 +4,7 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { historySync, type HistoryLine } from '../state/history-sync.js';
+import { historyDeviceName, historySync, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -903,8 +903,17 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
     const sync = historySync(store);
     const on = sync.on(acc);
     if (on === null) return [];
+    const old = sync.outdated(acc);
     const line = on ? sync.line(acc) : null;
     return [
+        ...old.map((d) =>
+            actionRow({
+                title: t('{device} runs an old version. Update it.', { device: historyDeviceName(d.label, d.device) }),
+                cls: 'history-outdated',
+                trailing: { button: t('Dismiss') },
+                onClick: () => sync.dismissOutdated(acc, d.device),
+            }),
+        ),
         toggleRow({
             title: t('Share history between my devices'),
             subtitle: t('Only with devices you verified'),
@@ -912,7 +921,8 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
             cls: 'history-switch',
             onChange: (yes) => sync.set(acc, yes),
         }),
-        ...(line ? [historyLine(store, acc, line)] : []),
+        // Not "Up to date" under a device that passes nothing on.
+        ...(line && !(old.length && line.kind === 'current') ? [historyLine(store, acc, line)] : []),
     ];
 }
 
