@@ -95,6 +95,7 @@ export class AimOpenpgpOwn extends LitElement {
         super.connectedCallback();
         // Tells of OpenPGP's changes too.
         this.#off = mailChats(this.store).subscribe(() => this.rev++);
+        mailChats(this.store).retry(this.acc);
         if (this.setup) void this.#begin();
     }
 
@@ -130,7 +131,7 @@ export class AimOpenpgpOwn extends LitElement {
                       onChange: (v) => this.#set('chatmail', v),
                   })
                 : nothing}
-            ${mail.on(acc) && mail.gateway(acc) === '' ? noteRow(t("Your server can't reach Delta Chat."), { cls: 'no-gateway', error: true }) : nothing}
+            ${mail.unreachable(acc) ? noteRow(t("Your server can't reach Delta Chat."), { cls: 'no-gateway', error: true }) : nothing}
             ${mail.on(acc) ? noteRow(t('An older app of yours may still write to them unencrypted.'), { cls: 'older-apps' }) : nothing}
             ${pgp.keyed(acc) ? this.#key() : nothing}`;
     }

@@ -4,7 +4,7 @@ import { MAIL_BOB, MAIL_DORA, MAIL_ERIN, MAIL_ERIN_CODE, MAIL_ERIN_FPR, MAIL_GAT
 import { BackendError } from '../src/protocol/backend.js';
 import { noticeWords, type ChatEntry } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
-import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite } from '../src/state/chatmail.js';
+import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite, settleForTest } from '../src/state/chatmail.js';
 import { classify } from '../src/state/deep-link.js';
 import { authorOf } from '../src/state/authors.js';
 import { drafts } from '../src/state/drafts.js';
@@ -79,6 +79,76 @@ describe('whose a chat is', () => {
         expect(omemoChats(store).get(ANN, MAIL_BOB)).toMatchObject({ known: true, enabled: true, reason: 'chatmail' });
         expect(omemoRooms(store).get(ANN, ROOM)).toMatchObject({ known: true, enabled: true, reasons: ['chatmail'] });
         expect(omemoRooms(store).gatewayOf(ANN, ROOM)).toBeNull();
+    });
+});
+
+describe('a contact nothing has said to be Delta Chat’s yet', () => {
+    const KIM = `kim\\40example.org@${MAIL_GATEWAY_2}`;
+    beforeEach(() => settleForTest(60));
+    afterEach(() => settleForTest());
+    const note = () => new File(['for Kim alone'], 'kim.txt', { type: 'text/plain' });
+
+    async function early() {
+        const w = await world();
+        // The gateway is not found yet, as in a new browser profile's first seconds.
+        w.backend.notify('mock', 'mailSettling', { on: true });
+        w.turn('chatmail_enabled', true);
+        await w.store.api.wire.ox.ensure({ acc: ANN });
+        await until(() => mailChats(w.store).on(ANN));
+        await w.store.openChat(KIM);
+        w.transport.sent = [];
+        return { ...w, m: mailChats(w.store) };
+    }
+
+    it('its file waits, nothing goes up in the clear, and it leaves by libtacky once the gateway is known', async () => {
+        const { store, transport, backend, m } = await early();
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        store.sendFile([note()]);
+        await settle(90);
+        expect([transport.calls('message', 'upload_slot'), transport.calls('message', 'send_file')]).toEqual([[], []]);
+        backend.notify('mock', 'mailSettling', { on: false });
+        await until(() => transport.calls('message', 'send_file').length);
+        expect(transport.calls('message', 'send_file')[0]).toMatchObject({ chat: KIM, name: 'kim.txt' });
+        expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
+    it('a contact that is no gateway’s after all gets the file as anybody does; an ordinary address waits for nothing', async () => {
+        const { store, transport, backend, m } = await early();
+        backend.notify('mock', 'mailSettling', { on: false });
+        const other = 'lee\\40example.org@sms.another.im';
+        expect(m.undecided(ANN, 'pavel@another.im')).toBe(false);
+        expect(await m.decided(ANN, other)).toBe('none');
+        expect(m.undecided(ANN, other)).toBe(false);
+        await store.openChat(other);
+        store.sendFile([note()]);
+        await until(() => transport.calls('message', 'upload_slot').length);
+    });
+
+    it('"Your server can\'t reach Delta Chat" is said once it was asked long enough, never while it is only not found yet', async () => {
+        const { store, backend, m, transport } = await early();
+        const el = await mount('aim-openpgp-own', { store, acc: ANN });
+        const said = () => !!el.shadowRoot!.querySelector('.no-gateway');
+        await until(() => transport.calls('chatmail', 'status').length >= 2);
+        expect(said()).toBe(false);
+        await until(() => said());
+        expect(transport.calls('chatmail', 'status').length).toBeGreaterThanOrEqual(6);
+        // Opened again, it is asked again: the server may have one by now.
+        backend.notify('mock', 'mailSettling', { on: false });
+        el.remove();
+        const again = await mount('aim-openpgp-own', { store, acc: ANN });
+        await until(() => m.gateway(ANN));
+        await settle();
+        expect(again.shadowRoot!.querySelector('.no-gateway')).toBeNull();
+    });
+
+    it('every gateway is kept on this device: the next start knows a contact of the second one at once, off or on', async () => {
+        const first = await mail();
+        await until(() => first.m.carries(ANN, KIM));
+        await first.backend.stop();
+        const next = await world();
+        expect(mailChats(next.store).carries(ANN, KIM)).toBe(true);
+        expect(mailChats(next.store).carries(ANN, MAIL_DORA)).toBe(true);
     });
 });
 

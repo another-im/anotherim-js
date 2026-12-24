@@ -177,6 +177,11 @@ export class OpenPgp extends Observable {
         );
     }
 
+    /** Whether the library has said what it carries: until then a module may be there. */
+    get told(): boolean {
+        return this.#built !== null;
+    }
+
     /** Whether the library carries the module at all; false until it has said. */
     built(module: KeyedModule): boolean {
         this.#askBuild();
