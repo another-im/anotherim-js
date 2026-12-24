@@ -8,7 +8,7 @@ import { copyText, drafts, dropEdit } from '../state/drafts.js';
 import { forwardProps } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
-import { reason } from '../state/reason.js';
+import { reactionReason, reason } from '../state/reason.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { REACTION_EXTRAS, reactionExtras, rememberReaction, sameEmoji } from '../state/emoji-recents.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
@@ -203,7 +203,7 @@ export function react(store: Store, acc: string, chat: string, key: MsgKey, emoj
 
 function sendReaction(store: Store, acc: string, chat: string, key: MsgKey, emoji: string): void {
     store.api.messageReact(acc, chat, key, emoji).catch((err: unknown) => {
-        store.ui.toast(t('Reaction not sent: {reason}', { reason: reason(err) }));
+        store.ui.toast(t('Reaction not sent: {reason}', { reason: reactionReason(err) }), 5000);
     });
 }
 

@@ -210,6 +210,62 @@ describe('a room level written to its bookmark', () => {
     });
 });
 
+// libtacky 1.5.0-beta2: a mute of a room with no level of its own leaves none
+// behind, and the room follows its bookmark, where this app wrote the mute.
+describe('a mute over a room with no level of its own', () => {
+    /** What was asked, in order, of the room's level and its bookmark. */
+    const asked = (t: FakeTransport) => t.sent.filter((f) => ['chats', 'notify', 'bookmarks'].includes(f[0] as string) && f[1] !== 'get').map((f) => `${f[0]}.${f[1]}`);
+
+    async function read(row: ChatEntry, over: Record<string, unknown> = {}) {
+        const s = await seeded([row]);
+        s.mirror.watch();
+        s.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await rows(s.transport, [bookmark(over)]);
+        s.transport.sent = [];
+        return s;
+    }
+
+    it.each([
+        ['on mentions only', { muted: 1, muted_until: '', notify: 'mentions' }, { muted: '1', mentions: true, until: '' }],
+        ['on every message', { muted: 0, notify: 'all' }, { muted: '0', quiet: false }],
+        ['quiet', { muted: 0, notify: 'all', quiet: true }, { muted: '0', quiet: true }],
+    ] as const)('first makes the level it is on its own (%s), then writes the bookmark, then mutes', async (_what, over, set) => {
+        const { transport, store } = await read(everyRoom(over as Partial<ChatEntry>));
+        mutes(store).mute(ACC, `${ROOM}?join`, 3600);
+        expect(asked(transport)).toEqual(['notify.set', 'bookmarks.set_notification', 'chats.mute']);
+        expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: `${ROOM}?join`, ...set });
+        expect(levels(transport)).toEqual([[ROOM, 'never']]);
+    });
+
+    it('keeps the level under a mute that stands, and makes none for a room with no bookmark', async () => {
+        const kept = await read(everyRoom({ muted: 1, muted_until: 'never', notify: 'mentions' }));
+        mutes(kept.store).mute(ACC, `${ROOM}?join`, 'never');
+        expect(asked(kept.transport)).toEqual(['bookmarks.set_notification', 'chats.mute']);
+        const none = await read(chat({ jid: `${BARE}?join`, groupchat: true, notify: 'all', muted: 0 }));
+        mutes(none.store).mute(ACC, `${BARE}?join`, 'never');
+        expect(asked(none.transport)).toEqual(['chats.mute']);
+    });
+
+    it('the bookmark goes first for every other level too', async () => {
+        const { transport, store } = await read(everyRoom());
+        mutes(store).mentionsOnly(ACC, `${ROOM}?join`);
+        mutes(store).everyMessage(ACC, `${ROOM}?join`);
+        mutes(store).quiet(ACC, `${ROOM}?join`);
+        expect(asked(transport)).toEqual(['bookmarks.set_notification', 'notify.set', 'bookmarks.set_notification', 'notify.set', 'bookmarks.set_notification', 'notify.set']);
+    });
+
+    it('Unmute brings back a room its bookmark alone holds silent', async () => {
+        const { transport, store } = await read(everyRoom({ muted: 1, muted_until: 'never', notify: 'none' }), { notification: 'never' });
+        mutes(store).unmute(ACC, `${ROOM}?join`);
+        transport.answer('notify', 'get', { muted: 1, mentions: 0, quiet: 0, source: 'bookmark' } as never);
+        await flush();
+        expect(asked(transport)).toEqual(['chats.unmute', 'bookmarks.set_notification', 'notify.set']);
+        expect(levels(transport)).toEqual([[ROOM, 'on-mention']]);
+        expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: `${ROOM}?join`, muted: '1', mentions: true, until: '' });
+    });
+});
+
 describe('an end kept on this device', () => {
     it('that passed while the app was closed is written once the account connects', async () => {
         localStorage.setItem('anotherim.room-level-ends', JSON.stringify({ [`${ACC}\u001f${ROOM}`]: { at: Date.now() - 60_000, back: 'on-mention' } }));
@@ -354,6 +410,7 @@ describe('another client’s change read back', () => {
         const { transport, store } = await watching([everyRoom()]);
         mutes(store).mute(ACC, `${ROOM}?join`, 3600);
         await flush();
+        transport.sent = [];
         expect(localStorage.getItem('anotherim.room-level-ends')).toContain(ROOM);
         transport.event('chatlist', 'Item', {
             acc: ACC,

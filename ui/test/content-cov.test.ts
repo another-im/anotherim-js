@@ -44,6 +44,14 @@ describe('a card tapped', () => {
         expect(store.ui.state.toast).toBe('Could not vote: poll is closed');
     });
 
+    // libtacky 1.5: a vote is a reaction, sealed in an encrypted chat, and nobody could be reached.
+    it('a vote that could not be encrypted says why once', async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        autoAnswer(transport, { 'polls.vote': new Error('the reaction was not sent: no usable recipients for pavel: none of its devices is trusted') });
+        await cardAction(store, ACC, PAVEL, pollRow('p1'), { action: 'vote', choices: [1] });
+        expect(store.ui.state.toast).toBe('Could not vote: no usable recipients for pavel: none of its devices is trusted');
+    });
+
     it('closing a poll asks first; declined, nothing is sent; confirmed, it is closed or the refusal said', async () => {
         const { store, transport } = await seededStore({ [ACC]: [] });
         const declined = cardAction(store, ACC, PAVEL, pollRow('p1'), { action: 'close-poll' });

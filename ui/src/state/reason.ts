@@ -91,3 +91,13 @@ export function reasonWords(text: string): string {
 export function reason(err: unknown): string {
     return reasonWords(rawReason(err));
 }
+
+/**
+ * Why a reaction, or a poll's vote (one too), was refused, for a line that
+ * already says it was not sent: without libtacky's own "the reaction was not
+ * sent: " in front (1.5's {MESSAGE REACTION ENCRYPT}). Our set on the message
+ * goes back by libtacky's own `message <Reactions>`.
+ */
+export function reactionReason(err: unknown): string {
+    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''));
+}
