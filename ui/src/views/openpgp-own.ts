@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { mailChats } from '../state/chatmail.js';
 import { sealedKeys } from '../state/key-list.js';
 import { keyRefusal, openPgp, type KeyedModule } from '../state/openpgp.js';
-import { applyScreenProtect, screenProtected } from '../state/screen-protect.js';
+import { holdSecure } from '../state/screen-protect.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -87,14 +87,20 @@ export class AimOpenpgpOwn extends LitElement {
     @state() private code = '';
     @state() private error = '';
     @state() private busy = false;
+    /** libtacky refused to make a key since another device has one: `ox status` may still say none (the server lists no key here yet). */
+    @state() private away = false;
+
     @state() private rev = 0;
 
     #off: (() => void) | undefined;
+    /** The window protected from screenshots while the code is on it. */
+    #secure: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         // Tells of OpenPGP's changes too.
         this.#off = mailChats(this.store).subscribe(() => this.rev++);
+        mailChats(this.store).retry(this.acc);
         if (this.setup) void this.#begin();
     }
 
@@ -130,7 +136,7 @@ export class AimOpenpgpOwn extends LitElement {
                       onChange: (v) => this.#set('chatmail', v),
                   })
                 : nothing}
-            ${mail.on(acc) && mail.gateway(acc) === '' ? noteRow(t("Your server can't reach Delta Chat."), { cls: 'no-gateway', error: true }) : nothing}
+            ${mail.unreachable(acc) ? noteRow(t("Your server can't reach Delta Chat."), { cls: 'no-gateway', error: true }) : nothing}
             ${mail.on(acc) ? noteRow(t('An older app of yours may still write to them unencrypted.'), { cls: 'older-apps' }) : nothing}
             ${pgp.keyed(acc) ? this.#key() : nothing}`;
     }
@@ -140,16 +146,17 @@ export class AimOpenpgpOwn extends LitElement {
         const s = openPgp(store).status(acc);
         if (this.code) return this.#code();
         const here = s?.state === 'ready' || s?.state === 'unpublished';
+        const elsewhere = !here && (s?.state === 'elsewhere' || this.away);
         return html`${s
                 ? here
                     ? html`<aim-trust-list class="pgp" .store=${store} .acc=${acc} .jid=${acc} .list=${sealedKeys(store, acc, acc)} own headed .ownControls=${false}></aim-trust-list>`
-                    : html`<p class="what no-key">${s.state === 'elsewhere' ? t('Your OpenPGP key is on another device.') : t('No OpenPGP key yet.')}</p>`
+                    : html`<p class="what no-key">${elsewhere ? t('Your OpenPGP key is on another device.') : t('No OpenPGP key yet.')}</p>`
                 : nothing}
             ${this.error ? noteRow(this.error, { cls: 'pgp-error', error: true }) : nothing}
             <div class="buttons">
                 ${here
                     ? html`<button type="button" class="btn btn--quiet backup" ?disabled=${this.busy} @click=${() => void this.#askNewCode()}>${t('Backup code…')}</button>`
-                    : s?.state === 'elsewhere'
+                    : elsewhere
                       ? html`<button type="button" class="btn btn--quiet fresh" ?disabled=${this.busy} @click=${() => void this.#fresh()}>${t('Make a new key…')}</button>
                             <button type="button" class="btn enter-code" ?disabled=${this.busy} @click=${() => void this.#restore()}>${t('Enter the backup code…')}</button>`
                       : s && !this.busy
@@ -159,10 +166,10 @@ export class AimOpenpgpOwn extends LitElement {
     }
 
     #code() {
-        return html`<p class="what">${t('This code opens all your OpenPGP messages, old ones too. Keep it safe.')}</p>
+        return html`<p class="what">${t('Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.')}</p>
             <p class="code" aria-label=${t('Backup code')}>${this.code.split('-').map((g) => html`<span>${g}</span> `)}</p>
             <div class="buttons">
-                <button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(this.code)}>${t('Copy')}</button>
+                <button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copySecret(this.code)}>${t('Copy')}</button>
                 <button type="button" class="btn btn--quiet save" @click=${() => void this.#save()}>${t('Save')}</button>
                 <button type="button" class="btn saved" @click=${() => this.#forgetCode()}>${t('I have saved it')}</button>
             </div>`;
@@ -197,21 +204,27 @@ export class AimOpenpgpOwn extends LitElement {
         } finally {
             this.busy = false;
         }
+        this.away = elsewhere;
         if (elsewhere && this.isConnected) void this.#restore();
     }
 
     async #newCode(): Promise<void> {
         const code = await openPgp(this.store).backup(this.acc);
-        // Turned off or closed meanwhile: nobody to show it to.
-        if (!this.isConnected || !openPgp(this.store).keyed(this.acc)) return;
-        applyScreenProtect(true);
+        if (!openPgp(this.store).keyed(this.acc)) return;
+        if (!this.isConnected) {
+            // The window closed meanwhile: the server's backup opens with a code nobody saw.
+            this.store.ui.toast(t('Your new backup code was not shown. Make another in My keys.'), 8000);
+            return;
+        }
+        this.#secure ??= holdSecure();
         this.code = code;
     }
 
     #forgetCode(): void {
         if (!this.code) return;
         this.code = '';
-        applyScreenProtect(screenProtected(this.store));
+        this.#secure?.();
+        this.#secure = undefined;
     }
 
     async #askNewCode(): Promise<void> {

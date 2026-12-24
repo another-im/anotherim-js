@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatmailContact, ChatmailInvite } from '../protocol/generated/api.js';
-import { roomOf, sameChat } from '../protocol/model.js';
+import { roomOf, sameChat, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { domainOf, unescapeNode } from '../protocol/jid.js';
@@ -31,6 +31,11 @@ const GATEWAYS = 'aim.chatmail.gateway';
 /** How often, and how far apart, a send waits for the gateway to be known after sign-in. */
 const SETTLE_TRIES = 6;
 export const SETTLE_MS = 2000;
+let settleMs = SETTLE_MS;
+/** The tests' shorter wait; none puts it back. */
+export function settleForTest(ms = SETTLE_MS): void {
+    settleMs = ms;
+}
 
 /** Where an exchange of an invite stands. */
 export interface MailJoin {
@@ -91,7 +96,7 @@ export function parseMailInvite(text: string): MailInvite | null {
 export class MailChats extends Observable {
     #store: Store;
     #gateway = new Map<string, string>();
-    /** Every gateway known this session, the account's own among them: another serves its own contacts only. */
+    /** Every gateway known, the account's own first: another serves its own contacts only. */
     #gateways = new Map<string, readonly string[]>();
     #asked = new Set<string>();
     #contacts = new Map<string, ChatmailContact>();
@@ -104,10 +109,15 @@ export class MailChats extends Observable {
         super();
         this.#store = store;
         const held = (localJson(GATEWAYS) ?? {}) as Record<string, unknown>;
-        for (const [acc, d] of Object.entries(held)) if (typeof d === 'string' && d) this.#gateway.set(acc, d);
+        for (const [acc, d] of Object.entries(held)) {
+            if (typeof d !== 'string' || !d) continue;
+            const all = d.split(' ');
+            this.#gateway.set(acc, all[0]!);
+            this.#gateways.set(acc, all);
+        }
         openPgp(store).subscribe(() => this.changed());
         onAccountRemoved(store.backend, (acc) => {
-            if (!dropAccount(acc, this.#gateway, this.#gateways, this.#asked, this.#contacts, this.#askedContacts, this.#offers, this.#joins, this.#invites)) return;
+            if (!dropAccount(acc, this.#gateway, this.#gateways, this.#empty, this.#none, this.#asked, this.#contacts, this.#askedContacts, this.#offers, this.#joins, this.#invites)) return;
             this.#keepGateways();
             this.changed();
         });
@@ -154,13 +164,14 @@ export class MailChats extends Observable {
             store.ui.toast(kind === 'retraction' ? t('Message not deleted: {reason}', why) : kind === 'reaction' ? t('Reaction not sent: {reason}', why) : t('Edit not sent: {reason}', why));
         });
         store.onConnected((acc) => {
-            for (const s of [this.#asked, this.#askedContacts]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
+            this.#empty.delete(acc);
+            for (const s of [this.#asked, this.#askedContacts, this.#none]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
             this.changed();
         });
     }
 
     #keepGateways(): void {
-        localSetJson(GATEWAYS, Object.fromEntries(this.#gateway));
+        localSetJson(GATEWAYS, Object.fromEntries([...this.#gateways].filter(([, all]) => all.length).map(([acc, all]) => [acc, all.join(' ')])));
     }
 
     /** The account has Delta Chat on, in a build that has it. */
@@ -174,29 +185,113 @@ export class MailChats extends Observable {
         return [prefer, activeAccount, ...accounts].find((a) => a && this.on(a)) ?? '';
     }
 
+    /** `chatmail status` read and kept; whether it was answered. */
+    async #ask(acc: string): Promise<boolean> {
+        try {
+            const s = await this.#store.api.wire.chatmail.status({ acc });
+            const d = wireStr(s?.gateway).toLowerCase();
+            // Not found yet this session: the ones known before still name their chats.
+            const own = d || this.#gateway.get(acc) || '';
+            const all = [...new Set([own, ...(s?.gateways ?? []).map((g) => g.toLowerCase()), ...(this.#gateways.get(acc) ?? [])])].filter(Boolean);
+            this.#gateway.set(acc, own);
+            this.#gateways.set(acc, all);
+            if (all.length) this.#keepGateways();
+            if (own) this.#empty.delete(acc);
+            this.changed();
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    /** How often each account's gateway was asked for and none was named; SETTLE_TRIES of them is an answer. */
+    #empty = new Map<string, number>();
+
     /** The account's gateway: "" while none is known, null before libtacky was asked. */
     gateway(acc: string): string | null {
         if (this.on(acc) && !this.#asked.has(acc)) {
             this.#asked.add(acc);
-            this.#store.api.wire.chatmail.status({ acc }).then(
-                (s) => {
-                    const d = wireStr(s?.gateway).toLowerCase();
-                    this.#gateways.set(acc, (s?.gateways ?? []).map((g) => g.toLowerCase()));
-                    // Not found yet this session: the one known before still names its chats.
-                    if (d || !this.#gateway.has(acc)) this.#gateway.set(acc, d);
-                    if (d) this.#keepGateways();
-                    this.changed();
-                },
-                () => undefined,
-            );
+            void this.#ask(acc).then((answered) => {
+                if (this.#gateway.get(acc) || !this.#asked.has(acc)) return;
+                // libtacky finds it a moment after sign-in: asked again, a few times.
+                const n = (this.#empty.get(acc) ?? 0) + (answered && this.#online(acc) ? 1 : 0);
+                this.#empty.set(acc, n);
+                if (n >= SETTLE_TRIES) return this.changed();
+                setTimeout(() => {
+                    if (!this.#gateway.get(acc) && this.on(acc)) this.recheck(acc), this.gateway(acc);
+                }, settleMs);
+            });
         }
         return this.#gateway.get(acc) ?? null;
+    }
+
+    #online(acc: string): boolean {
+        return this.#store.state.connState[acc] === 'connected';
+    }
+
+    /** The server has no gateway: asked for long enough while connected, not merely not found yet. */
+    unreachable(acc: string): boolean {
+        return this.on(acc) && !this.gateway(acc) && (this.#empty.get(acc) ?? 0) >= SETTLE_TRIES;
+    }
+
+    /** My keys opened again on a server that named none: it may have one by now. */
+    retry(acc: string): void {
+        if (!this.unreachable(acc)) return;
+        this.#empty.delete(acc);
+        this.recheck(acc);
     }
 
     /** Asked again: the server's list may have come since. */
     recheck(acc: string): void {
         this.#asked.delete(acc);
         this.changed();
+    }
+
+    /** Domains asked about for long enough that are no gateway's, this session. */
+    #none = new Set<string>();
+    #probes = new Map<string, Promise<'mail' | 'none' | 'unknown'>>();
+
+    /**
+     * Whether the chat may be Delta Chat's with nothing having said so yet: a
+     * mail address in the local part, no `carrier` on its row, a domain not
+     * known for a gateway nor for none, and Delta Chat on, or not known to be
+     * off. Nothing goes in the clear there meanwhile (state/store.ts).
+     */
+    undecided(acc: string, jid: string): boolean {
+        const bare = jid.split('/')[0] ?? '';
+        if (!acc || jid.endsWith('?join') || !/\\40/.test(bare.slice(0, Math.max(0, bare.lastIndexOf('@'))))) return false;
+        const pgp = openPgp(this.#store);
+        if (pgp.told && !pgp.built('chatmail')) return false;
+        if (pgp.told && pgp.switchesKnown(acc) && !this.on(acc)) return false;
+        return !this.carries(acc, jid) && !this.#none.has(accChatKey(acc, domainOf(bare).toLowerCase()));
+    }
+
+    /** What the chat is, waited for: `unknown` when nothing answered in SETTLE_TRIES. */
+    decided(acc: string, jid: string): Promise<'mail' | 'none' | 'unknown'> {
+        if (!this.undecided(acc, jid)) return Promise.resolve(this.carries(acc, jid) ? 'mail' : 'none');
+        const k = accChatKey(acc, domainOf(jid.split('/')[0] ?? '').toLowerCase());
+        let p = this.#probes.get(k);
+        if (!p) {
+            p = this.#probe(acc, jid, k).finally(() => this.#probes.delete(k));
+            this.#probes.set(k, p);
+        }
+        return p;
+    }
+
+    async #probe(acc: string, jid: string, k: string): Promise<'mail' | 'none' | 'unknown'> {
+        for (let tries = 1; ; tries++) {
+            // Naming the contact is what has libtacky ask the domain.
+            await this.#store.api.wire.chatmail.contact({ acc, jid }).catch(() => undefined);
+            const answered = await this.#ask(acc);
+            if (!this.undecided(acc, jid)) return this.carries(acc, jid) ? 'mail' : 'none';
+            if (tries >= SETTLE_TRIES) {
+                if (!answered || !this.#online(acc)) return 'unknown';
+                this.#none.add(k);
+                this.changed();
+                return 'none';
+            }
+            await new Promise((r) => setTimeout(r, settleMs));
+        }
     }
 
     /**
@@ -212,7 +307,7 @@ export class MailChats extends Observable {
         if (row?.carrier) return row.carrier === 'chatmail';
         const d = this.gateway(acc);
         const at = domainOf(bare).toLowerCase();
-        return !!d && (at === d || (this.#gateways.get(acc)?.includes(at) ?? false));
+        return at === d || (this.#gateways.get(acc)?.includes(at) ?? false);
     }
 
     /** The chat is carried, and can be written to: the module is on. */
@@ -257,6 +352,14 @@ export class MailChats extends Observable {
         this.changed();
     }
 
+    /** The exchange an invite used here began: its contact's, or for a group's the inviter's that names the group. */
+    begun(acc: string, joined: string): MailJoin | null {
+        const own = this.joining(acc, joined);
+        if (own) return own;
+        const j = this.newest(acc, 'joiner');
+        return j?.group ? j : null;
+    }
+
     /** The exchange with a contact that is not over, or just ended. */
     joining(acc: string, jid: string): MailJoin | null {
         return this.#joins.get(accChatKey(acc, jid)) ?? null;
@@ -284,24 +387,42 @@ export class MailChats extends Observable {
         return jid;
     }
 
+    /** The last text on its way into each chat: the next one goes after it, so a retry does not turn them round. */
+    #line = new Map<string, Promise<void>>();
+
     /**
      * A text sent into a Delta Chat chat. libtacky refuses it before it has a
      * row, so nothing in the chat would say so: while the gateway has not
      * answered yet (a moment after sign-in) it is tried again by itself; any
-     * other refusal is told, and the words go back into the empty field.
+     * other refusal is told, and the words go back into the field, before
+     * what was typed meanwhile, with the message they answered.
      */
-    async send(acc: string, jid: string, body: string, go: () => Promise<unknown>): Promise<void> {
+    send(acc: string, jid: string, body: string, go: () => Promise<unknown>, answers?: Message): Promise<void> {
+        const k = accChatKey(acc, jid);
+        const before = this.#line.get(k);
+        const p = (before ? before.then(() => this.#send(acc, jid, body, go, answers)) : this.#send(acc, jid, body, go, answers)).finally(() => {
+            if (this.#line.get(k) === p) this.#line.delete(k);
+        });
+        this.#line.set(k, p);
+        return p;
+    }
+
+    async #send(acc: string, jid: string, body: string, go: () => Promise<unknown>, answers?: Message): Promise<void> {
         for (let tries = 1; ; tries++) {
             try {
                 await go();
                 return;
             } catch (err) {
                 if (isGatewayUnknown(err) && tries < SETTLE_TRIES) {
-                    await new Promise((r) => setTimeout(r, SETTLE_MS));
+                    await new Promise((r) => setTimeout(r, settleMs));
                     continue;
                 }
                 const d = drafts(this.#store);
-                if (!d.get(acc, jid).text) d.setText(acc, jid, body);
+                const now = d.get(acc, jid);
+                if (!now.editing) {
+                    d.setText(acc, jid, now.text.trim() ? `${body}\n${now.text}` : body);
+                    if (answers && !now.reply && !now.forward) d.replyTo(acc, jid, answers);
+                } else d.addWords(acc, jid, body);
                 this.#store.ui.toast(t('Not sent: {reason}', { reason: mailRefusal(err) }), 5000);
                 return;
             }

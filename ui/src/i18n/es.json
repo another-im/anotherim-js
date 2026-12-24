@@ -3878,7 +3878,7 @@
   "Enter the backup code": "Introducir el código de respaldo",
   "Enter the backup code…": "Introducir el código de respaldo…",
   "Exchange invites": "Intercambiar invitaciones",
-  "Exchange invites with them first.": "Primero intercambiad invitaciones.",
+  "Exchange invites with them first.": "Primero intercambia invitaciones.",
   "Exchange invites with {name} to write here.": "Para escribir aquí, intercambia invitaciones con {name}.",
   "Expired": "Caducada",
   "For contacts whose app has it": "Para contactos cuya app lo tenga",
@@ -3907,7 +3907,7 @@
   "There is no backup of the key on the server.": "No hay copia de la clave en el servidor.",
   "This backup is another app's and can't be used here.": "Esta copia es de otra app y aquí no sirve.",
   "This chat uses OpenPGP, which is off.": "Este chat usa OpenPGP, que está desactivado.",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "Este código abre todos tus mensajes OpenPGP, también los antiguos. Guárdalo bien.",
+  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Guarda bien este código: lleva tu clave OpenPGP a un dispositivo nuevo. Allí los mensajes antiguos pueden seguir cerrados.",
   "This invite has another key than the one known so far.": "Esta invitación tiene otra clave distinta de la conocida.",
   "This invite is too new for this app.": "Esta invitación es demasiado nueva para esta app.",
   "This is not an invite.": "Esto no es una invitación.",
@@ -3940,5 +3940,15 @@
   "This invite has another key than the one known so far. Compare it with them first.": "Esta invitación tiene otra clave distinta de la conocida. Compárala antes con esa persona.",
   "Turn on Delta Chat in My keys first.": "Primero activa Delta Chat en Mis claves.",
   "The invite has expired. Ask {name} for a new one.": "La invitación ha caducado. Pide otra a {name}.",
-  "This device already has another OpenPGP key.": "Este dispositivo ya tiene otra clave OpenPGP."
+  "This device already has another OpenPGP key.": "Este dispositivo ya tiene otra clave OpenPGP.",
+  "{n} key of yours to review": {
+    "one": "{n} clave tuya por revisar",
+    "many": "{n} claves tuyas por revisar",
+    "other": "{n} claves tuyas por revisar"
+  },
+  "In the invite: {key}": "En la invitación: {key}",
+  "Known so far: {key}": "Conocida hasta ahora: {key}",
+  "Leave {room}? Only a new invite brings you back.": "¿Salir de {room}? Solo una invitación nueva te trae de vuelta.",
+  "Remove {name} from the group? Everyone in it is told.": "¿Quitar a {name} del grupo? Lo sabrán todos sus miembros.",
+  "Your new backup code was not shown. Make another in My keys.": "Tu nuevo código de respaldo no se mostró. Crea otro en Mis claves."
 }

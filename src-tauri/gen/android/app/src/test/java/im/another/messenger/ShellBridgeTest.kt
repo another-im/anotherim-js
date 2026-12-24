@@ -167,6 +167,14 @@ class ShellBridgeTest {
     assertEquals(0, s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
   }
 
+  @Test fun aSecretIsCopiedAsSensitive() {
+    bridge.copySensitive("ABCD-EFGH")
+    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+    val board = app.getSystemService(android.content.ClipboardManager::class.java)
+    assertEquals("ABCD-EFGH", board.primaryClip!!.getItemAt(0).text.toString())
+    assertTrue(board.primaryClipDescription!!.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+  }
+
   @Test fun aRecordingKeepsTheScreenOn() {
     bridge.keepScreenOn(true)
     assertTrue(s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0)

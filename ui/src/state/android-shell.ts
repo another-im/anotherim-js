@@ -337,6 +337,8 @@ export interface AndroidShell {
     deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
+    /** Copies a secret marked sensitive, so the system's clipboard overlay does not show it (views/openpgp-own.ts). Absent on an older shell. */
+    copySensitive?(text: string): void;
     /** Whether the device has a keyboard that is also a touchpad, the BlackBerry KEY2's (state/keyboard-pad.ts). Absent on an older shell. */
     keyboardPad?(): boolean;
     /** "Ignore keyboard touchpad while typing": the shell drops the pad's motion while typing (KeyboardTouchpad.kt). */

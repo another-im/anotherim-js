@@ -3994,7 +3994,7 @@
   "A new OpenPGP key was added to your account": "К вашей учётной записи добавлен новый ключ OpenPGP",
   "An older app of yours may still write to them unencrypted.": "Ваше старое приложение может писать им без шифрования.",
   "An older code stops working.": "Прежний код перестанет работать.",
-  "Another app or gateway": "Приложение или шлюз",
+  "Another app or gateway": "Другое приложение или шлюз",
   "Backup code": "Резервный код",
   "Backup code…": "Резервный код…",
   "Checking the keys…": "Проверяем ключи…",
@@ -4008,7 +4008,7 @@
   "Exchange invites with them first.": "Сначала обменяйтесь приглашениями.",
   "Exchange invites with {name} to write here.": "Чтобы писать сюда, обменяйтесь приглашениями ({name}).",
   "Expired": "Срок истёк",
-  "For contacts whose app has it": "Для контактов, у которых оно есть",
+  "For contacts whose app has it": "Для контактов, чьё приложение его поддерживает",
   "I have saved it": "Код сохранён",
   "Make a code": "Создать код",
   "Make a key": "Создать ключ",
@@ -4034,7 +4034,7 @@
   "There is no backup of the key on the server.": "На сервере нет резервной копии ключа.",
   "This backup is another app's and can't be used here.": "Эта копия из другого приложения, здесь она не подходит.",
   "This chat uses OpenPGP, which is off.": "Этот чат использует OpenPGP, а он выключен.",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "Этот код открывает все ваши сообщения OpenPGP, и старые тоже. Берегите его.",
+  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Берегите этот код: он переносит ваш ключ OpenPGP на новое устройство. Старые сообщения там могут остаться закрытыми.",
   "This invite has another key than the one known so far.": "Ключ в приглашении не тот, что известен до сих пор.",
   "This invite is too new for this app.": "Это приглашение слишком новое для этой версии.",
   "This is not an invite.": "Это не приглашение.",
@@ -4067,5 +4067,16 @@
   "This invite has another key than the one known so far. Compare it with them first.": "Ключ в приглашении не тот, что известен до сих пор. Сначала сверьте его с собеседником.",
   "Turn on Delta Chat in My keys first.": "Сначала включите Delta Chat в «Моих ключах».",
   "The invite has expired. Ask {name} for a new one.": "Приглашение истекло. Попросите у {name} новое.",
-  "This device already has another OpenPGP key.": "На этом устройстве уже есть другой ключ OpenPGP."
+  "This device already has another OpenPGP key.": "На этом устройстве уже есть другой ключ OpenPGP.",
+  "{n} key of yours to review": {
+    "one": "{n} ваш ключ нужно проверить",
+    "few": "{n} ваших ключа нужно проверить",
+    "many": "{n} ваших ключей нужно проверить",
+    "other": "{n} вашего ключа нужно проверить"
+  },
+  "In the invite: {key}": "В приглашении: {key}",
+  "Known so far: {key}": "Известен до сих пор: {key}",
+  "Leave {room}? Only a new invite brings you back.": "Покинуть {room}? Вернуться можно только по новому приглашению.",
+  "Remove {name} from the group? Everyone in it is told.": "Удалить {name} из группы? Об этом узнают все участники.",
+  "Your new backup code was not shown. Make another in My keys.": "Новый резервный код не был показан. Создайте другой в «Моих ключах»."
 }

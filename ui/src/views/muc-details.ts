@@ -16,6 +16,7 @@ import { omemoRooms, roomOmemoImpossible } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { accountsState } from '../state/accounts.js';
 import { matrixChats } from '../state/matrix.js';
+import { personNameOf } from '../state/person-name.js';
 import { mailChats, mailRefusal } from '../state/chatmail.js';
 import { gatewayLine, matrixRoomLine } from '../state/gateway-chat.js';
 import {
@@ -713,9 +714,18 @@ export class AimMucDetails extends LitElement {
                 label: t('Leave room'),
                 icon: 'logout',
                 separator: true,
-                run: () => void mail.removeMember(this.acc, this.#muc!.room, this.acc).catch((err: unknown) => this.store.ui.toast(mailRefusal(err), 5000)),
+                run: () => void this.#mailOut(this.acc, t('Leave room'), t('Leave {room}? Only a new invite brings you back.', { room: this.#title(this.#muc!) }), t('Leave')),
             },
         ];
+    }
+
+    /** Somebody out of a Delta Chat group, ourselves among them: a mail to every member, so it is asked first. */
+    async #mailOut(jid: string, title: string, text: string, confirm: string): Promise<void> {
+        const room = this.#muc!.room;
+        if (!(await this.store.ui.confirm({ title, text, confirm, danger: true }))) return;
+        await mailChats(this.store)
+            .removeMember(this.acc, room, jid)
+            .catch((err: unknown) => this.store.ui.toast(mailRefusal(err), 5000));
     }
 
     /** What may be done to a member of a Delta Chat group: their chat, or out of the group. */
@@ -740,7 +750,7 @@ export class AimMucDetails extends LitElement {
                     icon: 'personRemove',
                     danger: true,
                     separator: true,
-                    run: () => void mail.removeMember(this.acc, this.#muc!.room, real).catch((err: unknown) => this.store.ui.toast(mailRefusal(err), 5000)),
+                    run: () => void this.#mailOut(real, t('Remove membership'), t('Remove {name} from the group? Everyone in it is told.', { name: personNameOf(this.store, this.acc, real) }), t('Remove')),
                 },
             ],
         });

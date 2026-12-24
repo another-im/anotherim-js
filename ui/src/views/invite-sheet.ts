@@ -127,8 +127,9 @@ export class AimInviteSheet extends LitElement {
         (text) => {
             if (!parseMailInvite(text) && !invitationFromUri(text)) return;
             this.#stopCamera();
+            // Said whose it is, and taken only with Accept, as a pasted one is.
             this.pasted = text;
-            this.#take();
+            this.joinError = '';
         },
         () => this.video,
     );
@@ -265,7 +266,7 @@ export class AimInviteSheet extends LitElement {
     /** Whose the Delta Chat invite in the field is, then how its exchange stands, or why it was refused. */
     #received() {
         const inv = this.pasted ? parseMailInvite(this.pasted) : null;
-        const j = this.joined ? mailChats(this.store).newest(this.acc, 'joiner') : null;
+        const j = this.joined ? mailChats(this.store).begun(this.acc, this.joined) : null;
         return html`${inv && !this.joined ? html`<p class="caption from">${inv.group ? t('The group {group}, from {address}', { group: inv.group, address: inv.addr }) : t('From {name}, {address}', { name: inv.name || inv.addr, address: inv.addr })}</p>` : nothing}
             ${this.joinError ? html`<p class="error join-error" role="alert">${this.joinError}</p>` : nothing} ${j ? this.#step(j) : nothing}`;
     }
@@ -308,6 +309,7 @@ export class AimInviteSheet extends LitElement {
                 const yes = await this.store.ui.confirm({
                     title: t('Accept the new key?'),
                     text: t('This invite has another key than the one known so far. Compare it with them first.'),
+                    list: await this.#bothKeys(code),
                     confirm: t('Accept new key'),
                     danger: true,
                     safeFocus: true,
@@ -317,6 +319,15 @@ export class AimInviteSheet extends LitElement {
         } finally {
             this.joining = false;
         }
+    }
+
+    /** The two keys of a KEY_DIFFERS question, to be read out to the person. */
+    async #bothKeys(code: string): Promise<string[]> {
+        const inv = parseMailInvite(code);
+        const gateway = mailChats(this.store).gateway(this.acc);
+        const known = inv && gateway ? await this.store.api.wire.chatmail.contact({ acc: this.acc, jid: `${inv.addr.replace('@', '\\40')}@${gateway}` }).then((c) => c.fpr.toUpperCase(), () => '') : '';
+        const spaced = (f: string) => f.match(/.{1,8}/g)?.join(' ') ?? f;
+        return [...(inv ? [t('In the invite: {key}', { key: spaced(inv.fpr) })] : []), ...(known ? [t('Known so far: {key}', { key: spaced(known) })] : [])];
     }
 
     async #toggleCamera() {

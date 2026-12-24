@@ -360,6 +360,11 @@ export class AimTrustList extends LitElement {
                 white-space: nowrap;
             }
 
+            /* Not a device's name but what the row is: read whole. */
+            .name .label.whole {
+                white-space: normal;
+            }
+
             .name .id,
             .name .mode,
             .seen {
@@ -825,7 +830,7 @@ export class AimTrustList extends LitElement {
             <span class="shield">${icon(row.label && /phone|android|ios|mobile/i.test(row.label) ? 'smartphone' : glyph, 20)}</span>
             <button type="button" class="key-toggle" aria-expanded=${open ? 'true' : 'false'} @click=${flip}>
                 <span class="name">
-                    <span class="label ${named.name ? '' : 'unnamed'}" title=${named.raw || nothing}>${named.name || t('Unnamed device')}</span>
+                    <span class="label ${named.name ? '' : 'unnamed'} ${d.sealed ? 'whole' : ''}" title=${named.raw || nothing}>${named.name || t('Unnamed device')}</span>
                     <span class="id">#${row.keyId ?? row.device}</span>
                     ${mode ? html`<span class="mode">· ${mode}</span>` : nothing}
                     ${row.megolmDevice ? html`<span class="mode megolm" data-megolm=${row.megolmDevice}>· ${t('Megolm {device}', { device: row.megolmDevice })}</span>` : nothing}

@@ -8,6 +8,7 @@ import { needsReview, omemoDevices, wantsReview } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { roomOf } from '../state/chat-actions.js';
 import { mailChats } from '../state/chatmail.js';
+import { openPgp } from '../state/openpgp.js';
 import { keyList, type KeyList } from '../state/key-list.js';
 import { matrixChats } from '../state/matrix.js';
 import { shield, shieldStyles } from './shield.js';
@@ -197,7 +198,7 @@ export class AimKeyReviewBar extends LitElement {
         // A Delta Chat group: its members' OMEMO keys seal nothing there.
         if (this.room && mailChats(store).carries(this.acc, subject)) return false;
         const keys = this.#keys();
-        return wantsReview(keys.rows) || (!keys.sealed && ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0);
+        return wantsReview(keys.rows) || this.#ours(keys) > 0;
     }
 
     /** What the chat's keys are now: OMEMO's, or an OpenPGP or Delta Chat contact's (state/key-list.ts); a room's are OMEMO's. */
@@ -205,7 +206,15 @@ export class AimKeyReviewBar extends LitElement {
         return this.room ? omemoDevices(this.store, this.acc, this.#subject()) : keyList(this.store, this.acc, this.#subject());
     }
 
+    /** How many of our own wait for a word: OMEMO devices, or OpenPGP keys somebody put on the account's list. */
+    #ours(keys: KeyList): number {
+        return keys.sealed ? openPgp(this.store).toReview(this.acc).length : ownDevicesToReview(omemoDevices(this.store, this.acc, this.acc)).length;
+    }
+
     #open() {
+        const keys = this.#keys();
+        // Ours alone: where they are decided, My keys.
+        if (keys.sealed && !wantsReview(keys.rows)) return openEncryptionInfo(this.store, this.acc, this.acc, false);
         openEncryptionInfo(this.store, this.acc, this.#subject(), this.room);
     }
 
@@ -222,7 +231,7 @@ export class AimKeyReviewBar extends LitElement {
         if (mx.isMatrix(this.acc, subject)) return this.#matrixWords();
         const keys = this.#keys();
         const theirs = keys.rows.filter(needsReview);
-        const ours = keys.sealed ? 0 : ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length;
+        const ours = this.#ours(keys);
         const name = this.name || subject;
         const parts: string[] = [];
         if (theirs.length) {
@@ -243,7 +252,8 @@ export class AimKeyReviewBar extends LitElement {
                 );
             }
         }
-        if (ours) parts.push(tn('{n} device of yours to review', '{n} devices of yours to review', ours));
+        if (ours && keys.sealed) parts.push(tn('{n} key of yours to review', '{n} keys of yours to review', ours));
+        else if (ours) parts.push(tn('{n} device of yours to review', '{n} devices of yours to review', ours));
         return parts.join(' · ') || t('Review encryption keys');
     }
 

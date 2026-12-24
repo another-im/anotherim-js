@@ -1021,6 +1021,7 @@
   "In a voice call": "",
   "In progress": "",
   "In the background": "",
+  "In the invite: {key}": "",
   "In the room": "",
   "In this browser, notifications will not say who wrote.": "",
   "In thread:": "",
@@ -1125,6 +1126,7 @@
   "Keep history on the server": "",
   "Keep message history": "",
   "Keep on top": "",
+  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "",
   "Keep unverified": "",
   "Keep when empty": "",
   "Key changed": "",
@@ -1147,6 +1149,7 @@
   "Kick {nick}": "",
   "Kick…": "",
   "Kinds of chat": "",
+  "Known so far: {key}": "",
   "Label": "",
   "Lands in {channel}": "",
   "Language": "",
@@ -1218,6 +1221,7 @@
   },
   "Leave {room} and all its channels?": "",
   "Leave {room} and drop it from your bookmarks?": "",
+  "Leave {room}? Only a new invite brings you back.": "",
   "Leave, keep following": "",
   "Left out": "",
   "Left out wins, then added, then the rules above.": "",
@@ -1974,6 +1978,7 @@
   "Remove unused keys…": "",
   "Remove {jid} from your contacts?": "",
   "Remove {name}": "",
+  "Remove {name} from the group? Everyone in it is told.": "",
   "Remove {n} contact from your contacts?": {
     "one": "Remove {n} contact from your contacts?",
     "other": "Remove {n} contacts from your contacts?"
@@ -2708,7 +2713,6 @@
   "This channel's room": "",
   "This chat uses OpenPGP, which is off.": "",
   "This code is from another verification": "",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "",
   "This console cannot send.": "",
   "This contact cannot take a call right now.": "",
   "This data is from a newer version of another.im. Install the newer version again.": "",
@@ -3199,6 +3203,7 @@
   "Your name": "",
   "Your name for this account.": "",
   "Your name, as others see it.": "",
+  "Your new backup code was not shown. Make another in My keys.": "",
   "Your nick in a message counts as a mention.": "",
   "Your nickname": "",
   "Your nickname in this room, remembered for next time.": "",
@@ -3591,6 +3596,10 @@
   "{n} key in {name} to review": {
     "one": "{n} key in {name} to review",
     "other": "{n} keys in {name} to review"
+  },
+  "{n} key of yours to review": {
+    "one": "{n} key of yours to review",
+    "other": "{n} keys of yours to review"
   },
   "{n} key of {name} to review": {
     "one": "{n} key of {name} to review",

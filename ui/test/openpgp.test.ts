@@ -2,9 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PGP_CHANGED, PGP_CODE, PGP_EXPIRED, PGP_OWN, PGP_PEER } from '../src/protocol/mock/openpgp.js';
 import { menuItems } from '../src/views/menus.js';
+import { applyScreenProtect } from '../src/state/screen-protect.js';
 import { MockRefusal } from '../src/protocol/mock/handlers.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
+import { mailChats } from '../src/state/chatmail.js';
 import { pgpRows, sealedKeys } from '../src/state/key-list.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
 import type { Store } from '../src/state/store.js';
@@ -113,6 +115,20 @@ describe('off, nothing of OpenPGP shows', () => {
         expect(own.shadowRoot!.querySelector('aim-openpgp-own')).toBeNull();
     });
 
+    it('a chat set to OpenPGP by another build has its way out here, and no "Turn on" for what is not there', async () => {
+        const { store, transport } = await world({ without: ['openpgp', 'chatmail'] });
+        store.api.wire.setting.set({ acc: ANN, key: 'openpgp_enabled', value: '1' });
+        store.api.wire.setting.set({ acc: ANN, key: `openpgp.chat.${PGP_PEER}`, value: '1' });
+        const p = await page(store, PGP_PEER);
+        await until(() => p.root.querySelector('aim-sealed-gate[why=openpgp-off]'));
+        const gate = p.root.querySelector('aim-sealed-gate')!.shadowRoot!;
+        expect(gate.querySelector('.turn-on')).toBeNull();
+        gate.querySelector<HTMLButtonElement>('.other')!.click();
+        await until(() => p.root.querySelector('aim-composer'));
+        expect(transport.calls('setting', 'set').at(-1)).toMatchObject({ key: `openpgp.chat.${PGP_PEER}`, value: '0' });
+        expect(transport.sent.filter((f) => f[0] === 'ox')).toEqual([]);
+    });
+
     it('a library with OpenPGP alone has its one switch', async () => {
         const { store } = await world({ without: ['chatmail'] });
         const el = await mount('aim-openpgp-own', { store, acc: ANN });
@@ -150,9 +166,9 @@ describe('the switch and the key, in our own keys window', () => {
         expect(transport.calls('ox', 'ensure')).toHaveLength(1);
         expect(transport.calls('ox', 'backup')).toHaveLength(1);
         expect(q('.code')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(PGP_CODE.replace(/-/g, ' '));
-        expect(q('.what')!.textContent).toBe('This code opens all your OpenPGP messages, old ones too. Keep it safe.');
+        expect(q('.what')!.textContent).toBe('Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.');
         const copied: string[] = [];
-        store.ui.copy = async (text) => void copied.push(text);
+        store.ui.copySecret = async (text) => void copied.push(text);
         const saved: string[] = [];
         store.saveBytes = async (name, bytes) => (saved.push(name, new TextDecoder().decode(bytes)), '');
         q('.copy')!.click();
@@ -183,6 +199,37 @@ describe('the switch and the key, in our own keys window', () => {
         await until(() => !q('aim-trust-list.pgp') && !q('.buttons'));
     });
 
+    it('the code’s window stays protected whatever the switch is set to meanwhile, and it is copied as a secret', async () => {
+        const secure: boolean[] = [];
+        const secrets: string[] = [];
+        (window as { AndroidShell?: unknown }).AndroidShell = { setSecure: (on: boolean) => void secure.push(on), copySensitive: (x: string) => void secrets.push(x), pushStatus: () => '' };
+        try {
+            applyScreenProtect(false);
+            const { q } = await own();
+            q('.openpgp-enabled')!.click();
+            await until(() => q('.code'));
+            expect(secure.at(-1)).toBe(true);
+            applyScreenProtect(false);
+            expect(secure.at(-1)).toBe(true);
+            q('.copy')!.click();
+            expect(secrets).toEqual([PGP_CODE]);
+            q('.saved')!.click();
+            await until(() => !q('.code'));
+            expect(secure.at(-1)).toBe(false);
+        } finally {
+            delete (window as { AndroidShell?: unknown }).AndroidShell;
+        }
+    });
+
+    it('a code made as the window closed is said to be one nobody saw', async () => {
+        const { store, el, q } = await own();
+        const toast = vi.spyOn(store.ui, 'toast');
+        vi.spyOn(store.api.wire.ox, 'backup').mockImplementation((async () => (el.remove(), { code: PGP_CODE, fpr: PGP_OWN })) as never);
+        q('.openpgp-enabled')!.click();
+        await until(() => toast.mock.calls.some(([w]) => w === 'Your new backup code was not shown. Make another in My keys.'));
+        expect(JSON.stringify(toast.mock.calls)).not.toContain(PGP_CODE.slice(0, 4));
+    });
+
     it('a key of another device is taken over with its code, asked in the app’s prompt; a wrong one is said', async () => {
         const { store, transport, q } = await own(({ backend }) => backend.notify('mock', 'pgpElsewhere', {}));
         const ask = vi.spyOn(store.ui, 'prompt').mockResolvedValueOnce('AAAA-AAAA-AAAA-AAAA-AAAA-AAAA');
@@ -196,6 +243,43 @@ describe('the switch and the key, in our own keys window', () => {
         await until(() => q('aim-trust-list.pgp'));
         expect(openPgp(store).status(ANN)).toMatchObject({ fpr: PGP_OWN, state: 'ready' });
         expect(q('.pgp-error')).toBeNull();
+    });
+
+    it('a switch libtacky did not take goes back to what it holds', async () => {
+        const { store, q } = await own();
+        vi.spyOn(store.api.wire.setting, 'set').mockImplementation(() => undefined);
+        q('.openpgp-enabled')!.click();
+        await until(() => q('.openpgp-enabled')!.getAttribute('aria-checked') === 'false' && !openPgp(store).on(ANN, 'openpgp'));
+    });
+
+    it('a list of keys nobody looks at follows nothing', async () => {
+        const { store } = await world({ openpgp: true });
+        const from = vi.spyOn(mailChats(store), 'subscribe');
+        const list = sealedKeys(store, ANN, 'someone@example.org');
+        expect(from).not.toHaveBeenCalled();
+        const [a, b] = [list.subscribe(() => undefined), list.subscribe(() => undefined)];
+        expect(from).toHaveBeenCalledTimes(1);
+        a();
+        b();
+        list.subscribe(() => undefined)();
+        // Let go with the last one, taken up again with the next.
+        expect(from).toHaveBeenCalledTimes(2);
+    });
+
+    it('told only as a key is to be made that another device has one, it keeps asking for the code: no "Make a key"', async () => {
+        const { store, q } = await own();
+        // libtacky's status says none: the server lists no key to this device yet.
+        vi.spyOn(store.api.wire.ox, 'status').mockResolvedValue({ fpr: '', state: 'none', backup: false } as never);
+        vi.spyOn(store.api.wire.ox, 'ensure').mockRejectedValue(new BackendError('ox', 'ensure', "the account's OpenPGP key is on another device: restore it with its backup code", 'OX KEY_ELSEWHERE'));
+        vi.spyOn(store.api.wire.ox, 'restore').mockRejectedValueOnce(new BackendError('ox', 'restore', 'x', 'OX BAD_CODE'));
+        const ask = vi.spyOn(store.ui, 'prompt').mockResolvedValueOnce('AAAA').mockResolvedValue(null);
+        q('.openpgp-enabled')!.click();
+        await until(() => q('.pgp-error'));
+        expect(q('.pgp-error')!.textContent).toContain('Wrong code');
+        expect(q('.make-key')).toBeNull();
+        expect(q('.no-key')!.textContent).toBe('Your OpenPGP key is on another device.');
+        q('.enter-code')!.click();
+        await until(() => ask.mock.calls.length === 2);
     });
 
     it('with the code lost another key is made only once the user has said so', async () => {
@@ -241,6 +325,32 @@ describe('the switch and the key, in our own keys window', () => {
         backend.notify('mock', 'pgpOwnKey', {});
         await settle(60);
         expect(toast).toHaveBeenCalledTimes(1);
+    });
+
+    it('another key on our own list waits in the review card of a chat under OpenPGP until it is decided, however it was told', async () => {
+        for (const said of [true, false]) {
+            localStorage.clear();
+            const { store, backend, transport } = await world({ openpgp: true });
+            // Told by a list alone, before any view asked for our own key: it was judged by nobody.
+            backend.notify('mock', 'pgpOwnKey', {});
+            const pgp = openPgp(store);
+            await pgp.setChat(ANN, PGP_PEER, true);
+            const p = await page(store, PGP_PEER);
+            const bar = () => p.root.querySelector('aim-key-review-bar')!;
+            const words = () => bar().shadowRoot?.querySelector('.text')?.textContent?.trim() ?? '';
+            await until(() => /1 key of yours to review/.test(words()));
+            // Nothing else to look at there: it leads to My keys.
+            for (const k of pgp.keys(ANN, PGP_PEER)) if (k.trust === 'undecided') await pgp.trust(ANN, PGP_PEER, k.fingerprint, 'trusted');
+            await until(() => words() === '1 key of yours to review');
+            await settle(100);
+            bar().shadowRoot!.querySelector<HTMLButtonElement>('.bar')!.click();
+            expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ANN, jid: ANN } });
+            const key = pgp.toReview(ANN)[0]!;
+            await pgp.trust(ANN, ANN, key.fingerprint, said ? 'trusted' : 'untrusted');
+            await until(() => !words());
+            expect(transport.calls('ox', 'trust').at(-1)).toMatchObject({ jid: ANN, fingerprint: key.fingerprint });
+            document.body.innerHTML = '';
+        }
     });
 
     it('words a refused restore by its code, else by its text', () => {
