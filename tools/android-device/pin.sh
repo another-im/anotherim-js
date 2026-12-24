@@ -252,19 +252,24 @@ else
     sleep 4; finger 1; wait $jp
     on=$(cat "$out/bio-on.txt"); b=$(state biometrics)
     kill_app; start_app
+    # Closed after the kill (a PIN is refused as wrong, not as "not locked"), then opened by the touch:
+    # one more "open-bio: done" in the log, the page's own prompt or this one, whichever the touch met.
+    closed=$(pin open 000000)
+    dones=$(grep -cE "anotherim-pingate: pin open-bio: done" "$out/logcat.txt")
     ( pin open-bio > "$out/open-bio.txt" ) & jp=$!
     sleep 4; finger 1; wait $jp
     sleep 1
-    opened=$(logged open-bio)
+    opened=$(( $(grep -cE "anotherim-pingate: pin open-bio: done" "$out/logcat.txt") - dones ))
+    after=$(pin open 000000)
     # the prompt left by its button (or Back), then the PIN
     kill_app; start_app
     ( pin open-bio > "$out/open-bio-cancel.txt" ) & jp=$!
     sleep 4; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; wait $jp
     left=$(logged open-bio); byPin=$(pin open $PIN); byPinLog=$(logged open)
-    if [ -z "$on" ] && [ "$b" = True ] && { [ "$opened" = done ] || [ "$opened" = "storage is not locked" ]; } && [ "$left" = cancelled ] && { [ -z "$byPin" ] || [ "$byPinLog" = done ]; }; then
-        result PASS finger "screen lock set, a fingerprint enrolled; bio-on by the PIN and a touch: done; after a kill open-bio and a touch: $opened; after another kill the prompt left: $left, then the PIN opened"
+    if [ -z "$on" ] && [ "$b" = True ] && [ "$closed" = pin:wrong ] && [ "$opened" -ge 1 ] && [ "$after" = "storage is not locked" ] && [ "$left" = cancelled ] && { [ -z "$byPin" ] || [ "$byPinLog" = done ]; }; then
+        result PASS finger "screen lock set, a fingerprint enrolled; bio-on by the PIN and a touch: done; after a kill the messages were closed (a wrong PIN: $closed), a touch opened them (open-bio done $opened time), and then they were open ($after); after another kill the prompt left: $left, then the PIN opened"
     else
-        result FAIL finger "bio-on '$on' biometrics=$b open-bio logged '$opened'; cancel logged '$left'; PIN then '$byPin' (logged '$byPinLog')"
+        result FAIL finger "bio-on '$on' biometrics=$b closed '$closed' open-bio done $opened after '$after'; cancel logged '$left'; PIN then '$byPin' (logged '$byPinLog')"
     fi
 
     # --- 7. a new enrolment ------------------------------------------------------------
