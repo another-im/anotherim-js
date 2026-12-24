@@ -101,6 +101,8 @@ export class OpenPgp extends Observable {
     #askedBuild = false;
     #on = new Map<string, Record<KeyedModule, boolean>>();
     #askedOn = new Set<string>();
+    /** The accounts whose OpenPGP switch was never touched: no chat of theirs can be set to it, and none is asked about. */
+    #never = new Set<string>();
     #status = new Map<string, OxStatus>();
     #askedStatus = new Set<string>();
     #chats = new Map<string, PgpChat>();
@@ -120,7 +122,7 @@ export class OpenPgp extends Observable {
                 delete seen[acc];
                 localSetJson(SEEN_KEYS, seen);
             }
-            if (dropAccount(acc, this.#on, this.#askedOn, this.#status, this.#askedStatus, this.#chats, this.#askedChats, this.#keys, this.#askedKeys)) this.changed();
+            if (dropAccount(acc, this.#on, this.#askedOn, this.#never, this.#status, this.#askedStatus, this.#chats, this.#askedChats, this.#keys, this.#askedKeys)) this.changed();
         });
         on('setting', 'Changed', (args) => {
             const acc = wireStr(args.acc);
@@ -149,27 +151,35 @@ export class OpenPgp extends Observable {
             this.#askedChats.delete(accChatKey(acc, jid));
             this.changed();
         });
+        this.#askBuild();
         store.onConnected((acc) => {
             // Asked again: PEP is read afresh with each session.
             for (const s of [this.#askedStatus, this.#askedChats, this.#askedKeys]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
+            if (this.built('openpgp') || this.built('chatmail')) this.#readSwitches(acc);
             this.changed();
         });
     }
 
     // -- the build and the switches
 
+    /** Asked as the store opens (state/chatmail.ts makes this then), so that no menu has to: what the library carries. */
+    #askBuild(): void {
+        if (this.#askedBuild) return;
+        this.#askedBuild = true;
+        this.#store.api.wire.library.version().then(
+            (v) => {
+                this.#built = new Set(Array.isArray(v?.protocols) ? v.protocols : []);
+                if (this.#built.has('openpgp') || this.#built.has('chatmail')) for (const acc of this.#store.state.accounts) this.#readSwitches(acc);
+                this.changed();
+            },
+            // Asked again with the next look.
+            () => (this.#askedBuild = false),
+        );
+    }
+
     /** Whether the library carries the module at all; false until it has said. */
     built(module: KeyedModule): boolean {
-        if (!this.#askedBuild) {
-            this.#askedBuild = true;
-            this.#store.api.wire.library.version().then(
-                (v) => {
-                    this.#built = new Set(Array.isArray(v?.protocols) ? v.protocols : []);
-                    this.changed();
-                },
-                () => undefined,
-            );
-        }
+        this.#askBuild();
         return (module !== 'chatmail' || DELTA_CHAT) && (this.#built?.has(module) ?? false);
     }
 
@@ -202,6 +212,7 @@ export class OpenPgp extends Observable {
         this.#store.api.wire.setting.get_many<Record<string, string>>({ acc, keys: [OPENPGP_ENABLED, CHATMAIL_ENABLED] }).then(
             (got) => {
                 if (this.#on.has(acc)) return;
+                if (!wireStr(got?.[OPENPGP_ENABLED])) this.#never.add(acc);
                 this.#on.set(acc, { openpgp: wireStr(got?.[OPENPGP_ENABLED]) === '1', chatmail: wireStr(got?.[CHATMAIL_ENABLED]) === '1' });
                 this.changed();
             },
@@ -212,6 +223,7 @@ export class OpenPgp extends Observable {
 
     #switched(acc: string, module: KeyedModule, on: boolean): void {
         const was = this.#on.get(acc) ?? { openpgp: false, chatmail: false };
+        if (module === 'openpgp') this.#never.delete(acc);
         this.#askedOn.add(acc);
         if (this.#on.has(acc) && was[module] === on) return;
         this.#on.set(acc, { ...was, [module]: on });
@@ -268,7 +280,7 @@ export class OpenPgp extends Observable {
     /** The chat's OpenPGP, asked on first use; a contact's bare JID only. */
     chat(acc: string, jid: string): PgpChat {
         if (!acc || !jid.includes('@') || jid.includes('/') || jid.endsWith('?join') || jid === acc) return NO_CHAT;
-        if (!this.built('openpgp') || !this.switchesKnown(acc)) return NO_CHAT;
+        if (!this.built('openpgp') || !this.switchesKnown(acc) || this.#never.has(acc)) return NO_CHAT;
         const k = accChatKey(acc, jid);
         if (!this.#askedChats.has(k)) {
             this.#askedChats.add(k);

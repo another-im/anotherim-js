@@ -11508,6 +11508,7 @@ def openpgp_screens(theme, width, suffix):
             fits,
         ]),
         ('off chat', [
+            "anotherim.backend.notify('setting', 'set', { acc: 'ann@another.im', key: 'openpgp_enabled', value: '0' })",
             "anotherim.backend.notify('setting', 'set', { acc: 'ann@another.im', key: 'openpgp.chat.pavel@another.im', value: '1' })",
             chat('pavel@another.im'),
             ('one line in the composer\'s place', f"{OPG_GATE}?.getAttribute('why') === 'openpgp-off'"),
