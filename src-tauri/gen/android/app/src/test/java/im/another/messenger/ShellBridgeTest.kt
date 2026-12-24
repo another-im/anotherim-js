@@ -68,7 +68,7 @@ class ShellBridgeTest {
     bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "", "", "", 0.0)
     val n = Robo.notices().values.single()
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
-    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "")
+    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "", 0.0)
     assertEquals(3, Robo.notices().size) // two chats and their summary
     bridge.withdraw("ann@x\u001fbob@x")
     bridge.withdraw("ann@x\u001fcid@x")
@@ -155,7 +155,8 @@ class ShellBridgeTest {
     // The account's name for its senderless push notice (AccountNames, issue #282).
     bridge.accountName("ann@x", "Ann")
     assertEquals("Ann", AccountNames.of(app, "ann@x"))
-    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys)
+    // (the group summary stays over the one left: Android takes a summary's children down with it)
+    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys.filter { it is Pair<*, *> }.toSet())
     bridge.pushUnregister()
     Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }
   }

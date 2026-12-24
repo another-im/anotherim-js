@@ -446,6 +446,8 @@ class MainActivity : TauriActivity() {
           .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
           .put("jid", intent.getStringExtra(ShellNotifications.EXTRA_JID) ?: "")
         pendingActivation.set(what)
+        // The tapped notice is gone (auto-cancel): the group summary follows it.
+        ShellNotifications.tapped(this, what.optString("acc"), what.optString("jid"))
         page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
       }
       Intent.ACTION_VIEW -> {
@@ -893,11 +895,15 @@ class MainActivity : TauriActivity() {
      * A message that came while the messages were locked with the phone
      * (state/notifications.ts, libtacky's `notify <Sealed>`): who and how
      * many since the lock, never what (ShellNotifications.showLocked);
-     * `ids` as [notify]'s.
+     * `ids` as [notify]'s; `at` the message's stamp in ms (0 not known),
+     * which a read elsewhere must reach to withdraw the notice (NoticeMarks).
      */
     @JavascriptInterface
-    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean, silent: Boolean, ids: String) {
-      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids))
+    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean, silent: Boolean, ids: String, at: Double) {
+      ShellNotifications.showLocked(
+        this@MainActivity, key, title, body, acc, jid, count, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids),
+        ts = if (at.isFinite() && at > 0) at.toLong() else 0L,
+      )
     }
 
     @JavascriptInterface

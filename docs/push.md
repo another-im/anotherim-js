@@ -61,7 +61,17 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   missing count is one message. The page's own notice, with the decrypted
   text, replaces the push's under the same `acc\u001fjid` tag; on Android
   two or more chats' notices are gathered under an InboxStyle summary ("3
-  new messages from alice", `PushNotices.kt`). The words are English on
+  new messages from alice", `PushNotices.kt`), which stays while one chat's
+  notice is left under it and goes only with the last: Android takes a
+  summary's notices down with it when the app cancels it, and a chat's
+  notice went that way right after its sound (`ChatNotices.summaryStep`).
+  What the shell does with a push and a notice (`PushLog`: a push came,
+  which way it went, a notice posted, withdrawn or read elsewhere) is in
+  logcat under `anotherim-push` and in the app's own log, the one
+  Settings' "Send log" sends, stamped with the shell's own time
+  (`ShellLog.line`); a line said before any backend is up (a push that
+  started the process) waits and is written with the first one a backend
+  takes. The words are English on
   every shell: the worker and the native code have no session and the page
   mirrors them no language.
 - **tacky keeps the registration.** `push set_target` persists the target and
@@ -305,7 +315,21 @@ the pushes:
   `ShellNotifications.readElsewhere` withdraws the chat's notice, whoever
   put it up, drops a summary a push job kept for it (`PushConnect.forget`)
   and starts the chat's count from one again. The page does the same for
-  `<SealedRead>` while it is in front. A phone whose session is gone (the
+  `<SealedRead>` while it is in front. Each read carries its time
+  (`<OwnRead>`'s read point message, `<SealedRead>`'s arrival): a read of a
+  message older than the newest one the chat's notice told of (another
+  device's read point landing after a newer message rang here) leaves the
+  notice up and marks read only up to it (`NoticeMarks.readCovers`; the
+  page's `onRead` and the Mac shell's `notice_mac::read_withdraws` alike,
+  10 s allowed for the clocks). A push run (`PushConnect.Run`) takes a
+  push's summary down only on evidence that its message was read: a read
+  at or past it, or the chat list's unread count at 0 once the run had the
+  chat's messages (it counted one, or the catch-up brought some for the
+  chat; a 0 from before is none: a contact's presence or a room joined
+  tells the row too); that it settled
+  with no `<Notify>` for the chat is none (libtacky's grace after activity
+  elsewhere, its 10 s hold for the read points, which the run now waits
+  out: `READ_HOLD_MS`). A phone whose session is gone (the
   process killed, the socket cut by Doze, or frozen and not answering)
   hears neither; for it the server says so with a **read push**
   (anotherim-server's mod_apush, `read_push`, on by default): when one of
@@ -331,7 +355,9 @@ the pushes:
   `t` is older than the newest message push's for that chat withdraws
   nothing and keeps the summary a headless run waits for (`PushStamps.kt`,
   the `push_stamps` preferences); a read without `t` (an older server), or
-  a chat with no stamp kept, withdraws as before; a body that says `read`
+  a chat with no stamp kept, withdraws as before (a message the live
+  session or the call tier told of keeps a stamp too, `showMessage`,
+  `showLocked`); a body that says `read`
   in the clear (`PushRoute.fcmBody` keeps FCM's `read`, `PushRoute.isRead`)
   shows nothing even when its envelope does not open or names no chat,
   where the summary alone would read as "New message". The Android page
@@ -469,7 +495,19 @@ the pushes:
   (sessionStorage) for the notices of the locked time: libtacky's
   `notify <Sealed>` names the chat and nothing of the message, so they
   read as a push's ("Mira", "2 new messages"; a room only where it is set
-  to every message). The gate asks for K2 again when the app is next in
+  to every message). A 1:1 chat with no name kept is titled by the name
+  its message gives (libtacky 1.4.3's `name`, the message's XEP-0172
+  `<nick/>`, as a gateway names its contacts), else by its address; on
+  Android a push for a message the call tier told of first is not shown
+  again but lends its name to a notice titled by the address, and the
+  sealed notice's ids count as a push's, so the unlock's readable notice
+  of the same message never comes back once it was swiped away. A message
+  libtacky names twice by `<Sealed>` (live, and again from the call tier's
+  archive walk, by its archive id) is told and counted once
+  (`SealedNotices.again`, the page's `#sealedAgain`), and one stamped more
+  than 10 s before the chat's read point is not told
+  (`ShellNotifications.sealedRead`).
+  The gate asks for K2 again when the app is next in
   front with the phone unlocked, unless the shell's reopen is coming or
   just opened the tier (after "Lock now" it waits for Unlock);
   coming back in front calls off a close libtacky held back for a

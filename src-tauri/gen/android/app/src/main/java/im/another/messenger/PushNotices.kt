@@ -190,7 +190,11 @@ object PushNotices {
   @Synchronized
   fun wasRead(key: String, ids: List<String>): Boolean = ids.any { toldIds[toldKey(key, it)] == Told.READ }
 
-  /** `ids` told of for `key`, by a push (`byPush`) or the live session; a push never takes a live one's place, nor anything a read's. */
+  /**
+   * `ids` told of for `key`, by a push or a sealed notice of the call tier
+   * (`byPush`: who, never what) or the live session; a push never takes a
+   * live one's place, nor anything a read's.
+   */
   @Synchronized
   fun noteTold(key: String, ids: List<String>, byPush: Boolean) {
     for (id in ids) {
@@ -207,12 +211,13 @@ object PushNotices {
   /**
    * The chat `key` was read elsewhere (ShellNotifications.readElsewhere):
    * every message of it told of so far, and `ids` (the read push's own),
-   * is read, so a catch-up telling one again posts nothing.
+   * is read, so a catch-up telling one again posts nothing. `told` false: a
+   * read of an older message, `ids` alone are read.
    */
   @Synchronized
-  fun noteRead(key: String, ids: List<String>) {
+  fun noteRead(key: String, ids: List<String>, told: Boolean = true) {
     val prefix = ChatNotices.key(key) + "\u001f"
-    for (e in toldIds.entries) if (e.key.startsWith(prefix)) e.setValue(Told.READ)
+    if (told) for (e in toldIds.entries) if (e.key.startsWith(prefix)) e.setValue(Told.READ)
     for (id in ids) toldIds[toldKey(key, id)] = Told.READ
   }
 

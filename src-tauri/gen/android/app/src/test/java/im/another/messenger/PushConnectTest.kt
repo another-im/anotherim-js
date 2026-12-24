@@ -91,7 +91,58 @@ class PushConnectTest {
     val cid = pending("ann@example.org", "cid@example.org").copy(shown = true)
     val old = pending("ann@example.org", "dan@example.org")
     val zed = pending("zed@example.org", "eve@example.org").copy(shown = true)
+    // H3 (the push review of 2026-12-22): no <Notify> alone is no evidence;
+    // the summary stays.
+    assertEquals(emptyList<String>(), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+    // the chat list counts it, then says it is read: it goes
+    run.item("ann@example.org", "cid@example.org", 1)
+    run.item("ann@example.org", "cid@example.org", 0)
     assertEquals(listOf("cid@example.org"), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+    run.item("ann@example.org", "cid@example.org", 2)
+    assertEquals(emptyList<String>(), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+    // read elsewhere at or past the push: it goes; up to an older message: it stays
+    run.read("ann@example.org", "cid@example.org", cid.at - NoticeMarks.SKEW_MS - 60_000)
+    assertEquals(emptyList<String>(), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+    run.read("ann@example.org", "cid@example.org", cid.at)
+    assertEquals(listOf("cid@example.org"), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+  }
+
+  // A chat's row told with nothing unread before its message was read out
+  // of the archive (a contact's presence at the connect, a room joined
+  // whose own catch-up outlasts the run) is not a read: the summary stays.
+  @Test fun aChatListsZeroBeforeTheMessageWasCountedIsNoEvidence() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0)
+    run.item("ann@example.org", "team@rooms.example.org?join", 0)
+    run.catchup("ann@example.org", true, t0 + 1)
+    val team = pending("ann@example.org", "team@rooms.example.org").copy(shown = true)
+    assertEquals(emptyList<String>(), run.stale(listOf(team), t0 + 10).map { it.jid })
+    // counted, then read: that is one
+    run.item("ann@example.org", "team@rooms.example.org?join", 1)
+    assertEquals(emptyList<String>(), run.stale(listOf(team), t0 + 10).map { it.jid })
+    run.item("ann@example.org", "team@rooms.example.org?join", 0)
+    assertEquals(listOf("team@rooms.example.org"), run.stale(listOf(team), t0 + 10).map { it.jid })
+    // a message and its read brought together by the catch-up: no <Notify>,
+    // a count never above 0, and the chat's <CatchupDone> says it was read out
+    val bob = pending("ann@example.org", "bob@example.org").copy(shown = true)
+    run.item("ann@example.org", "bob@example.org", 0)
+    assertEquals(listOf("team@rooms.example.org"), run.stale(listOf(team, bob), t0 + 10).map { it.jid })
+    run.fetched("ann@example.org", "bob@example.org", 0)
+    assertEquals(listOf("team@rooms.example.org"), run.stale(listOf(team, bob), t0 + 10).map { it.jid })
+    run.fetched("ann@example.org", "bob@example.org", 2)
+    assertEquals(listOf("team@rooms.example.org", "bob@example.org"), run.stale(listOf(team, bob), t0 + 10).map { it.jid })
+  }
+
+  @Test fun aRunWaitsOutLibtackysReadPointsHoldAfterTheCatchup() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0)
+    run.catchup("ann@example.org", true, t0 + 1000)
+    // quiet for QUIET_MS, but libtacky may still be holding the catch-up's alerts
+    assertNull(run.over(t0 + 1000 + PushConnect.QUIET_MS, false))
+    assertNull(run.over(t0 + 1000 + PushConnect.READ_HOLD_MS - 1, false))
+    assertEquals("done", run.over(t0 + 1000 + PushConnect.READ_HOLD_MS, false))
   }
 
   @Test fun aChatReadElsewhereLosesItsKeptSummaryAndNoOtherDoes() {
@@ -231,12 +282,13 @@ class PushConnectTest {
     // ann is done; work is still catching up, long past SETTLE_MS
     assertNull(run.over(t0 + 1300 + PushConnect.SETTLE_MS + 5000, false))
     run.catchup("work@example.org", true, t0 + 20_000)
-    // both done, but a message came a moment ago
-    run.activity(t0 + 21_000)
-    assertNull(run.over(t0 + 21_000 + PushConnect.QUIET_MS - 1, false))
+    // both done, but a message came a moment ago (later than the read points' hold)
+    run.activity(t0 + 20_000 + PushConnect.READ_HOLD_MS)
+    val quiet = t0 + 20_000 + PushConnect.READ_HOLD_MS + PushConnect.QUIET_MS
+    assertNull(run.over(quiet - 1, false))
     // a call ringing keeps it up
-    assertNull(run.over(t0 + 21_000 + PushConnect.QUIET_MS, true))
-    assertEquals("done", run.over(t0 + 21_000 + PushConnect.QUIET_MS, false))
+    assertNull(run.over(quiet, true))
+    assertEquals("done", run.over(quiet, false))
     assertTrue(run.succeeded("ann@example.org", t0 + 30_000))
     assertTrue(run.succeeded("work@example.org", t0 + 30_000))
   }
@@ -319,7 +371,7 @@ class PushConnectTest {
     run.state("ann@example.org", "connected", t0 + 500)
     run.catchup("ann@example.org", true, t0 + 1000)
     run.fail("bad@example.org")
-    assertEquals("done", run.over(t0 + 1000 + PushConnect.QUIET_MS, false))
+    assertEquals("done", run.over(t0 + 1000 + PushConnect.READ_HOLD_MS, false))
     assertFalse(run.succeeded("bad@example.org", t0 + 6000))
 
     val locked = PushConnect.Run(t0)
@@ -345,7 +397,7 @@ class PushConnectTest {
     run.expect(listOf("ann@example.org"))
     run.state("ann@example.org", "connected", t0 + 10)
     run.catchup("ann@example.org", true, t0 + 20)
-    assertEquals("done", run.over(t0 + 20 + PushConnect.QUIET_MS, false))
+    assertEquals("done", run.over(t0 + 20 + PushConnect.READ_HOLD_MS, false))
     // Settled, but nothing read: the summaries are the notices.
     assertFalse(run.succeeded("ann@example.org", t0 + 20 + PushConnect.QUIET_MS))
     val left = run.fallback(listOf(pending("ann@example.org", "bob@example.org"), pending("ann@example.org", "carol@example.org")), t0 + 10)

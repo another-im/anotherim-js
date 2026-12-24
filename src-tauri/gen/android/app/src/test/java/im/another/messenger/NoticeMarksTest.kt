@@ -55,7 +55,7 @@ class NoticeMarksTest {
   @Test fun theMarksGoToTextAndBackAndKeepTheRecentChats() {
     val marks = NoticeMarks.shown(NoticeMarks.told(emptyMap(), key, 100), key, 90, 110)
     assertEquals(marks, NoticeMarks.fromJson(NoticeMarks.toJson(marks)))
-    assertEquals(NoticeMarks.Mark(100, 90, 110), marks[key])
+    assertEquals(NoticeMarks.Mark(100, 90, 110, toldTs = 100), marks[key])
     assertEquals(emptyMap<String, NoticeMarks.Mark>(), NoticeMarks.fromJson("not json"))
     assertEquals(emptyMap<String, NoticeMarks.Mark>(), NoticeMarks.fromJson(null))
     var many = emptyMap<String, NoticeMarks.Mark>()

@@ -385,6 +385,23 @@ describe('Notifications: which notice, for which account', () => {
         expect(n.withdrawn).toEqual([keyFor(WORK, MIRA), keyFor(ANN, MIRA)]);
     });
 
+    // The push review of 2026-12-22, H4: the desktop read up to m1 at
+    // 10:00; m2 of 10:05 was told here; m1's read point lands afterwards.
+    it("leaves a notice of a newer message when the read is of an older one, and withdraws it at or past it", async () => {
+        const { transport, n } = await wired();
+        const m1 = Date.UTC(2026, 11, 22, 10, 0) * 1000;
+        const m2 = Date.UTC(2026, 11, 22, 10, 5) * 1000;
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'second', unread: 1, timestamp: m2 });
+        expect(n.shown).toHaveLength(1);
+        transport.event('message', 'OwnRead', { acc: ANN, jid: MIRA, timestamp: m1 });
+        expect(n.withdrawn).toEqual([]);
+        // the call tier's read of the chat says when it came: a later time withdraws
+        transport.event('notify', 'SealedRead', { acc: ANN, chat: MIRA, timestamp: m1 });
+        expect(n.withdrawn).toEqual([]);
+        transport.event('message', 'OwnRead', { acc: ANN, jid: MIRA, timestamp: m2 });
+        expect(n.withdrawn).toEqual([keyFor(ANN, MIRA)]);
+    });
+
     it('ignores a notify or a read that names no account or no chat', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Notify', { jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
