@@ -938,14 +938,14 @@ export class AimChatView extends LitElement {
             }
 
             /* A Telegram secret chat's subtitle: its lock before the words. */
+            /* A block, for its ellipsis: a flex row cuts "not verified" off without a sign. */
             .secret-line {
-                display: flex;
-                align-items: center;
-                gap: 4px;
+                display: block;
             }
 
-            .secret-line .icon {
-                flex: 0 0 auto;
+            .secret-line svg {
+                margin-inline-end: 4px;
+                vertical-align: -2px;
             }
 
             /* An OTR secret chat's line under the name, in the session's tone. */
@@ -1380,6 +1380,7 @@ export class AimChatView extends LitElement {
 
             .pick-float .pick-pill {
                 height: 48px;
+                line-height: 46px;
                 padding: 0 24px;
                 border-radius: 24px;
                 font-size: 16px;
@@ -1428,8 +1429,8 @@ export class AimChatView extends LitElement {
                 flex: 0 1 auto;
                 min-width: 0;
                 height: 40px;
-                display: inline-flex;
-                align-items: center;
+                display: inline-block;
+                line-height: 38px;
                 padding: 0 20px;
                 border-radius: 20px;
                 background: var(--field);
@@ -3679,7 +3680,7 @@ export class AimChatView extends LitElement {
                 <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="title"> ${kindLock('otr', 16, lockLabel(s.trust))}<span class="name">${name}</span> </span>
-                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust}
+                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust} title=${line}
                         >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
                     >
                 </span>

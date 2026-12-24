@@ -295,8 +295,11 @@ export const settingsStyles = css`
         transform: rotate(90deg);
     }
 
+    /* Its words break at a space where the row has no room for one line. */
     .row .btn {
-        white-space: nowrap;
+        max-width: 100%;
+        line-height: 1.2;
+        text-align: center;
     }
 
 

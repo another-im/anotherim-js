@@ -607,6 +607,18 @@ export class AimMediaRows extends LitElement {
                 display: none;
             }
 
+            /* On a person's or a room's page, whose rows stand in no box. */
+            .rows {
+                border: 0;
+                border-radius: 0;
+                background: none;
+                overflow: visible;
+            }
+
+            .rows > * + * {
+                border-top: 0;
+            }
+
             .row .glyph {
                 flex: 0 0 auto;
                 display: grid;

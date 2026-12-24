@@ -791,7 +791,7 @@ export class AimContactInfo extends LitElement {
                         : nothing}
                 </div>
             </section>
-            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', named)} ${this.#eyesCard()}
+            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', named)}
             ${this.#mediaCard(this.jid, name)} ${this.#commonRoomsCard()} ${this.#lastCard(kind, name, entry)}`;
     }
 
@@ -1427,26 +1427,26 @@ export class AimContactInfo extends LitElement {
     /**
      * "Show who read" (state/read-eyes.ts): the eye under each of our
      * messages they read, on unless turned off here, for this chat alone;
-     * a room's is in its details.
+     * a room's is in its details. In the card of what they and we see of
+     * each other, no card of its own.
      */
-    #eyesCard() {
+    #eyesRow() {
         const eyes = readEyes(this.store);
-        return card({ title: t('Show who read'), cls: 'eyes-card', bare: true }, [
-            toggleRow({
-                title: t('Show who read'),
-                checked: eyes.shown(this.acc, this.jid),
-                cls: 'eyes-switch',
-                onChange: (on) => eyes.set(this.acc, this.jid, on),
-            }),
-        ]);
+        return toggleRow({
+            title: t('Show who read'),
+            checked: eyes.shown(this.acc, this.jid),
+            cls: 'eyes-switch',
+            onChange: (on) => eyes.set(this.acc, this.jid, on),
+        });
     }
 
     #sharingCard(kind: 'contact' | 'stranger', entry: ChatEntry | null, matrix: string, rosterName: string) {
-        if (!this.jid.includes('@')) return nothing;
+        if (!this.jid.includes('@')) return card({ title: t('Show who read'), cls: 'eyes-card', bare: true }, [this.#eyesRow()]);
         const title = kind === 'contact' ? t('In your contacts') : t('Not in your contacts');
         if (matrix) {
             return card({ title, cls: 'sharing' }, [
                 noteRow(t('The {network} gateway shares no status either way.', { network: matrix }), { cls: 'matrix' }),
+                this.#eyesRow(),
             ]);
         }
         const item = this.snapshot.roster.find((r) => r.jid === this.jid);
@@ -1484,6 +1484,7 @@ export class AimContactInfo extends LitElement {
                           onChange: () => requests.share(this.acc, this.jid),
                       })
                     : nothing,
+                this.#eyesRow(),
             ]);
         }
         return card({ title, cls: 'sharing', desc: sharingNote(subscription, ask) }, [
@@ -1509,6 +1510,7 @@ export class AimContactInfo extends LitElement {
                     else void this.#preapprove();
                 },
             }),
+            this.#eyesRow(),
         ]);
     }
 

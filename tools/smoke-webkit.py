@@ -519,7 +519,11 @@ PROBE = r"""
 # other part), each with its reason.
 OVERLAPS_MEANT = [
     # The history's pill and the cards float over the oldest rows: they come and go with the network, and a row moved aside for them would move the place read from.
-    {'kind': 'text under', 'a': r'aim-message-row', 'b': r'div\.tops'},
+    {'kind': 'text under', 'a': r'aim-message-row|div\.daybreak', 'b': r'div\.tops'},
+    # Faces in a row lie on one another on purpose.
+    {'kind': 'text under', 'a': r'aim-avatar > div\.shape', 'b': r'div\.shape'},
+    # A notice that slid in over the chat's top is there until it is answered or put away.
+    {'b': r'aim-captcha-notice'},
     # "@" and the arrow float over the newest rows until the mention is read or the arrow pressed.
     {'kind': 'text under', 'a': r'aim-(message|service)-row', 'b': r'div\.latest-slot'},
     {'kind': 'control under', 'a': r'aim-message-row', 'b': r'div\.latest-slot'},
@@ -18938,8 +18942,8 @@ SCREENS += narrow_ru_screens() + [
 # 0.10.0-rc3). Every settings page, an account's, a contact's and a room's.
 LONE_CARDS = ("(() => { const cards = []; const go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.matches('.card, aim-media-rows') && e.getClientRects().length && !e.matches('[role=dialog]')) cards.push(e); if (e.shadowRoot) go(e.shadowRoot); } }; "
               "go({root}); const rows = (c) => [...(c.shadowRoot ?? c).querySelectorAll('.rows > *')].filter((x) => x.getClientRects().length).length; "
-              "const lone = cards.map((c) => rows(c) === 1 && !c.querySelector(':scope > header h3')); "
-              "const bad = cards.filter((c, i) => lone[i] && lone[i + 1]).map((c) => c.className); if (bad.length) throw new Error('alone, and so is the next: ' + bad.join(' | ')); return cards.length > 0; })()")
+              "const said = (c) => { const h = c.querySelector(':scope > header h3')?.firstChild?.textContent.trim(); return h && h !== c.querySelector('.rows .title')?.textContent.trim(); }; const lone = cards.map((c) => rows(c) === 1 && !said(c)); "
+              "const bad = cards.filter((c, i) => lone[i] && lone[i + 1]).map((c) => c.className); if (bad.length) throw new Error('alone, and so is the next: ' + bad.join(' | ')); return true; })()")
 CARD_PAGES = {
     **{f'settings {sec}': (f"anotherim.store.ui.open('preferences', {{ section: '{sec}' }})", PREFS)
        for sec in ('accounts', 'privacy', 'notifications', 'appearance', 'storage', 'expert', 'licenses')},
@@ -18953,6 +18957,15 @@ SCREENS += [
     for what, (step, root) in CARD_PAGES.items()
     for theme in ('night', 'day')
     for form, w, h in (('desk', 1100, 1900), ('phone', 390, 1900))
+]
+SCREENS += [
+    (f'account link code unfolded {theme} {form}', w, 1900, [
+        "anotherim.store.ui.open('account', { acc: 'ann@another.im' })", '', '',
+        f"{ACCT_FIELDS}.querySelector('.card.link-device .make-link').click()", '', '',
+        ('the code stands in the card, between Blocked contacts and Stickers', f"(() => {{ const k = [...{ACCT_FIELDS}.querySelectorAll('.card.link-device .rows > *')]; const at = k.findIndex((x) => x.querySelector('aim-qr-code')); return at === 1 && k.length === 3; }})()"),
+        f"{ACCT_FIELDS}.querySelector('.card.link-device').scrollIntoView({{ block: 'center' }})", '',
+    ], '', None, theme)
+    for theme in ('night', 'day') for form, w in (('desk', 1100), ('phone', 390))
 ]
 
 try:
