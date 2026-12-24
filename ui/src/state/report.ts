@@ -5,9 +5,12 @@
  *
  * Kept is only what the app's own code writes. Every word is looked up in
  * the literals of the log calls themselves (report-words.ts, read from the
- * sources), beside the word it stands beside there; a name, a message, an
- * error from outside has words no log call has, and goes. So a value this
- * file has never heard of is cut, not let through. On top of that:
+ * sources): it stays where a whole phrase of a call stands, from one value
+ * to the next, in the code's own letters, or where it is a word the code
+ * puts alone between two values. A name, a message, an error from outside
+ * is no such phrase, and goes, though each of its words be a word of the
+ * log. So a value this file has never heard of is cut, not let through.
+ * On top of that:
  *
  * - an address, a server, a nick, an id, an IP address becomes a label
  *   (`user1@server1`, `room2`, `name3`, `id4`, `ip1`), the same through one
@@ -105,7 +108,8 @@ function isIpv6(t: string): boolean {
 
 /** The words of the log calls, looked up. */
 class Words {
-    readonly #pairs = new Set<string>();
+    /** The phrases of two words and more, by their first word. */
+    readonly #phrases = new Map<string, string[][]>();
     readonly #lone = new Set(LONE.split(' '));
     readonly #all = new Set(LONE.split(' '));
     readonly idents = new Set(IDENTS.split(' '));
@@ -118,17 +122,21 @@ class Words {
         for (const line of [...PHRASES.split('\n'), ...outside]) {
             const w = line.match(/[A-Za-z0-9_]+/g) ?? [];
             if (w.length === 1) this.#lone.add(w[0]!);
-            for (let i = 0; i < w.length; i++) {
-                this.#all.add(lower(w[i]!));
-                if (i) this.#pairs.add(`${w[i - 1]} ${w[i]}`);
+            for (const x of w) this.#all.add(lower(x));
+            // A unit or a plural's letter at a phrase's start stands glued to its value in a line: `20000ms (happy eyeballs`.
+            for (const p of w.length > 2 && w[0]!.length <= 2 ? [w, w.slice(1)] : [w]) {
+                if (p.length < 2) continue;
+                const list = this.#phrases.get(p[0]!) ?? [];
+                list.push(p);
+                this.#phrases.set(p[0]!, list);
             }
         }
         for (const p of 'shell frontend android boot perf console webapp start trace tacky anotherim push jlog backend client bgerror'.split(' ')) this.idents.add(p);
     }
 
-    /** `a b` stand side by side in a log call, in these very letters: `Will` and `May` are not the code's `will` and `may`. */
-    pair(a: string, b: string): boolean {
-        return this.#pairs.has(`${a} ${b}`);
+    /** The phrases of the log calls that begin with `w`, in these very letters: `Will` and `May` are not the code's `will` and `may`. */
+    from(w: string): readonly string[][] {
+        return this.#phrases.get(w) ?? NONE;
     }
 
     /** `w` stands between two values somewhere, in these very letters. */
@@ -148,6 +156,8 @@ class Words {
         return /[a-z][A-Z]|_|^[A-Z][a-z]+[A-Z]|\w-\w/.test(w) && this.idents.has(w);
     }
 }
+
+const NONE: readonly string[][] = [];
 
 let words: Words | undefined;
 const vocabulary = () => (words ??= new Words());
@@ -488,7 +498,18 @@ export class Anonymiser {
         const isWord = (i: number) => !!found[i] && !found[i]!.text.startsWith(IN);
         /** Side by side: nothing but a space or two marks between them. */
         const near = (i: number, j: number) => isWord(i) && isWord(j) && /^[\s:;,./'’()<>-]{1,3}$/.test(text.slice(found[i]!.end, found[j]!.at));
-        const phrased = (i: number) => (near(i - 1, i) && this.#w.pair(found[i - 1]!.text, found[i]!.text)) || (near(i, i + 1) && this.#w.pair(found[i]!.text, found[i + 1]!.text));
+        // A word is the log's where a whole phrase of a log call stands, from a value to the next: words that only
+        // follow each other somewhere in the code ("the call was ended by the") are somebody's sentence.
+        const inPhrase = new Uint8Array(found.length);
+        for (let i = 0; i < found.length; i++) {
+            if (!isWord(i)) continue;
+            for (const p of this.#w.from(found[i]!.text)) {
+                let k = 1;
+                while (k < p.length && isWord(i + k) && found[i + k]!.text === p[k] && /^[\s!-/:-@[-`{-~]{1,4}$/.test(text.slice(found[i + k - 1]!.end, found[i + k]!.at))) k++;
+                if (k === p.length) inPhrase.fill(1, i, i + k);
+            }
+        }
+        const phrased = (i: number) => inPhrase[i] === 1;
         let out = '';
         let end = 0;
         const sep = (to: number) => {

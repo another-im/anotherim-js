@@ -87,7 +87,7 @@ describe('the anonymous report’s sheet', () => {
         expect(text).toMatch(/\npush: \S+/);
         expect(text).toMatch(/\naccounts: \d+\nlog: last hour\n/);
         expect(text).toContain('user1@server1 ::');
-        expect(text).toContain('connection refused by user');
+        expect(text).toContain('connection refused');
         expect(text).not.toMatch(/ann@|pavel|Zorblax|holding the session/);
         expect(root.querySelector('.note')!.textContent).toBe('Names are cut, but the chat sees who sent it.');
     });

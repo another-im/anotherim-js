@@ -221,4 +221,13 @@ describe('the anonymous report, attacked', () => {
         expect(made('save failed: java.io.IOException: x')).toContain('java.io.IOException');
         expect(made('save failed: android.database.sqlite.SQLiteFullException')).toContain('android.database.sqlite.SQLiteFullException');
     });
+
+    it('a sentence made of the log\u2019s own words is not the log: only a whole phrase of a call stays', () => {
+        for (const said of ['I left the keys under the mat, do not tell anyone', 'the call was ended by the admin, send the file after the meeting', 'the password is on the phone', 'my new address is 14 Garden Street']) {
+            const out = made(`muc: tea@muc.thistle.example: ${said}`);
+            expect(out, said).not.toMatch(/keys|mat|call|ended|admin|file|meeting|password|phone|address|garden/i);
+        }
+        expect(made('tea@muc.thistle.example: the join failed (not-authorized); joining again in 30 s')).toMatch(/^room\d+@server\d+: the join failed \(not-authorized\); joining again in 30 s$/);
+        expect(made('pubsub: urn:xmpp:mds:displayed:0 not published: whether the server takes publish-options is not known (its disco#info did not answer)')).toContain('whether the server takes publish-options is not known (its disco#info did not answer)');
+    });
 });

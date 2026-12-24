@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /*
  * The words the app's own log calls are written with, for the anonymous
- * report (ui/src/state/report.ts): it keeps a word of a log line only where
- * the code that writes the log has it, and cuts the rest.
+ * report (ui/src/state/report.ts): it keeps the words of a log line only
+ * where a whole phrase of the code that writes the log stands, and cuts
+ * the rest.
  *
  * Read from the sources, never from a log: libtacky's Tcl and Rust, the
  * shells' Kotlin and Rust, the page's own TypeScript. A value put into a line
@@ -46,11 +47,11 @@ const elements = new Set();
 const namespaces = new Set();
 
 /** A literal with its values as HOLE: its runs of words, each a phrase. */
-function phrase(text) {
+function phrase(text, least = 1) {
     for (const seg of text.split(HOLE)) {
         for (const line of seg.split(/\n/)) {
             const s = line.replace(/[^A-Za-z0-9_'’<>:./-]+/g, ' ').trim();
-            if (/[A-Za-z]{2}|\b[aA]\b/.test(s) && s.length < 400) phrases.add(s);
+            if (/[A-Za-z]{2}|\b[aA]\b/.test(s) && s.length < 400 && (s.match(/[A-Za-z0-9_]+/g) ?? []).length >= least) phrases.add(s);
         }
     }
 }
@@ -93,6 +94,9 @@ for (const dir of ['libtacky/tacky', 'libtacky/embed']) {
         for (const m of src.matchAll(/(?:jlog \w+|\bLog \$\w+ \w+|\berror|throw (?:\{[^}]*\}|\S+)|-code error(?: -errorcode (?:\{[^}]*\}|\S+))?|\$self (?:Log|Warn|Note|Debug|Fail|Refuse|Error)\w*)\s+(?:\\\n\s*)?"/g)) {
             phrase(tclHoles(tclString(src, m.index + m[0].length)));
         }
+        // A line's words are often put together before the call (`set why "..."`, a reason handed on): every
+        // other literal of three words and more, whole. Shorter ones would make a word of the log of any word.
+        for (const m of src.matchAll(/(?<=[\s[{(])"(?=[^"\n]*[A-Za-z]{2} [^"\n]*")/g)) phrase(tclHoles(tclString(src, m.index + 1)), 3);
         for (const m of src.matchAll(/^\s*(?:tacky)?(?:method|proc|typemethod|type|option|namespace eval)\s+\{?([\w:.-]+)/gm)) for (const part of m[1].split('::')) if (part) idents.add(part);
         for (const m of src.matchAll(/<([A-Z][a-z][A-Za-z]*)>/g)) idents.add(`<${m[1]}>`);
         for (const m of src.matchAll(/(?:^|[\s[{;])j ([a-z][\w-]*)/g)) elements.add(m[1]);
