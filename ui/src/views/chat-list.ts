@@ -3603,7 +3603,8 @@ export class AimChatList extends LitElement {
         const store = this.store;
         if (!store) return null;
         const self = isSelfChat(c, acc);
-        const close = exitEntry(acc, c, store);
+        // Closed by a swipe, the open chat leaves an empty pane: no other is opened, so none is read.
+        const close = exitEntry(acc, c, store, false);
         // No mute for the chat with ourselves either, as its menus have none.
         const mute = self ? null : muteEntry(acc, c, store);
         const pin = self ? null : pinEntry(acc, c, store);

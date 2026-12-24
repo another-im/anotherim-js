@@ -84,14 +84,14 @@ export function joinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
     return { label: t('Join'), icon: 'login', run: () => (chat.autojoin ? actions.forceJoin(acc, chat.jid) : actions.joinRoom(acc, chat.jid)) };
 }
 
-/** The chat's one way out (see the top of this file); null for the chat with oneself. */
-export function exitEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | null {
+/** The chat's one way out (see the top of this file); null for the chat with oneself. `follow` false opens no other chat after it. */
+export function exitEntry(acc: string, chat: ChatEntry, store: Store, follow = true): MenuItem | null {
     const kind = rowKind(acc, chat);
     if (kind === 'self') return null;
     if (kind === 'mux-lobby' && muxMember(store, acc, chat)) {
         return { label: t('Leave room…'), icon: 'logout', danger: true, run: () => void leaveMux(store, [{ acc, chat }]) };
     }
-    return chatActions(store).closeEntry(acc, chat);
+    return chatActions(store).closeEntry(acc, chat, follow);
 }
 
 /** The red removal: Remove… for a contact, Remove bookmark… for a plain room; none for the rest. */

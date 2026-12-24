@@ -574,6 +574,48 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its start
         expect(closes(transport)).toEqual([]);
     });
 
+    /** The pane beside the list on a wide window: `jid` open with an unread chat under it, closed by `act`; what is open and asked for then. */
+    async function closedOpen(jid: string, act: (w: Awaited<ReturnType<typeof list>>) => Promise<void>) {
+        const NEXT = 'mira@example.org';
+        const w = await list([...ROWS.slice(0, 2), chat({ jid: NEXT, name: 'Mira', last_activity: 1, unread: 3 })]);
+        expect(W()).toBeGreaterThan(720);
+        void w.store.openChat(jid, ACC);
+        await flush();
+        expect(w.store.state.openChat).toBe(jid);
+        w.transport.sent = [];
+        const open = vi.spyOn(w.store, 'openChat');
+        await act(w);
+        await settle();
+        await flush();
+        expect(closes(w.transport)).toEqual([['chatlist', 'close', { acc: ACC, jid }]]);
+        expect(w.store.state.openChat).toBe('');
+        expect(open).not.toHaveBeenCalled();
+        expect(w.store.state.chats.find((c) => c.jid === NEXT)!.unread).toBe(3);
+        expect(JSON.stringify(w.transport.sent)).not.toContain(NEXT);
+    }
+    const fullSwipe = (root: ShadowRoot, jid: string) => drag(rowOf(root, jid), START_X(), START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40)();
+
+    it('the open chat swiped closed leaves an empty pane on a wide window: the next chat is neither opened nor read', async () => {
+        await closedOpen('pavel@another.im', async ({ root }) => fullSwipe(root, 'pavel@another.im'));
+    });
+
+    it('so does a tap on its revealed Close', async () => {
+        await closedOpen('pavel@another.im', async ({ el, root }) => {
+            await revealRow(el, root, 'pavel@another.im');
+            tap(buttonOf(root, 'pavel@another.im', 'close'), 200);
+        });
+    });
+
+    it('and an open room swiped closed, once Leave and close is said yes to', async () => {
+        await closedOpen('room@muc.another.im', async ({ root, store }) => {
+            fullSwipe(root, 'room@muc.another.im');
+            await flush();
+            const d = store.ui.state.dialog;
+            if (d?.type !== 'confirm') throw new Error('nothing asked');
+            d.resolve(true);
+        });
+    });
+
     it('a full swipe flung back as the finger lifts closes nothing', async () => {
         const { el, root, transport } = await list();
         const row = rowOf(root, 'pavel@another.im');

@@ -352,7 +352,7 @@ export class ChatActions extends Observable {
         // null: the closed chat is not the open one; undefined: no chat after it.
         let next: ChatEntry | null | undefined = null;
         if (store.state.openChat === jid && store.state.activeAccount === acc) {
-            // Several closed at once (chat-batch.ts): the caller leaves the open chat, no next one opened (it might be the next one closed).
+            // Several closed at once (chat-batch.ts), where the next one might be the next closed, or a row swiped: only the pane closes.
             if (!follow) {
                 this.#edit('chatlist', 'close', acc, { jid });
                 store.closeChat();
@@ -374,11 +374,11 @@ export class ChatActions extends Observable {
      * turns its autojoin off and keeps the bookmark) and close its chat,
      * once the user has said yes. A room we are not in and not set to
      * join is only closed, without asking: there is nothing to leave.
-     * Resolves whether it was closed.
+     * Resolves whether it was closed. `follow` as `close` takes it.
      */
-    async leaveAndClose(acc: string, chat: ChatEntry): Promise<boolean> {
+    async leaveAndClose(acc: string, chat: ChatEntry, follow = true): Promise<boolean> {
         if (!inRoom(chat)) {
-            this.close(acc, chat.jid);
+            this.close(acc, chat.jid, follow);
             return true;
         }
         const room = chat.name || roomOf(chat.jid);
@@ -393,7 +393,7 @@ export class ChatActions extends Observable {
         });
         if (!ok) return false;
         this.leaveRoom(acc, chat.jid);
-        this.close(acc, chat.jid);
+        this.close(acc, chat.jid, follow);
         return true;
     }
 
@@ -402,16 +402,17 @@ export class ChatActions extends Observable {
      * for a room we are in, "Close chat" for anything else. The self chat
      * is never closed: it is the one row every account keeps; nor is a row
      * that is only someone's contact request, which goes by its answer
-     * (issue #261).
+     * (issue #261). `follow` false opens no other chat after it (the row's
+     * swipe: the owner, 2026-12-24).
      */
-    closeEntry(acc: string, chat: ChatEntry): MenuItem | null {
+    closeEntry(acc: string, chat: ChatEntry, follow = true): MenuItem | null {
         if (isSelfChat(chat, acc)) return null;
         const s = this.#store.state;
         if (subscriptionRequests(this.#store).pending(acc, chat.jid) && !s.chats.some((c) => sameChat(c, acc, chat.jid))) return null;
         if (chat.groupchat && inRoom(chat)) {
-            return { label: t('Leave and close\u2026'), icon: 'logout', danger: true, run: () => void this.leaveAndClose(acc, chat) };
+            return { label: t('Leave and close\u2026'), icon: 'logout', danger: true, run: () => void this.leaveAndClose(acc, chat, follow) };
         }
-        return { label: t('Close chat'), icon: 'close', run: () => this.close(acc, chat.jid) };
+        return { label: t('Close chat'), icon: 'close', run: () => this.close(acc, chat.jid, follow) };
     }
 
     /**
