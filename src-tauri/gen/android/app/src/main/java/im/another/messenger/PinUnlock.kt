@@ -90,6 +90,9 @@ object PinUnlock {
   const val NONE = "pin:none"
   const val LENGTH = "pin:length"
 
+  /** The try could not be counted (no room on the phone to write the count), so it was not made. */
+  const val NO_SPACE = "pin:count"
+
   private val AAD = "another.im store pin wrap v1".toByteArray()
   private val KEK_LABEL = "another.im store pin kek v1".toByteArray()
 
@@ -507,7 +510,7 @@ object PinUnlock {
           writeTries(context, Tries(fails, delayAfter(fails), now.elapsed(), now.boot(context)))
         } catch (e: Exception) {
           Log.w(TAG, "the PIN's try could not be counted, so it is not made: $e")
-          return UnlockFailure.KEYSTORE
+          return NO_SPACE
         }
         was
       }

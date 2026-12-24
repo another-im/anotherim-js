@@ -232,7 +232,7 @@ class PinUnlockTest {
     tries.delete()
     tries.mkdir()
     hw.calls = 0
-    assertEquals(UnlockFailure.KEYSTORE, open("123456").first)
+    assertEquals("its own word: the page says to free space, not to restart the phone", PinUnlock.NO_SPACE, open("123456").first)
     assertEquals(0, hw.calls)
     tries.delete()
     assertArrayEquals(k2, open("123456").second)
