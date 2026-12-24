@@ -13718,6 +13718,9 @@ def quote_overflow_screen(w, text=1.0, scale=None):
         "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.settings.set('room_members', '0')",
         OPEN_ROOM,
+        # Read to the end first: a read that lands after the words below were
+        # written into the rows draws them as the store has them.
+        ('the room is read', "(() => { const h = anotherim.store.history.state; return !h.loadingOlder && !h.catchupBusy && h.messages.some((m) => m.server_id === 'sid-tcl9'); })()"),
         # The thread's root becomes the tester's: a reply to a long line, a
         # body of long words, the eye on one reader; the room-mate's bubble
         # after it quotes the same line, with no footer.
