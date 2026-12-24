@@ -69,7 +69,7 @@ export function lastActivity(store: Store): LastActivity {
     return store.feature('last-activity', (s) => new LastActivity(s));
 }
 
-/** Telegram's coarse last-seen statuses, as a gateway words them, in ours. */
+/** The coarse last-seen statuses, as a gateway of any network words them, in ours. */
 function coarseSeen(words: string): string {
     switch (words.toLowerCase().replace(/\.$/, '')) {
         case 'last seen recently':
@@ -85,22 +85,13 @@ function coarseSeen(words: string): string {
     }
 }
 
-/** The time in an older gateway's "Last seen 2026-10-26 22:41 UTC", ms since the epoch; 0 for any other words. */
-function utcSeen(words: string): number {
-    const m = /^last seen (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))? ?UTC$/i.exec(words);
-    if (!m) return 0;
-    const ms = Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +(m[6] ?? 0));
-    return Number.isFinite(ms) ? ms : 0;
-}
-
 /**
  * A gateway contact's presence line when they are not online: the
  * way Telegram says it, in the reader's words and time zone, in the
  * colour of the show the gateway sends with it -- away amber, extended
  * away orange, offline grey. When they were last online comes
  * from XEP-0319's idle time on their presence (the gateway sends it when
- * Telegram gives the time), from an older gateway's "Last seen
- * 2026-10-26 22:41 UTC", or from XEP-0012 (`roster last_activity`, asked
+ * its network gives the time), or from XEP-0012 (`roster last_activity`, asked
  * now and then): "Last seen 10 minutes ago" under a day, "Last seen 3 Oct,
  * 14:20" after. Telegram's coarse statuses (recently, within a week, within
  * a month, a long time ago) come in our words. A status text of the
@@ -130,7 +121,7 @@ export function gatewaySeen(
     if (words && !/^last seen\b/i.test(words)) return null;
     if (!acc || !jid || !gatewayFor(store, acc, jid)) return null;
     const coarse = coarseSeen(words);
-    let seen = idleSinceUs > 0 ? idleSinceUs / 1000 : utcSeen(words);
+    let seen = idleSinceUs > 0 ? idleSinceUs / 1000 : 0;
     // Telegram gives no time with a coarse status; XEP-0012 is asked only without one.
     if (!seen && !coarse) seen = lastActivity(store).seen(acc, jid, now);
     let text = '';

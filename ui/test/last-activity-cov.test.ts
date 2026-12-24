@@ -47,9 +47,7 @@ describe("a gateway contact's last seen as Telegram says it (#58)", () => {
         // XEP-0319 idle with the gateway's own words beside it: ours win.
         const tenMin = (now - 10 * 60_000) * 1000;
         expect(gatewaySeen(store, ACC, PEER, 'away', 'Last seen today at 13:50', tenMin, now)).toEqual({ text: 'Last seen 10 minutes ago', show: 'away' });
-        // An older gateway's raw UTC text, read as the time it is.
-        expect(gatewaySeen(store, ACC, PEER, 'away', 'Last seen 2026-10-27 09:00 UTC', 0, now)).toEqual({ text: 'Last seen 3 hours ago', show: 'away' });
-        const old = gatewaySeen(store, ACC, PEER, 'xa', 'Last seen 2026-10-20 09:00 UTC', 0, now)!;
+        const old = gatewaySeen(store, ACC, PEER, 'xa', 'Last seen a while ago', Date.UTC(2026, 9, 20, 9, 0) * 1000, now)!;
         expect(old.show).toBe('xa');
         expect(old.text).toMatch(/^Last seen \S/);
         expect(old.text).not.toContain('UTC');
