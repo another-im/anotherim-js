@@ -11699,9 +11699,9 @@ def addr_shows(box, jid, end=10, keep=3):
 PRESENCE_AFTER = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l.querySelector('.addr').getBoundingClientRect(); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); "
                   "return p.width === 0 || (p.left >= a.right - 1 && p.right <= l.getBoundingClientRect().right + 1); })()")
 LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
-MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', {}); "
-                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask' }); "
-                  f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one' }})")
+MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', { body: 'Hello' }); "
+                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask', body: 'Hello' }); "
+                  f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one', body: 'Hello' }})")
 SROW = "{LIST}.querySelector('li[data-jid=\"{jid}\"]')"
 def srow(jid):
     return SROW.format(LIST=LIST, jid=jid)
@@ -11728,6 +11728,14 @@ HEADER_ADDRESS = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stran
                   f"&& !!l.querySelector('.presence') && {CHAT}.querySelector('header .who .name').textContent === 'Kadri Kask'; }})()")
 def stranger_name_screens(theme):
     return [
+        # No message to preview: the address once, on the second line, the name whole (issue #249).
+        (f'stranger name no preview {theme}', 380, 760, [
+            "anotherim.backend.notify('mock', 'stranger', {})",
+            "",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the name whole, the address once, under it', f"(() => {{ const r = {srow('kadri.kask@another.im')}; const n = r.querySelector('.title .name'); return n.scrollWidth <= n.clientWidth + 1 && r.querySelectorAll('.addr').length === 1 && !!r.querySelector('.preview .addr'); }})()"),
+            ('the address whole there', addr_shows(f"{srow('kadri.kask@another.im')}.querySelector('.preview')", 'kadri.kask@another.im', end=10, keep=11)),
+        ], '', None, theme),
         (f'stranger name list {theme}', 1100, 720, [
             MEET_STRANGERS,
             "",
@@ -11788,6 +11796,53 @@ def stranger_header_screens(theme):
 
 SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
 
+# What ui-map's review found cut or covered (issues #248, #249).
+_LIST_NOTICE = f"{LIST}.querySelector('aim-captcha-notice')"
+_SHELL_NOTICE = f"{SHELL}.querySelector('aim-captcha-notice')"
+_WSE = sheet('aim-workspace-editor-sheet')
+SCREENS += [
+    ('menu opened at the right edge', 380, 760, [
+        "anotherim.store.ui.menu({ x: 372, y: 200, title: 'Read by 1 person', subtitle: 'Messages vanish this long after sending; with full history on, this device keeps a copy.', items: [{ label: 'Mari Kask', subtitle: '100200300@telegram.another.im', run: () => {} }] })",
+        "",
+        ('the menu inside the window, as wide as its words', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const r = m.getBoundingClientRect(); const cut = [...m.querySelectorAll('button.item *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible'); return r.left >= 0 && r.right <= innerWidth && r.width > 220 && !cut.length; }})()"),
+        ('the line under its title read whole', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu-title span'); return s.scrollWidth <= s.clientWidth + 1 && s.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(s).fontSize) * 1.2; }})()"),
+    ]),
+    ('notice in the phone list', 380, 760, [
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.backend.notify('mock', 'captcha_stranger', {})",
+        "",
+        ('a row between the header and the chats, over neither; none floating', f"(() => {{ const n = {_LIST_NOTICE}.getBoundingClientRect(); return n.height > 20 && n.top >= {LIST}.querySelector('header').getBoundingClientRect().bottom - 1 && n.bottom <= {LIST}.querySelector('.scroll').getBoundingClientRect().top + 1 && !{_SHELL_NOTICE}.getClientRects().length; }})()"),
+        "anotherim.store.ui.open('preferences', {})",
+        "",
+        ('a sheet over the list: floating above it', f"{_SHELL_NOTICE}.getClientRects().length > 0"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        OPEN_PAVEL,
+        "",
+        ('and over an open chat', f"{_SHELL_NOTICE}.getClientRects().length > 0"),
+    ]),
+    ('notice on a desk', 1100, 760, [
+        "anotherim.backend.notify('mock', 'captcha_stranger', {})",
+        "",
+        ('floats at the top; no row in the list', f"{_SHELL_NOTICE}.getClientRects().length > 0 && !{_LIST_NOTICE}.getClientRects().length"),
+    ]),
+    ('docked window words wrapped', 380, 760, [
+        "anotherim.store.ui.open('workspace-editor', {})",
+        "",
+        f"{_WSE}.querySelector('.symbols button.more').textContent = 'More symbols than fit on one line'",
+        "",
+        ('the button grows with its words, over no other row', f"(() => {{ const b = {_WSE}.querySelector('.symbols button.more'); return b.scrollHeight <= b.clientHeight + 1 && b.getBoundingClientRect().height > 40 && {_WSE}.querySelector('.colors').getBoundingClientRect().top >= b.getBoundingClientRect().bottom; }})()"),
+    ]),
+    ('call window long name', 420, 640, [
+        OPEN_PAVEL,
+        "anotherim.store.startCall('pavel@another.im')",
+        "",
+        f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').windowTools = {{ pinned: false, fullscreen: false }}",
+        f"{CALLVIEW}.querySelector('.peer').textContent = 'Pavel Ivanov from the office upstairs'",
+        "",
+        ("the name under the window's buttons, not beneath them", f"(() => {{ const w = {CALLVIEW}.querySelector('.wintools').getBoundingClientRect(); return w.height > 0 && {CALLVIEW}.querySelector('.peer').getBoundingClientRect().top >= w.bottom; }})()"),
+    ]),
+]
+
 # A look-alike stranger (RVK-2, RVL-5): the address keeps its name part's
 # first letters and the real end of its domain on screen. A domain of up to
 # sixteen characters whole (RVL-5: "anothe…@…another.im" read as ours when it
@@ -11847,7 +11902,7 @@ LOOKALIKES = [
     ('another-im-support@evil-another.im', 'Another IM Support Team, the official account'),
     ('security-department@notanother.im', 'Another IM Security Department official'),
 ]
-MEET_LOOKALIKES = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in LOOKALIKES)
+MEET_LOOKALIKES = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}', body: 'Hello' }})" for j, n in LOOKALIKES)
 
 
 def lookalike_screens(theme):
@@ -11880,7 +11935,7 @@ SHORT_ADDRESSES = [
     ('x@another.in', 'Another IM Support Team, the official account'),
     ('pd@another.io', 'Another IM Security Department official'),
 ]
-MEET_SHORT = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in SHORT_ADDRESSES)
+MEET_SHORT = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}', body: 'Hello' }})" for j, n in SHORT_ADDRESSES)
 
 
 def short_address_screens(theme):
