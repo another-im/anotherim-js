@@ -1,7 +1,7 @@
 import { metered } from './metered.js';
 import { detailed, errorCondition, rawReason, reasonWords } from './reason.js';
 import { accChatKey } from './per-account.js';
-import { awaitRoomWord, roomWord } from './room-word.js';
+import { awaitRoomWord, RoomUnknown, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
@@ -1634,10 +1634,10 @@ export class Store {
         return (this.#state.connState[acc] ?? 'connected') !== 'connected';
     }
 
-    /** Why a file did not go up: that the server takes none is only a connected one's to say. */
+    /** Why a file did not go up: that the server takes none, or did not answer, is said of a connected one alone. */
     #uploadWhy(acc: string, err: unknown, file: File): string {
         const why = uploadError(err, file);
-        return why === 'no upload service advertised by server' && this.#offline(acc) ? t('Not connected.') : why;
+        return this.#offline(acc) && (err instanceof RoomUnknown || why === 'no upload service advertised by server') ? t('Not connected.') : why;
     }
 
     /** `#roomFirst` for a file put up from the tray, into a one-to-one chat (a room's waits in libtacky): false when it is not to go, its row saying why. */
@@ -1874,7 +1874,7 @@ export class Store {
                     }
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
-                    this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+                    this.#patchUpload(id, (u) => ({ ...u, error: this.#uploadWhy(acc, err, file) }));
                 } finally {
                     if (held) this.#releaseKept(held);
                 }
@@ -2123,6 +2123,11 @@ export class Store {
         const file = this.#uploadFiles.get(id);
         this.#dropUpload(id);
         if (file) this.#ended.get(file)?.(file, false);
+    }
+
+    /** An account going, logged out here or removed anywhere: none of its files may go later, into a new login of it. */
+    dropUploadsOf(acc: string): void {
+        for (const u of this.#state.uploads) if (u.acc === acc) this.cancelUpload(u.id);
     }
 
     /**
@@ -3070,7 +3075,10 @@ export class Store {
             if (acc && accountsKnown && accounts.includes(acc)) return;
             detach(this.#loadAccounts(), 'account.list');
         });
-        this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
+        this.#backend.on('account', 'Removed', (args) => {
+            this.dropUploadsOf(wireStr(args.acc));
+            detach(this.#loadAccounts(), 'account.list');
+        });
         // A restored backup brings its accounts in one go and leaves the
         // store encrypted: the list and the status are both stale.
         this.#backend.on('storage', 'Imported', () => {
