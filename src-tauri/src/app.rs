@@ -1617,7 +1617,16 @@ fn relaunched(app: &AppHandle, argv: Vec<String>) {
     use crate::activation_logic::{second_launch, SecondLaunch};
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.taken()) {
-        SecondLaunch::BringUp => rise(&handle, crate::activation_logic::token_in(argv.iter()), None),
+        SecondLaunch::BringUp => {
+            let token = crate::activation_logic::token_in(argv.iter());
+            // A link is opened by the main window's page, whichever window
+            // was used last.
+            let link = crate::deep_link::xmpp_uri_in(argv.iter().skip(1)).is_some();
+            match handle.get_webview_window(MAIN_WINDOW).filter(|_| link) {
+                Some(main) => bring_up_with(&main, token),
+                None => rise(&handle, token, None),
+            }
+        }
         SecondLaunch::Nothing => {}
         SecondLaunch::MakeHidden => make_hidden(&handle),
     });
@@ -1837,7 +1846,8 @@ fn opened(app: &AppHandle, urls: &[tauri::Url]) {
     let Some(uri) = crate::deep_link::xmpp_uri_in(urls.iter().map(tauri::Url::as_str)) else { return };
     crate::deep_link::put(uri);
     let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
-    if let Some(window) = page_window::latest(app) {
+    // The main window's page is the one that opens it.
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         bring_up(&window);
         tray::refresh_as(app, true);
     }
