@@ -282,7 +282,7 @@ export function androidPushRows(a: Assessment, x: DeliveryCtx): unknown[] {
 /** Google push taken without the reader's pick: one line that says so (PushMigration.kt, issue #267). */
 function pushMovedRow(a: Assessment) {
     if (!a.fallback) return nothing;
-    return noteRow(a.fallback === 'gone' ? t('The push app was removed; Google push now.') : t('Push came through a chat app; Google push now.'), { cls: 'push-moved' });
+    return noteRow(a.fallback === 'gone' ? t('The push app was removed; Google push now.') : t('The chosen app could not deliver push; Google push now.'), { cls: 'push-moved' });
 }
 
 /** Android, notices not allowed: why it matters and the system's prompt, push registering after it; none while they are. */

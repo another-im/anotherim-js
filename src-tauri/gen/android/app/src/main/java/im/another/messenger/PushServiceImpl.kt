@@ -296,7 +296,7 @@ class PushServiceImpl : PushService() {
           // while no receiver heard it): asked again, never another taken.
           val picked = choicePrefs(app).getString("distributor", null)
           val chosen = PushRegistration.chosenStill(picked, installed)
-          if (picked != null && chosen == null) choicePrefs(app).edit().remove("distributor").apply()
+          if (picked != null && chosen == null) choicePrefs(app).edit().remove("distributor").putBoolean("google", false).apply()
           val labels = installed.associateWith { label(app, it) }
           val d = PushRegistration.Distributors(installed, saved, "", chosen, labels)
           val use = (PushRegistration.pick(d, false, null) as? PushRegistration.Pick.Use)?.pkg ?: saved
@@ -506,8 +506,8 @@ class PushServiceImpl : PushService() {
       val p = choicePrefs(context)
       p.edit().apply {
         putString("distributor", pkg).remove(KEY_FALLBACK)
-        // Google push picked before is no longer the pick; turned down before, it stays so.
-        if (p.getBoolean("google", false)) remove("google")
+        // A push app picked over Google push turns Google push down: it is only offered from here on.
+        if (p.getBoolean("google", false)) putBoolean("google", false)
       }.commit()
       registeredHere = null
       forgetDistributors()
@@ -518,9 +518,9 @@ class PushServiceImpl : PushService() {
      * the distributor in use or the reader's pick, the pick is forgotten
      * and every account registers again -- with the next one PushRegistration.pick
      * settles on, or the reader asked -- the page now, else at its next start.
-     * No push app settled on and Play services there: Google push by itself,
-     * unless the reader turned it down (forge #267), said in Settings
-     * (status `fallback`).
+     * No push app settled on and Play services there: Google push by itself
+     * (forge #267), said in Settings (status `fallback`), unless the reader
+     * turned it down or the gone one was their own pick: then it is offered.
      * [tell] false where the page is registering already ([register]).
      */
     fun distributorGone(context: Context, pkg: String, tell: Boolean = true) {
@@ -532,7 +532,8 @@ class PushServiceImpl : PushService() {
       if (!was) return
       PushLog.say("push: the distributor $pkg was uninstalled, registering again")
       p.edit().apply {
-        if (pkg == p.getString("distributor", null)) remove("distributor")
+        // The reader's own pick: Google push is not taken in its place unasked, only offered.
+        if (picked) remove("distributor").putBoolean("google", false)
         if (pkg == p.getString("using", null)) remove("using")
       }.commit()
       registeredHere = null

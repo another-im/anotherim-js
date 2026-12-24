@@ -735,8 +735,9 @@ class PushServiceRoboTest {
       FakeAndroidKeyStore.install()
       PushServiceImpl.playServices = { true }
       installDistributor("io.heckel.ntfy", "ntfy")
+      // In use, never picked by the reader (the one an earlier apk registered with).
+      org.unifiedpush.android.connector.UnifiedPush.saveDistributor(app, "io.heckel.ntfy")
       PushServiceImpl.forgetDistributors()
-      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
       assertNull(PushServiceImpl.register(app, vapid))
       assertEquals("unifiedpush", PushServiceImpl.status(app).getString("via"))
       assertTrue(PushServiceImpl.status(app).getBoolean("google_offered"))
@@ -756,8 +757,8 @@ class PushServiceRoboTest {
       status = PushServiceImpl.status(app)
       assertEquals("unifiedpush", status.getString("via"))
       assertEquals("", status.getString("fallback"))
-      // Google push turned down: the push app gone leaves none, Google's offered.
-      PushServiceImpl.choicePrefs(app).edit().putBoolean("google", false).commit()
+      // The reader's own pick gone: never Google push in its place unasked, it is offered (0.10's rule).
+      assertNull(PushServiceImpl.google(app))
       uninstallDistributor("io.heckel.ntfy")
       PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
       status = PushServiceImpl.status(app)
@@ -765,9 +766,14 @@ class PushServiceRoboTest {
       assertFalse(status.getBoolean("available"))
       assertTrue(status.getBoolean("google_offered"))
       assertEquals("", status.getString("fallback"))
+      assertEquals(false, PushServiceImpl.google(app))
       // Picked: the way at once.
       PushServiceImpl.chooseGoogle(app)
       assertEquals("fcm", PushServiceImpl.status(app).getString("via"))
+      // A push app picked over Google push turns it down.
+      installDistributor("io.heckel.ntfy", "ntfy")
+      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+      assertEquals(false, PushServiceImpl.google(app))
     } finally {
       PushServiceImpl.playServices = was
       PushServiceImpl.unregister(app)

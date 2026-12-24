@@ -430,6 +430,43 @@ describe('Push through the public App Server', () => {
     });
 });
 
+describe("a chat app's distributor never delivered (Android, moved to Google push)", () => {
+    const upNode = btoa(JSON.stringify({ e: 'https://up.example/x', k: 'K', a: 'A', t: 'TAG' })).replace(/=+$/, '');
+    const fcmShell = (dead: boolean): ShellPush => ({
+        subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', token: 'fcm-token-1', envelope_key: 'X25519PUB=' })),
+        map: vi.fn(async () => {}),
+        unsubscribe: vi.fn(async () => {}),
+        via: () => 'fcm',
+        dead: () => dead,
+        registered: vi.fn(),
+    });
+
+    it('its registration is not push that is on where the server has no service for Google push; a working push app\'s is', async () => {
+        for (const dead of [true, false]) {
+            const t = await setup({ shell: fcmShell(dead), x25519: async () => false });
+            t.records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: upNode, service: 'push.own.example', module: 'webpush' });
+            void t.push.register(ACC);
+            await settle();
+            await noOwnService(t.transport);
+            await settle();
+            expect(t.push.state.accounts[ACC]?.status === 'on').toBe(!dead);
+        }
+    });
+
+    it('in the call tier it is not said to be on', async () => {
+        for (const dead of [true, false]) {
+            const shell = { ...fcmShell(dead), current: async () => ({ token: 'fcm-token-1', envelope_key: 'X25519PUB=' }) };
+            const t = await setup({ shell, x25519: async () => false });
+            const real = t.store.state;
+            vi.spyOn(t.store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'call' });
+            t.records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: upNode, service: 'push.own.example', module: 'webpush' });
+            await t.push.register(ACC);
+            await settle();
+            expect(t.push.state.accounts[ACC]?.status === 'on').toBe(!dead);
+        }
+    });
+});
+
 describe('a public registration is made once, then left to libtacky', () => {
     /** One registration through to its end, answering what it asks; returns what was asked of push.another.im. */
     async function run(transport: T, push: Push, answerKey = true) {

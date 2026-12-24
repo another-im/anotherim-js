@@ -1230,7 +1230,7 @@ describe('Android: push and staying connected apart', () => {
         expect(d.stayDue).toBe(false);
     });
 
-    // A chat app's distributor from before 0.11 (PushMigration.kt): it goes on until staying connected is answered.
+    // A chat app's distributor from before 0.11 (PushMigration.kt; it never delivered): its registration is withdrawn once staying connected is answered.
     it("a chat app's old registration is withdrawn once the reader answered, never before", async () => {
         for (const yes of [true, false]) {
             const { transport, store } = await storeWith();
@@ -1286,7 +1286,7 @@ describe('Android: push and staying connected apart', () => {
         it("moved from a chat app's distributor, or the push app removed: one line that says so", async () => {
             const moved = mockAndroidDeliveryEnv('moved');
             const v = await section(moved);
-            expect(textOf(v.card().querySelector('.push-moved')!)).toBe('Push came through a chat app; Google push now.');
+            expect(textOf(v.card().querySelector('.push-moved')!)).toBe('The chosen app could not deliver push; Google push now.');
             document.body.replaceChildren();
             moved.android!.fallback = () => 'gone';
             const gone = await section(moved);

@@ -22,9 +22,11 @@ import org.unifiedpush.android.connector.UnifiedPush
  *
  * Whoever had the free apk chose one without Google, so Google push is only
  * offered to them (`google` false), and so to a gms reader who stayed
- * connected and never picked it. A chat app's registration itself is left
- * standing until something is in its place (PushServiceImpl.settle, the
- * page's withdraw of a `left` one), so nobody is without delivery meanwhile.
+ * connected and never picked it. A chat app's distributor never delivered:
+ * its endpoint only answered 404 (the owner, 2026-12-24), so whoever had
+ * picked one had no push. Its registration is no push to count on; it is
+ * withdrawn with the next registration (PushServiceImpl.settle) or once
+ * staying connected is answered (the page's withdraw of a `left` one).
  *
  * Killed halfway it runs again: the mark goes with the choices in one
  * commit, last, and what is written before it changes no answer.
@@ -80,7 +82,7 @@ object PushMigration {
       google = false,
       // The free apk turned the service off while a push app carried, and on again without one.
       service = w.service || (w.stay == "yes" && !w.off),
-      // A "no" said before the chat app brought pushes is asked again, now that it does not.
+      // A "no" said before the chat app was picked is asked again: that app delivered no push.
       stay = if (chatApp && w.stay == "no" && !w.off) "" else w.stay,
     )
   }
