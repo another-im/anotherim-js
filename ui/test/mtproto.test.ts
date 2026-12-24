@@ -48,7 +48,7 @@ import { flush } from './fake-transport.js';
  */
 
 const ACC = 'ann@another.im';
-const PEER = '100200300@telegram.another.im';
+const PEER = '100200300@telegram.example.org';
 const CHAT = `${PEER.replace('@', '+e2e-1001@')}`;
 const OFFER = `${PEER.replace('@', '+e2e-2002@')}`;
 

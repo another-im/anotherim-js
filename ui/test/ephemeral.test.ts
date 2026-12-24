@@ -99,7 +99,7 @@ describe('the chat timer', () => {
         expect(ephemeralChat(chat({ jid: MIRA }))).toBe(true);
         expect(ephemeralChat(chat({ jid: ROOM, groupchat: true }))).toBe(false);
         expect(ephemeralChat(chat({ jid: `${ROOM}/reed` }))).toBe(false);
-        expect(ephemeralChat(chat({ jid: '1+e2e-1@telegram.another.im', kind: 'mtproto' }))).toBe(false);
+        expect(ephemeralChat(chat({ jid: '1+e2e-1@telegram.example.org', kind: 'mtproto' }))).toBe(false);
     });
 
     it('is not offered in an OTR secret chat, whose menu would set the ordinary chat\'s timer (audit 2026-11-02 U1-2)', async () => {
@@ -191,9 +191,9 @@ describe('the chat timer', () => {
     it("a Telegram contact's are Telegram's: off, a day, a week, a month", async () => {
         const { transport, store: s } = await store();
         gateways(s).apply(ACC, [
-            { jid: 'telegram.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
+            { jid: 'telegram.example.org', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
         ] as never);
-        const tg = '100200300@telegram.another.im';
+        const tg = '100200300@telegram.example.org';
         ephemeral(s);
         transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: tg, seconds: TELEGRAM_MONTH, by: tg });
         await flush();

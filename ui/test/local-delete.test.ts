@@ -134,7 +134,7 @@ describe('Clear history…', () => {
         const otr: ChatEntry = { ...pavel, jid: `${PAVEL}/otr`, kind: 'secret' };
         expect(labels(menuItems('chat-row', { acc: ACC, chat: otr }, store))).not.toContain('Clear history…');
         expect(labels(menuItems('chat-header', { acc: ACC, chat: otr }, store))).not.toContain('Clear history…');
-        const tg: ChatEntry = { ...pavel, jid: 'secret-1@telegram.another.im', kind: 'mtproto' };
+        const tg: ChatEntry = { ...pavel, jid: 'secret-1@telegram.example.org', kind: 'mtproto' };
         const ours = (items: Array<{ label: string; danger?: boolean }>) => items.filter((i) => i.label === 'Clear history…' && i.danger);
         expect(ours(menuItems('chat-row', { acc: ACC, chat: tg }, store))).toEqual([]);
         expect(ours(menuItems('chat-header', { acc: ACC, chat: tg }, store))).toEqual([]);
@@ -451,7 +451,7 @@ describe('Delete… on picked messages', () => {
 
     it('retracts ours in a gateway channel, and says so when tacky refuses (anotherim-js#99)', async () => {
         const { store } = await page(ROOM);
-        // A tackygram channel: a room whose disco#info says kind = channel.
+        // A gateway's channel: a room whose disco#info says kind = channel.
         const channel = { ...store.state.chats.find((c) => c.jid === ROOM)!, jid: '-100@telegram.example', channel: true } as ChatEntry;
         const ours = row({ id: 'post-1', timestamp: 7, is_outgoing: true });
         const retract = vi.spyOn(store.api, 'messageRetract').mockResolvedValue(undefined as never);

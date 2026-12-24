@@ -26,7 +26,7 @@ const TG = {
 };
 const WA = { ...TG, jid: 'wa.x', name: 'WhatsApp', type: 'whatsapp', features: [REGISTER], identities: [{ category: 'gateway', type: 'whatsapp', name: 'WhatsApp' }] };
 
-/** A tackygram stage's form, as libtacky hands it on. */
+/** A login stage's form, as libtacky hands it on. */
 function stageForm(step: string, fields: WireForm['fields'] = []): WireForm {
     return {
         type: 'form',
@@ -215,12 +215,11 @@ describe('registering with a gateway (GatewayRegistration)', () => {
         expect(waitingStage(QR)).toBe(true);
         expect(waitingStage(CODE)).toBe(false);
         expect(waitingStage({ fields: [{ var: 'step', type: 'hidden', value: ['qr'] }] })).toBe(false);
-        // A login stage's form: only https://ns.another.im/gateway-login/1, the retired names are not.
+        // A login stage's form: only https://ns.another.im/gateway-login/1, the retired name is not.
         const login = (type: string, step: string) => ({ fields: [{ var: 'FORM_TYPE', type: 'hidden', value: [type] }, { var: 'step', type: 'hidden', value: [step] }] });
         expect(waitingStage(login('https://ns.another.im/gateway-login/1', 'qr'))).toBe(true);
         expect(waitingStage(login('https://ns.another.im/gateway-login/1', 'wait'))).toBe(true);
         expect(waitingStage(login('urn:tacky:gateway-login:1', 'wait'))).toBe(false);
-        expect(waitingStage(login('urn:tackygram:login:1', 'wait'))).toBe(false);
         expect(waitingStage(login('https://ns.another.im/gateway-login/1', 'code'))).toBe(false);
         expect(waitingStage(login('urn:example:other', 'qr'))).toBe(false);
         reg.start();
@@ -285,7 +284,7 @@ describe('no Back; Cancel drops the login and the next Link starts at the choice
         // What <aim-overlays> does with the close: the sheet goes, then its element.
         store.ui.close(id);
         el.remove();
-        // The sheet gone: a fresh get, which tackygram answers by cancelling the login.
+        // The sheet gone: a fresh get, which the gateway answers by cancelling the login.
         expect(transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
         // The held round's answer goes nowhere, and no round follows.
         transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue });
@@ -429,7 +428,7 @@ describe('the Link sheet and Unlink in Service discovery', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        // tackygram's <instructions/> are the form's own: said once, by the form.
+        // The gateway's <instructions/> are the form's own: said once, by the form.
         transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
         await flush();
         el.registration!.submit({});

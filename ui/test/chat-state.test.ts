@@ -245,11 +245,11 @@ describe('OmemoChats', () => {
             await flush();
             await flush();
         };
-        // A Telegram user at tackygram: its domain says gateway/telegram.
+        // A Telegram user at a gateway: its domain says gateway/telegram.
         await open('100200300@telegram.example', () =>
             transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }),
         );
-        // A gateway that is gone (the user's tg.another.im): no server answers for it.
+        // A gateway that is gone: no server answers for it.
         await open('4242@tg.example', () => transport.fail('disco', 'info', 'remote-server-not-found: tg.example'));
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
         // A person on another server: asked of once its domain is known for one.

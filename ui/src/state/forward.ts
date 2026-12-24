@@ -137,7 +137,7 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
  * libtacky's forward already spends the outer body on its XEP-0428
  * stand-in ("↪ Forwarded from …", or a share's url for a reader of none
  * of SIMS, XEP-0447 or XEP-0297), its row has one body (the original's),
- * a selection is one forward per message, and a gateway (tackygram) maps
+ * a selection is one forward per message, and a Telegram gateway maps
  * a forward onto Telegram's own, which has no comment either: Telegram
  * itself sends the comment as a message before the forwards. So does this.
  *

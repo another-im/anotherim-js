@@ -209,10 +209,10 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
           "nadia@example.org"
         <span class="marks">
 
-<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" data-jid="100200300@telegram.example.org" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
     <span class="who">
       <span class="line">
         <span class="title">
@@ -230,10 +230,10 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
             <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
               <path d="M20 6 9 17l-5-5">
 
-<li aria-current="false" data-jid="100200300+e2e-1001@telegram.another.im" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" data-jid="100200300+e2e-1001@telegram.example.org" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
     <span class="who">
       <span class="line">
         <span class="title">
@@ -1562,10 +1562,10 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
           "nadia@example.org"
         <span class="marks">
 
-<li aria-current="false" class="picking" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" class="picking" data-jid="100200300@telegram.example.org" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button aria-pressed="false" class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
       <span aria-hidden="true" class="pick">
     <span class="who">
       <span class="line">
@@ -1584,10 +1584,10 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
             <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
               <path d="M20 6 9 17l-5-5">
 
-<li aria-current="false" class="picking" data-jid="100200300+e2e-1001@telegram.another.im" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" class="picking" data-jid="100200300+e2e-1001@telegram.example.org" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button aria-pressed="false" class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
       <span aria-hidden="true" class="pick">
     <span class="who">
       <span class="line">
@@ -1738,10 +1738,10 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
           "nadia@example.org"
         <span class="marks">
 
-<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" data-jid="100200300@telegram.example.org" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
     <span class="who">
       <span class="line">
         <span class="title">
@@ -1759,10 +1759,10 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
             <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
               <path d="M20 6 9 17l-5-5">
 
-<li aria-current="false" data-jid="100200300+e2e-1001@telegram.another.im" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" data-jid="100200300+e2e-1001@telegram.example.org" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
     <span class="who">
       <span class="line">
         <span class="title">
@@ -1949,10 +1949,10 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
           "nadia@example.org"
         <span class="marks">
 
-<li aria-current="false" data-jid="100200300@telegram.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" data-jid="100200300@telegram.example.org" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
     <span class="who">
       <span class="line">
         <span class="title">
@@ -1970,10 +1970,10 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
             <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
               <path d="M20 6 9 17l-5-5">
 
-<li aria-current="false" data-jid="100200300+e2e-1001@telegram.another.im" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
+<li aria-current="false" data-jid="100200300+e2e-1001@telegram.example.org" data-secret="ready" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <button class="row" part="chat-row">
     <span class="face">
-      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.another.im" .name="Mari Kask">
+      <aim-avatar .acc="ann@another.im" .jid="100200300@telegram.example.org" .name="Mari Kask">
     <span class="who">
       <span class="line">
         <span class="title">

@@ -33,11 +33,11 @@ import { WAIT } from './timing.js';
 const ACC = 'ann@another.im';
 const MOM = 'mom@another.im';
 const EVIL = 'mallory@evil.example';
-const TG = '100200399@telegram.another.im';
+const TG = '100200399@telegram.example.org';
 const MX = 'mallory%matrix.org@matrix.another.im';
 
 const GATEWAYS = [
-    { jid: 'telegram.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
+    { jid: 'telegram.example.org', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
     { jid: 'matrix.another.im', name: '', category: 'gateway', type: 'matrix', features: [], identities: [{ category: 'gateway', type: 'matrix', name: '' }] },
 ];
 
@@ -67,17 +67,17 @@ describe('whose names need the address', () => {
 
     it("gives the bare address, a gateway network's mark (no words), the Matrix ID for a Matrix user", () => {
         expect(addressHint('Mallory@Evil.example/phone', null)).toEqual({ address: EVIL, network: null, label: '' });
-        expect(addressHint(TG, { jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' })).toEqual({ address: '', network: 'telegram', label: 'Telegram' });
+        expect(addressHint(TG, { jid: 'telegram.example.org', kind: 'telegram', name: 'Telegram' })).toEqual({ address: '', network: 'telegram', label: 'Telegram' });
         expect(addressHint(MX, { jid: 'matrix.another.im', kind: 'matrix', name: '' })).toEqual({ address: '@mallory:matrix.org', network: null, label: '' });
         // Any other gateway's user: its mark too, titled by the gateway's name.
         expect(addressHint('x@irc.another.im', { jid: 'irc.another.im', kind: 'irc', name: 'IRC' })).toEqual({ address: '', network: 'irc', label: 'IRC' });
         expect(addressHint('x@gw.another.im', { jid: 'gw.another.im', kind: 'xyz', name: 'Bridge' })).toEqual({ address: '', network: 'bridge', label: 'Bridge' });
         // A gateway of no type yet (known by its roster item alone): no mark until it says, the bridge's least of all.
-        const guessed = addressHint(TG, { jid: 'telegram.another.im', kind: '', name: 'Telegram' });
+        const guessed = addressHint(TG, { jid: 'telegram.example.org', kind: '', name: 'Telegram' });
         expect(guessed).toEqual({ address: '', network: null, label: 'Telegram' });
         expect(hinted(guessed)).toBe(false);
         // In plain text the mark is the network's name.
-        expect(addressText(TG, { jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' })).toBe('Telegram');
+        expect(addressText(TG, { jid: 'telegram.example.org', kind: 'telegram', name: 'Telegram' })).toBe('Telegram');
         expect(addressText(MX, { jid: 'matrix.another.im', kind: 'matrix', name: '' })).toBe('@mallory:matrix.org');
         expect(matrixUserId('plain@matrix.another.im')).toBe('');
     });
@@ -274,7 +274,7 @@ describe('the chat list row', () => {
 
     it("marks a Telegram stranger with the network's glyph before the name, no words; a Telegram contact with none; a Matrix stranger with the Matrix ID", async () => {
         const tgStranger = chatRow({ jid: TG, name: 'Mari Kask', name_source: 'carried', source: 'free' });
-        const tgContact = chatRow({ jid: '100200300@telegram.another.im', name: 'Mari Kask', name_source: 'carried', source: 'roster', subscription: 'both' });
+        const tgContact = chatRow({ jid: '100200300@telegram.example.org', name: 'Mari Kask', name_source: 'carried', source: 'roster', subscription: 'both' });
         const mxStranger = chatRow({ jid: MX, name: 'Mallory', name_source: 'carried', source: 'free' });
         const { store } = await seededStore({ [ACC]: [tgStranger, tgContact, mxStranger, impostor] });
         gateways(store).apply(ACC, GATEWAYS);

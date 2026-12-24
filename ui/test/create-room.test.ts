@@ -137,7 +137,7 @@ describe('room addresses', () => {
         const found = mucService(backend, ACC);
         transport.answer('search', 'services', [
             { jid: 'people.another.im', identities: [{ category: 'directory', type: 'user' }], features: [] },
-            { jid: 'telegram.another.im', identities: [{ category: 'conference', type: 'text' }], features: [] },
+            { jid: 'telegram.example.org', identities: [{ category: 'conference', type: 'text' }], features: [] },
             { jid: 'rooms.another.im', identities: [{ category: 'conference', type: 'text' }], features: ['http://jabber.org/protocol/muc'] },
         ]);
         expect(await found).toBe('rooms.another.im');

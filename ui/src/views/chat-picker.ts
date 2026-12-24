@@ -123,7 +123,7 @@ const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward'
  * roster tick goes). A second tap on the chosen row confirms; Enter confirms.
  *
  * A linked gateway's own chats are found here too (state/gateway-contacts.ts:
- * tackygram lists the account's Telegram chats at disco#items node
+ * a Telegram gateway lists the account's chats at disco#items node
  * `contacts`): while the search holds words, the ones that match by name or
  * @username, and are neither a contact nor a chat already, follow under
  * their network's name ("Telegram"), the first 50 and a count of the rest.

@@ -384,7 +384,7 @@ describe('events the screens wait for', () => {
 
     it("tells a mediated invitation the room refuses, where we may not invite", async () => {
         rig = await mockRig();
-        const TG = '-1001234567@telegram.another.im';
+        const TG = '-1001234567@telegram.example.org';
         await rig.tell('muc', 'invite', { acc, jid: ROOM, to: 'x@example.org' });
         await rig.tell('muc', 'invite', { acc, jid: TG, to: 'x@example.org' });
         await rig.after(200);

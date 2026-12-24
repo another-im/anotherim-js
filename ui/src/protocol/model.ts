@@ -280,7 +280,7 @@ export interface Message {
     link_metadata?: LinkMetadata[];
     /**
      * XEP-0439: the actions the message offers (a bot's
-     * inline keyboard behind tackygram), buttons under the bubble that
+     * inline keyboard behind a gateway), buttons under the bubble that
      * `message select_action` presses (an encrypted row's: its label sent
      * as a message); the button lines of the body are
      * gone already (state/quick-responses.ts).
@@ -1512,8 +1512,8 @@ export interface ChatEntry {
     bot?: boolean;
     /**
      * A room (kind `muc`) that is a broadcast channel: its disco#info carries
-     * the `https://ns.another.im/room/1` form with `kind` = `channel` (tackygram's
-     * docs/). False for every other room -- a group, a supergroup, a forum, a
+     * the `https://ns.another.im/room/1` form with `kind` = `channel`
+     * (a gateway's broadcast channel). False for every other room -- a group, a supergroup, a forum, a
      * gigagroup, a plain XMPP MUC -- and for every 1:1 chat; absent from an
      * older backend, which reads as false. Kept like `bot`.
      */

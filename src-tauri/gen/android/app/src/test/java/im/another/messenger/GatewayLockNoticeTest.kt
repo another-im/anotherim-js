@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 
 /*
  * The owner, 2026-12-21 (Android gms, 0.10.3): a Telegram contact's message
- * (tackygram, 1332845929@telegram.another.im) on a locked phone came up
+ * (through a gateway, 1332845929@telegram.example.org) on a locked phone came up
  * titled "1332845929"; swiped away, it came back after the unlock with the
  * contact's name and the text.
  *

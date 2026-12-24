@@ -27,14 +27,14 @@ import { flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
 
 /*
- * A Telegram account with 1,500 chats behind a server that gives tackygram
+ * A Telegram account with 1,500 chats behind a server that gives the gateway
  * no roster privilege (#53/#54): the gateway lists the chats at disco#items
  * node `contacts`, New chat and the chat list's search find them by name or
  * @username, and picking one opens the chat without a roster add.
  */
 
 const ACC = 'ann@another.im';
-const TG = 'telegram.another.im';
+const TG = 'telegram.example.org';
 /** The roster's Mari Kask, first on the gateway's list too. */
 const MARI = `100200300@${TG}`;
 const TONU = `100200301@${TG}`;
@@ -103,7 +103,7 @@ describe('the pieces', () => {
         expect(new Set(all.map((c) => splitName(c.name).name)).size).toBe(MOCK_TELEGRAM_CHATS);
         expect(all[0]).toEqual({ jid: MARI, name: 'Mari Kask', node: '' });
         expect(all.filter((c) => /\(@\w+\)$/.test(c.name)).length).toBeGreaterThan(200);
-        // A few with the @username alone, as tackygram names one with no name.
+        // A few with the @username alone, as the gateway names one with no name.
         expect(all.filter((c) => /^@\w+$/.test(c.name)).length).toBeGreaterThan(10);
     });
 });

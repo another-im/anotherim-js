@@ -138,11 +138,11 @@ describe('room services', () => {
     });
 
     const GW_BOTH = {
-        jid: 'telegram.another.im',
+        jid: 'telegram.example.org',
         identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }, { category: 'conference', type: 'text', name: '' }],
         features: ['jabber:iq:gateway', 'jabber:iq:register', 'http://jabber.org/protocol/muc'],
     };
-    const GW_FEATURE = { jid: 'telegram.another.im', identities: [{ category: 'gateway', type: 'telegram' }], features: ['jabber:iq:register', 'http://jabber.org/protocol/muc'] };
+    const GW_FEATURE = { jid: 'telegram.example.org', identities: [{ category: 'gateway', type: 'telegram' }], features: ['jabber:iq:register', 'http://jabber.org/protocol/muc'] };
     const UPLOAD = { jid: 'upload.another.im', identities: [{ category: 'store', type: 'file' }], features: ['urn:xmpp:http:upload:0'] };
 
     it('keeps every room service of the server, its MUC first and gateways after, a gateway listed first or by the MUC feature alone', () => {
@@ -151,33 +151,33 @@ describe('room services', () => {
         expect(isMucService(UPLOAD)).toBe(false);
         // A server that names the MUC feature is still no room service.
         expect(isMucService({ identities: [{ category: 'server', type: 'im' }], features: ['http://jabber.org/protocol/muc'] })).toBe(false);
-        expect(mucServices([GW_BOTH, UPLOAD, ...OWN], 'another.im')).toEqual(['conference.another.im', 'telegram.another.im']);
-        expect(mucServices([GW_FEATURE, ...OWN, { ...OWN[0]!, jid: 'Conference.another.im' }], 'Another.im')).toEqual(['conference.another.im', 'telegram.another.im']);
+        expect(mucServices([GW_BOTH, UPLOAD, ...OWN], 'another.im')).toEqual(['conference.another.im', 'telegram.example.org']);
+        expect(mucServices([GW_FEATURE, ...OWN, { ...OWN[0]!, jid: 'Conference.another.im' }], 'Another.im')).toEqual(['conference.another.im', 'telegram.example.org']);
         // No conference.<domain>: the first plain one leads, the gateway still after.
-        expect(mucServices([GW_BOTH, { ...OWN[0]!, jid: 'rooms.another.im' }], 'another.im')).toEqual(['rooms.another.im', 'telegram.another.im']);
-        expect(mucServices([GW_FEATURE], 'another.im')).toEqual(['telegram.another.im']);
+        expect(mucServices([GW_BOTH, { ...OWN[0]!, jid: 'rooms.another.im' }], 'another.im')).toEqual(['rooms.another.im', 'telegram.example.org']);
+        expect(mucServices([GW_FEATURE], 'another.im')).toEqual(['telegram.example.org']);
     });
 
     it("lists a gateway that serves rooms beside the MUC from the walk and from the domain's disco#items (Openfire)", async () => {
         const { transport, backend } = await fakeBackend();
         const walk = ownRoomServices(backend, ACC);
         transport.answer('search', 'services', [GW_BOTH, UPLOAD, ...OWN]);
-        expect(await walk).toEqual(['conference.another.im', 'telegram.another.im']);
+        expect(await walk).toEqual(['conference.another.im', 'telegram.example.org']);
 
         const items = domainRoomServices(backend, ACC, 'another.im');
         await asked(transport, 'disco', 'info', 'another.im');
         reply(transport, 'disco', 'info', 'another.im', { identities: [{ category: 'server', type: 'im' }], features: ['http://jabber.org/protocol/disco#info'] });
         await asked(transport, 'disco', 'items', 'another.im');
         reply(transport, 'disco', 'items', 'another.im', [
-            { jid: 'telegram.another.im', name: 'Telegram', node: '' },
+            { jid: 'telegram.example.org', name: 'Telegram', node: '' },
             { jid: 'conference.another.im', name: 'Public chatrooms', node: '' },
             { jid: 'search.another.im', name: 'User search', node: '' },
         ]);
         await asked(transport, 'disco', 'info', 'search.another.im');
-        reply(transport, 'disco', 'info', 'telegram.another.im', GW_FEATURE);
+        reply(transport, 'disco', 'info', 'telegram.example.org', GW_FEATURE);
         reply(transport, 'disco', 'info', 'conference.another.im', MUC_INFO);
         reply(transport, 'disco', 'info', 'search.another.im', { identities: [{ category: 'directory', type: 'user' }], features: ['jabber:iq:search'] });
-        expect(await items).toEqual(['conference.another.im', 'telegram.another.im']);
+        expect(await items).toEqual(['conference.another.im', 'telegram.example.org']);
     });
 
     it('takes a domain that is a room service itself as it is', async () => {
@@ -423,7 +423,7 @@ describe('<aim-room-sheet> Join', () => {
 
     it("shows every room service of the own server as a chip at once, a gateway's after the MUC", async () => {
         const gateway = {
-            jid: 'telegram.another.im',
+            jid: 'telegram.example.org',
             identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }, { category: 'conference', type: 'text', name: '' }],
             features: ['jabber:iq:gateway', 'http://jabber.org/protocol/muc'],
         };
@@ -433,11 +433,11 @@ describe('<aim-room-sheet> Join', () => {
         const chips = () => [...root.querySelectorAll<HTMLButtonElement>('.chip-service')];
         expect(chips().map((c) => [c.textContent!.trim(), c.getAttribute('aria-pressed')])).toEqual([
             ['conference.another.im', 'true'],
-            ['telegram.another.im', 'false'],
+            ['telegram.example.org', 'false'],
         ]);
         chips()[1]!.click();
-        await asked(transport, 'muc', 'discover_rooms', 'telegram.another.im');
-        transport.answer('muc', 'discover_rooms', [{ jid: '-100123@telegram.another.im', name: 'Telegram Info', occupants: 0 }]);
+        await asked(transport, 'muc', 'discover_rooms', 'telegram.example.org');
+        transport.answer('muc', 'discover_rooms', [{ jid: '-100123@telegram.example.org', name: 'Telegram Info', occupants: 0 }]);
         await settle();
         expect(rows()).toEqual([DISCUSS_ROW, 'Telegram Info']);
         // The gateway's chip is the server's own, not remembered as another server's; no rooms are made on it.

@@ -726,7 +726,7 @@ mockHandler('mock.readers', (args, ctx) => {
  * smoke's checks of how a gateway contact's last seen is worded, and with
  * `idle_since` (µs, XEP-0319) of how a held presence idle for days is drawn.
  *
- *     anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: 'Last seen recently' })
+ *     anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'away', status: 'Last seen recently' })
  */
 mockHandler('mock.presence', (args, ctx) => {
     ctx.emit('presence', 'Changed', {

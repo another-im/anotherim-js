@@ -19,7 +19,7 @@ import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 const EVIL = 'mallory@evil.example';
-const TG = '100200399@telegram.another.im';
+const TG = '100200399@telegram.example.org';
 
 const adds = (transport: { calls: (m: string, n: string) => Array<[Record<string, unknown>, number | undefined]> }) =>
     transport.calls('roster', 'add').map(([a]) => a);
@@ -50,7 +50,7 @@ describe('askContactName', () => {
     it('shows the address of a Telegram user as it is, not the network name (issue #261)', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         gateways(store).apply(ACC, [
-            { jid: 'telegram.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
+            { jid: 'telegram.example.org', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
         ]);
         void askContactName(store, { acc: ACC, jid: TG, name: 'Mari Kask' });
         const d = store.ui.state.dialog!;

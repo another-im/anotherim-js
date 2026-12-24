@@ -47,7 +47,7 @@ export type ChatSort = 'activity' | 'name';
  * elsewhere moves the list too. What the list shows beyond the
  * conversations of the account in front is the tag in front's to say.
  */
-/** A Telegram @username as typed into the search box (tackygram's jabber:iq:gateway takes it without the @). */
+/** A Telegram @username as typed into the search box (its gateway's jabber:iq:gateway takes it without the @). */
 const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
 
 /** The pause before the Telegram gateway is asked who an @username in the search box is. */

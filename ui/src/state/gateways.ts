@@ -146,7 +146,7 @@ export const UNLINK_NODE = 'unregister';
  * there. One that registers (XEP-0077) says so itself: not registered
  * (XEP-0100 4.2's <registered/> missing). Until it has said, or for one
  * reached through its commands only, by its presence: offline to us with
- * commands -- tackygram sends unavailable until a Telegram account is
+ * commands -- a Telegram gateway sends unavailable until a Telegram account is
  * linked, and a plain available presence once it is.
  */
 export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands' | 'kind'> & Partial<Pick<Gateway, 'registers' | 'registered'>>): boolean {
@@ -277,7 +277,7 @@ export class Gateways extends Observable {
      */
     readRegistration(acc: string, jid: string): void {
         // Not while a Link sheet is open on it: the get is how a
-        // registration starts over, and tackygram cancels the login under
+        // registration starts over, and the gateway cancels the login under
         // way with it (the gateway's presence moves as the login starts).
         // The sheet learns
         // the outcome itself; what moved meanwhile is read once it closes.

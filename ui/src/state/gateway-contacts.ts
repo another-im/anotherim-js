@@ -9,12 +9,12 @@ import { Observable } from './observable.js';
 /*
  * The chats of a linked gateway's account, listed by the gateway and searched
  * here, for a Telegram account with thousands of chats behind a server
- * that refuses tackygram the roster privilege: New chat finds them by
+ * that refuses the gateway the roster privilege: New chat finds them by
  * name, and the first interaction asks for the presence.
  *
  * The gateway lists them as XEP-0030 items at node `contacts` on its own JID,
  * paged by XEP-0059 (`disco items` follows the pages, up to libtacky's 50;
- * tackygram answers 100 a page, 500 at most, so 5,000 chats), each item
+ * at 100 items a page 5,000 chats), each item
  * `<id>@<gateway>` with the chat's name, newest chat first, as "Name
  * (@username)" for one with a public username, or "@username" alone for one
  * with no name; the username is searched beside the name. While it is still
@@ -35,7 +35,7 @@ export const CONTACTS_NODE = 'contacts';
 
 /**
  * A gateway still reading the account's chats from its network answers
- * resource-constraint ("ask again", tackygram's onItems): asked again this
+ * resource-constraint ("ask again"): asked again this
  * much later, up to `BUSY_TRIES` times.
  */
 export const BUSY_RETRY_MS = 4000;
@@ -205,7 +205,7 @@ export class GatewayContacts extends Observable {
                 },
                 (err: unknown) => {
                     // A gateway with no such list (item-not-found, an older
-                    // tackygram) keeps what it had: nothing, usually. One
+                    // one) keeps what it had: nothing, usually. One
                     // still reading the chats is asked again a little later.
                     if (busy(err) && tries + 1 < BUSY_TRIES) {
                         setTimeout(() => {

@@ -1535,7 +1535,7 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
     });
 
-    it('a Telegram contact\'s audio call: Camera and Share screen as any contact\'s, a press asks set_video (tackygram#23)', async () => {
+    it('a Telegram contact\'s audio call: Camera and Share screen as any contact\'s, a press asks set_video', async () => {
         const w = await window_('native');
         w.transport.status = { media: { backend: 'webrtc' }, backends: {}, screen: true };
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: '100200300@telegram.example.test' });

@@ -82,7 +82,7 @@ describe('the pure parts', () => {
         const a = await webAppInstance(ACC, DEMO_BOT);
         expect(a).toMatch(/^[0-9a-f]{32}$/);
         expect(await webAppInstance(ACC, DEMO_BOT.toUpperCase())).toBe(a);
-        expect(await webAppInstance(ACC, 'other_bot@telegram.another.im')).not.toBe(a);
+        expect(await webAppInstance(ACC, 'other_bot@telegram.example.org')).not.toBe(a);
         expect(await webAppInstance('bob@another.im', DEMO_BOT)).not.toBe(a);
         expect(await instanceId(ACC, DEMO_BOT, '')).not.toBe(a);
     });
@@ -625,7 +625,7 @@ describe('the consent', () => {
         grantConsent(ACC, DEMO_BOT);
         grantConsent('bob@another.im', DEMO_BOT);
         expect(hasConsent(ACC, DEMO_BOT.toUpperCase())).toBe(true);
-        expect(hasConsent(ACC, 'other@telegram.another.im')).toBe(false);
+        expect(hasConsent(ACC, 'other@telegram.example.org')).toBe(false);
         expect(consentedBots(ACC)).toEqual([DEMO_BOT]);
         forgetLocal(ACC);
         expect(hasConsent(ACC, DEMO_BOT)).toBe(false);
@@ -850,12 +850,12 @@ describe("the mock's demo bot (libtacky's rule: web apps only behind a registere
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const acc = (await backend.request('account', 'list', {}) as Array<{ jid: string }>)[0]!.jid;
-        expect(DEMO_BOT.split('@')[1]).toBe('telegram.another.im');
+        expect(DEMO_BOT.split('@')[1]).toBe('telegram.example.org');
         const newest = async () => ((await backend.request('message', 'history', { acc, chat: DEMO_BOT })) as Array<{ actions?: Array<{ app?: boolean }>; responses?: Array<{ app?: boolean }> }>).at(-1)!;
         await backend.request('mock', 'webapps', {});
         expect((await newest()).actions![0]!.app).toBe(true);
         expect(await backend.request('mtproto', 'webapp_list', { acc, jid: DEMO_BOT })).not.toEqual([]);
-        await backend.request('gateway', 'unregister', { acc, jid: 'telegram.another.im' });
+        await backend.request('gateway', 'unregister', { acc, jid: 'telegram.example.org' });
         await backend.request('mock', 'webapps', {});
         const m = await newest();
         expect([...m.actions!, ...m.responses!].some((b) => b.app)).toBe(false);

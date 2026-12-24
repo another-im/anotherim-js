@@ -11,8 +11,8 @@ import { flush } from './fake-transport.js';
  */
 
 const ACC = 'ann@another.im';
-const PEER = '100200300@tg.another.im';
-const TG = { jid: 'tg.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] };
+const PEER = '100200300@tg.example.org';
+const TG = { jid: 'tg.example.org', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] };
 
 describe('last seen, refused', () => {
     it('shows nothing, and asks again only after ten minutes', async () => {
@@ -85,11 +85,11 @@ describe("a gateway contact's last seen as Telegram says it (#58)", () => {
 
     it("says the gateway's own JID online as Online, not Last seen recently; its away is its own", async () => {
         const { store } = await rig();
-        expect(gatewaySeen(store, ACC, 'tg.another.im', 'available', '', 0)).toEqual({ text: 'Online', show: 'available' });
-        expect(gatewayShow(store, ACC, 'tg.another.im', 'available')).toBe('available');
-        expect(gatewaySeen(store, ACC, 'tg.another.im', 'away', 'Connecting to Telegram…', 0)).toBeNull();
-        expect(gatewayShow(store, ACC, 'tg.another.im', 'away')).toBeUndefined();
-        expect(gatewaySeen(store, ACC, 'tg.another.im', 'xa', 'Not logged in to Telegram', 0)).toBeNull();
+        expect(gatewaySeen(store, ACC, 'tg.example.org', 'available', '', 0)).toEqual({ text: 'Online', show: 'available' });
+        expect(gatewayShow(store, ACC, 'tg.example.org', 'available')).toBe('available');
+        expect(gatewaySeen(store, ACC, 'tg.example.org', 'away', 'Connecting to Telegram…', 0)).toBeNull();
+        expect(gatewayShow(store, ACC, 'tg.example.org', 'away')).toBeUndefined();
+        expect(gatewaySeen(store, ACC, 'tg.example.org', 'xa', 'Not logged in to Telegram', 0)).toBeNull();
         // A domain that is no gateway, and our own server, stay as they are.
         expect(gatewaySeen(store, ACC, 'conference.another.im', 'available', '', 0)).toBeNull();
         expect(gatewaySeen(store, ACC, 'another.im', 'available', '', 0)).toBeNull();
@@ -99,7 +99,7 @@ describe("a gateway contact's last seen as Telegram says it (#58)", () => {
     it("an online Telegram contact's device reads Online, an away one Away with its last seen (2026-11-01, 2026-11-07)", async () => {
         const { store } = await rig();
         const now = Date.UTC(2026, 10, 1, 12, 0);
-        // tackygram: online is no <show/> and no <idle/> from <id>@tg/tg.
+        // The gateway: online is no <show/> and no <idle/> from <id>@tg/tg.
         expect(gatewaySeen(store, ACC, PEER, 'available', '', 0, now)).toEqual({ text: 'Online', show: 'available' });
         // not online: away, "Last seen today at …" and XEP-0319 idle since was_online.
         const since = (now - 51 * 60_000) * 1000;

@@ -241,19 +241,19 @@ describe('Block…', () => {
                 chat({ jid: FRIEND, source: 'roster' }),
                 chat({ jid: ROOM, groupchat: true, source: 'bookmarks' }),
                 chat({ jid: PM, pm: true }),
-                chat({ jid: 'tg-123@telegram.another.im', source: 'roster' }),
-                chat({ jid: 'secret@telegram.another.im', kind: 'mtproto' }),
+                chat({ jid: 'tg-123@telegram.example.org', source: 'roster' }),
+                chat({ jid: 'secret@telegram.example.org', kind: 'mtproto' }),
             ],
-            roster: [FRIEND, 'tg-123@telegram.another.im'],
+            roster: [FRIEND, 'tg-123@telegram.example.org'],
         });
         expect(isReportable(store, ACC, SPAMMER)).toBe(true);
         expect(isReportable(store, ACC, FRIEND)).toBe(true);
         expect(isReportable(store, ACC, 'new@example.net')).toBe(true);
         // A PM would block and report the whole room (Blocking keeps bare JIDs).
         expect(isReportable(store, ACC, PM)).toBe(false);
-        expect(isReportable(store, ACC, 'tg-123@telegram.another.im')).toBe(true);
+        expect(isReportable(store, ACC, 'tg-123@telegram.example.org')).toBe(true);
         expect(isReportable(store, ACC, ROOM)).toBe(false);
-        expect(isReportable(store, ACC, 'secret@telegram.another.im')).toBe(false);
+        expect(isReportable(store, ACC, 'secret@telegram.example.org')).toBe(false);
         expect(isReportable(store, ACC, ACC)).toBe(false);
         expect(isReportable(store, ACC, 'another.im')).toBe(false);
     });

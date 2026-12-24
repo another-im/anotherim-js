@@ -18,7 +18,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import { waitUntil } from './timing.js';
 
 /*
- * XEP-0439 Quick Responses (libtacky 1.1.7, tackygram 0.3.8's bot
+ * XEP-0439 Quick Responses (libtacky 1.1.7, a Telegram bot's
  * keyboards): actions as buttons under any received message, pressed with
  * `message select_action` (an encrypted row's label sent as a message);
  * responses as buttons in the bubble too, pressable on the chat's newest
@@ -654,7 +654,7 @@ describe('a correction taking the buttons away', () => {
         await backend.start();
         const store = new Store(backend);
         await store.begin();
-        const jid = '100200300@telegram.another.im';
+        const jid = '100200300@telegram.example.org';
         const id = await backend.request<string>('mock', 'retryNotice', { jid });
         await store.openChat(jid);
         await waitUntil(() => store.history.state.messages.some((m) => m.id === id && !!m.actions?.length));

@@ -13,8 +13,8 @@ import { WAIT } from './timing.js';
 /*
  * What linking a large Telegram account costs the UI (#53: "after linking a
  * Telegram account with about 1500 contacts ... the app lags"). The events
- * are the ones libtacky's own client emitted in tackygram's bench
- * (tests/e2e/bench-link.tcl, 2026-10-29: 1500 chats with the roster
+ * are the ones libtacky's own client emitted in a bench against a Telegram
+ * gateway (2026-10-29: 1500 chats with the roster
  * privilege): per contact five roster <Changed> and five chatlist <Item>
  * (the gateway's push, the approval, the subscribe back, the gateway's
  * answer, a name), two presence <Changed>, and the contact's subscribe,

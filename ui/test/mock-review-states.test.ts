@@ -39,7 +39,7 @@ async function showcaseRig(): Promise<MockRig> {
 describe('calls', () => {
     it('rings no call hung up before the peer rang', async () => {
         rig = await mockRig();
-        const sid = await rig.call<string>('calls', 'start', { acc, to: 'telegram.another.im' });
+        const sid = await rig.call<string>('calls', 'start', { acc, to: 'telegram.example.org' });
         await rig.call('calls', 'hangup', { acc, sid });
         await rig.after(2000);
         expect(rig.events.filter((e) => e.module === 'calls').map((e) => e.name)).toEqual(['Outgoing', 'Ended']);

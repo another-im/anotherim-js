@@ -21,9 +21,9 @@ import { chatRow, seededStore } from './seeded-store.js';
  */
 
 const ACC = 'ann@another.im';
-const TG_AWAY = '100@telegram.another.im';
-const TG_XA = '200@telegram.another.im';
-const TG_ON = '300@telegram.another.im';
+const TG_AWAY = '100@telegram.example.org';
+const TG_XA = '200@telegram.example.org';
+const TG_ON = '300@telegram.example.org';
 const IDLE = 'idle@another.im';
 const FRESH = 'fresh@another.im';
 const STALE = 'stale@another.im';
@@ -31,7 +31,7 @@ const DND = 'dnd@another.im';
 const OFF = 'off@another.im';
 const PEOPLE = [TG_AWAY, TG_XA, TG_ON, IDLE, FRESH, STALE, DND, OFF];
 
-const TELEGRAM = { jid: 'telegram.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] };
+const TELEGRAM = { jid: 'telegram.example.org', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] };
 
 const ago = (ms: number) => (Date.now() - ms) * 1000;
 

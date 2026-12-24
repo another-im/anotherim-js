@@ -1056,7 +1056,7 @@ def join_room_screens():
                 open_it,
                 listed,
                 advanced,
-                ('the services as chips, MUX first and chosen, the Telegram gateway after the MUC', f"{chips} === 'mux.another.im*|conference.another.im|telegram.another.im'"),
+                ('the services as chips, MUX first and chosen, the Telegram gateway after the MUC', f"{chips} === 'mux.another.im*|conference.another.im|telegram.example.org'"),
                 ('nickname, password and another server', f"!!{jr}.querySelector('#join-room-nick') && !!{jr}.querySelector('#join-room-password') && !!{jr}.querySelector('#join-room-server')"),
                 f"[...{jr}.querySelectorAll('.chip-service')][1].click()",
                 ('the classic service listed', f"{rows}.join('|') === 'Discuss another.im|tacky|The duck pond|Tcl 9 and friends|quiet@conference.another.im'"),
@@ -1081,7 +1081,7 @@ def join_room_screens():
                 type_into(jr, '#join-room-server', 'example.org'),
                 f"{jr}.querySelector('form.other').requestSubmit()",
                 ("its room service is found from the domain and its rooms listed", f"{rows}.join('|') === 'discuss|Example lobby|The club'"),
-                ('a chip of its own, pressed', f"{chips} === 'mux.another.im|conference.another.im|telegram.another.im|conference.example.org*'"),
+                ('a chip of its own, pressed', f"{chips} === 'mux.another.im|conference.another.im|telegram.example.org|conference.example.org*'"),
                 ('remembered for this account', "JSON.parse(localStorage.getItem('anotherim.roomServices') ?? '{}')['ann@another.im']?.[0] === 'conference.example.org'"),
                 ('inside the sheet', fits),
             ], '', None, theme))
@@ -1512,7 +1512,7 @@ RING = "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.
 ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
 CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 # A Telegram user ringing us through the gateway (mock/mtproto.ts's Mari Kask).
-RING_GATEWAY = "anotherim.backend.notify('mock', 'incomingCall', { from: '100200300@telegram.another.im', video: 0 })"
+RING_GATEWAY = "anotherim.backend.notify('mock', 'incomingCall', { from: '100200300@telegram.example.org', video: 0 })"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 # Contact info's "Devices": three devices of the mock's Pavel, one line each as
 # the header's devices popover draws them (views/device-rows.ts), one under the
@@ -1525,8 +1525,8 @@ DEVICES_LINES = (f"(() => {{ const ci = {sheet('aim-contact-info')}; const d = [
                  "return r[i].height <= lh + 6 && n.width >= 30 && (i === 0 || r[i].top >= r[i - 1].bottom - 1) && !x.querySelector('.dot, .device-show, .res-show'); }) "
                  "&& d.at(-1).querySelector('.res-time').textContent.trim().startsWith('was seen '); })()")
 # Telegram secret chats: the mock's ready chat with Mari Kask and the one she offers (mock/mtproto.ts).
-SECRET_JS = '100200300+e2e-1001@telegram.another.im'
-OFFER_JS = '100200300+e2e-2002@telegram.another.im'
+SECRET_JS = '100200300+e2e-1001@telegram.example.org'
+OFFER_JS = '100200300+e2e-2002@telegram.example.org'
 OPEN_SECRET = f"anotherim.store.openChat('{SECRET_JS}')"
 OPEN_OFFER = f"anotherim.store.openChat('{OFFER_JS}')"
 # Mari's picture in it, a secret chat's file as libtacky names one (mock/mtproto.ts SECRET_PHOTO_URL).
@@ -4223,13 +4223,13 @@ SCREENS = [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
         # The Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
-        ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
+        ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.example.org')"),
     ]),
     ('search finds a telegram username phone', 360, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
         # The Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
-        ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
+        ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.example.org')"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, 'day'),
     ('room details', 1100, 720, [
@@ -4260,7 +4260,7 @@ SCREENS = [
         ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
     ]),
     ('room picture member', 1100, 720, [
-        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: '-1001234567@telegram.another.im' })",
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: '-1001234567@telegram.example.org' })",
         ('a member sees the room\'s picture and is offered no change', f"!!{sheet('aim-muc-details')}.querySelector('.room-card .room aim-avatar') && !{sheet('aim-muc-details')}.querySelector('.picture, .set-picture, .remove-picture')"),
     ]),
     ('room details long nick', 1100, 720, [
@@ -5443,7 +5443,7 @@ SCREENS = [
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'Reed@example.net'; i.dispatchEvent(new Event('input')); }})()",
         ('a contact already: Message and "In your contacts", no Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].classList.contains('known') && h[0].querySelector('.message').textContent.trim() === 'Message' && !h[0].querySelector('.add') && h[0].querySelector('.l2').textContent.includes('In your contacts'); }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
-        ('a Telegram @username is asked of the linked gateway; the contact it names is one already: Message', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); return !!h && h.dataset.jid === '100200300@telegram.another.im' && !!h.querySelector('.message') && !h.querySelector('.add'); }})()"),
+        ('a Telegram @username is asked of the linked gateway; the contact it names is one already: Message', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); return !!h && h.dataset.jid === '100200300@telegram.example.org' && !!h.querySelector('.message') && !h.querySelector('.add'); }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
         ('a phone number is the telephone gateway\'s address', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=sip]'); return !!h && h.dataset.jid === '+37255500001@sip.another.im'; }})()"),
         ('the rows fit the sheet', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
@@ -5457,7 +5457,7 @@ SCREENS = [
         ('nothing sideways', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; }})()"),
     ], '', None, 'day'),
     ('add contact unlinked', 1100, 720, [
-        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
         "anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })",
         ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
@@ -5505,7 +5505,7 @@ SCREENS = [
         ('the rows fit the sheet', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .in').click()",
         "",
-        ('the chevron is Service discovery on the gateway', f"{DISCO}.querySelector('input.target').value === 'telegram.another.im' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
+        ('the chevron is Service discovery on the gateway', f"{DISCO}.querySelector('input.target').value === 'telegram.example.org' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
     ]),
     # The items' filter on a gateway's long list (the mock Telegram account's 1,500 chats, node contacts): typed, it narrows
     # what was listed by name and address, "n of total" and a cross in the field, nothing asked again; Esc empties it, then closes.
@@ -5513,7 +5513,7 @@ SCREENS = [
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im' })",
         "",
-        f"(() => {{ const t = {DISCO}.querySelector('input.target'); t.value = 'telegram.another.im'; t.dispatchEvent(new Event('input')); const n = {DISCO}.querySelector('input.node'); n.value = 'contacts'; n.dispatchEvent(new Event('input')); }})()",
+        f"(() => {{ const t = {DISCO}.querySelector('input.target'); t.value = 'telegram.example.org'; t.dispatchEvent(new Event('input')); const n = {DISCO}.querySelector('input.node'); n.value = 'contacts'; n.dispatchEvent(new Event('input')); }})()",
         f"{DISCO}.querySelector('form.where').requestSubmit()",
         "",
         ('the chats listed, a filter over them with its placeholder and no count', f"{DISCO}.querySelectorAll('.row.item').length === 1500 && {DISCO}.querySelector('#disco-filter').placeholder === 'Filter by name or address' && !{DISCO}.querySelector('.filter .count')"),
@@ -5539,7 +5539,7 @@ SCREENS = [
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im' })",
         "",
-        f"(() => {{ const t = {DISCO}.querySelector('input.target'); t.value = 'telegram.another.im'; t.dispatchEvent(new Event('input')); const n = {DISCO}.querySelector('input.node'); n.value = 'contacts'; n.dispatchEvent(new Event('input')); }})()",
+        f"(() => {{ const t = {DISCO}.querySelector('input.target'); t.value = 'telegram.example.org'; t.dispatchEvent(new Event('input')); const n = {DISCO}.querySelector('input.node'); n.value = 'contacts'; n.dispatchEvent(new Event('input')); }})()",
         f"{DISCO}.querySelector('form.where').requestSubmit()",
         "",
         ('the chats listed, a filter over them with its placeholder and no count', f"{DISCO}.querySelectorAll('.row.item').length === 1500 && {DISCO}.querySelector('#disco-filter').placeholder === 'Filter by name or address' && !{DISCO}.querySelector('.filter .count')"),
@@ -5559,10 +5559,10 @@ SCREENS = [
         ('Esc again is the sheet\'s own, and the filtering asked nothing', "!anotherim.store.ui.state.sheets.some((x) => x.kind === 'disco') && window.__discoAsked === 0"),
         "anotherim.store.backend.request = window.__discoRequest",
     ]),
-    # Link… registers with the gateway (XEP-0077): the mock answers as tackygram does, the phone, then the code's form in the
+    # Link… registers with the gateway (XEP-0077): the mock answers as a Telegram gateway does, the phone, then the code's form in the
     # refusal, "wrong code", then linked.
     ('service discovery link', 1100, 720, [
-        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im' })",
         "",
         ('not linked: Not linked, and Link…', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-kind=telegram]'); return r.dataset.standing === 'unlinked' && r.querySelector('.standing').textContent.trim() === 'Not linked' && r.querySelector('.link').textContent.trim() === 'Link…'; }})()"),
@@ -5588,8 +5588,8 @@ SCREENS = [
         ('and the row stands linked, with Unlink…', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-kind=telegram]'); return r.dataset.standing === 'linked' && !!r.querySelector('.unlink'); }})()"),
     ]),
     ('service discovery link qr', 1100, 720, [
-        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
-        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram' })",
         "",
         f"{GREG}.querySelector('.next').click()",
         "",
@@ -5604,13 +5604,13 @@ SCREENS = [
         f"{GREG}.querySelector('.dismiss').click()",
         "",
         ('Cancel closes the sheet', "!anotherim.store.ui.state.sheets.some((x) => x.kind === 'gateway-register')"),
-        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram' })",
         "",
         ('Link again starts at the choice of QR code or phone number, with Next and no Back', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !!d.querySelector('#f-phone') && !d.querySelector('img.media') && !!{GREG}.querySelector('.next') && !{GREG}.querySelector('.back'); }})()"),
     ]),
     ('service discovery link qr phone', 360, 720, [
-        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
-        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram' })",
         "",
         f"{GREG}.querySelector('.next').click()",
         "",
@@ -5625,15 +5625,15 @@ SCREENS = [
         f"{GREG}.querySelector('.dismiss').click()",
         "",
         ('Cancel closes the sheet', "!anotherim.store.ui.state.sheets.some((x) => x.kind === 'gateway-register')"),
-        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram' })",
         "",
         ('Link again starts at the choice of QR code or phone number, with Next and no Back', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !!d.querySelector('#f-phone') && !d.querySelector('img.media') && !!{GREG}.querySelector('.next') && !{GREG}.querySelector('.back'); }})()"),
     ], '', None, 'day'),
     # At phone width: the phone number chosen, the code asked, Cancel,
     # and Link again starts at the choice, not at the code.
     ('service discovery link phone cancel', 360, 720, [
-        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
-        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram' })",
         "",
         ('the choice of method, Cancel and Next, no Back', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !!d.querySelector('#f-phone') && !!{GREG}.querySelector('.next') && !{GREG}.querySelector('.back') && {GREG}.querySelector('.dismiss').textContent.trim() === 'Cancel'; }})()"),
         f"(() => {{ const f = {GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-phone'); f.value = '+372 5550 0001'; f.dispatchEvent(new Event('input')); }})()",
@@ -5644,7 +5644,7 @@ SCREENS = [
         f"{GREG}.querySelector('.dismiss').click()",
         "",
         ('Cancel closes the sheet', "!anotherim.store.ui.state.sheets.some((x) => x.kind === 'gateway-register')"),
-        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram' })",
         "",
         ('Link again starts at the choice, not at the code', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !d.querySelector('#f-code') && !!{GREG}.querySelector('.next'); }})()"),
     ], '', None, 'day'),
@@ -5662,7 +5662,7 @@ SCREENS = [
         ('the bar: Add contact… on the left, Select on the right, one row, no New group… of its own', f"(() => {{ const c = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const b = [...{CB}.querySelectorAll('[slot=actions]')]; const r = b.map((x) => x.getBoundingClientRect()); return b.map((x) => x.textContent.trim()).join() === 'Add contact…,Select' && r[0].left - c.left < 40 && c.right - r[1].right < 40 && r[1].left - r[0].right > 100 && r.every((x) => Math.abs(x.top - r[0].top) < 2); }})()"),
         f"{CB}.querySelector('.group[data-group=\"Duck pond\"] .group-toggle').click()",
         "",
-        ('a tap folds the group away, its count kept', f"[...{CB}.querySelectorAll('.entry.contact')].map((r) => r.dataset.jid).join() === '100200300@telegram.another.im,reed@example.net' && {CB}.querySelector('.group[data-group=\"Duck pond\"] .group-count').textContent === '2'"),
+        ('a tap folds the group away, its count kept', f"[...{CB}.querySelectorAll('.entry.contact')].map((r) => r.dataset.jid).join() === '100200300@telegram.example.org,reed@example.net' && {CB}.querySelector('.group[data-group=\"Duck pond\"] .group-count').textContent === '2'"),
         f"{CB}.querySelector('.group[data-group=\"Duck pond\"] .group-toggle').click()",
         "",
         f"{CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .row-more').click()",
@@ -5767,16 +5767,16 @@ SCREENS = [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
         # The account in front and no tabs: Contacts and Rooms, one search; with one account no selector.
         ('no account selector with one account and no tabs: the contacts, then the rooms', f"(() => {{ const s = {sheet('aim-chat-picker')}; const t = [...s.querySelectorAll('.picker-list .section')].map((x) => x.textContent.trim()); return !s.querySelector('.picker-accounts, .segment') && !s.querySelector('aim-account-select').shadowRoot.querySelector('button') && t[0] === 'Contacts' && t[1] === 'Rooms' && [...s.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
-        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '100200300@telegram.another.im'; i.dispatchEvent(new Event('input')); }})()",
-        ('a Telegram address typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('100200300@telegram.another.im'); }})()"),
-        ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.another.im') && !!r.querySelector('[data-icon=telegram]'); }})()"),
+        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '100200300@telegram.example.org'; i.dispatchEvent(new Event('input')); }})()",
+        ('a Telegram address typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('100200300@telegram.example.org'); }})()"),
+        ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.example.org') && !!r.querySelector('[data-icon=telegram]'); }})()"),
         ('Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
         ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:has(.picker-address) #new-chat-add') && s.querySelector('.picker-list .picker-row') === s.querySelector('.picker-address'); }})()"),
     ]),
     ('command', 1100, 720, [
-        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
-        "anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram', node: 'register' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
+        "anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'telegram.example.org', name: 'Telegram', node: 'register' })",
         f"{sheet('aim-command-sheet')}.querySelector('[data-action=next]').click()",
         ('the second stage draws its QR image under its label', f"(() => {{ const d = {sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media'); return !!i && i.naturalWidth > 0 && d.querySelector('.fixed .label').textContent === 'QR code'; }})()"),
         ('with Next alone', f"[...{sheet('aim-command-sheet')}.querySelectorAll('.action')].map((b) => b.textContent.trim()).join() === 'Next'"),
@@ -6083,7 +6083,7 @@ SCREENS = [
         ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
     ], '', None, theme)
         for what, jid, pre, tap, title, labels in (
-            ('telegram', '100200300@telegram.another.im', [], True, 'Not end-to-end encrypted', ['Start secret chat…']),
+            ('telegram', '100200300@telegram.example.org', [], True, 'Not end-to-end encrypted', ['Start secret chat…']),
             # Nadia's client, as libtacky would say of one with no OMEMO device, announcing no secret chat either.
             ('no omemo', 'nadia@example.org', ["anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'ChatState', args: { acc: 'ann@another.im', jid: 'nadia@example.org', state: { jid: 'nadia@example.org', enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported', profiles: [], legacy_jids: [] } } })"], True, 'Not end-to-end encrypted', []),
             ('another.im', 'pavel@another.im', [], False, '', ['OMEMO', 'No encryption', 'Start secret chat (OTR)…']),
@@ -6487,11 +6487,11 @@ SCREENS = [
         ('accepted: ready, the composer back', f"{E2E}.querySelector('.bar').dataset.state === 'ready' && !!{CHAT}.querySelector('aim-composer')"),
     ]),
     ('secret start', 1100, 720, [
-        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: '100200300@telegram.another.im' })",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: '100200300@telegram.example.org' })",
         "",
         ('Mari\'s page lists the secret chat her phone owns', f"[...{CI}.querySelectorAll('.secret-elsewhere')].some((f) => f.textContent.includes('Telegram secret chat on phone'))"),
         "anotherim.store.ui.closeAll ? anotherim.store.ui.closeAll() : anotherim.store.ui.close()",
-        "anotherim.store.openChat('100200300@telegram.another.im')",
+        "anotherim.store.openChat('100200300@telegram.example.org')",
         "",
         f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
         "",
@@ -6506,15 +6506,15 @@ SCREENS = [
     # A Telegram contact's last seen as Telegram says it, in our words; in
     # the colour of the show it comes with, not offline grey.
     ('telegram last seen', 1100, 720, [
-        "anotherim.store.openChat('100200300@telegram.another.im')",
+        "anotherim.store.openChat('100200300@telegram.example.org')",
         "",
-        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: 'Last seen 2026-10-26 22:41 UTC' })",
+        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'away', status: 'Last seen 2026-10-26 22:41 UTC' })",
         "",
         ('a Telegram contact last seen at a time: in our words and zone, not Away, not UTC, amber as the away it came with (the user, 2026-11-07)', f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); const t = p.textContent.trim(); return t.startsWith('Last seen') && !t.includes('UTC') && !t.includes('Away') && p.classList.contains('presence--busy'); }})()"),
-        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'xa', status: 'Last seen within a week' })",
+        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'xa', status: 'Last seen within a week' })",
         "",
         ("Telegram's within a week, in extended away's colour", f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); return p.textContent.trim() === 'Last seen within a week' && p.classList.contains('presence--xa'); }})()"),
-        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: '' })",
+        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'away', status: '' })",
         "",
         ("an away with no words is Telegram's recently, not Away, amber", f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); return p.textContent.trim() !== 'Away' && p.classList.contains('presence--busy'); }})()"),
     ]),
@@ -6534,15 +6534,15 @@ SCREENS = [
         ('a presence that says extended away: the orange dot in the list', f"!![...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'mira@example.org')?.querySelector('.dot--xa')"),
     ]),
     ('telegram last seen phone', 360, 720, [
-        "anotherim.store.openChat('100200300@telegram.another.im')",
+        "anotherim.store.openChat('100200300@telegram.example.org')",
         "",
-        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: 'Last seen 2026-10-26 22:41 UTC' })",
+        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'away', status: 'Last seen 2026-10-26 22:41 UTC' })",
         "",
         ('a Telegram contact last seen at a time: in our words and zone, not Away, not UTC, amber as the away it came with (the user, 2026-11-07)', f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); const t = p.textContent.trim(); return t.startsWith('Last seen') && !t.includes('UTC') && !t.includes('Away') && p.classList.contains('presence--busy'); }})()"),
-        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'xa', status: 'Last seen within a week' })",
+        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'xa', status: 'Last seen within a week' })",
         "",
         ("Telegram's within a week, in extended away's colour", f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); return p.textContent.trim() === 'Last seen within a week' && p.classList.contains('presence--xa'); }})()"),
-        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: '' })",
+        "anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.example.org', show: 'away', status: '' })",
         "",
         ("an away with no words is Telegram's recently, not Away, amber", f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); return p.textContent.trim() !== 'Away' && p.classList.contains('presence--busy'); }})()"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
@@ -6868,7 +6868,7 @@ SCREENS = [
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, 'day'),
     ('telegram profile card', 360, 720, [
-        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: '100200300@telegram.another.im' })",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: '100200300@telegram.example.org' })",
         ('a gateway contact: the @username, the bio, the phone, a birthday with no year', f"{CI}.querySelector('.vcard-username .value').textContent === '@marikask' && {CI}.querySelector('.vcard-desc .value').textContent.trim() === 'Photographer in Tallinn.' && !!{CI}.querySelector('.vcard-tel a.tel') && !/\\d{{4}}/.test({CI}.querySelector('.vcard-bday .value').textContent)"),
         f"{CI}.querySelector('.vcard-username').scrollIntoView()",
         "",
@@ -8685,7 +8685,7 @@ def account_screens(theme):
             ('Commands in the bar at the bottom, on the left', f"(() => {{ const b = {DISCO}.querySelector('.commands-open'); const bar = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.actions').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !b.disabled && b.textContent.trim() === 'Commands' && r.top >= bar.top && r.left - bar.left < 40; }})()"),
             ('the address queried is a field: the server', f"{DISCO}.querySelector('input.target').value === 'another.im'"),
             f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .look').click()",
-            ('down into Telegram, the field following, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && {DISCO}.querySelector('input.target').value === 'telegram.another.im' && !!{DISCO}.querySelector('.back')"),
+            ('down into Telegram, the field following, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && {DISCO}.querySelector('input.target').value === 'telegram.example.org' && !!{DISCO}.querySelector('.back')"),
             f"(() => {{ const i = {DISCO}.querySelector('input.target'); i.value = 'not an address'; i.dispatchEvent(new Event('input')); }})()",
             f"{DISCO}.querySelector('.go').click()",
             ('a bad address says so in one line, the level staying', f"{DISCO}.querySelector('.go-error').textContent === 'That is not an address.' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
@@ -10798,7 +10798,7 @@ def review_screens(theme):
 SCREENS += review_screens('night') + review_screens('day')
 
 # A chat through a gateway (state/gateway-chat.ts): the mock's Mari Kask is a
-# Telegram user at telegram.another.im. Her contact card's Encryption tile says
+# Telegram user at telegram.example.org. Her contact card's Encryption tile says
 # "Not encrypted", its hover naming Telegram, and opens the why in place of a
 # device list; the chat's padlock is the open one in the same words, its menu
 # with no OMEMO switch under the why naming the gateway; no red rows, no keys
@@ -10807,10 +10807,10 @@ SCREENS += review_screens('night') + review_screens('day')
 # `gateway` as libtacky's groups branch says) has the same padlock and menu,
 # the gateway's Encryption information and the words on its details' row. In
 # Night and Day, at a desktop's width and a phone's.
-TG_PEER = '100200300@telegram.another.im'
-TG_ROOM = '-1001234567@telegram.another.im'
+TG_PEER = '100200300@telegram.example.org'
+TG_ROOM = '-1001234567@telegram.example.org'
 NO_E2E = 'Not encrypted'
-TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.'
+TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.example.org reads your messages to pass them on.'
 TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
 # The padlock's words and its tap menu: one line, no why under it, no switch
 # and no Encryption information; a Telegram contact's has the Telegram secret
@@ -11032,7 +11032,7 @@ def network_badge_screens(theme, width=1100):
             # The phone's rows have a 46px picture (2026-12-14, between 0.9's 40 and rc4's 52), the desk's 40px.
             ("it is the dot's size (0.3 of the face: 12px on the desk's 40px, 13.8px on the phone's 46px), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - {'13.8' if phone else '12'}) <= 0.5 && Math.abs(a.getBoundingClientRect().width - {'46' if phone else '40'}) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
-            ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
+            ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.example.org'))"),
             # One ring for the dot, the badge and our own dot.
             "anotherim.backend.notify('mock', 'presence', { jid: 'pavel@another.im', show: 'available' })",
             # The ring (corner-mark.ts, design v3's kit): the surface's own colour cut round the mark, 1 to 1.5px, the same on both.
@@ -11967,7 +11967,7 @@ PRESENCE_AFTER = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stran
                   "return p.width === 0 || (p.left >= a.right - 1 && p.right <= l.getBoundingClientRect().right + 1); })()")
 LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
 MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', { body: 'Hello' }); "
-                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask', body: 'Hello' }); "
+                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.example.org', name: 'Mari Kask', body: 'Hello' }); "
                   f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one', body: 'Hello' }})")
 SROW = "{LIST}.querySelector('li[data-jid=\"{jid}\"]')"
 def srow(jid):
@@ -11983,12 +11983,12 @@ LIST_CHECKS = [
     ("Kadri's row has her address beside the name, on its line, kadri. at least, its @ and another.im drawn", ROW_ADDRESS.format(row=srow('kadri.kask@another.im'), addr='kadri.kask@another.im')
         + ' && ' + addr_shows(f"{srow('kadri.kask@another.im')}.querySelector('.title')", 'kadri.kask@another.im', keep=6)),
     ('the Telegram stranger named after Mari Kask wears the Telegram mark before the name, no words, on its line',
-     f"(() => {{ const r = {srow('100200399@telegram.another.im')}; const g = r && r.querySelector('.title .net-glyph'); if (!g || g.dataset.network !== 'telegram' || g.title !== 'Telegram' || r.querySelector('.addr')) return false; "
+     f"(() => {{ const r = {srow('100200399@telegram.example.org')}; const g = r && r.querySelector('.title .net-glyph'); if (!g || g.dataset.network !== 'telegram' || g.title !== 'Telegram' || r.querySelector('.addr')) return false; "
      "const n = r.querySelector('.title .name'); const a = g.getBoundingClientRect(); const b = n.getBoundingClientRect(); "
      "return g.nextElementSibling === n && a.right <= b.left + 1 && a.width >= 10 && a.width <= 20 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 4 && !/via/.test(r.querySelector('.title').textContent); })()"),
     ("a long name and a long address both stay readable, the address cut, its domain's last ten characters drawn", ROW_ADDRESS.format(row=srow(LONG_JID), addr=LONG_JID)
         + f" && {srow(LONG_JID)}.querySelector('.addr-head').scrollWidth > {srow(LONG_JID)}.querySelector('.addr-head').clientWidth && " + addr_shows(f"{srow(LONG_JID)}.querySelector('.title')", LONG_JID)),
-    ("the roster's Mari Kask and Pavel have none", f"!{srow('100200300@telegram.another.im')}.querySelector('.addr, .net-glyph') && !{srow('pavel@another.im')}.querySelector('.addr, .net-glyph')"),
+    ("the roster's Mari Kask and Pavel have none", f"!{srow('100200300@telegram.example.org')}.querySelector('.addr, .net-glyph') && !{srow('pavel@another.im')}.querySelector('.addr, .net-glyph')"),
     ('every row keeps one height', SAME_HEIGHT),
 ]
 HEADER_ADDRESS = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); return !!l && l.firstElementChild.dataset.address === 'kadri.kask@another.im' "
@@ -12069,7 +12069,7 @@ _SHELL_NOTICE = f"{SHELL}.querySelector('aim-captcha-notice')"
 _WSE = sheet('aim-workspace-editor-sheet')
 SCREENS += [
     ('menu opened at the right edge', 380, 760, [
-        "anotherim.store.ui.menu({ x: 372, y: 200, title: 'Read by 1 person', subtitle: 'Messages vanish this long after sending; with full history on, this device keeps a copy.', items: [{ label: 'Mari Kask', subtitle: '100200300@telegram.another.im', run: () => {} }] })",
+        "anotherim.store.ui.menu({ x: 372, y: 200, title: 'Read by 1 person', subtitle: 'Messages vanish this long after sending; with full history on, this device keeps a copy.', items: [{ label: 'Mari Kask', subtitle: '100200300@telegram.example.org', run: () => {} }] })",
         "",
         ('the menu inside the window, as wide as its words', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const r = m.getBoundingClientRect(); const cut = [...m.querySelectorAll('button.item *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible'); return r.left >= 0 && r.right <= innerWidth && r.width > 220 && !cut.length; }})()"),
         ('the line under its title read whole', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu-title span'); return s.scrollWidth <= s.clientWidth + 1 && s.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(s).fontSize) * 1.2; }})()"),
@@ -14861,7 +14861,7 @@ FAKE_GIF_XHR = (
     "getResponseHeader(h) { return h.toLowerCase() === 'content-type' && this.status === 200 ? 'video/mp4' : null; } abort() {} "
     "send() { setTimeout(() => { if (this.u.endsWith('/IMG_5649.MOV')) { this.status = 200; this.response = Uint8Array.from(atob('SMOKE'), (c) => c.charCodeAt(0)).buffer; } else { this.status = 404; this.statusText = 'Not Found'; } "
     "(this.l.load || []).forEach((f) => f()); }, 50); } }; "
-    "anotherim.store.openChat('100200300@telegram.another.im')"
+    "anotherim.store.openChat('100200300@telegram.example.org')"
 ).replace('SMOKE', SMOKE_GIF)
 GIF_ROW = f"{ROWS}.find((r) => r.message?.content?.attachments?.[0]?.kind === 'animation')"
 GIF_VIDEO = f"{GIF_ROW}?.shadowRoot.querySelector('video.clip.animation')"
@@ -14917,7 +14917,7 @@ MEDIA_ROWS = (
     "back.transfers = { [url]: { state: 'active', loaded: 3, total: 9, src: '', width: 0, height: 0, error: '' } }; "
     "const sent = row(); sent.message = m({ content: { type: 'media', caption: '', attachments: [att({})] } }); "
     "sent.transfers = { [url]: { state: 'done', loaded: 9, total: 9, src: copy, width: 1080, height: 2400, error: '' } }; "
-    "const clip = (over) => { const r = row(3); r.message = m({ is_outgoing: false, from_jid: 'sofia@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: 'https://tg.another.im/f/IMG_4471.mp4', name: 'IMG_4471.mp4', mime: 'video/mp4', size: 3400000, duration: 14000, path: '', thumb: '', thumb_width: 0, thumb_height: 0, ...over }] } }); return r; }; "
+    "const clip = (over) => { const r = row(3); r.message = m({ is_outgoing: false, from_jid: 'sofia@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: 'https://tg.example.org/f/IMG_4471.mp4', name: 'IMG_4471.mp4', mime: 'video/mp4', size: 3400000, duration: 14000, path: '', thumb: '', thumb_width: 0, thumb_height: 0, ...over }] } }); return r; }; "
     "box.append(up, back, sent, clip({}), clip({ name: 'a very long name of a clip recorded on a phone.mp4', thumb: pic(90, 160), thumb_width: 90, thumb_height: 160 })); "
     "document.body.append(box)"
 )
@@ -15480,7 +15480,7 @@ SCREENS += [
     ], '', None, 'night'),
 ]
 
-# A sender's Retry (state/quick-responses.ts QuickPending; tackygram#18,
+# A sender's Retry (state/quick-responses.ts QuickPending;
 # anotherim-js#238): `mock retryNotice` lands the gateway contact's notice of
 # a file it could not bridge with one XEP-0439 action, Retry. Its press waits
 # with a spinner; the mock gateway then corrects the notice to the file
@@ -18052,7 +18052,7 @@ SCREENS += [('webxdc packed app in a room', 1100, 720, [
 # relay page; its main button is ours, and a press goes to the page and back (the page relabels it and opens
 # a popup of ours); a reply keyboard's app sends its data and closes; the
 # bot's own apps are in its chat's menu.
-WA_BOT = 'demoshop_bot@telegram.another.im'
+WA_BOT = 'demoshop_bot@telegram.example.org'
 WA_SETUP = [
     "anotherim.backend.request('mock', 'webapps', {})",
     "",
@@ -18714,8 +18714,8 @@ PRIM_SCENES = {
     'chat flat': ["localStorage.setItem('anotherim.depth', '0'); document.documentElement.dataset.depth = 'off'", "anotherim.store.openChat('tacky@conference.another.im')", '', '',
                   ('depth off: --fx is 0', "getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0'")],
     # The avatar corner badge (network mark, presence dot) at every avatar size: Mari Kask (Telegram) at 22, 40, 56 and 88 px.
-    'badges': ["anotherim.store.openChat('100200300@telegram.another.im')", '', '',
-               "(() => { const host = document.createElement('div'); host.id = 'badge-sizes'; host.style.cssText = 'position:fixed;left:380px;top:120px;z-index:99;display:flex;gap:28px;align-items:center;padding:24px;background:var(--surface);border-radius:8px'; for (const s of [22, 40, 56, 88]) { const a = document.createElement('aim-avatar'); a.acc = 'ann@another.im'; a.jid = '100200300@telegram.another.im'; a.name = 'Mari Kask'; a.style.setProperty('--size', s + 'px'); host.append(a); } document.body.append(host); })()", '', '',
+    'badges': ["anotherim.store.openChat('100200300@telegram.example.org')", '', '',
+               "(() => { const host = document.createElement('div'); host.id = 'badge-sizes'; host.style.cssText = 'position:fixed;left:380px;top:120px;z-index:99;display:flex;gap:28px;align-items:center;padding:24px;background:var(--surface);border-radius:8px'; for (const s of [22, 40, 56, 88]) { const a = document.createElement('aim-avatar'); a.acc = 'ann@another.im'; a.jid = '100200300@telegram.example.org'; a.name = 'Mari Kask'; a.style.setProperty('--size', s + 'px'); host.append(a); } document.body.append(host); })()", '', '',
                ('the four faces wear their badge', "[...document.querySelectorAll('#badge-sizes aim-avatar')].every((a) => !!a.shadowRoot.querySelector('.net'))")],
     'my profile': ["anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", '', '',
                    ('the page is up', f"!!{OVERLAYS}.querySelector('aim-contact-info')")],

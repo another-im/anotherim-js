@@ -229,8 +229,8 @@ describe("a secret chat's entry in the sync store (R8 review D5)", () => {
     // store: applied, a cleared or sent one came back at every start (the
     // chat's draft is written to SECRET_DRAFTS only) and sat on the other devices.
     const OTR = `${REED}/phone`;
-    const TG = '100200300+e2e-1001@telegram.another.im';
-    const V0 = '100200300@telegram.another.im/e2e-1001';
+    const TG = '100200300+e2e-1001@telegram.example.org';
+    const V0 = '100200300@telegram.example.org/e2e-1001';
 
     it('is never applied, and is deleted from the store', async () => {
         const { transport, d } = await synced({ [ANN]: [chatRow({ jid: REED }), chatRow({ jid: OTR, kind: 'secret', peer: REED })] });

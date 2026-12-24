@@ -255,7 +255,7 @@ describe('the native engine: sharing the screen', () => {
 });
 
 describe('the native engine: a call through a gateway and the picker\'s parent (#155)', () => {
-    it('a Telegram contact\'s audio call takes Share screen as any call: set_video goes, libtacky sends the content-add (tackygram#23)', async () => {
+    it('a Telegram contact\'s audio call takes Share screen as any call: set_video goes, libtacky sends the content-add', async () => {
         const r = await rig({});
         r.engine.shareScreen(SID, true);
         await settle();

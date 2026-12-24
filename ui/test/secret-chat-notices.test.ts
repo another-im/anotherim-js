@@ -14,8 +14,8 @@ import { flush } from './fake-transport.js';
  */
 
 const ANN = 'ann@another.im';
-const PEER = '15550100@tg.another.im';
-const SECRET = '15550100+e2e-424242@tg.another.im';
+const PEER = '15550100@tg.example.org';
+const SECRET = '15550100+e2e-424242@tg.example.org';
 
 class Recorder implements Notifier {
     shown: Array<[string, Alert]> = [];

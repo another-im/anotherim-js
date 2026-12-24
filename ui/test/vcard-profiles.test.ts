@@ -361,7 +361,7 @@ describe("a contact's page", () => {
     });
 
     it("a gateway contact's card: the @username, the bio, the phone and a birthday with no year", async () => {
-        const { r, q } = await page('100200300@telegram.another.im');
+        const { r, q } = await page('100200300@telegram.example.org');
         await until(() => !!q('.vcard-username'));
         expect(q('.vcard-username .caption')!.textContent).toBe('Username');
         expect(q('.vcard-username .value')!.textContent).toBe('@marikask');

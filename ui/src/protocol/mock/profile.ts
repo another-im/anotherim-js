@@ -51,7 +51,7 @@ const SHOWCASE_OWN: OwnCard = {
 
 /**
  * Contacts' cards, made up: Pavel's is a full vCard4 one, Mira's an older
- * client's vcard-temp, Mari Kask's what tackygram says of a Telegram user;
+ * client's vcard-temp, Mari Kask's what a gateway says of a Telegram user;
  * the showcase's people have theirs. Anyone else published nothing.
  */
 const PROFILES: Record<string, Record<string, JsonValue>> = {

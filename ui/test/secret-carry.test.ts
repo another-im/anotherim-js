@@ -17,7 +17,7 @@ import { waitUntil } from './timing.js';
 
 const ACC = 'ann@another.im';
 const OTR = 'bob@another.im/phone';
-const TG = '123+e2e-5@telegram.another.im';
+const TG = '123+e2e-5@telegram.example.org';
 const PLAIN = 'carol@another.im';
 
 describe('a Tcl list as 1.2 wrote it', () => {

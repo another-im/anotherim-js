@@ -49,7 +49,7 @@ describe('the chat with ourselves', () => {
 describe('a contact behind a gateway (issue #177)', () => {
     it('keeps its composer with "ask first" on and no subscription: the gateway delivers; a bounce still asks', () => {
         const ACC = 'ann@another.im';
-        const tg = { jid: '123456@telegram.another.im', subscription: 'none', groupchat: false, autojoin: false, last_activity: 1, unread: 0, unread_mentions: 0, approved: true, groups: [], pinned: 0 } as ChatEntry;
+        const tg = { jid: '123456@telegram.example.org', subscription: 'none', groupchat: false, autojoin: false, last_activity: 1, unread: 0, unread_mentions: 0, approved: true, groups: [], pinned: 0 } as ChatEntry;
         expect(presenceGate(tg, [], true, ACC)).toBe('ask');
         expect(presenceGate(tg, [], true, ACC, true)).toBe('open');
         const bounced = [{ is_outgoing: true, server_status: 'failed', fail_reason: 'policy-violation' } as Message];
