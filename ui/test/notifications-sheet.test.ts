@@ -112,7 +112,7 @@ describe('the Notifications sheet in a browser', () => {
 
     it('says this browser cannot, on a secure page or not, and offers nothing to press', async () => {
         const { root, text } = await sheet({ supported: () => false });
-        expect(text('.notices .browser-unsupported')).toMatch(/^This browser cannot show notifications/);
+        expect(text('.notices .browser-unsupported')).toMatch(/^(This browser cannot show notifications for another\.im|Notifications need a secure page \(https\))\.$/);
         expect(root.querySelector('.notify-push, .notify-permission, .vendor-push')).toBeNull();
     });
 
