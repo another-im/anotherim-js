@@ -202,6 +202,16 @@ export class AimChatPicker extends LitElement {
                 gap: 6px;
             }
 
+            .sub.resolution > span {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .sub.resolution > svg {
+                flex: none;
+            }
+
             .sub.ok {
                 color: var(--positive);
             }

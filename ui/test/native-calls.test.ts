@@ -125,6 +125,22 @@ describe('with the Android app', () => {
         expect(store.state.calls.w1).toMatchObject({ acc: WORK, state: 'active' });
     });
 
+    it('reads the calls once where the session is heard up before the accounts are listed (a page reloaded)', async () => {
+        class Running extends BootTransport {
+            override send(frame: OutboundFrame) {
+                if (`${frame[0]}.${frame[1]}` === 'account.list') this.event('conn', 'State', { acc: ACC, state: 'connected' });
+                super.send(frame);
+            }
+        }
+        const transport = new Running();
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await vi.waitFor(() => expect(transport.calls('calls', 'list').length).toBeGreaterThan(0));
+        expect(transport.calls('calls', 'list').map(([a]) => a)).toEqual([{ acc: ACC }]);
+    });
+
     it('tells the shell when this page answers a call itself, and not when the backend connects one', async () => {
         const { shell, calls } = fakeShell();
         const { transport, store } = await booted(shell);
