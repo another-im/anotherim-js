@@ -49,15 +49,16 @@ class CallSurfaceTest {
   }
 
   /** The requests' thread is the shell's own: wait for `n` of them. */
-  /** The shell's requests but the offer timeout it reads at each incoming call ([OFFER_READ]). */
+  /** The shell's requests but the two settings it reads at each incoming call ([OFFER_READ], a mute left by the last run). */
   private fun requests(n: Int): List<String> {
     val until = System.currentTimeMillis() + 5000
-    fun asked() = NativeFake.requests.toList().filter { it != OFFER_READ }
+    fun asked() = NativeFake.requests.toList().filter { it != OFFER_READ && it != MUTE_READ }
     while (asked().size < n && System.currentTimeMillis() < until) Thread.sleep(5)
     return asked()
   }
 
   private val OFFER_READ = """setting get {"key":"offer_timeout"}"""
+  private val MUTE_READ = """setting get {"key":"${CallsShell.MUTED_FROM}"}"""
 
   @Test fun anIncomingCallReadsTheOfferTimeoutForItsRingsCap() {
     CallsShell.get(app)
@@ -147,7 +148,7 @@ class CallSurfaceTest {
 
   @Test fun theOngoingNoticeHasMuteWhichTurnsTheMicrophonesGainDownAndBackUp() {
     shell
-    NativeFake.reply = { m, n, _ -> if (m == "audio" && n == "get_volume") "{\"ok\":0.75}" else "{\"ok\":null}" }
+    val lib = Microphone("0.75")
     event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
     val call = CallService.ongoingFrom(shadowOf(app).nextStartedService)!!
     assertFalse(call.muted)
@@ -156,17 +157,81 @@ class CallSurfaceTest {
     val pressed = shadowOf(mute.actionIntent).savedIntent
     assertEquals(CallActionReceiver.ACTION_MUTE, pressed.action)
     CallActionReceiver().onReceive(app, pressed)
-    assertEquals(
-      listOf("""audio get_volume {"kind":"capture"}""", """audio set_volume {"kind":"capture","volume":0}"""),
-      requests(2),
-    )
+    lib.waitFor("0")
+    // Kept while the mute stands, for the page's Unmute and for a next run (ui/src/state/call-devices.ts).
+    assertEquals("0.75", lib.settings[CallsShell.MUTED_FROM])
     // The notice says Unmute now, and Unmute gives the gain back.
     val muted = CallService.ongoingFrom(shadowOf(app).nextStartedService)!!
     assertTrue(muted.muted)
     val unmute = CallNotifier(app).ongoingNotification(muted).actions.single { it.title.toString() == app.getString(R.string.call_unmute) }
     CallActionReceiver().onReceive(app, shadowOf(unmute.actionIntent).savedIntent)
-    assertEquals("""audio set_volume {"kind":"capture","volume":0.75}""", requests(3)[2])
+    lib.waitFor("0.75")
+    assertEquals("", lib.settings[CallsShell.MUTED_FROM])
     assertFalse(shell.coordinator.muted)
+  }
+
+  /** libtacky's microphone: the gain and the settings, as its requests set them. */
+  private class Microphone(@Volatile var gain: String, mutedFrom: String = "") {
+    val settings = java.util.concurrent.ConcurrentHashMap(mapOf(CallsShell.MUTED_FROM to mutedFrom))
+
+    init {
+      NativeFake.reply = { m, n, args ->
+        val o = org.json.JSONObject(args)
+        when ("$m $n") {
+          "audio get_volume" -> """{"ok":"$gain"}"""
+          "audio set_volume" -> { gain = o.get("volume").toString(); """{"ok":null}""" }
+          "setting get" -> """{"ok":"${settings[o.getString("key")] ?: ""}"}"""
+          "setting set" -> { settings[o.getString("key")] = o.getString("value"); """{"ok":null}""" }
+          else -> """{"ok":null}"""
+        }
+      }
+    }
+
+    fun waitFor(want: String) = Shell.waitFor("the gain $want, now $gain") { gain == want }
+  }
+
+  @Test fun aMuteOfThePagesEndsWithTheCallAtTheGainItWasMadeOver() {
+    shell
+    val lib = Microphone("0", mutedFrom = "0.4")
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    shell.coordinator.pageMuted(true)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"hangup"}""")
+    lib.waitFor("0.4")
+    assertEquals("", lib.settings[CallsShell.MUTED_FROM])
+  }
+
+  @Test fun aMuteThePageAlreadyEndedIsLeftAtItsGain() {
+    shell
+    val lib = Microphone("0.4")
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    shell.coordinator.pageMuted(true)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"hangup"}""")
+    Shell.waitFor("the look at the gain") { NativeFake.requests.any { it.startsWith("setting get") } }
+    assertEquals("0.4", lib.gain)
+  }
+
+  @Test fun aCallWithNoWindowPutsBackAMuteTheLastRunDiedIn() {
+    shell
+    val lib = Microphone("0", mutedFrom = "0.6")
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    lib.waitFor("0.6")
+    assertEquals("", lib.settings[CallsShell.MUTED_FROM])
+  }
+
+  @Test fun aSilentMicrophoneThePersonSetOrAWindowsMuteIsNotTouchedByACallThatRings() {
+    shell
+    // The slider at 0: no mute is kept.
+    var lib = Microphone("0")
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    Shell.waitFor("the look") { NativeFake.requests.any { it.startsWith("setting get") && CallsShell.MUTED_FROM in it } }
+    assertEquals("0", lib.gain)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
+    // A window was here: a group call of its may be on, muted.
+    lib = Microphone("0", mutedFrom = "0.6")
+    Robo.setStatic(DeviceLock::class.java, "hadActivity", true)
+    event("Incoming", """{"acc":"ann@x","sid":"s2","from":"bob@x"}""")
+    Shell.waitFor("the ring's length asked") { NativeFake.requests.count { "offer_timeout" in it } > 1 }
+    assertEquals("0", lib.gain)
   }
 
   @Test fun theLockScreenActivityShowsTheCallersPictureWhenTheBackendHasOne() {

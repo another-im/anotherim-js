@@ -1211,9 +1211,11 @@ export class Calls {
     /**
      * Every card's mute button, when the backend owns the microphone: there
      * the one gain is process-wide, so muting it mutes every call, and 0 is
-     * what muted means (`AudioDevices`).
+     * what muted means (`AudioDevices`). Kept, for a card that comes later.
      */
+    #gainMuted = false;
     markMuted(muted: boolean): void {
+        this.#gainMuted = muted;
         for (const key of Object.keys(this.#calls)) this.#update(key, (c) => (c.muted === muted ? c : { ...c, muted }));
     }
 
@@ -2430,7 +2432,7 @@ export class Calls {
         // A new card: what video it can take here, by the engine under it.
         if (!this.#calls[call.key]) {
             this.#askNative(call.acc);
-            call = { ...call, ...this.#caps() };
+            call = { ...call, ...this.#caps(), ...(this.#gainMuted ? { muted: true } : {}) };
         }
         this.#calls = { ...this.#calls, [call.key]: call };
         this.onChange(this.#calls);

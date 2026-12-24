@@ -108,6 +108,9 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+/** What was sent, but the setting a mute keeps the gain in (test/mute-ends-with-call.test.ts). */
+const heard = (t: { sent: OutboundFrame[] }) => t.sent.filter((f) => f[0] !== 'setting');
+
 describe('<aim-audio-level-row>', () => {
     it('lists "System default" first and marks the chosen device', async () => {
         const el = await mount(new AimAudioLevelRow());
@@ -262,7 +265,7 @@ describe('the call sheet', () => {
         speaker!.dispatchEvent(new CustomEvent('mute-toggled', { detail: { muted: true } }));
         mic!.dispatchEvent(new CustomEvent('mute-toggled', { detail: { muted: true } }));
         camera!.dispatchEvent(new CustomEvent('device-picked', { detail: { id: '' } }));
-        expect(w.transport.sent).toEqual([
+        expect(heard(w.transport)).toEqual([
             ['audio', 'set_preferred_device', { kind: 'capture', id: 'hw:1' }],
             ['audio', 'set_volume', { kind: 'playback', volume: 0.5 }],
             ['audio', 'set_volume', { kind: 'playback', volume: 0 }],
@@ -371,7 +374,7 @@ describe('the call sheet', () => {
         await w.settle();
         w.transport.sent = [];
         w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=mute]')!.click();
-        expect(w.transport.sent).toEqual([['audio', 'set_volume', { kind: 'capture', volume: 0 }]]);
+        expect(heard(w.transport)).toEqual([['audio', 'set_volume', { kind: 'capture', volume: 0 }]]);
     });
 
     it('closes when its call goes, and dismisses a finished call on Esc, strip and all', async () => {
@@ -627,7 +630,7 @@ describe('the strip', () => {
         w.transport.sent = [];
         w.strip('s')!.querySelector<HTMLButtonElement>('[data-action=mute]')!.click();
         // The gain at 0, and the peer told (its screen's mic-off badge).
-        expect(w.transport.sent).toEqual([
+        expect(heard(w.transport)).toEqual([
             ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
             ['calls', 'set_mute', { acc: ACC, sid: 's', media: 'audio', on: 1 }, expect.any(Number)],
         ]);

@@ -117,7 +117,10 @@ object NativeCalls {
         return@post
       }
       // A call rings: how long it may is libtacky's offer timeout, read again.
-      if (name == "Incoming") shell.readOfferTimeout()
+      if (name == "Incoming") {
+        shell.endLeftMute()
+        shell.readOfferTimeout()
+      }
       event.applyTo(shell.coordinator)
     }
   }

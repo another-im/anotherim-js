@@ -105,19 +105,59 @@ class CallsShell private constructor(context: Context) {
   /**
    * Mute as the page's Mute is with the backend's media (state/call-devices.ts):
    * the capture gain to 0, for every call, and back to what it was. The
-   * page hears `audio <Volume>` and its Mute follows.
+   * page hears `audio <Volume>` and its Mute follows. The gain before is
+   * kept in libtacky's settings while the mute stands ([MUTED_FROM]), by
+   * whichever of the two muted, so the other gives back the same.
    */
   private fun setMicGain(muted: Boolean) {
     requests.execute {
+      val now = micGain()
       if (muted) {
-        val now = runCatching { JSONObject(NativeCalls.requestOrError("audio", "get_volume", JSONObject().put("kind", "capture").toString())).optDouble("ok", 1.0) }.getOrDefault(1.0)
-        if (now > 0) unmutedGain = now
+        if (now > 0) {
+          unmutedGain = now
+          setting(MUTED_FROM, now.toString())
+        }
+        sendMicGain(0.0)
+      } else {
+        val from = mutedFrom()
+        if (from > 0) setting(MUTED_FROM, "")
+        // Not muted any more (the page put it back as its call ended): left as it is.
+        if (from > 0 || now <= 0) sendMicGain(if (from > 0) from else unmutedGain)
       }
-      val reply = NativeCalls.requestOrError(
-        "audio", "set_volume", JSONObject().put("kind", "capture").put("volume", if (muted) 0.0 else unmutedGain).toString(),
-      )
-      if (reply.contains("\"error\"")) Log.w(NativeCalls.TAG, "audio set_volume: $reply")
     }
+  }
+
+  /**
+   * A mute left by a run that ended in a muted call (a crash), before a call
+   * this process takes with no window: put back, or the call would be silent
+   * with nothing to tell. Not once a window was here: a group call of its
+   * may be on, muted, which the coordinator does not know; the page looks to
+   * the rest itself.
+   */
+  fun endLeftMute() {
+    if (coordinator.muted || DeviceLock.hadActivity) return
+    requests.execute {
+      val from = mutedFrom()
+      if (from <= 0 || micGain() > 0) return@execute
+      setting(MUTED_FROM, "")
+      sendMicGain(from)
+      Log.i(NativeCalls.TAG, "the microphone was left muted by the last run: on again")
+    }
+  }
+
+  private fun micGain(): Double =
+    runCatching { JSONObject(NativeCalls.requestOrError("audio", "get_volume", JSONObject().put("kind", "capture").toString())).optDouble("ok", 1.0) }.getOrDefault(1.0)
+
+  private fun mutedFrom(): Double =
+    runCatching { JSONObject(NativeCalls.requestOrError("setting", "get", JSONObject().put("key", MUTED_FROM).toString())).optDouble("ok", 0.0) }.getOrDefault(0.0)
+
+  private fun setting(key: String, value: String) {
+    NativeCalls.requestOrError("setting", "set", JSONObject().put("key", key).put("value", value).toString())
+  }
+
+  private fun sendMicGain(gain: Double) {
+    val reply = NativeCalls.requestOrError("audio", "set_volume", JSONObject().put("kind", "capture").put("volume", gain).toString())
+    if (reply.contains("\"error\"")) Log.w(NativeCalls.TAG, "audio set_volume: $reply")
   }
 
   /**
@@ -151,6 +191,9 @@ class CallsShell private constructor(context: Context) {
   }
 
   companion object {
+    /** The microphone's gain before a mute, while it stands (libtacky's setting; ui/src/state/call-devices.ts). */
+    const val MUTED_FROM = "audio_input_muted_from"
+
     @Volatile
     private var instance: CallsShell? = null
 
