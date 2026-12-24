@@ -17,8 +17,10 @@ new words: the end-to-end tests find controls by their English labels.
   or another chat app, they come through Google push now, where the phone
   has it, and Settings says so; those apps are no longer offered, since
   messages got lost that way (forge #267, #268). Whoever had the build
-  without Google keeps being without: Google push is only offered, and
-  nothing of Google's runs until you turn it on.
+  without Google keeps being without: Google push is only offered, nothing
+  of Google's runs until you turn it on, and where notices came through a
+  chat app the app stays connected instead, asking first unless you had
+  said yes.
 - Android: Settings, Notifications has two switches, "Use push" (was
   "Push") with "Push through" under it (was "Push app" and "Push through
   Google"), and "Stay connected in the background". Any combination works.
