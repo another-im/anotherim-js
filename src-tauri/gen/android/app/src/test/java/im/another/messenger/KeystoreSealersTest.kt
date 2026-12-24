@@ -311,6 +311,22 @@ class KeystoreSealersTest {
     assertEquals("", ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully() }.error)
   }
 
+  @Test fun aPinTypedBeforeTheQueuedPromptShowsTakesThatPromptDownAndNoLaterOne() {
+    val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+    PresenceUnlock.SystemPrompt.dismissNext()
+    val left = ask(a) { }
+    assertNull(left.cipher)
+    assertEquals(PresenceUnlock.CANCELLED, left.error)
+    // the word is used up by that prompt
+    ShadowBiometricPrompt.reset()
+    assertEquals("", ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully() }.error)
+    // ... and taken back when the queued prompt answered before it was needed
+    PresenceUnlock.SystemPrompt.dismissNext()
+    PresenceUnlock.SystemPrompt.keepNext()
+    ShadowBiometricPrompt.reset()
+    assertEquals("", ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully() }.error)
+  }
+
   @Test fun theSystemPromptIsNeverAskedForOnTheMainThread() {
     val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
     val answer = PresenceUnlock.SystemPrompt(a).ask(Cipher.getInstance("AES/GCM/NoPadding"), "", "")

@@ -712,6 +712,11 @@ object PresenceUnlock {
       // The PIN typed under the prompt takes it down ([dismiss]).
       val mine = { answered(Answer(null, CANCELLED)) }
       out = mine
+      // ... and one typed before this prompt was even asked for ([dismissNext]).
+      if (skipNext) {
+        skipNext = false
+        mine()
+      }
       val why = try {
         outcome(latch)
       } finally {
@@ -738,6 +743,25 @@ object PresenceUnlock {
       fun dismiss() {
         out?.invoke()
       }
+
+      /**
+       * [dismiss], and where no prompt is out yet, the next one asked for
+       * answers [CANCELLED] at once: the PIN was typed in the moment
+       * before a queued fingerprint prompt showed. The caller says so only
+       * while such a prompt is queued, and takes the word back
+       * ([keepNext]) once it has answered.
+       */
+      fun dismissNext() {
+        skipNext = true
+        out?.invoke()
+      }
+
+      /** The queued prompt has answered: a later one is its own. */
+      fun keepNext() {
+        skipNext = false
+      }
+
+      @Volatile private var skipNext = false
 
       /** How long our window may keep the focus under a prompt before it is taken as never shown. */
       @Volatile var appearMs = 5_000L

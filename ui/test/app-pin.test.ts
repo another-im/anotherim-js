@@ -175,7 +175,7 @@ describe('the first start', () => {
         }
     });
 
-    it('a fingerprint that fails is said in place, and Not now goes on with the same PIN', async () => {
+    it('a creation that is refused goes back to the first keypad with the reason, where "Don\'t encrypt" is', async () => {
         let n = 0;
         const { store, asked } = await phone({ pin: 'none', answers: () => (n++ ? undefined : 'unlock:stuck') });
         const s = steps((await gate(store)).shadowRoot!);
@@ -185,12 +185,11 @@ describe('the first start', () => {
         await enter(s.root(), PIN);
         await s.at('Unlock with fingerprint or face?');
         s.click('.yes');
-        await until(() => s.root().querySelector('.why'), 'the reason');
-        expect(s.root().querySelector('.why')!.textContent).toBe("The phone's fingerprint service isn't responding.");
+        await s.at('Create a PIN');
+        await until(() => line(s.root())[0] === "The phone's fingerprint service isn't responding.", 'the reason');
         expect(store.state.storageBlocked).toBe(true);
-        s.click('.not-now');
-        await until(() => !store.state.storageBlocked, 'the gate let go');
-        expect(asked).toEqual([['create', PIN, '1'], ['create', PIN, '']]);
+        expect(s.root().querySelector('.no-encrypt')).not.toBeNull();
+        expect(asked).toEqual([['create', PIN, '1']]);
     });
 
     it('the PIN made but not the fingerprint: in, and it is said', async () => {
@@ -305,6 +304,20 @@ describe('the unlock', () => {
         expect(control.pinTrying).toBe(false);
     });
 
+    it('the PIN’s own answer is the second, whatever its word: "Checking…" does not hang on a key store’s word', async () => {
+        const { store, control } = await phone({ pin: 'bio', status: 'call', answers: (a) => (a === 'open-bio' ? null : a === 'open' ? null : undefined) });
+        const root = (await gate(store)).shadowRoot!;
+        await enter(root, PIN);
+        await until(() => control.pinTrying, 'the check');
+        // the shell takes the prompt down first, then answers the PIN: here with a word a prompt could have said too
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(20);
+        expect([control.pinTrying, control.bioTrying]).toEqual([true, false]);
+        androidCallbacks().__anotherDeviceUnlock!('unlock:not-confirmed');
+        await until(() => !control.pinTrying, 'the answer taken');
+        expect(control.pinWhy).toBe('unlock:not-confirmed');
+    });
+
     it('without the fingerprint nothing prompts; a wrong PIN is said, the right one opens', async () => {
         const { store, asked } = await phone({ pin: 'set', status: 'call' });
         const root = (await gate(store)).shadowRoot!;
@@ -348,7 +361,9 @@ describe('the unlock', () => {
             const root = el.shadowRoot!;
             await wait(20);
             await enter(root, OLD);
-            await until(() => line(root)[0] === "The phone lost this PIN's key.", 'the line');
+            // with the fingerprint on, the line is the next step
+            const said = pin === 'bio' ? 'Unlock with your fingerprint, then set a new PIN in Settings.' : "The phone lost this PIN's key.";
+            await until(() => line(root)[0] === said, 'the line');
             expect(!!root.querySelector('.start-over')).toBe(pin === 'set');
             if (pin === 'bio') continue;
             root.querySelector<HTMLButtonElement>('.start-over')!.click();
@@ -517,7 +532,7 @@ describe('Settings', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'app-pin', props: { mode: 'create' } });
     });
 
-    it('a PIN: Change PIN and the switch, on through the PIN, off at once', async () => {
+    it('a PIN: Change PIN and the switch, on and off through the PIN', async () => {
         const { store, control, asked } = await opened({ pin: 'set' });
         const { el, q } = await settings(store);
         await until(() => q('.app-pin'), 'the row');
@@ -528,9 +543,48 @@ describe('Settings', () => {
         await control.setPinBiometrics(true, OLD);
         await el.updateComplete;
         expect(q('.pin-biometrics')!.getAttribute('aria-checked')).toBe('true');
+        // off asks the PIN too: nothing is switched by the tap alone
         q('.pin-biometrics')!.click();
-        await until(() => q('.pin-biometrics')!.getAttribute('aria-checked') === 'false', 'off');
-        expect(asked.slice(1)).toEqual([['bio-on', OLD, ''], ['bio-off', '', '']]);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'app-pin', props: { mode: 'bio-off' } });
+        expect(asked.slice(1)).toEqual([['bio-on', OLD, '']]);
+        expect(control.pinState.biometrics).toBe(true);
+    });
+
+    it('the fingerprint is not switched off by one who does not know the PIN', async () => {
+        const { store, asked, control } = await opened({ pin: 'set' });
+        await control.setPinBiometrics(true, OLD);
+        const done = vi.fn();
+        const s = sheet(store, 'bio-off', done);
+        await s.at('Enter your PIN');
+        await enter(s.root(), PIN);
+        await until(() => line(s.root())[0] === 'Wrong PIN', 'the refusal');
+        expect(control.pinState.biometrics).toBe(true);
+        expect(done).not.toHaveBeenCalled();
+        await enter(s.root(), OLD);
+        await until(() => done.mock.calls.length, 'done');
+        expect(asked.slice(2)).toEqual([['bio-off', PIN, ''], ['bio-off', OLD, '']]);
+        expect(control.pinState.biometrics).toBe(false);
+    });
+
+    it('a new PIN warns once, before it is chosen, that it cannot be recovered; Repeat has a way back', async () => {
+        const { store } = await phone({ pin: 'none' });
+        const s = steps((await gate(store)).shadowRoot!);
+        await s.at('Create a PIN');
+        expect(s.root().querySelector('.unrecoverable')!.textContent).toBe('A forgotten PIN cannot be recovered.');
+        await enter(s.root(), PIN);
+        await s.at('Repeat the PIN');
+        expect(s.root().querySelector('.unrecoverable')).toBeNull();
+        s.click('.back');
+        await s.at('Create a PIN');
+        expect(store.state.storageBlocked).toBe(true);
+    });
+
+    it('a full phone is said as that, and a creation that fails is not "could not open"', async () => {
+        const { control } = await phone({ pin: 'set', status: 'call', answers: (a) => (a === 'open' ? 'pin:count' : a === 'create' ? 'unlock:damaged' : undefined) });
+        await control.openWithPin(OLD);
+        expect(control.pinError).toBe('Free some space on the phone, then try again.');
+        await control.createPin(PIN, false);
+        expect(control.pinError).toBe("Couldn't set the PIN. Try again.");
     });
 
     it('the switch’s sheet asks the PIN; a wrong one is said', async () => {

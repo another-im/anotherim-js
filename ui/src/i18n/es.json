@@ -3854,5 +3854,8 @@
     "many": "{n} cifras introducidas",
     "other": "{n} cifras introducidas"
   },
+  "Free some space on the phone, then try again.": "Libera espacio en el teléfono e inténtalo de nuevo.",
+  "A forgotten PIN cannot be recovered.": "Un PIN olvidado no se puede recuperar.",
+  "Couldn't set the PIN. Try again.": "No se pudo establecer el PIN. Inténtalo de nuevo.",
   "Couldn't open your messages. Try again.": "No se pudieron abrir tus mensajes. Vuelve a intentarlo."
 }

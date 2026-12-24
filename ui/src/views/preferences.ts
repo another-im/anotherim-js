@@ -3439,16 +3439,11 @@ export class AimPreferences extends LitElement {
                           checked: pin.biometrics,
                           cls: 'pin-biometrics',
                           disabled: c.busy,
-                          onChange: (on) => (on ? steps('bio-on') : void this.#pinBiometricsOff()),
+                          onChange: (on) => steps(on ? 'bio-on' : 'bio-off'),
                       }),
                   )
                 : nothing,
         ];
-    }
-
-    async #pinBiometricsOff() {
-        const c = this.#storage!;
-        if (!(await c.setPinBiometrics(false)) && c.pinError) this.store.ui.toast(c.pinError, 5000);
     }
 
     /*

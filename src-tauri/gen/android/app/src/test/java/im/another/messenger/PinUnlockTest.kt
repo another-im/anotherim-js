@@ -38,6 +38,8 @@ class SoftPinHardware : PinUnlock.Hardware {
   /** Each operation moves this clock on by [costNanos] (PinUnlock.nanos in the tests of the measure). */
   var clock = 0L
   var costNanos = 0L
+  /** The cost of each operation in turn, where it is not the same for all. */
+  var cost: (() -> Long)? = null
   /** Fails the operation with this number (counted from 1 over the object's life), once. */
   var failAt = 0
 
@@ -46,7 +48,7 @@ class SoftPinHardware : PinUnlock.Hardware {
     if (gone || keys[alias] == null) throw PresenceUnlock.KeyGone("no Keystore key for the PIN")
     return { data ->
       calls++
-      clock += costNanos
+      clock += cost?.invoke() ?: costNanos
       if (die) throw Killed()
       if (failAt == calls) {
         failAt = 0
@@ -102,6 +104,7 @@ class PinUnlockTest {
     PinUnlock.now = nowBefore
     PinUnlock.iterations = itBefore
     PinUnlock.targetMs = 1_000
+    PinUnlock.restartedForTest()
     ctx.dir.listFiles()?.forEach { it.delete() }
   }
 
@@ -192,8 +195,14 @@ class PinUnlockTest {
       // the ends: never fewer than 4 rounds, never more than the header's 16 bits
       assertEquals(4, PinUnlock.roundsFor(10_000_000_000))
       assertEquals(65_535, PinUnlock.roundsFor(1))
-      // one slow sample among fast ones does not lower the count: the fastest decides
-      assertEquals(1_000, PinUnlock.roundsFor(minOf(1_000_000L, 40_000_000L)))
+      // a phone busy in some of the runs (40 ms an operation) and idle in others (1 ms): the fastest run decides
+      var op = 0
+      // (three operations warm the key, then the runs of eight)
+      hw.cost = { if (((op++ + 5) / 8) % 2 == 1) 1_000_000L else 40_000_000L }
+      assertEquals("", PinUnlock.set(ctx, "123456", k2))
+      val mixed = File(ctx.dir, PinUnlock.FILE).readBytes()
+      assertEquals(1_000, ((mixed[1].toInt() and 0xff) shl 8) or (mixed[2].toInt() and 0xff))
+      hw.cost = null
     } finally {
       PinUnlock.nanos = nanosBefore
     }
@@ -231,7 +240,7 @@ class PinUnlockTest {
     tries.delete()
     tries.mkdir()
     hw.calls = 0
-    assertEquals(UnlockFailure.KEYSTORE, open("123456").first)
+    assertEquals("its own word: the page says to free space, not to restart the phone", PinUnlock.NO_SPACE, open("123456").first)
     assertEquals(0, hw.calls)
     tries.delete()
     assertArrayEquals(k2, open("123456").second)
@@ -316,6 +325,56 @@ class PinUnlockTest {
     assertEquals("", PinUnlock.set(ctx, "123456", k2))
     File(ctx.dir, PinUnlock.TRIES).writeText("rubbish")
     assertEquals(3_600_000, PinUnlock.waitLeft(ctx))
+    // ... once: the hour runs out like any other, it is not given anew at every look
+    now.elapsed += 1_800_000
+    assertEquals(1_800_000, PinUnlock.waitLeft(ctx))
+    assertEquals(PinUnlock.WAIT, open("123456").first)
+    now.elapsed += 1_800_000
+    assertEquals(0, PinUnlock.waitLeft(ctx))
+    assertArrayEquals(k2, open("123456").second)
+  }
+
+  @Test fun theNewWrapsDirectoryIsSyncedBeforeTheStoreIsGivenTheKey() {
+    val seen = ArrayList<String>()
+    Durable.seen = { seen.add(it) }
+    try {
+      var before: List<String> = emptyList()
+      assertEquals("", PinUnlock.makeWith(ctx, "123456") { before = seen.toList(); "" })
+      val file = before.indexOf("file:" + PinUnlock.FILE + ".new")
+      assertTrue("the wrap is written first: $before", file >= 0)
+      assertTrue("and its directory after it, before the store has the key: $before", before.drop(file + 1).any { it.startsWith("dir:") })
+    } finally {
+      Durable.seen = null
+    }
+  }
+
+  @Test fun aWrapThatCannotBePutInPlaceIsNotSaidAsDone() {
+    // the kept name is taken by something a rename cannot replace
+    val kept = File(ctx.dir, PinUnlock.FILE)
+    kept.mkdir()
+    File(kept, "x").writeText("x")
+    try {
+      assertTrue("answered an error", PinUnlock.set(ctx, "123456", k2).isNotEmpty())
+      assertFalse(File(ctx.dir, PinUnlock.FILE + ".new").exists())
+      assertTrue("no Keystore entry left for a wrap that is not kept", hw.keys.isEmpty())
+    } finally {
+      File(kept, "x").delete()
+      kept.delete()
+    }
+  }
+
+  @Test fun aKeptWrapThatCannotBeReadJustNowStopsTheChangeAndKeepsItsKey() {
+    assertEquals("", PinUnlock.set(ctx, "123456", k2))
+    val kept = File(ctx.dir, PinUnlock.FILE)
+    val key = hw.keys[PinUnlock.ALIAS]!!.copyOf()
+    org.junit.Assume.assumeTrue(kept.setReadable(false) && !kept.canRead())
+    try {
+      assertTrue("answered an error", PinUnlock.set(ctx, "654321", k2).isNotEmpty())
+    } finally {
+      kept.setReadable(true)
+    }
+    assertArrayEquals("the kept wrap's Keystore key is untouched", key, hw.keys[PinUnlock.ALIAS])
+    assertArrayEquals(k2, open("123456").second)
   }
 
   @Test fun changingThePinLeavesOneWrapAndOneHardwareKey() {

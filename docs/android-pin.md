@@ -16,7 +16,7 @@ changes iOS or the desktop. Code: `PinUnlock.kt`, `PinGate.kt`,
   erased, so a child or a pocket costs waiting, not messages.
 - **Someone has root on the phone itself** (malware with root, a lab
   with an exploit and the phone in hand): the waits do not hold them,
-  only the hardware's speed does, about a second a guess. A 6-digit PIN
+  only the hardware's speed does, a second or two a guess. A 6-digit PIN
   then lasts days, not years. Use 8 digits or more if that is your
   worry. And root that stays on the phone can simply read the PIN as
   you type it: no PIN design stops that.
@@ -81,7 +81,9 @@ What Android gives an app (looked up, sources at the end):
 - Hardware speed is the one thing root cannot change. So n is chosen
   when the PIN is made: the key is loaded once and the fastest of six
   runs of eight HMACs is taken (what an attacker running as the app must pay
-  too, not what a busy phone took), and n is one second's worth of them,
+  too, not what a busy phone took), and n is one second's worth of them
+  (PBKDF2 and the store's own open come on top: an entry takes about two
+  seconds as a whole, 2.3 s on the emulator),
   4 to 65 535. Every guess, ours or an attacker's, pays n operations.
 - Guesses are not promised to run one after another. KeyMint must keep
   32 operations open at once (`IKeyMintDevice.aidl`) and says nothing
@@ -157,7 +159,7 @@ wait the keypad is off and the line counts down.
 The pages are FLAG_SECURE while the keypad shows (no screenshots, no
 Recents picture). The keypad is the page's own buttons: no text field,
 so no system keyboard, no autofill, no clipboard, no keyboard learning.
-Each key is a labelled button; the dots say "3 of 6 to 12 digits" to a
+Each key is a labelled button; the dots say "3 digits entered" to a
 screen reader and never the digits.
 
 ## Every state
@@ -169,10 +171,14 @@ screen reader and never the digits.
 | Keystore lost Kp (wipe, vendor bug) | The PIN cannot open. Biometrics, if on, still do, and a new PIN can be set from inside. Neither: Start over. |
 | Screen lock removed | Kp is not bound to it: the PIN still opens. The biometric wrap dies (Android's rule) and is dropped. |
 | Update from today's installs | Nothing changes at the unlock. Once, after the first unlock, the app offers "Create a PIN" (Later is remembered; Settings › Privacy has it). Creating it asks the fingerprint or screen lock once, to release K2. Today's wrap also opens to the phone's screen lock (or, with no screen lock, to nobody at all), so it goes once the PIN is proven: the screen lock's PIN is no way in any more. Who wants the fingerprint says yes to the same question as at a first start and touches the sensor once more; that wrap is the new, biometric-only kind. |
-| Backup and restore | The sealed files are not backed up and Keystore keys do not travel. A restored backup is opened with the backup's passphrase, as now, and the PIN is made as at a first start. |
-| Change the PIN | Old PIN (or the fingerprint), new PIN twice. The new wrap is written beside the old one under a second Keystore key, opened once as proof, then put in place; the old key goes last. A kill at any point leaves a wrap that opens. |
+| Backup and restore | The sealed files are not backed up and Keystore keys do not travel. A restored backup is opened with the backup's passphrase, as now. Where a PIN was set before the restore, the next start asks for a new one as a first start does; where the database was not encrypted before, the store is split the old way and the PIN is only offered, once. |
+| Change the PIN | Old PIN (or the fingerprint), new PIN twice. The new wrap is written beside the old one under a second Keystore key, opened once as proof, then put in place; the old key goes last. A kill leaves a wrap that opens: tested just before and just after the rename, read in the code for the other points. A wrap that cannot be put in place is an error, not a changed PIN. |
 | Remove the PIN | Only by turning database encryption off (Settings, as now). There is no encrypted store without a PIN for new installs. |
 | Forgot the PIN | With biometrics on: unlock, then set a new PIN. Without: Start over (the store is destroyed; accounts sign in again, history comes back as far as the server keeps it). There is no recovery key, by the 2026-10-25 decision. |
+| Only the fingerprint is remembered | It opens, and sets a new PIN (Change PIN › Forgot PIN?). Do that soon: adding a finger or removing the screen lock invalidates the fingerprint's key (Android's rule, and wanted), and then only the PIN is left. The fingerprint cannot be switched off without the PIN, so the last way in is not switched away by a tap. |
+| The phone is full | A try is not made when its count cannot be written (else a full phone would mean free guesses). The page says to free some space. |
+| The count's file is damaged | Taken as the longest wait, one hour, once; then the PIN is tried as usual. |
+| A first split stops part-way | libtacky finishes it at the next start. Until then a second "Create" in the same run is refused ("restart the app"), so the wrap made for the first is not thrown away. |
 | Kill during creation | The PIN wrap is on disk before the store takes K2 and is put in place after; the leftover is adopted or dropped at the next start, as K1's and K2's files are today. |
 | Several accounts | One store, one K2, one PIN. |
 | Direct Boot | The app does not run before the first unlock; nothing changes. |
@@ -213,7 +219,7 @@ the app's files tried offline. But the emulator's Keystore is
 3. Swipe the app from Recents, open it: the fingerprint prompt over the
    keypad. Touch: opens at once.
 4. Again, but press "Use PIN" and type the PIN. Time it from OK to the
-   chats: about one second is right; three or more, tell us the phone.
+   chats: about two seconds is right; four or more, tell us the phone.
 5. Type a wrong PIN five times: "Try again in 0:30", keypad off. Kill
    the app, change the date in the phone's settings, open: the
    countdown goes on. Reboot: it starts again at 0:30.
@@ -229,7 +235,9 @@ the app's files tried offline. But the emulator's Keystore is
 ## Decided (the owner, 2026-12-24)
 
 - Delays only; nothing is ever erased after wrong PINs.
-- About one second a PIN entry is accepted.
+- About one second of Keystore work a PIN entry is accepted (about two
+  seconds as a whole; the rounds stay as they are until the owner's
+  phone has been measured).
 - 6 to 12 digits on the app's own keypad, no letters.
 - People updating are offered a PIN once; Later is remembered.
 - A PIN is removed only by turning database encryption off; a forgotten

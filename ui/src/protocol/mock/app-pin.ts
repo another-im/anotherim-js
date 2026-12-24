@@ -63,7 +63,8 @@ export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?
                 case 'open-bio':
                     return opts.biofail ? answer(opts.biofail) : shell.deviceUnlock('open-main');
                 case 'change': {
-                    const why = a ? check(a) : '';
+                    // With no old PIN the fingerprint releases the key: only where it is on.
+                    const why = a ? check(a) : state.biometrics ? '' : 'pin:wrong';
                     if (!why) kept = b;
                     return answer(why);
                 }
@@ -72,9 +73,11 @@ export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?
                     if (!why) state.biometrics = true;
                     return answer(why);
                 }
-                case 'bio-off':
-                    state.biometrics = false;
-                    return answer('');
+                case 'bio-off': {
+                    const why = check(a);
+                    if (!why) state.biometrics = false;
+                    return answer(why);
+                }
             }
         },
     };

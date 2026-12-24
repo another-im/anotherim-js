@@ -50,6 +50,14 @@ class PinGateTest {
     var k2: ByteArray? = null
     val sent = ArrayList<String>()
     var failSplit: String? = null
+    /** The next split takes the key and stops part-way ([pendingK2]); [finishSplit] is the restart that completes it. */
+    var halfSplit = false
+    var pendingK2: ByteArray? = null
+    fun finishSplit() {
+      k2 = pendingK2
+      pendingK2 = null
+      split = true
+    }
 
     private fun b(o: JSONObject, n: String): ByteArray? = if (o.has(n)) Base64.getDecoder().decode(o.getString(n)) else null
     private fun ok(v: Any? = JSONObject.NULL) = JSONObject().put("ok", v).toString()
@@ -63,6 +71,8 @@ class PinGateTest {
         "status" -> ok(status)
         "encrypt" -> if (status != "plaintext") err("storage is not plaintext") else { k1 = b(o, "key"); status = "unlocked"; ok() }
         "split" -> when {
+          pendingK2 != null -> err("a storage migration is unfinished; restart to complete it")
+          halfSplit -> { pendingK2 = b(o, "mainKey"); halfSplit = false; err("storage migration could not finish (rename failed); restart to complete it") }
           failSplit != null -> err(failSplit!!)
           status != "unlocked" -> err("storage is not unlocked")
           split -> err("storage is already split")
@@ -112,6 +122,7 @@ class PinGateTest {
 
   @After fun back() {
     DeviceUnlock.restartedForTest()
+    PinUnlock.restartedForTest()
     PinUnlock.hardware = saved[0] as PinUnlock.Hardware
     PinUnlock.now = saved[1] as PinUnlock.Now
     PinUnlock.iterations = saved[2] as Int
@@ -260,6 +271,24 @@ class PinGateTest {
     assertEquals("", PinGate.open(ctx, store.request, "123456", false))
   }
 
+  @Test fun aSplitThatStoppedPartWayKeepsItsWrapAgainstASecondCreate() {
+    // libtacky took the key, its swap of the files stopped part-way and is finished at the next start
+    store.halfSplit = true
+    val first = PinGate.create(ctx, store.request, "123456", finger, null)
+    assertTrue(first, first.contains("restart to complete it"))
+    assertFalse(store.split)
+    assertTrue("the wrap is kept: the store may have its key", PinUnlock.saved(ctx))
+    // the page shows the error over a fresh keypad, and the person types the PIN again
+    assertEquals(DeviceUnlock.UNSETTLED, PinGate.create(ctx, store.request, "123456", finger, null))
+    assertTrue(PinUnlock.saved(ctx))
+    // the restart finishes the swap: the store is split under the first key, which the PIN opens
+    store.finishSplit()
+    PinUnlock.restartedForTest()
+    store.restart()
+    assertEquals("call", store.status)
+    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
+  }
+
   /** An install from before the PIN: encrypted, split, K2 under the fingerprint or screen lock. */
   private fun installFromBefore(bound: Boolean) {
     presence.bound = bound
@@ -345,7 +374,7 @@ class PinGateTest {
 
   @Test fun theFingerprintIsTurnedOffAndOnByThePin() {
     assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
-    assertEquals("", PinGate.biometricsOff(ctx))
+    assertEquals("", PinGate.biometricsOff(ctx, "123456"))
     assertFalse(state().getBoolean("biometrics"))
     assertTrue(presence.keys.isEmpty())
     assertEquals(PinUnlock.WRONG, PinGate.biometricsOn(ctx, "000000", adopt))
@@ -354,8 +383,29 @@ class PinGateTest {
     assertTrue(state().getBoolean("biometrics"))
     // never without a PIN: the fingerprint wrap would be the only way in
     PinUnlock.forget(ctx)
-    assertEquals(PinUnlock.NONE, PinGate.biometricsOff(ctx))
+    assertEquals(PinUnlock.NONE, PinGate.biometricsOff(ctx, "123456"))
     assertTrue(File(ctx.dir, PresenceUnlock.FILE).isFile)
+  }
+
+  @Test fun theFingerprintIsNotTurnedOffByOneWhoDoesNotKnowThePin() {
+    // months of opening by the finger: the PIN is forgotten
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
+    assertEquals(PinUnlock.WRONG, PinGate.biometricsOff(ctx, "000000"))
+    assertEquals(PinUnlock.WRONG, PinGate.biometricsOff(ctx, ""))
+    assertTrue("the only way in that still works stays", state().getBoolean("biometrics"))
+    assertEquals(1, state().getInt("fails"))
+    store.restart()
+    assertEquals("", PinGate.openBio(ctx, store.request, finger, false))
+    // ... nor when the Keystore lost the PIN's key
+    hw.keys.clear()
+    assertEquals(PinUnlock.GONE, PinGate.biometricsOff(ctx, "123456"))
+    assertTrue(state().getBoolean("biometrics"))
+    // the way out: a new PIN by the fingerprint, then off with it
+    assertEquals("", PinGate.change(ctx, "", "654321", finger))
+    assertEquals("", PinGate.biometricsOff(ctx, "654321"))
+    assertFalse(state().getBoolean("biometrics"))
+    store.restart()
+    assertEquals("", PinGate.open(ctx, store.request, "654321", false))
   }
 
   @Test fun noNewKeyIsMadeBehindAPin() {
