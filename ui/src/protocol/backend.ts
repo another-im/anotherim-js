@@ -1,6 +1,7 @@
 import type { Args, EventFrame, InboundFrame, JsonValue, OutboundFrame } from './frames.js';
 import { isError, isEvent, isResult } from './frames.js';
 import { normJid } from './jid.js';
+import { maskCodes, maskCodesIn } from '../log-mask.js';
 import type { Transport, TransportFiles } from './transport.js';
 
 /** A broadcast handler. `module` and `name` are the frame's, unbracketed. */
@@ -39,7 +40,8 @@ export class BackendError extends Error {
         /** That stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`). */
         readonly type = '',
     ) {
-        super(`${module}.${method}: ${message}`);
+        // Shown, logged and copied: no backup code in it.
+        super(`${module}.${method}: ${maskCodes(message)}`);
         this.name = 'BackendError';
     }
 }
@@ -304,7 +306,7 @@ export class Backend {
      */
     #close(reason: string): void {
         if (this.#closed !== null) return;
-        this.#closed = reason || 'the backend stopped';
+        this.#closed = maskCodes(reason) || 'the backend stopped';
         this.#rejectAll(`the backend stopped: ${this.#closed}`);
         for (const fn of [...this.#closedHandlers]) {
             try {
@@ -648,7 +650,8 @@ export class Backend {
 
     #dispatchEvent(frame: EventFrame): void {
         const [, module, name] = frame;
-        const args = this.#spellArgs(frame[3]);
+        // Shown and logged: no backup code in it.
+        const args = this.#spellArgs(module === 'error' || module === 'backend' ? maskCodesIn(frame[3]) : frame[3]);
         if (module === 'account' && typeof args.acc === 'string') {
             if (name === 'Added') this.#learn(args.acc);
             else if (name === 'Removed') this.#accounts.delete(normJid(args.acc));

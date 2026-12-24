@@ -80,6 +80,7 @@ fn file() -> Option<&'static Mutex<Log>> {
 /// One line and its newline in one write, under the cap; flushed by the OS
 /// on its own, so a crash loses nothing written so far.
 fn put(log: &mut Log, line: &str) {
+    let line = &crate::log_mask::mask(line);
     let len = line.len() + 1;
     let line = match room(log.written, len, log.max, log.truncated) {
         Room::Write => line.to_owned(),

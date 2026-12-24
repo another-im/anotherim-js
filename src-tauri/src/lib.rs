@@ -207,6 +207,8 @@ pub mod log_file;
 // A day's log file: the old days removed, today's checked before it is
 // opened; plain std (`make test-shell`), the commands in files.rs.
 pub mod log_days;
+// A backup code in a log's text or file, masked: plain std (`make test-shell`).
+pub mod log_mask;
 pub mod startup_text;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 mod log_windows;

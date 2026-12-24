@@ -63,6 +63,13 @@ if (FRAME_E2EE) {
 }
 
 /*
+ * The backend's stderr is this tab's console, a line at a time: a backup
+ * code in it (six groups of four, XEP-0373 5.4) masked. The page's own
+ * texts pass ui/src/log-mask.ts, which looks for more.
+ */
+const CODE = /[a-z\d]{4}(?:(?:\\+[nrt]|%20|\s)*(?:[-\u2010-\u2015\u2212]|\\+u002d|%2D)(?:\\+[nrt]|%20|\s)*[a-z\d]{4}){5}/gi;
+
+/*
  * Anything arriving before the module is up waits here. The page is told
  * `ready` before the backend is created, so that the events the constructor
  * emits are posted to a page that is already listening -- which means a
@@ -291,7 +298,7 @@ function transientDirs() {
  * of this one: a store has one backend at a time.
  */
 async function main() {
-    const Module = await createTacky();
+    const Module = await createTacky({ printErr: (line) => console.error(String(line).replace(CODE, '[code]')) });
     tackyModule = Module;
     const t0 = performance.now();
     let store;

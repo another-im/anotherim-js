@@ -246,20 +246,22 @@ static KEEPER: AtomicBool = AtomicBool::new(false);
 
 /// Look after the day's files in `dir` ([sweep]) now and every
 /// [SWEEP_EVERY] for the rest of the process: one thread, however often
-/// it is asked.
-pub fn keep(dir: PathBuf) {
+/// it is asked. After each look, on that thread, `then` (log_mask.rs's
+/// `sweep`: a first one reads all the days).
+pub fn keep(dir: PathBuf, then: fn(&Path)) {
     sweep(&dir, PIECE_BYTES, TOTAL_BYTES);
     *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
     if KEEPER.swap(true, Ordering::SeqCst) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("anotherim-log-keeper".to_owned()).spawn(|| {
+    let spawned = std::thread::Builder::new().name("anotherim-log-keeper".to_owned()).spawn(move || {
         loop {
-            std::thread::sleep(SWEEP_EVERY);
             let dir = KEPT.lock().unwrap_or_else(|e| e.into_inner()).clone();
             if let Some(dir) = dir {
                 sweep(&dir, PIECE_BYTES, TOTAL_BYTES);
+                then(&dir);
             }
+            std::thread::sleep(SWEEP_EVERY);
         }
     });
     if spawned.is_err() {

@@ -44,7 +44,7 @@ object LogExport {
 
   /** Write text into cacheDir/logs as a new export, the earlier ones removed first; the file. */
   fun write(cacheDir: File, text: String, now: Date = Date()): File {
-    val bytes = text.toByteArray(Charsets.UTF_8)
+    val bytes = LogMask.mask(text).toByteArray(Charsets.UTF_8)
     if (bytes.size > MAX_BYTES) throw IOException("the log is ${bytes.size} bytes, more than $MAX_BYTES")
     val dir = File(cacheDir, DIR)
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")

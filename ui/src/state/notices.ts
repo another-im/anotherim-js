@@ -3,6 +3,7 @@ import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { noSuchMessage } from '../protocol/api.js';
 import { reasonWords } from './reason.js';
+import { maskCodes } from '../log-mask.js';
 
 /** How long an advisory notice stands, as `BackendNotice.qml`'s timer. */
 export const NOTICE_MS = 6000;
@@ -53,7 +54,7 @@ export class BackendNotices extends Observable {
     /** Show `message`; for `NOTICE_MS`, or until dismissed when `sticky`. */
     report(message: string, sticky = false): void {
         clearTimeout(this.#timer);
-        this.#message = message;
+        this.#message = maskCodes(message);
         this.#timer = sticky ? undefined : setTimeout(() => this.dismiss(), NOTICE_MS);
         this.changed();
     }
