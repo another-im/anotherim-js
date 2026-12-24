@@ -63,7 +63,8 @@ object VendorAutostart {
   fun intents(context: Context): List<Intent> =
     vendor()?.screens.orEmpty()
       .map { (pkg, cls) -> Intent().setComponent(ComponentName(pkg, cls)) }
-      .filter { it.resolveActivity(context.packageManager) != null } +
+      // Asked of the package manager: Intent.resolveActivity answers a named component unseen.
+      .filter { context.packageManager.resolveActivity(it, 0) != null } +
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}"))
 
   /** The line's button: the first that opens (a screen may be there and refuse other apps). */

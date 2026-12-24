@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -78,10 +79,11 @@ class BothWaysTest {
   // Alive: the message comes live, and the server pushed it all the same.
   @Test fun aliveTheSessionTellsFirstAndThePushAddsNothing() {
     session()
-    assertNotNull(bob())
+    val told = bob()
+    assertNotNull(told)
     push()
     assertEquals(1, chats().size)
-    assertTrue("no second sound", quiet(bob()))
+    assertSame("not posted again, so no second sound", told, bob())
     noJobs()
     // Swiped away, a late push for it does not put it back.
     ShellNotifications.withdraw(app, "ann@x\u001fbob@x")

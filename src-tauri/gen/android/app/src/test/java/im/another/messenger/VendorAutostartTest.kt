@@ -5,7 +5,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
-import android.content.pm.ResolveInfo
 import android.provider.Settings
 import org.json.JSONObject
 import org.junit.After
@@ -53,7 +52,6 @@ class VendorAutostartTest {
     val info = ActivityInfo().apply { packageName = c.packageName; name = c.className; exported = true }
     shadowOf(app.packageManager).installPackage(PackageInfo().apply { packageName = c.packageName })
     shadowOf(app.packageManager).addOrUpdateActivity(info)
-    shadowOf(app.packageManager).addResolveInfoForIntent(Intent().setComponent(c), ResolveInfo().apply { activityInfo = info })
   }
 
   private fun offered(): String = JSONObject(ConnectedService.status(app)).getString("autostart")
@@ -72,7 +70,7 @@ class VendorAutostartTest {
       val found = VendorAutostart.intents(app)
       assertEquals(name, ComponentName.unflattenFromString(screen), found.first().component)
       assertAppDetails(found.last())
-      shadowOf(app.packageManager).removePackage(screen.substringBefore('/'))
+      shadowOf(app.packageManager).removeActivity(ComponentName.unflattenFromString(screen)!!)
     }
   }
 

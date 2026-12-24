@@ -133,7 +133,7 @@ object PushMigration {
     val background = file(context, Background.PREFS)
     val token = !file(context, "push_fcm").getString("token", "").isNullOrEmpty()
     // The push keys are made at the page's first start (PushServiceImpl.status), in either apk.
-    val ran = File(PushCrypto.keysPath(context)).exists() || choices.all.isNotEmpty() || background.all.isNotEmpty() || token
+    val ran = File(context.filesDir, PushCrypto.KEYS_FILE).exists() || choices.all.isNotEmpty() || background.all.isNotEmpty() || token
     if (!ran) return Was(ran = false, gms = false)
     return Was(
       ran = true,
