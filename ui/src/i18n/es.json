@@ -3907,7 +3907,7 @@
   "There is no backup of the key on the server.": "No hay copia de la clave en el servidor.",
   "This backup is another app's and can't be used here.": "Esta copia es de otra app y aquí no sirve.",
   "This chat uses OpenPGP, which is off.": "Este chat usa OpenPGP, que está desactivado.",
-  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Guarda bien este código: lleva tu clave OpenPGP a un dispositivo nuevo. Allí los mensajes antiguos pueden seguir cerrados.",
+  "Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Guarda bien este código: lleva tu clave OpenPGP a un dispositivo nuevo. Allí los mensajes antiguos pueden seguir cerrados.",
   "This invite has another key than the one known so far.": "Esta invitación tiene otra clave distinta de la conocida.",
   "This invite is too new for this app.": "Esta invitación es demasiado nueva para esta app.",
   "This is not an invite.": "Esto no es una invitación.",

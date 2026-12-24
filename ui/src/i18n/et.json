@@ -3792,7 +3792,7 @@
   "There is no backup of the key on the server.": "Serveris pole võtme varukoopiat.",
   "This backup is another app's and can't be used here.": "See varukoopia on teisest rakendusest ja siin ei sobi.",
   "This chat uses OpenPGP, which is off.": "See vestlus kasutab OpenPGP-d, mis on väljas.",
-  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Hoia seda koodi kindlas kohas: see toob sinu OpenPGP võtme uude seadmesse. Vanemad sõnumid võivad seal suletuks jääda.",
+  "Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Hoia seda koodi kindlas kohas: see toob sinu OpenPGP võtme uude seadmesse. Vanemad sõnumid võivad seal suletuks jääda.",
   "This invite has another key than the one known so far.": "Kutses on teine võti kui seni teada.",
   "This invite is too new for this app.": "See kutse on selle rakenduse jaoks liiga uus.",
   "This is not an invite.": "See pole kutse.",
