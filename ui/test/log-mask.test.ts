@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { BackendError } from '../src/protocol/backend.js';
 import { CODE_MARK, maskCodes, maskCodesIn } from '../src/log-mask.js';
 import cases from './log-mask-cases.json';
 
@@ -30,12 +31,26 @@ describe('a code in a log', () => {
         expect(maskCodesIn({ a: ['K7QM-2VXH-9TRB-4WNE-L3ZC-8DPY', 3, null], b: { c: true } })).toEqual({ a: [CODE_MARK, 3, null], b: { c: true } });
     });
 
-    it('is read out of a long log in no time', () => {
-        const line = "[2026-12-24 04:35:00.123 debug] ::taco::client: <message from='ann@example.org/Phone.a1b2' id='6f1c-2b3a'><body>they said that this will work when done</body></message>\n";
-        const text = line.repeat(12_000);
-        const t0 = performance.now();
-        expect(maskCodes(text)).toBe(text);
-        expect(performance.now() - t0).toBeLessThan(5000);
+    it.each(cases.long)('takes a time that goes by the length alone: %s', (line) => {
+        for (const size of [64 * 1024, 1024 * 1024]) {
+            const text = line.repeat(size / line.length + 1);
+            const t0 = performance.now();
+            expect(maskCodes(text) === text).toBe(true);
+            expect(performance.now() - t0).toBeLessThan(2000);
+        }
+    });
+
+    it.each(['test ', '1234 ', 'test-1234 '])('goes out of the midst of a long line of %s', (words) => {
+        const many = words.repeat(5000);
+        expect(maskCodes(`${many}, K7QM-2VXH-9TRB-4WNE-L3ZC-8DPY, ${many}`) === `${many}, ${CODE_MARK}, ${many}`).toBe(true);
+    });
+
+    it('leaves what is no string as it is, and nothing deep breaks it', () => {
+        for (const v of [undefined, null, 3, { a: 1 }]) expect(maskCodes(v as never)).toBe(v);
+        expect(new BackendError('a', 'b', undefined as never).message).toBe('a.b: undefined');
+        let deep: unknown = 'K7QM-2VXH-9TRB-4WNE-L3ZC-8DPY';
+        for (let i = 0; i < 100_000; i++) deep = [deep];
+        expect(JSON.stringify(maskCodesIn(deep))).not.toContain('K7QM');
     });
 
     // The worker's console has the backend's stderr a line at a time, and no build step to import this by.

@@ -1297,7 +1297,8 @@ fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mu
         let name = crate::log_days::day_name(y, m, d);
         let _ = crate::log_days::prune(&cache.join(&name).to_string_lossy(), crate::log_days::KEEP_DAYS);
         args.extend(crate::log_days::start_args(&cache, &level, &name));
-        crate::log_days::keep(cache, crate::log_mask::sweep);
+        // The days kept are the page's to have read (`log_prune`): a push's start waits for none.
+        crate::log_days::keep(cache, crate::log_mask::follow);
     }
     Ok(())
 }

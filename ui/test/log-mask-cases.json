@@ -1,4 +1,5 @@
 {
+  "long": ["test ", "1234 ", "test 1234 ", "ab1c ab1c ab1c ab1c ab1c ab1c x ", "test, ", "of the test we read some words ", "1234-", "test.test-", "Test ", "1234 1234 1234 1234 1234 1234 1234 abcd WxYZ ", "ab1c-", "bcde1ghijkmnp2rstuvwxyz3 ", "test                ", "\\\\\\\\test", "%2525%2520test"],
   "masked": [
     ["as it is shown", "{\"code\":\"K7QM-2VXH-9TRB-4WNE-L3ZC-8DPY\"}", "{\"code\":\"[code]\"}"],
     ["in quotes, with other words", "said\n\"Handler K7QM-2VXH-9TRB-4WNE-L3ZC-8DPY {} {} {iq {type result}}\"", "said\n\"Handler [code] {} {} {iq {type result}}\""],

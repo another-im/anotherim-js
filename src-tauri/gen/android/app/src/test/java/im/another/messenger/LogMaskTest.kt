@@ -35,6 +35,18 @@ class LogMaskTest {
     each("kept") { assertEquals(it.getString(0), it.getString(1), LogMask.mask(it.getString(1))) }
   }
 
+  @Test fun theTimeGoesByTheLengthWhateverIsInIt() {
+    val long = cases.getJSONArray("long")
+    for (i in 0 until long.length()) for (size in listOf(64 * 1024, 1024 * 1024)) {
+      val line = long.getString(i)
+      val text = line.repeat(size / line.length + 1)
+      val t0 = System.nanoTime()
+      assertEquals(text, LogMask.mask(text))
+      val took = (System.nanoTime() - t0) / 1_000_000
+      assertTrue("$line: $size bytes in $took ms", took < 2000)
+    }
+  }
+
   @Test fun bytesThatAreNoTextAreLeft() {
     val odd = byteArrayOf(-1, -2, 10)
     assertArrayEquals(odd + "[code]".toByteArray() + odd, LogMask.mask(odd + code.toByteArray() + odd))

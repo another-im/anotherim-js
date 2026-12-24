@@ -38,6 +38,7 @@ object LogMask {
   }
 
   private fun codes(b: ByteArray): List<IntRange> {
+    val scan = Scan(b)
     val found = ArrayList<IntRange>()
     var i = 0
     while (i < b.size) {
@@ -46,7 +47,7 @@ object LogMask {
         continue
       }
       val e = runEnd(b, i)
-      val at = if (e - i >= 4) codeAt(b, i, e) else null
+      val at = if (e - i >= 4) scan.codeAt(i, e) else null
       if (at?.code == true) found.add(at.from until at.to)
       i = at?.to ?: e
     }
@@ -178,6 +179,9 @@ object LogMask {
     var lower = false
     var upper = false
     var digit = false
+
+    /** A chain begun before this is the end of this one: where this is no code, neither is that. */
+    var next = 0
     private var row = 0
     private var most = 0
     private var other = 0
@@ -200,6 +204,8 @@ object LogMask {
         di = di || digit(c)
       }
       if (only && lo && up) return false
+      // From a later group the chain is this one's end; past the last letter it may go on in the other case.
+      if ((s until s + 4).any { letter(at(b, it)) }) next = s + 1 else if (!lo && !up) next = s
       lower = lo
       upper = up
       digit = di
@@ -217,6 +223,7 @@ object LogMask {
     val c = Chain()
     if (!c.push(b, s, spaced)) {
       c.end = s + 4
+      c.next = s + 1
       return c
     }
     while (true) {
@@ -234,17 +241,16 @@ object LogMask {
   )
   private val SIGN_WORDS = arrayOf("ox", "code")
 
-  /** Whether the line or lines `s` to `e` stands in speak of a backup. */
-  private fun signed(b: ByteArray, s: Int, e: Int): Boolean {
-    var from = s
-    while (from > 0 && from > s - LINE && b[from - 1] != '\n'.code.toByte()) from--
-    var to = e
-    while (to < b.size && to < e + LINE && b[to] != '\n'.code.toByte()) to++
-    for (i in from until to) {
-      if (word(b, i, SIGNS) >= 0) return true
-      if (i == from || !letter(at(b, i - 1))) word(b, i, SIGN_WORDS).let { if (it >= 0 && (it >= to || !letter(at(b, it)))) return true }
-    }
-    return false
+  /** A word of the line by which a bare run in it may be a code, at `i`. */
+  private fun sign(b: ByteArray, i: Int): Boolean {
+    if (!among(at(b, i) or 0x20, "obrsptkc")) return false
+    return word(b, i, SIGNS) >= 0 || (!letter(at(b, i - 1)) && word(b, i, SIGN_WORDS).let { it >= 0 && !letter(at(b, it)) })
+  }
+
+  private fun lineEnd(b: ByteArray, from: Int): Int {
+    var i = from
+    while (i < b.size && b[i] != '\n'.code.toByte()) i++
+    return i
   }
 
   /** Whether what stands before `s` names a code: `code` or `passphrase`, and what comes between a name and its value. */
@@ -264,31 +270,68 @@ object LogMask {
     return false
   }
 
-  private fun codeAt(b: ByteArray, s: Int, e: Int): Found? {
-    val own = pastEscape(b, s)
-    // Joined by dashes: whatever stands glued to the first group.
-    val c = chain(b, e - 4, false)
-    if (c.n >= GROUPS && c.letters) return Found(e - 4, c.end, !c.fingerprint)
-    if (e - own == 4) {
-      // Cut short: whole groups, a part of the next, an ellipsis.
-      if (c.n > 1 && c.letters && c.oneCase && at(b, own - 1) != 0x2d) {
-        val to = dashed(b, c.end).let { if (it < 0) c.end else runEnd(b, it) }
-        if (ellipsis(b, to) && (!c.lower || signed(b, own, to))) return Found(own, to, true)
+  /**
+   * One reading of a text, from its start to its end. A chain that is no
+   * code is not walked again from its next group, nor a line looked through
+   * again for its next run: the time goes by the text's length alone,
+   * whatever is in it.
+   */
+  private class Scan(private val b: ByteArray) {
+    /** What begins before these begins no chain that is a code: one walked already had it. */
+    private var noDashed = 0
+    private var noSpaced = 0
+
+    /** Where the line last looked at begins and ends, and the first word of a backup from there on. */
+    private var from = 0
+    private var to = -1
+    private var sign = -1
+
+    /** Whether the line or lines `s` to `e` stands in speak of a backup. */
+    private fun signed(s: Int, e: Int): Boolean {
+      if (to < 0) to = lineEnd(b, 0)
+      while (to < s) {
+        from = to + 1
+        to = lineEnd(b, from)
       }
-      val p = chain(b, own, true)
-      if (p.n >= GROUPS && p.letters) {
-        if (p.fingerprint) return Found(own, p.end, false)
-        if (!p.lower || (p.digit && signed(b, own, p.end))) return Found(own, p.end, true)
+      val near = maxOf(from, s - LINE)
+      if (sign < near) {
+        sign = near
+        while (sign < b.size && !sign(b, sign)) sign++
       }
+      return sign < minOf(if (e > to) lineEnd(b, e) else to, e + LINE)
     }
-    if (e - own == 24) {
-      val r = (own until e).map { at(b, it) }
-      val lo = r.any(::lower)
-      val up = r.any(::upper)
-      if (!(lo || up) || among(at(b, e), "_+/=-")) return null
-      val glued = own == s && among(at(b, s - 1), "_+/-")
-      if ((!glued && lo != up && r.none { among(it, "0oO") } && !hex(b, own, 24) && signed(b, own, e)) || named(b, own)) return Found(own, e, true)
+
+    fun codeAt(s: Int, e: Int): Found? {
+      val own = pastEscape(b, s)
+      if (e - 4 >= noDashed) {
+        // Joined by dashes: whatever stands glued to the first group.
+        val c = chain(b, e - 4, false)
+        if (c.n >= GROUPS) {
+          if (c.letters) return Found(e - 4, c.end, !c.fingerprint)
+          noDashed = c.next
+        } else if (e - own == 4 && c.n > 1 && c.letters && c.oneCase && at(b, own - 1) != 0x2d) {
+          // Cut short: whole groups, a part of the next, an ellipsis.
+          val part = dashed(b, c.end).let { if (it < 0) c.end else runEnd(b, it) }
+          if (ellipsis(b, part) && (!c.lower || signed(own, part))) return Found(own, part, true)
+        }
+      }
+      if (e - own == 4 && own >= noSpaced) {
+        val c = chain(b, own, true)
+        if (c.n >= GROUPS && c.letters) {
+          if (c.fingerprint) return Found(own, c.end, false)
+          if (!c.lower || (c.digit && signed(own, c.end))) return Found(own, c.end, true)
+        }
+        noSpaced = c.next
+      }
+      if (e - own == 24) {
+        val r = (own until e).map { at(b, it) }
+        val lo = r.any(::lower)
+        val up = r.any(::upper)
+        if (!(lo || up) || among(at(b, e), "_+/=-")) return null
+        val glued = own == s && among(at(b, s - 1), "_+/-")
+        if ((!glued && lo != up && r.none { among(it, "0oO") } && !hex(b, own, 24) && signed(own, e)) || named(b, own)) return Found(own, e, true)
+      }
+      return null
     }
-    return null
   }
 }

@@ -13,6 +13,7 @@
 //! Plain `std`, tested under `make test-shell`.
 
 use std::collections::HashMap;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -155,6 +156,8 @@ struct Chain {
     lower: bool,
     upper: bool,
     digit: bool,
+    /// A chain begun before this is the end of this one: where this is no code, neither is that.
+    next: usize,
 }
 
 impl Chain {
@@ -178,6 +181,12 @@ impl Chain {
             return false;
         }
         (self.lower, self.upper, self.digit) = (lower, upper, self.digit || g.iter().any(u8::is_ascii_digit));
+        // From a later group the chain is this one's end; past the last letter it may go on in the other case.
+        if g.iter().any(u8::is_ascii_alphabetic) {
+            self.next = s + 1;
+        } else if !self.letters() {
+            self.next = s;
+        }
         self.at.push(s);
         true
     }
@@ -199,6 +208,7 @@ fn chain(b: &[u8], s: usize, spaced: bool) -> Chain {
     let mut c = Chain::default();
     if !c.push(b, s, spaced) {
         c.at.push(s);
+        c.next = s + 1;
         return c;
     }
     loop {
@@ -213,20 +223,21 @@ fn chain(b: &[u8], s: usize, spaced: bool) -> Chain {
     c
 }
 
-/// Whether the line or lines `s` to `e` stands in speak of a backup.
-fn signed(b: &[u8], s: usize, e: usize) -> bool {
-    let from = b[s.saturating_sub(LINE)..s].iter().rposition(|&c| c == b'\n').map_or(s.saturating_sub(LINE), |p| s.saturating_sub(LINE) + p + 1);
-    let far = b.len().min(e + LINE);
-    let to = b[e..far].iter().position(|&c| c == b'\n').map_or(far, |p| e + p);
-    let line = &b[from..to];
-    let letter = |i: Option<usize>| i.and_then(|i| line.get(i)).is_some_and(u8::is_ascii_alphabetic);
-    const ANYWHERE: [&str; 13] = [
+/// A word of the line by which a bare run in it may be a code, at `i`.
+fn sign(b: &[u8], i: usize) -> bool {
+    const ANYWHERE: [&str; 12] = [
         "openpgp", "backup", "back_up", "backedup", "backed_up", "restore", "sync", "passphrase", "secret_encrypt", "secret_decrypt", "takesecret",
-        "keyfrom", "backed-up",
+        "keyfrom",
     ];
-    (0..line.len()).any(|i| {
-        word(line, i, &ANYWHERE).is_some() || (!letter(i.checked_sub(1)) && word(line, i, &["ox", "code"]).is_some_and(|end| !letter(Some(end))))
-    })
+    if !matches!(b[i] | 0x20, b'o' | b'b' | b'r' | b's' | b'p' | b't' | b'k' | b'c') {
+        return false;
+    }
+    let letter = |i: usize| b.get(i).is_some_and(u8::is_ascii_alphabetic);
+    word(b, i, &ANYWHERE).is_some() || (!(i > 0 && letter(i - 1)) && word(b, i, &["ox", "code"]).is_some_and(|end| !letter(end)))
+}
+
+fn line_end(b: &[u8], i: usize) -> usize {
+    b[i..].iter().position(|&c| c == b'\n').map_or(b.len(), |p| i + p)
 }
 
 /// Whether what stands before `s` names a code: `code` or `passphrase`, and what comes between a name and its value.
@@ -254,49 +265,91 @@ fn named(b: &[u8], s: usize) -> bool {
     false
 }
 
-/// What the run `s` to `e` begins or is: a code to mask (true), or a fingerprint to step over; None for neither.
-fn code_at(b: &[u8], s: usize, e: usize) -> Option<(Range<usize>, bool)> {
-    let own = past_escape(b, s);
-    // Joined by dashes: whatever stands glued to the first group.
-    let c = chain(b, e - 4, false);
-    if c.at.len() >= GROUPS && c.letters() {
-        return Some((e - 4..c.end(), !c.fingerprint(b)));
+/// One reading of a text, from its start to its end. A chain that is no
+/// code is not walked again from its next group, nor a line looked through
+/// again for its next run: the time goes by the text's length alone,
+/// whatever is in it.
+struct Scan<'a> {
+    b: &'a [u8],
+    /// What begins before these begins no chain that is a code: one walked already had it.
+    no_dashed: usize,
+    no_spaced: usize,
+    /// Where the line last looked at begins and ends, and the first word of a backup from there on.
+    from: usize,
+    to: Option<usize>,
+    sign: Option<usize>,
+}
+
+impl Scan<'_> {
+    /// Whether the line or lines `s` to `e` stands in speak of a backup.
+    fn signed(&mut self, s: usize, e: usize) -> bool {
+        let b = self.b;
+        let mut to = self.to.unwrap_or_else(|| line_end(b, 0));
+        while to < s {
+            self.from = to + 1;
+            to = line_end(b, self.from);
+        }
+        self.to = Some(to);
+        let from = self.from.max(s.saturating_sub(LINE));
+        let at = match self.sign {
+            Some(at) if at >= from => at,
+            _ => (from..b.len()).find(|&i| sign(b, i)).unwrap_or(usize::MAX),
+        };
+        self.sign = Some(at);
+        at < (if e > to { line_end(b, e) } else { to }).min(e + LINE)
     }
-    if e - own == 4 {
-        // Cut short: whole groups, a part of the next, an ellipsis.
-        if c.at.len() > 1 && c.letters() && c.one_case() && own.checked_sub(1).is_none_or(|p| b[p] != b'-') {
-            let to = dashed(b, c.end()).map_or(c.end(), |j| run_end(b, j));
-            if ellipsis(b, to) && (!c.lower || signed(b, own, to)) {
-                return Some((own..to, true));
+
+    /// What the run `s` to `e` begins or is: a code to mask (true), or a fingerprint to step over; None for neither.
+    fn code_at(&mut self, s: usize, e: usize) -> Option<(Range<usize>, bool)> {
+        let b = self.b;
+        let own = past_escape(b, s);
+        if e - 4 >= self.no_dashed {
+            // Joined by dashes: whatever stands glued to the first group.
+            let c = chain(b, e - 4, false);
+            if c.at.len() >= GROUPS {
+                if c.letters() {
+                    return Some((e - 4..c.end(), !c.fingerprint(b)));
+                }
+                self.no_dashed = c.next;
+            } else if e - own == 4 && c.at.len() > 1 && c.letters() && c.one_case() && own.checked_sub(1).is_none_or(|p| b[p] != b'-') {
+                // Cut short: whole groups, a part of the next, an ellipsis.
+                let to = dashed(b, c.end()).map_or(c.end(), |j| run_end(b, j));
+                if ellipsis(b, to) && (!c.lower || self.signed(own, to)) {
+                    return Some((own..to, true));
+                }
             }
         }
-        let c = chain(b, own, true);
-        if c.at.len() >= GROUPS && c.letters() {
-            if c.fingerprint(b) {
-                return Some((own..c.end(), false));
+        if e - own == 4 && own >= self.no_spaced {
+            let c = chain(b, own, true);
+            if c.at.len() >= GROUPS && c.letters() {
+                if c.fingerprint(b) {
+                    return Some((own..c.end(), false));
+                }
+                if !c.lower || (c.digit && self.signed(own, c.end())) {
+                    return Some((own..c.end(), true));
+                }
             }
-            if !c.lower || (c.digit && signed(b, own, c.end())) {
-                return Some((own..c.end(), true));
+            self.no_spaced = c.next;
+        }
+        if e - own == 24 {
+            let run = &b[own..e];
+            let (lower, upper) = (run.iter().any(u8::is_ascii_lowercase), run.iter().any(u8::is_ascii_uppercase));
+            if !(lower || upper) || b.get(e).is_some_and(|c| b"_+/=-".contains(c)) {
+                return None;
+            }
+            let glued = own == s && s > 0 && b"_+/-".contains(&b[s - 1]);
+            let bare = !glued && lower != upper && !run.iter().any(|c| b"0oO".contains(c)) && !hex(b, own, 24) && self.signed(own, e);
+            if bare || named(b, own) {
+                return Some((own..e, true));
             }
         }
+        None
     }
-    if e - own == 24 {
-        let run = &b[own..e];
-        let (lower, upper) = (run.iter().any(u8::is_ascii_lowercase), run.iter().any(u8::is_ascii_uppercase));
-        if !(lower || upper) || b.get(e).is_some_and(|c| b"_+/=-".contains(c)) {
-            return None;
-        }
-        let glued = own == s && s > 0 && b"_+/-".contains(&b[s - 1]);
-        let bare = !glued && lower != upper && !run.iter().any(|c| b"0oO".contains(c)) && !hex(b, own, 24) && signed(b, own, e);
-        if bare || named(b, own) {
-            return Some((own..e, true));
-        }
-    }
-    None
 }
 
 /// Where the codes stand in `b`.
 fn codes(b: &[u8]) -> Vec<Range<usize>> {
+    let mut scan = Scan { b, no_dashed: 0, no_spaced: 0, from: 0, to: None, sign: None };
     let mut found = Vec::new();
     let mut i = 0;
     while i < b.len() {
@@ -305,8 +358,7 @@ fn codes(b: &[u8]) -> Vec<Range<usize>> {
             continue;
         }
         let e = run_end(b, i);
-        let next = if e - i >= 4 { code_at(b, i, e) } else { None };
-        i = match next {
+        i = match if e - i >= 4 { scan.code_at(i, e) } else { None } {
             Some((r, code)) => {
                 let end = r.end;
                 if code {
@@ -350,27 +402,30 @@ pub fn cover_in(b: &mut [u8]) {
 /// Every code in the file `path` from `from` on covered where it stands;
 /// how long the file was, for the next look to begin at. A little before
 /// `from` is read again, for a code whose first half was there already; a
-/// file shorter than `from` is another one, read from its start.
+/// file shorter than `from` is another one, read from its start. Read and
+/// written by one handle: a file moved aside meanwhile is still the one read.
 pub fn scrub(path: &Path, from: u64) -> io::Result<u64> {
-    let size = std::fs::metadata(path)?.len();
+    scrub_in(&mut open(path)?, from)
+}
+
+fn open(path: &Path) -> io::Result<File> {
+    OpenOptions::new().read(true).write(true).open(path)
+}
+
+fn scrub_in(file: &mut File, from: u64) -> io::Result<u64> {
+    let size = file.metadata()?.len();
     if size == from {
         return Ok(size);
     }
-    // Opened to write only where there is something to write.
-    let mut file = std::fs::File::open(path)?;
     let mut at = if from > size { 0 } else { from.saturating_sub(LINE as u64) };
     let mut held = Vec::new();
     loop {
         file.seek(SeekFrom::Start(at))?;
         held.clear();
-        let n = (&mut file).take(PIECE as u64).read_to_end(&mut held)?;
-        let found = codes(&held);
-        if !found.is_empty() {
-            let mut out = std::fs::OpenOptions::new().write(true).open(path)?;
-            for r in found {
-                out.seek(SeekFrom::Start(at + r.start as u64))?;
-                out.write_all(&cover(r.len()))?;
-            }
+        let n = file.take(PIECE as u64).read_to_end(&mut held)?;
+        for r in codes(&held) {
+            file.seek(SeekFrom::Start(at + r.start as u64))?;
+            file.write_all(&cover(r.len()))?;
         }
         if n < PIECE {
             return Ok(at + n as u64);
@@ -379,26 +434,127 @@ pub fn scrub(path: &Path, from: u64) -> io::Result<u64> {
     }
 }
 
-/// How far each log was looked at.
-static SEEN: Mutex<Option<HashMap<PathBuf, u64>>> = Mutex::new(None);
+/// How far the logs of a folder were looked at, kept beside them so that
+/// the days kept are read once and not at every start: a line of
+/// [SEEN_RULES], then `<head> <length>` a file, `head` a number made of the
+/// file's first bytes (its first record's time). By that and not by its
+/// name, since a file is moved aside and another takes its name.
+pub const SEEN_FILE: &str = "anotherim-log.seen";
+/// The rules' own number: another one, and all is read again.
+const SEEN_RULES: &str = "codes 1";
+/// How many bytes make a head; a shorter file has none yet.
+const HEAD: usize = 64;
+/// How much new text is let wait before [SEEN_FILE] is written again.
+const SAVE_EACH: u64 = 256 * 1024;
 
-/// [scrub] over every log in `dir` (a name with `.log` in it), only over what is new since the last look.
-pub fn sweep(dir: &Path) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
-    let logs: Vec<PathBuf> = read
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()) && e.file_name().to_string_lossy().contains(".log"))
-        .map(|e| e.path())
-        .collect();
-    let mut held = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let seen = held.get_or_insert_with(HashMap::new);
-    seen.retain(|p, _| p.parent() != Some(dir) || logs.contains(p));
-    for path in logs {
-        let from = seen.get(&path).copied().unwrap_or(0);
-        if let Ok(to) = scrub(&path, from) {
-            seen.insert(path, to);
+/// FNV-1a.
+fn head(file: &mut File) -> io::Result<Option<u64>> {
+    let mut b = [0u8; HEAD];
+    file.seek(SeekFrom::Start(0))?;
+    match file.read_exact(&mut b) {
+        Ok(()) => Ok(Some(b.iter().fold(0xcbf2_9ce4_8422_2325, |h, &c| (h ^ u64::from(c)).wrapping_mul(0x100_0000_01b3)))),
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The logs of one folder, and how far each was looked at.
+struct Seen {
+    dir: PathBuf,
+    heads: HashMap<u64, u64>,
+    /// The length and the head of each at the last look, by its path; no length where it was left to [sweep].
+    paths: HashMap<PathBuf, (Option<u64>, Option<u64>)>,
+    /// How much was read since [SEEN_FILE] was written.
+    unsaved: u64,
+}
+
+impl Seen {
+    fn load(dir: &Path) -> Self {
+        let text = std::fs::read_to_string(dir.join(SEEN_FILE)).unwrap_or_default();
+        let mut lines = text.lines();
+        let heads = if lines.next() == Some(SEEN_RULES) {
+            lines.filter_map(|l| l.split_once(' ')).filter_map(|(h, n)| Some((u64::from_str_radix(h, 16).ok()?, n.parse().ok()?))).collect()
+        } else {
+            HashMap::new()
+        };
+        Self { dir: dir.to_owned(), heads, paths: HashMap::new(), unsaved: 0 }
+    }
+
+    fn save(&mut self) {
+        let kept: Vec<(u64, u64)> = self.paths.values().filter_map(|&(_, h)| h).filter_map(|h| Some((h, *self.heads.get(&h)?))).collect();
+        self.heads = kept.iter().copied().collect();
+        let text = kept.iter().fold(format!("{SEEN_RULES}\n"), |t, (h, n)| format!("{t}{h:016x} {n}\n"));
+        let new = self.dir.join(format!("{SEEN_FILE}.new"));
+        if std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, self.dir.join(SEEN_FILE))).is_ok() {
+            self.unsaved = 0;
         }
     }
+
+    /// One look: what is new in each log (a name with `.log` in it) scrubbed;
+    /// how many bytes were read. A file not known yet and past [SAVE_EACH]
+    /// is read only where `all` is asked.
+    fn look(&mut self, all: bool) -> u64 {
+        let Ok(dir) = std::fs::read_dir(&self.dir) else { return 0 };
+        let logs: Vec<(PathBuf, u64)> = dir
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".log"))
+            .filter_map(|e| e.metadata().ok().filter(|m| m.is_file()).map(|m| (e.path(), m.len())))
+            .collect();
+        self.paths.retain(|p, _| logs.iter().any(|(l, _)| l == p));
+        let (mut read, mut finished) = (0, false);
+        for (path, len) in logs {
+            if self.paths.get(&path).is_some_and(|&(n, _)| n.map_or(!all, |n| n == len)) {
+                continue;
+            }
+            let _ = open(&path).and_then(|mut file| {
+                let known = head(&mut file)?.and_then(|h| self.heads.get(&h).copied());
+                if known.is_none() && !all && len > SAVE_EACH {
+                    self.paths.insert(path, (None, None));
+                    return Ok(());
+                }
+                let from = known.unwrap_or(0);
+                let to = scrub_in(&mut file, from)?;
+                let n = if from > to { to } else { to - from };
+                read += n;
+                finished |= known.is_none() && n > SAVE_EACH;
+                // After the scrub: a code may have stood in the head.
+                let head = head(&mut file)?;
+                if let Some(h) = head {
+                    self.heads.insert(h, to);
+                }
+                self.paths.insert(path, (Some(to), head));
+                Ok(())
+            });
+        }
+        self.unsaved += read;
+        if finished || self.unsaved > SAVE_EACH {
+            self.save();
+        }
+        read
+    }
+}
+
+static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
+
+fn look(dir: &Path, all: bool) {
+    let mut held = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if held.as_ref().is_none_or(|s| s.dir != dir) {
+        *held = Some(Seen::load(dir));
+    }
+    if let Some(seen) = held.as_mut() {
+        seen.look(all);
+    }
+}
+
+/// [scrub] over every log in `dir`: all of those never looked at, and what is new in the others.
+pub fn sweep(dir: &Path) {
+    look(dir, true);
+}
+
+/// The same for a start that must not wait on the days kept (a push's, on
+/// Android): what is new alone. The page's own [sweep] reads the rest.
+pub fn follow(dir: &Path) {
+    look(dir, false);
 }
 
 #[cfg(test)]
@@ -513,6 +669,78 @@ mod tests {
         sweep(&dir);
         assert!(!holds("anotherim-2026-12-24.log"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_moved_aside_during_a_look_is_the_one_written() {
+        let dir = scratch("moved");
+        let (path, aside) = (dir.join("anotherim-2026-12-24.log"), dir.join("anotherim-2026-12-24.log.2"));
+        std::fs::write(&path, format!("before {CODE}\n")).unwrap();
+        let mut file = open(&path).unwrap();
+        std::fs::rename(&path, &aside).unwrap();
+        std::fs::write(&path, "new\n").unwrap();
+        scrub_in(&mut file, 0).unwrap();
+        assert!(std::fs::read_to_string(&aside).unwrap().starts_with("before [code]*"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_days_kept_are_read_once_and_not_by_a_pushs_start() {
+        let dir = scratch("once");
+        let day = |d: u32| dir.join(format!("anotherim-2026-12-{d}.log"));
+        let holds = |p: &Path| std::fs::read_to_string(p).unwrap().contains(CODE);
+        let filler = "x".repeat(400 * 1024);
+        for d in 20..24 {
+            std::fs::write(day(d), format!("[2026-12-{d} 12:00:00.000 warning] ::frontend.start: the first line of it\n{filler} {CODE}\n")).unwrap();
+        }
+        // A push's start after the update: the days are left, what it writes itself is not.
+        let mut push = Seen::load(&dir);
+        std::fs::write(day(24), format!("[2026-12-24 12:00:00.000 warning] ::frontend.start: today {CODE}\n")).unwrap();
+        assert!(push.look(false) < 1024);
+        assert!(!holds(&day(24)) && holds(&day(20)));
+        // Then the page's in the same process: all of them.
+        assert!(push.look(true) > 1600 * 1024);
+        assert!((20..25).all(|d| !holds(&day(d))));
+        // Every later start: none, whatever name a file has by now.
+        std::fs::rename(day(23), dir.join("anotherim-2026-12-23.log.2")).unwrap();
+        for all in [true, false] {
+            assert!(Seen::load(&dir).look(all) < 1024);
+        }
+        // What came meanwhile is, and a new file under a known name.
+        writeln!(OpenOptions::new().append(true).open(day(22)).unwrap(), "later {CODE}").unwrap();
+        std::fs::write(day(23), format!("[2026-12-23 13:00:00.000 warning] ::frontend.start: another first line\n{filler}{filler} {CODE}\n")).unwrap();
+        let read = Seen::load(&dir).look(true);
+        assert!(!holds(&day(22)) && !holds(&day(23)) && read < 900 * 1024, "{read}");
+        assert!(!std::fs::read_to_string(dir.join(SEEN_FILE)).unwrap().contains("start"), "numbers alone");
+        // Other rules: all again.
+        std::fs::write(dir.join(SEEN_FILE), std::fs::read_to_string(dir.join(SEEN_FILE)).unwrap().replace(SEEN_RULES, "codes 0")).unwrap();
+        assert!(Seen::load(&dir).look(true) > 1600 * 1024);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_time_goes_by_the_length_whatever_is_in_it() {
+        for line in cases_long() {
+            for size in [64 * 1024, 1024 * 1024] {
+                let text = line.repeat(size / line.len() + 1);
+                let t0 = std::time::Instant::now();
+                assert_eq!(mask(&text), text, "{line}");
+                let took = t0.elapsed().as_millis();
+                assert!(took < 2000, "{line}: {size} bytes in {took} ms");
+            }
+        }
+        // And a code behind or in the midst of such a line still goes.
+        for words in ["test ", "1234 ", "test-1234 "] {
+            let many = words.repeat(5000);
+            assert_eq!(mask(&format!("{many}, {CODE}, {many}")), format!("{many}, [code], {many}"));
+        }
+    }
+
+    /// The lines of `long` in the cases' file.
+    fn cases_long() -> Vec<String> {
+        let line = CASES.lines().find(|l| l.trim_start().starts_with("\"long\"")).unwrap();
+        strings(line).split_off(1)
     }
 
     #[test]
