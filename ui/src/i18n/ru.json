@@ -4078,5 +4078,6 @@
   "Known so far: {key}": "Известен до сих пор: {key}",
   "Leave {room}? Only a new invite brings you back.": "Покинуть {room}? Вернуться можно только по новому приглашению.",
   "Remove {name} from the group? Everyone in it is told.": "Удалить {name} из группы? Об этом узнают все участники.",
-  "Your new backup code was not shown. Make another in My keys.": "Новый резервный код не был показан. Создайте другой в «Моих ключах»."
+  "Your new backup code was not shown. Make another in My keys.": "Новый резервный код не был показан. Создайте другой в «Моих ключах».",
+  "The key known so far could not be read.": "Прежний известный ключ прочитать не удалось."
 }

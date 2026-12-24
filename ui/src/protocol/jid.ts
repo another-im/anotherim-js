@@ -67,6 +67,11 @@ export function unescapeNode(node: string): string {
     return node.replace(/\\([0-9a-fA-F]{2})/g, (all, hex: string) => ESCAPES[hex.toLowerCase()] ?? all);
 }
 
+/** A localpart with XEP-0106's escapes made; a backslash only where it would read as one of them (its section 4.2). */
+export function escapeNode(node: string): string {
+    return node.replace(/\\(?=20|22|26|27|2f|3a|3c|3e|40|5c)/gi, '\\5c').replace(/[ "&'/:<>@]/g, (c) => `\\${c.charCodeAt(0).toString(16)}`);
+}
+
 /**
  * A JID as a person reads it: the localpart unescaped (XEP-0106), the domain,
  * resource and a room's `?join` as they are. A gateway's contact
