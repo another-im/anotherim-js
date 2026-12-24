@@ -7,7 +7,7 @@ import { localGet, localJson, localSet, localSetJson } from './local.js';
  * rooms on (room-discovery.ts), and the XEP-0439 buttons we pressed
  * (quick-responses.ts), and the contacts whose web apps the user let open
  * (webapp-consent.ts), and the rooms the user chose to read as threads or
- * as a timeline (room-threads.ts), and the account's devices on an old version (history-sync.ts). They are kept outside the store because the first is
+ * as a timeline (room-threads.ts), and the account's devices on an old version whose line was put away (history-sync.ts). They are kept outside the store because the first is
  * read before the store opens; what is left of them goes with the account
  * removed, and all of them with Start over.
  */
@@ -19,7 +19,7 @@ export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
 export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 export const WEBAPP_CONSENT_KEY = 'anotherim.webappConsent';
 export const ROOM_VIEW_KEY = 'anotherim.roomView';
-export const OUTDATED_KEY = 'anotherim.outdatedDevices';
+export const OUTDATED_KEY = 'anotherim.outdatedDismissed';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
