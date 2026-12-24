@@ -1,5 +1,7 @@
 import { metered } from './metered.js';
 import { rawReason, reasonWords } from './reason.js';
+import { accChatKey } from './per-account.js';
+import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
@@ -1261,6 +1263,8 @@ export class Store {
         let held = '';
         const shell = heldOf(file);
         try {
+            if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat);
+            if (!still()) return null;
             // A Megolm chat's files go by path in a browser too (see #route).
             if (this.backend.files && (this.backend.hostUploads || (!shell && this.#megolmChat(acc, chat)))) {
                 const files = this.backend.files;
@@ -1307,8 +1311,10 @@ export class Store {
                 const up = await uploadOnly(this.api, acc, chat, file, {
                     saved: self,
                     noClear: this.#noClear(acc, chat),
+                    mayClear: this.#mayClear(acc, chat),
                     gateway: this.#behindGateway(acc, chat),
                     signal: abort.signal,
+                    onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
                 });
                 this.#uploadTicks.delete(id);
@@ -1463,6 +1469,46 @@ export class Store {
     #noClear(acc: string, chat: string): boolean {
         const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
         return row?.matrix?.encrypted === true || this.#secretChat(acc, chat);
+    }
+
+    #isRoom(acc: string, chat: string): boolean {
+        return !!this.#state.chats.find((c) => sameChat(c, acc, chat))?.groupchat || /\?join$/.test(chat);
+    }
+
+    /** `UploadHooks.mayClear`: a room's word, asked right before a PUT in the clear. */
+    #mayClear(acc: string, chat: string): (() => Promise<boolean>) | undefined {
+        if (!this.#isRoom(acc, chat)) return undefined;
+        return async () => (await roomWord(this.api, acc, chat)) === 'clear';
+    }
+
+    /** The question of a room waited for and found in the clear, one for the files waiting together. */
+    #lateAsks = new Map<string, Promise<boolean>>();
+
+    /**
+     * What every file for a room waits for before it goes, whichever way: that
+     * the room has said what it is (room-word.ts). Known already, and nothing
+     * changes. One that then turns out to be in the clear is asked about now,
+     * as it would have been at Send (state/plain-room-files.ts); a no throws
+     * `NotSent`. With the account offline a file going by its path is
+     * libtacky's to keep, and to hold until the room has answered.
+     */
+    async #roomFirst(id: string, acc: string, chat: string): Promise<void> {
+        if (!this.#isRoom(acc, chat)) return;
+        const abort = this.#uploadAborts.get(id) ?? new AbortController();
+        this.#uploadAborts.set(id, abort);
+        this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
+        const { word, waited } = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal);
+        if (word === 'sealed' || !waited) return;
+        const key = accChatKey(acc, chat);
+        let ask = this.#lateAsks.get(key);
+        if (!ask) {
+            const n = this.#state.uploads.filter((u) => u.chat === chat && u.waiting && !u.error).length || 1;
+            // Imported here: its modules import this one.
+            ask = import('./plain-room-files.js').then((m) => m.askPlainRoomFiles(this, acc, chat, n)).finally(() => this.#lateAsks.delete(key));
+            this.#lateAsks.set(key, ask);
+        }
+        if (!(await ask)) throw new Error(t('Not sent'));
+        if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
     }
 
     /** Whether the chat's row says Megolm (encrypted with it, or a Matrix chat at a gateway). */
@@ -1621,6 +1667,8 @@ export class Store {
         detach(
             (async () => {
                 try {
+                    if (this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat);
+                    this.#uploadAborts.delete(id);
                     const name = file.name || 'file';
                     let path: string;
                     if (shell) {
@@ -1673,6 +1721,11 @@ export class Store {
                     // against a lost event.
                     this.#dropLater(id);
                 } catch (err) {
+                    this.#uploadAborts.delete(id);
+                    if (err instanceof Error && err.name === 'AbortError') {
+                        this.#dropUpload(id);
+                        return;
+                    }
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
                     this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
@@ -1743,6 +1796,7 @@ export class Store {
             uploadForRow(this.api, acc, chat, file, {
                 ...this.#notes.get(file),
                 noClear: this.#noClear(acc, chat),
+                mayClear: this.#mayClear(acc, chat),
                 gateway: this.#behindGateway(acc, chat),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
             }).then(
@@ -2516,7 +2570,7 @@ export class Store {
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
 
-        uploadAndSend(this.api, acc, chat, file, {
+        this.#roomFirst(id, acc, chat).then(() => uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
             ...this.#sends.get(file),
             ...this.#sendOpts.get(file),
@@ -2525,6 +2579,7 @@ export class Store {
             // Saved messages': the upload service (#192).
             saved: this.#selfChat(acc, chat),
             noClear: this.#noClear(acc, chat),
+            mayClear: this.#mayClear(acc, chat),
             onSent: (answer) => this.#keepRefused(id, file, answer),
             signal: abort.signal,
             onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
@@ -2537,7 +2592,7 @@ export class Store {
                 detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt');
             },
             onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
-        })
+        }))
             .then((url) => {
                 /*
                  * Held, not dropped. `send_file` is a notify, so the real row

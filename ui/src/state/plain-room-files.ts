@@ -6,6 +6,7 @@ import { plainTargets } from './forward.js';
 import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
+import { roomWord } from './room-word.js';
 import type { Store } from './store.js';
 
 /*
@@ -37,6 +38,8 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     if (!jid || (row && rowIsMegolm(row)) || isSecretChatJid(store.state.chats, acc, jid)) return true;
     const room = !!row?.groupchat;
     if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
+    // A room that has not said yet what it is: nothing to ask about it. Its files wait, and are asked about then (Store.#roomFirst).
+    if (room && (await roomWord(store.api, acc, jid)) === 'unknown') return true;
     const plain = await plainTargets(store, acc, [{ jid, name: row?.name ?? '', groupchat: room }]);
     if (!plain.length) return true;
     return store.ui.confirm({

@@ -120,6 +120,12 @@ export interface UploadHooks {
      * chat's: into a slot that encrypts or not at all (`NotEncrypted`).
      */
     noClear?: boolean;
+    /**
+     * Asked right before a PUT in the clear, of a room: whether its messages
+     * go in the clear, by libtacky's word at that moment (room-word.ts). No,
+     * and nothing is put up (`NotEncrypted`).
+     */
+    mayClear?: () => Promise<boolean>;
     /** What libtacky answered the send itself, once the bytes were up. */
     onSent?: (answer: Promise<unknown> | undefined) => void;
     /** Words under the file (`send_file -caption`), and the message it answers. */
@@ -338,7 +344,7 @@ export class NotEncrypted extends Error {
 async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
     // Thrown, not a failed PUT: a gateway's slot in the clear is not tried again in our own.
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
-    if (hooks.noClear && !slot.encrypt) throw new NotEncrypted();
+    if (!slot.encrypt && (hooks.noClear || (hooks.mayClear && !(await hooks.mayClear())))) throw new NotEncrypted();
     let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
     if (slot.encrypt) {

@@ -17,6 +17,7 @@ import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { roomSilentLine } from '../state/reason.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { marksIn, styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
@@ -5785,6 +5786,9 @@ export function failReasonText(reason: string | undefined): string {
             return t('Cancelled');
         case 'encrypt':
             return t('Could not encrypt');
+        case 'room_unknown':
+            // A room this device has not heard yet said nothing in time (libtacky 1.4.5).
+            return roomSilentLine();
         case 'policy-violation':
             return t('The server refused it');
         case 'too-large':

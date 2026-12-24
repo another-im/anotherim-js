@@ -6,7 +6,10 @@ import type { InboundFrame } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import type { NoteMark } from '../src/state/uploads.js';
 import { drafts } from '../src/state/drafts.js';
-import { Store } from '../src/state/store.js';
+import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
+import { roomWaitForTest } from '../src/state/room-word.js';
+import { Store, uploadError } from '../src/state/store.js';
+import { failReasonText } from '../src/views/message-row.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -213,5 +216,155 @@ describe('no upload of an encrypted chat in the clear, by any road (S8-1)', () =
         w.store.sendVoice(blob('audio/webm'), 1200);
         await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
         expect(w.store.state.uploads.at(-1)!.error).toMatch(/not now/i);
+    });
+});
+
+/*
+ * A private room this device has not heard yet, its service silent (0.10.3:
+ * the picture went up in the clear at once). The mock answers as a libtacky
+ * before 1.4.5 does, whose slot for such a room is one in the clear: the page
+ * holds the file by itself.
+ */
+const ROOM = 'tacky@conference.another.im';
+
+describe('a file for a room that has not answered yet', () => {
+    const silent = (w: World, value: number) => w.backend.request('mock', 'roomSilent', { jid: ROOM, value });
+    async function room() {
+        const w = await world();
+        const row = w.store.state.chats.find((c) => c.groupchat && c.jid.split('?')[0] === ROOM)!;
+        await w.store.openChat(row.jid);
+        const asked = vi.spyOn(w.store.ui, 'confirm').mockResolvedValue(true);
+        return { w, jid: row.jid, asked };
+    }
+    const roads: Record<string, (w: World, jid: string) => void | Promise<void>> = {
+        'a file': (w) => w.store.sendFile([text('a.txt')]),
+        'a voice note': (w) => w.store.sendVoice(blob('audio/webm'), 1200),
+        'a video note': (w) => w.store.sendVideoNote(blob('video/webm'), 1200, 240),
+        'an album': (w) => w.store.sendAlbum([text('a.txt'), text('b.txt')], 'two'),
+        // The picker, a paste, a drop and a share from another app all queue in the tray first.
+        'a file from the tray': async (w, jid) => {
+            const file = text('tray.txt');
+            drafts(w.store).attach(w.acc, jid, [file]);
+            await settle();
+            expect(await askPlainRoomFiles(w.store, w.acc, jid, 1)).toBe(true);
+            w.store.sendFile([file]);
+        },
+        Retry: async (w, jid) => {
+            await silent(w, 0);
+            failPut = 'http 500';
+            w.store.sendVoice(blob('audio/webm'), 1200);
+            await waitUntil(() => w.store.state.uploads.some((u) => u.error));
+            failPut = '';
+            puts.length = 0;
+            await silent(w, 1);
+            expect(jid).toBeTruthy();
+            w.store.retryUpload(w.store.state.uploads.at(-1)!.id);
+        },
+        Restart: async (w) => {
+            await silent(w, 0);
+            holdPut = true;
+            w.store.sendVoice(blob('audio/webm'), 1200);
+            await waitUntil(() => puts.length === 1);
+            puts.length = 0;
+            holdPut = false;
+            await silent(w, 1);
+            w.store.restartUpload(w.store.state.uploads.at(-1)!.id);
+        },
+    };
+    for (const [road, go] of Object.entries(roads))
+        it(`${road}: waits, asks nothing, and goes encrypted by itself once the room has answered`, async () => {
+            const { w, jid, asked } = await room();
+            await silent(w, 1);
+            await go(w, jid);
+            await settle();
+            expect(puts).toEqual([]);
+            expect(w.sent).toEqual([]);
+            expect(asked).not.toHaveBeenCalled();
+            const n = road === 'an album' ? 2 : 1;
+            expect(w.store.state.uploads.filter((u) => u.waiting && !u.error)).toHaveLength(n);
+            await silent(w, 0);
+            await waitUntil(() => w.sent.length === 1);
+            expect(puts).toHaveLength(n);
+            expect(puts.filter((p) => p.includes(WORDS))).toEqual([]);
+            expect(JSON.stringify(w.sent[0])).toContain('aesgcm://');
+            expect(asked).not.toHaveBeenCalled();
+        });
+
+    it('by its path (the desktop and Android apps): held as well, then handed over', async () => {
+        const { w } = await room();
+        Object.defineProperty(w.backend, 'hostUploads', { value: true, configurable: true });
+        await silent(w, 1);
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await settle();
+        expect(w.sent).toEqual([]);
+        await silent(w, 0);
+        await waitUntil(() => w.sent.length === 1);
+        expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
+        expect(puts).toEqual([]);
+    });
+
+    it('a room that turns out to be in the clear: asked about then, once for the album; a no puts nothing up', async () => {
+        const { w, asked } = await room();
+        await w.backend.request('omemo', 'set_enabled', { acc: w.acc, jid: ROOM, value: 0 });
+        await silent(w, 1);
+        w.store.sendAlbum([text('a.txt'), text('b.txt')], 'two');
+        await settle();
+        expect(asked).not.toHaveBeenCalled();
+        await silent(w, 0);
+        await waitUntil(() => w.sent.length === 1);
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(puts).toEqual([WORDS, WORDS]);
+
+        puts.length = 0;
+        asked.mockResolvedValue(false);
+        await silent(w, 1);
+        w.store.sendFile([text('c.txt')]);
+        await settle();
+        await silent(w, 0);
+        await waitUntil(() => w.store.state.uploads.some((u) => u.name === 'c.txt' && u.error === 'Not sent'));
+        expect(puts).toEqual([]);
+    });
+
+    it('a room that never answers: the row stays, says so, and its Retry sends it once the room has', async () => {
+        roomWaitForTest(80);
+        const { w } = await room();
+        await silent(w, 1);
+        w.store.sendFile([text('a.txt')]);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+        expect(w.store.state.uploads.at(-1)!.error).toBe('The room did not answer.');
+        expect(puts).toEqual([]);
+        await silent(w, 0);
+        w.store.retryUpload(w.store.state.uploads.at(-1)!.id);
+        await waitUntil(() => w.sent.length === 1);
+        expect(puts.filter((p) => p.includes(WORDS))).toEqual([]);
+        roomWaitForTest();
+    });
+
+    it('cancelled while it waits: nothing goes, then or later', async () => {
+        const { w } = await room();
+        await silent(w, 1);
+        w.store.sendFile([text('a.txt')]);
+        await settle();
+        w.store.cancelUpload(w.store.state.uploads.at(-1)!.id);
+        await silent(w, 0);
+        await settle();
+        expect(w.store.state.uploads).toEqual([]);
+        expect([puts, w.sent]).toEqual([[], []]);
+    });
+
+    it('a slot in the clear for an encrypted room, whatever gave it: nothing is put up', async () => {
+        const { w } = await room();
+        const slot = w.store.api.messageUploadSlot.bind(w.store.api);
+        vi.spyOn(w.store.api, 'messageUploadSlot').mockImplementation(async (...a) => ({ ...(await slot(...a)), encrypt: false }));
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+        expect(w.store.state.uploads.at(-1)!.error).toBe('Could not encrypt');
+        expect(puts).toEqual([]);
+    });
+
+    it("libtacky's own bound is said in the same words", () => {
+        expect(uploadError(new Error('upload_slot: the room has not said {MESSAGE ROOM_UNKNOWN}'), text('a.txt'))).toBe('The room did not answer.');
+        expect(uploadError(new Error('policy-violation: quota reached'), text('a.txt'))).toMatch(/quota reached/);
+        expect(failReasonText('room_unknown')).toBe('The room did not answer.');
     });
 });
