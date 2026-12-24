@@ -35,6 +35,19 @@
     <string name="notice_you">Ви</string>
     <string name="notice_new_message">Нове повідомлення</string>
     <string name="notice_unreadable">Зашифроване повідомлення, яке не можна прочитати на цьому пристрої</string>
+    <string name="notice_picture">Зображення</string>
+    <string name="notice_video">Відео</string>
+    <string name="notice_video_message">Відеоповідомлення</string>
+    <string name="notice_voice_message">Голосове повідомлення</string>
+    <string name="notice_audio">Аудіо</string>
+    <string name="notice_file">Файл</string>
+    <string name="notice_sticker">Стікер</string>
+    <plurals name="notice_attachments">
+        <item quantity="one">%d вкладення</item>
+        <item quantity="few">%d вкладення</item>
+        <item quantity="many">%d вкладень</item>
+        <item quantity="other">%d вкладення</item>
+    </plurals>
     <string name="notice_mentioned">Вас згадали</string>
     <string name="notice_mentioned_count">Вас згадали · %1$s</string>
     <string name="notice_messages_from">%1$s від %2$s</string>

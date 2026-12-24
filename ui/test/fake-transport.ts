@@ -107,10 +107,11 @@ export class FakeTransport implements Transport {
         }
     }
 
-    fail(module: string, method: string, why: string) {
+    /** Refuse the newest request for `module.method`; `detail` is libtacky 1.5.0's fourth element (ErrorDetail). */
+    fail(module: string, method: string, why: string, detail?: Record<string, JsonValue>) {
         const c = this.calls(module, method).at(-1);
         if (!c || c[1] === undefined) throw new Error(`no ${module}.${method} request to fail`);
-        this.deliver(['error', c[1], why]);
+        this.deliver(detail ? ['error', c[1], why, detail] : ['error', c[1], why]);
     }
 }
 

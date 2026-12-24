@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { callInvite, cardPreview, messagePreview, type CallInvite, type Message, type MessageContent } from '../src/protocol/model.js';
@@ -262,7 +262,10 @@ describe('answering', () => {
         }
     });
 
-    it("a call libtacky can tell would not be encrypted is asked about before joining: no joins nothing, Call anyway joins with allow_clear", async () => {
+    it.each([
+        ['its words', () => new Error("groupcall.join: the contact's client cannot encrypt a call, and it does not go unencrypted unless you allow it")],
+        ['its code', () => new BackendError('groupcall', 'join', 'звонок не шифруется', 'TACKY GROUPCALL ENCRYPTED')],
+    ])("a call libtacky can tell (by %s) would not be encrypted is asked about before joining: no joins nothing, Call anyway joins with allow_clear", async (_how, refused) => {
         const joins: unknown[] = [];
         let answer = false;
         const asked: string[] = [];
@@ -272,7 +275,7 @@ describe('answering', () => {
                     groupcall: {
                         join: async (a: Record<string, unknown>) => {
                             joins.push(a);
-                            if (!a.allow_clear) throw new Error("groupcall.join: the contact's client cannot encrypt a call, and it does not go unencrypted unless you allow it");
+                            if (!a.allow_clear) throw refused();
                             return null;
                         },
                     },

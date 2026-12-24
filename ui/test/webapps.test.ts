@@ -109,6 +109,12 @@ describe('the pure parts', () => {
         expect(webAppError('not a web app gateway: pavel@another.im')).toBe('unsupported');
         expect(openFailure('not a web app gateway: pavel@another.im')).toBe('This app is not supported here.');
         expect(openFailure('gone')).toBe('This button no longer works.');
+        // The condition first (libtacky 1.5.0), but for the gateway's own refusal, said after an answer that is not the app's.
+        expect(openFailure('кнопка устарела', 'item-not-found')).toBe('This button no longer works.');
+        expect(openFailure('нет', 'service-unavailable')).toBe('This app is not supported here.');
+        expect(openFailure('Нельзя', 'forbidden')).toBe('Could not open the app: Not allowed (Нельзя)');
+        expect(webAppError('нет ответа', 'remote-server-timeout')).toBe('timeout');
+        expect(webAppError('not a web app gateway: tg.example does not speak it', 'item-not-found')).toBe('unsupported');
         expect(openFailure('failed: x')).toContain('failed: x');
     });
 

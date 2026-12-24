@@ -36,7 +36,7 @@ import { isSecret } from '../state/secret-chat.js';
 import { dismissRootLayer } from '../state/shell.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
-import { omemoRooms } from '../state/omemo-room.js';
+import { omemoRooms, unheardRow } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { encryptionGateway } from '../state/gateway-chat.js';
 import { isPm } from '../state/muc-pm.js';
@@ -276,7 +276,7 @@ function keepExtra(store: Store, emoji: string): void {
 export function viewXml(store: Store, acc: string, chat: string, m: Message): void {
     // The OMEMO version(s) the row is in go with it: the sheet reads the
     // stanza from the store, which keeps the readable form, not the wire's.
-    store.ui.open('message-xml', { acc, chat, messageKey: keyOf(m), version: m.encryption === 'omemo' ? omemoVersionLabel(m.omemo_profiles) : '' });
+    store.ui.open('message-xml', { acc, chat, messageKey: keyOf(m), version: m.encryption === 'omemo' && !unheardRow(store, acc, chat, m) ? omemoVersionLabel(m.omemo_profiles) : '' });
 }
 
 /**

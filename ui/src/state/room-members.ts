@@ -1,5 +1,5 @@
 import { normJid } from '../protocol/jid.js';
-import { rawReason, reasonWords } from './reason.js';
+import { reason, refusedAs } from './reason.js';
 import { t } from '../i18n/index.js';
 import { matchesQuery } from './order.js';
 
@@ -106,8 +106,7 @@ export function subscriberItems(answer: unknown): MemberItem[] {
  * anything else in the room's words.
  */
 export function readFailure(err: unknown): string {
-    const why = rawReason(err);
-    return /forbidden|do not have permission/i.test(why) ? t('Not allowed for your role') : reasonWords(why);
+    return refusedAs(err, { conditions: ['forbidden'], text: /forbidden|do not have permission/i }) ? t('Not allowed for your role') : reason(err);
 }
 
 /** Whether a filter lets a row through: its name, nick or JID, without case. */

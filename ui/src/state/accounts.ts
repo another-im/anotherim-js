@@ -6,7 +6,7 @@ import { accountFiles } from './account-files.js';
 import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
-import { rawReason } from './reason.js';
+import { refusedAs } from './reason.js';
 import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
 import { signInProtocolError } from './sign-in-protocol.js';
 
@@ -337,7 +337,7 @@ export class AccountsState extends Observable {
             this.#store.api.wire.omemo.retire({ acc }).then(
                 (r) => end(!!r?.ok),
                 // No OMEMO identity here: on no list. libtacky says the same of a link just lost, which is no such word.
-                (err: unknown) => end(this.#hasSession(acc) && /OMEMO is not ready|not implemented/.test(rawReason(err))),
+                (err: unknown) => end(this.#hasSession(acc) && refusedAs(err, { code: /^(OMEMO NOT_READY|TACKY NOT_IMPLEMENTED)$/, text: /OMEMO is not ready|not implemented/ })),
             );
         });
     }

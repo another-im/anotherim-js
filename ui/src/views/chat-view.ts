@@ -234,6 +234,8 @@ const OLDER_SEALS: ReadonlySet<string> = new Set(['mls', 'openpgp', 'ox', 'pgp']
  * `exposed`).
  */
 function sealedRow(m: Message): boolean {
+    // Waiting in a room that has not said yet how it is written in (libtacky 1.5): neither sealed nor in the clear.
+    if (m.encryption === 'unknown') return true;
     return m.encryption === 'omemo' || m.encryption === 'matrix' || OLDER_SEALS.has(m.encryption ?? '') || (m.encryption ?? '').startsWith('unreadable:');
 }
 /** How close together the same membership change of several people is one line, microseconds. */

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
+import { setLanguage } from '../src/i18n/index.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { noticeWords, type Message } from '../src/protocol/model.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -95,6 +96,43 @@ describe("a notice's words", () => {
         // A sticker is its emoji, else "Sticker", as the list and a reply's quote say it.
         expect(noticeWords('', row({ sticker: true, content: media({ type: 'image', mime: 'image/webp' }) }))).toBe('Sticker');
         expect(noticeWords('😺', row({ sticker: true, content: media({ type: 'image', mime: 'image/webp' }, '😺') }))).toBe('😺');
+    });
+
+    it("say what a file is off the event itself, a voice message's and a video's length after it (libtacky 1.5.0)", () => {
+        const file = (kind: string, ms = 0) => ({ kind, ms });
+        // No row here: the kind alone.
+        expect(noticeWords('', undefined, file('voice', 12_000))).toBe('Voice message, 0:12');
+        expect(noticeWords('', undefined, file('video', 3_725_400))).toBe('Video, 1:02:05');
+        expect(noticeWords('', undefined, file('voice', 300))).toBe('Voice message, 0:01');
+        expect(noticeWords('', undefined, file('voice'))).toBe('Voice message');
+        expect(noticeWords('', undefined, file('picture'))).toBe('Picture');
+        expect(noticeWords('', undefined, file('audio', 12_000))).toBe('Audio');
+        expect(noticeWords('', undefined, file('file'))).toBe('File');
+        // A caption is said in its place.
+        expect(noticeWords('look', undefined, file('voice', 12_000))).toBe('look');
+        expect(noticeWords('look', row({ content: media({ type: 'video', mime: 'video/mp4' }, 'look') }), file('video', 12_000))).toBe('look');
+        // The row here is more exact, the length still the event's.
+        expect(noticeWords('', row({ content: VOICE }), file('voice', 65_000))).toBe('Voice message, 1:05');
+        expect(noticeWords('', row({ content: media({ type: 'video', mime: 'video/mp4', kind: 'video_note' }) }), file('video', 7_000))).toBe('Video message, 0:07');
+        expect(noticeWords('', row({ content: media({ type: 'video', mime: 'video/mp4', kind: 'animation' }) }), file('video', 7_000))).toBe('GIF');
+        expect(noticeWords('', row({ content: FILE }), file('file'))).toBe('plan.pdf');
+        // Nothing said, or a kind this build does not know: as before.
+        expect(noticeWords('', undefined, file(''))).toBe('Message');
+        expect(noticeWords('', undefined, file('hologram', 5_000))).toBe('Message');
+    });
+
+    it.each([
+        ['ru', 'Голосовое сообщение, 0:12'],
+        ['uk', 'Голосове повідомлення, 0:12'],
+        ['et', 'Häälsõnum, 0:12'],
+        ['es', 'Mensaje de voz, 0:12'],
+    ] as const)('speak the language of the app: %s', async (lang, said) => {
+        await setLanguage(lang);
+        try {
+            expect(noticeWords('', undefined, { kind: 'voice', ms: 12_000 })).toBe(said);
+        } finally {
+            await setLanguage('en');
+        }
     });
 
     it('are the words as they came for a text, and never blank or a bare share link without the row', () => {

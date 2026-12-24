@@ -1,7 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { formValues, readOnlyForm, type WireForm } from './forms.js';
-import { rawReason, reason } from './reason.js';
+import { errorCondition, rawReason, reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { Stateful } from './observable.js';
 
@@ -90,7 +90,7 @@ export class AdhocCommand extends Stateful<AdhocState> {
             .request<JsonValue>('adhoc', 'list', { acc: this.#acc, jid: this.#service })
             .then(
                 (v) => this.patch({ commands: commandsOf(v, this.#service), error: '', condition: '' }),
-                (err: unknown) => this.patch({ error: reason(err), condition: conditionOf(rawReason(err)) }),
+                (err: unknown) => this.patch({ error: reason(err), condition: refusalCondition(err) }),
             )
             .finally(() => {
                 this.#listing = false;
@@ -205,7 +205,7 @@ export class AdhocCommand extends Stateful<AdhocState> {
                 const text = reason(err);
                 this.#session = '';
                 this.#pendingCancel = '';
-                this.patch({ status: 'failed', error: text, condition: conditionOf(rawReason(err)), actions: [], defaultAction: '' });
+                this.patch({ status: 'failed', error: text, condition: refusalCondition(err), actions: [], defaultAction: '' });
                 this.#busy();
             },
         );
@@ -294,6 +294,12 @@ export function conditionOf(text: string): string {
     const m = /\(([a-z][a-z-]*)\)\s*$/.exec(text.trim());
     if (m) return m[1]!;
     return /^[a-z]+(-[a-z]+)+$/.test(text.trim()) ? text.trim() : '';
+}
+
+/** A refusal's condition: XEP-0050's own where the text names one, which says more, else the stanza error's as the reply named it (1.5.0), else the text's. */
+function refusalCondition(err: unknown): string {
+    const said = conditionOf(rawReason(err));
+    return /^(bad-(action|locale|payload|sessionid)|malformed-action|session-expired)$/.test(said) ? said : errorCondition(err) || said;
 }
 
 /** The button words for an action (`CommandSheet.qml` `labelFor`). */

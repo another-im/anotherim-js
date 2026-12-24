@@ -2,7 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { OtrSmpPhase, OtrState, OtrStateReply, OtrTrust } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
-import { rawReason, reasonWords } from './reason.js';
+import { reason, refusedAs } from './reason.js';
 import { bareJid, secretRow } from './secret-chat.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -322,20 +322,20 @@ export function secretChats(store: Store): SecretChats {
 
 /** An `otr` refusal in the interface's words (`otr start`'s reasons, NOT_ENCRYPTED, NO_REQUEST), else the backend's own. */
 export function refusal(err: unknown): string {
-    const text = rawReason(err);
-    if (/\boffline\b/i.test(text)) return t('No device of theirs is online. A secret chat needs one.');
-    if (/\bstranger\b/i.test(text)) return t('A secret chat is only for your contacts.');
-    if (/\bdisabled\b/i.test(text)) return t('Secret chats are turned off on this device.');
-    if (/\bself\b/i.test(text)) return t('You cannot start a secret chat with yourself.');
-    if (/\bmuc\b/i.test(text)) return t('A room cannot have a secret chat.');
-    if (/NOT_ENCRYPTED/.test(text)) return t('The secret chat is not encrypted yet.');
-    if (/NO_REQUEST/.test(text)) return t('That request is no longer there.');
-    if (/NO_SMP/.test(text)) return t('Nothing is waiting for an answer.');
-    if (/NO_FINGERPRINT/.test(text)) return t('No fingerprint yet: the secret chat has not been set up.');
-    if (/FINGERPRINT_MISMATCH/.test(text)) return t('Their key changed while you were comparing. Compare the new one.');
-    if (/FINGERPRINT_CHANGED/.test(text)) return t('Their key changed. Look at the new one before you write.');
-    if (/not implemented/i.test(text)) return t('Secret chats are not available in this version.');
-    return reasonWords(text);
+    const is = (code: RegExp, text: RegExp) => refusedAs(err, { code, text });
+    if (is(/^OTR REFUSED offline$/, /\boffline\b/i)) return t('No device of theirs is online. A secret chat needs one.');
+    if (is(/^OTR REFUSED stranger$/, /\bstranger\b/i)) return t('A secret chat is only for your contacts.');
+    if (is(/^OTR REFUSED disabled$/, /\bdisabled\b/i)) return t('Secret chats are turned off on this device.');
+    if (is(/^OTR REFUSED self$/, /\bself\b/i)) return t('You cannot start a secret chat with yourself.');
+    if (is(/^OTR REFUSED muc$/, /\bmuc\b/i)) return t('A room cannot have a secret chat.');
+    if (is(/^OTR NOT_ENCRYPTED$/, /NOT_ENCRYPTED/)) return t('The secret chat is not encrypted yet.');
+    if (is(/^OTR NO_REQUEST$/, /NO_REQUEST/)) return t('That request is no longer there.');
+    if (is(/^OTR NO_SMP$/, /NO_SMP/)) return t('Nothing is waiting for an answer.');
+    if (is(/^OTR NO_FINGERPRINT$/, /NO_FINGERPRINT/)) return t('No fingerprint yet: the secret chat has not been set up.');
+    if (is(/^OTR FINGERPRINT_MISMATCH$/, /FINGERPRINT_MISMATCH/)) return t('Their key changed while you were comparing. Compare the new one.');
+    if (is(/^OTR FINGERPRINT_CHANGED$/, /FINGERPRINT_CHANGED/)) return t('Their key changed. Look at the new one before you write.');
+    if (is(/^TACKY NOT_IMPLEMENTED$/, /not implemented/i)) return t('Secret chats are not available in this version.');
+    return reason(err);
 }
 
 function sessionOf(args: Record<string, JsonValue>): SecretSession {

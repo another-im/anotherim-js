@@ -84,10 +84,13 @@ describe('the chat timer', () => {
         expect(transport.calls('ephemeral', 'get_timer')).toHaveLength(1);
     });
 
-    it('a libtacky without the module hides it for the account, and is not asked again', async () => {
+    it.each([
+        ['not implemented: ephemeral get_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)', undefined],
+        ['такого ще немає', { code: 'TACKY NOT_IMPLEMENTED' }],
+    ] as const)('a libtacky without the module hides it for the account, and is not asked again (%s)', async (words, detail) => {
         const { transport, store: s } = await store();
         ephemeral(s).ensure(ACC, MIRA);
-        transport.fail('ephemeral', 'get_timer', 'not implemented: ephemeral get_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)');
+        transport.fail('ephemeral', 'get_timer', words, detail && { ...detail });
         await flush();
         expect(ephemeral(s).supported(ACC)).toBe(false);
         ephemeral(s).ensure(ACC, 'reed@example.net');

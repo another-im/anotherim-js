@@ -3,8 +3,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
-import { roomOf } from '../protocol/model.js';
-import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_HAT, shownLevel, withRule, type MuxDefaultRule, type MuxLevel } from '../protocol/mux.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
+import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_HAT, withRule, type MuxDefaultRule, type MuxLevel } from '../protocol/mux.js';
+import { closedMentionsLine } from '../state/closed-mentions.js';
 import { mux } from '../state/mux.js';
 import { requiresOf } from '../protocol/requires.js';
 import { CLEAR_NS } from '../state/requires.js';
@@ -97,6 +98,14 @@ export class AimMuxNotify extends LitElement {
                 margin: 0;
                 color: var(--text-dim);
             }
+            .deaf {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .deaf span {
+                flex: 1;
+            }
         `,
     ];
 
@@ -105,23 +114,31 @@ export class AimMuxNotify extends LitElement {
     @property({ type: String }) room = '';
     @property({ type: String }) jid = '';
     @state() private busy = false;
-    #off: () => void = () => undefined;
+    /** The level just picked, shown until the chat's row says it too (an encrypted channel's is the device's). */
+    #picked: MuxLevel | '' = '';
+    #offs: Array<() => void> = [];
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = mux(this.store).subscribe(() => this.requestUpdate());
+        const draw = () => this.requestUpdate();
+        this.#offs = [mux(this.store).subscribe(draw), this.store.subscribe(draw)];
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        this.#off();
+        for (const off of this.#offs) off();
     }
 
     override render() {
         const m = mux(this.store);
         const row = m.subscriptionOf(this.acc, this.room, this.jid);
         const subs = m.subscriptions(this.acc, this.room);
-        const level = shownLevel(row?.level);
+        const now = m.levelOf(this.acc, this.room, this.jid);
+        if (now === this.#picked) this.#picked = '';
+        const level = this.#picked || now;
+        const s = this.store.state;
+        const chat = s.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === this.jid.toLowerCase() && chatAcc(c, s.activeAccount) === this.acc);
+        const deaf = closedMentionsLine(this.store, this.acc, chat, level);
         const fromRoom = row ? row.origin !== 'explicit' : true;
         const source = !subs
             ? t('Loading…')
@@ -143,6 +160,12 @@ export class AimMuxNotify extends LitElement {
                             disabled: this.busy || !subs,
                             onPick: (v) => void this.#set(v),
                         })}
+                        ${deaf
+                            ? html`<div class="row deaf">
+                                  <span class="desc">${deaf}</span>
+                                  <button type="button" class="btn btn--quiet" ?disabled=${this.busy} @click=${() => void this.#set('all')}>${levelLabel('all')}</button>
+                              </div>`
+                            : nothing}
                         ${!fromRoom && m.hasDefaults(this.acc, this.room)
                             ? actionRow({ title: t('Reset to default'), cls: 'reset', disabled: this.busy, trailing: 'none', onClick: () => void this.#set('default') })
                             : nothing}
@@ -154,7 +177,8 @@ export class AimMuxNotify extends LitElement {
 
     async #set(level: MuxLevel | 'default') {
         this.busy = true;
-        await mux(this.store).setSubscription(this.acc, this.room, this.jid, level);
+        const why = await mux(this.store).setSubscription(this.acc, this.room, this.jid, level);
+        this.#picked = why || level === 'default' ? '' : level;
         this.busy = false;
     }
 }

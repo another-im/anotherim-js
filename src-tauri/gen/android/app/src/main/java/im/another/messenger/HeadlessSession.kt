@@ -369,6 +369,7 @@ class HeadlessSession(
           // A file's notice says what it is: tacky's body is only its caption.
           "New" -> {
             val m = args.optJSONObject("message")
+            NoticeWords.install(ctx)
             val word = PushConnect.mediaWord(m)
             if (m != null && word != null && !flag(m.opt("is_outgoing"))) {
               seen[seenKey(acc, args.optString("jid"), m.optLong("timestamp"))] = word

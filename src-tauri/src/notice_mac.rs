@@ -245,7 +245,8 @@ pub struct Arrival {
 /// purpose), never for a chat muted (`muted`, the shell's mute list) or
 /// quiet past what the message is, and never for a message the page has
 /// already told. Nor for what only the page has the words or the rules
-/// of: `Chat::page`, a correction, a file with no caption (an empty body).
+/// of: `Chat::page`, a correction, a file with no caption that libtacky does
+/// not name the kind of (an empty body; [file_words] gives the named ones theirs).
 pub fn shell_posts(hidden: bool, context: bool, throttled: bool, chat: Option<&Chat>, muted: bool, a: &Arrival, page_told: bool) -> bool {
     if !hidden || !context || throttled || muted || page_told || a.acc.is_empty() || a.jid.is_empty() {
         return false;
@@ -263,6 +264,21 @@ pub fn shell_posts(hidden: bool, context: bool, throttled: bool, chat: Option<&C
         None if a.jid.contains('/') => false,
         _ => true,
     }
+}
+
+/// What a file sent with no caption is told as: the page's word for its
+/// `kind` (`notify <Notify>` `file_kind`, libtacky 1.5.0), a voice message's
+/// or a video's with its length in `ms` after it, "Voice message, 0:12", as
+/// the page has it (protocol/model.ts `noticeWords`). "" for a kind the page
+/// gave no word for: the notice is the page's then.
+pub fn file_words(words: &std::collections::HashMap<String, String>, kind: &str, ms: i64) -> String {
+    let Some(word) = words.get(kind).filter(|w| !w.is_empty()) else { return String::new() };
+    if ms <= 0 || !matches!(kind, "voice" | "video") {
+        return word.clone();
+    }
+    let s = ((ms + 500) / 1000).max(1);
+    let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
+    if h > 0 { format!("{word}, {h}:{m:02}:{s:02}") } else { format!("{word}, {m}:{s:02}") }
 }
 
 /// The local part of a JID, or the JID.
@@ -289,6 +305,20 @@ pub fn words_for(chat: Option<&Chat>, a: &Arrival) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_a_caption_is_told_by_its_kind_and_length() {
+        let words = std::collections::HashMap::from([("voice", "Голосовое сообщение"), ("video", "Видео"), ("picture", "Картинка"), ("audio", "Аудио"), ("file", "")].map(|(k, v)| (k.to_owned(), v.to_owned())));
+        assert_eq!(file_words(&words, "voice", 12_000), "Голосовое сообщение, 0:12");
+        assert_eq!(file_words(&words, "video", 3_725_400), "Видео, 1:02:05");
+        assert_eq!(file_words(&words, "voice", 0), "Голосовое сообщение");
+        assert_eq!(file_words(&words, "picture", 12_000), "Картинка");
+        assert_eq!(file_words(&words, "audio", 12_000), "Аудио");
+        // No kind, one the page has no word for, an older page: the page's notice.
+        assert_eq!(file_words(&words, "", 0), "");
+        assert_eq!(file_words(&words, "file", 0), "");
+        assert_eq!(file_words(&Default::default(), "voice", 12_000), "");
+    }
 
     #[test]
     fn a_read_of_an_older_message_leaves_the_newer_ones_notice() {

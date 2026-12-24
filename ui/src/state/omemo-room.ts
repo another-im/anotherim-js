@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { OmemoMemberKeys, OmemoUnreachableMember } from '../protocol/generated/api.js';
-import { roomOf, type ChatEntry } from '../protocol/model.js';
+import { roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
 import { isClearChannel, isLobby } from '../protocol/mux.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
@@ -381,6 +381,17 @@ export class OmemoRooms extends Observable {
         this.changed();
     }
 
+}
+
+/**
+ * Whether `m` is a message of ours still waiting in a room that has not said
+ * yet what it is: libtacky's row says `omemo` already (since 1.4.5), and yet
+ * it goes in the clear should the room turn out to be open. Nothing is
+ * claimed of its encryption (no shield, no version) until the room has spoken.
+ */
+export function unheardRow(store: Store | null, acc: string, jid: string, m: Pick<Message, 'is_outgoing' | 'server_status'>): boolean {
+    if (!store || !m.is_outgoing || !m.server_status || m.server_status === 'sent' || !store.state.chats.some((c) => c.groupchat && sameChat(c, acc, jid))) return false;
+    return omemoRooms(store).get(acc, jid).waiting;
 }
 
 function strings(v: unknown): string[] {

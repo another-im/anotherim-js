@@ -30,6 +30,9 @@ import org.json.JSONObject
  * chat's messages this device cannot read only the first rings until the
  * chat is read (`quiet` on the rest, which are counted).
  *
+ * What a clear message's file is (`file_kind`, `file_duration`, libtacky
+ * 1.5.0) is content as its words are, and stays out of the notice too.
+ *
  * The decision is plain JVM (SealedNoticesTest).
  */
 object SealedNotices {

@@ -35,6 +35,18 @@
     <string name="notice_you">Tú</string>
     <string name="notice_new_message">Mensaje nuevo</string>
     <string name="notice_unreadable">Mensaje cifrado que no puedes leer en este dispositivo</string>
+    <string name="notice_picture">Imagen</string>
+    <string name="notice_video">Vídeo</string>
+    <string name="notice_video_message">Videomensaje</string>
+    <string name="notice_voice_message">Mensaje de voz</string>
+    <string name="notice_audio">Audio</string>
+    <string name="notice_file">Archivo</string>
+    <string name="notice_sticker">Sticker</string>
+    <plurals name="notice_attachments">
+        <item quantity="one">%d adjunto</item>
+        <item quantity="many">%d adjuntos</item>
+        <item quantity="other">%d adjuntos</item>
+    </plurals>
     <string name="notice_mentioned">Te mencionó</string>
     <string name="notice_mentioned_count">Te mencionó · %1$s</string>
     <string name="notice_messages_from">%1$s de %2$s</string>

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { roomOf, type Message } from '../src/protocol/model.js';
@@ -63,6 +63,17 @@ describe('pins for everyone and apps in an encrypted room', () => {
         pinChoices(store, ACC, lobby(), message).find((i) => i.label === 'Pin for everyone')!.run();
         await waitUntil(() => !!store.ui.state.toast);
         expect(store.ui.state.toast).toBe('Not pinned: it could not be encrypted.');
+        // By {CHATS ENCRYPT} (libtacky 1.5.0), in any words; another code is another failure.
+        for (const [code, said] of [['CHATS ENCRYPT', 'Not pinned: it could not be encrypted.'], ['CHATS NOT_ALLOWED', 'The message could not be pinned.']] as const) {
+            store.ui.toast('');
+            store.api.chatPinShared = () => Promise.reject(new BackendError('chats', 'pin_shared', 'не закреплено', code));
+            pinChoices(store, ACC, lobby(), message).find((i) => i.label === 'Pin for everyone')!.run();
+            await waitUntil(() => !!store.ui.state.toast);
+            expect(store.ui.state.toast).toBe(said);
+        }
+        expect(refusalText(new BackendError('webxdc', 'send_update', 'нельзя', 'WEBXDC ENCRYPTED'))).toBe('Apps cannot run in this encrypted chat.');
+        expect(refusalText(new BackendError('webxdc', 'send_update', 'нельзя', 'OTR REFUSED secret'))).toBe('A secret chat carries text only.');
+        expect(refusalText(new BackendError('webxdc', 'send_update', 'an update is not available in a Telegram secret chat', 'MTPROTO REFUSED update'))).toBe('A secret chat carries text only.');
         const words = "webxdc send_update: x is end-to-end encrypted, and an app's data would go in the clear";
         expect(refusalText(new Error(words))).toBe('Apps cannot run in this encrypted chat.');
     });

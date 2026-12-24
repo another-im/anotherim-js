@@ -3,7 +3,7 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { gateways, type Gateway } from './gateways.js';
 import { bareJid } from '../views/jid.js';
-import { rawReason } from './reason.js';
+import { refusedAs } from './reason.js';
 import { Observable } from './observable.js';
 
 /*
@@ -43,7 +43,7 @@ export const BUSY_TRIES = 3;
 
 /** The refusal of a gateway that has the list but not yet the chats in it. */
 function busy(err: unknown): boolean {
-    return /resource-constraint|still being read/i.test(rawReason(err));
+    return refusedAs(err, { conditions: ['resource-constraint'], text: /resource-constraint|still being read/i });
 }
 
 /** At most this many hits are drawn for one search; the rest are counted. */

@@ -305,6 +305,16 @@ describe('AdhocCommand', () => {
         transport.fail('adhoc', 'execute', 'The session is not known (bad-sessionid)');
         await flush();
         expect(cmd.state).toMatchObject({ status: 'failed', condition: 'bad-sessionid' });
+        // XEP-0050's own condition says more than the stanza's; with no such word the stanza's stands, in any language.
+        for (const [words, condition, told] of [
+            ['Нет такого сеанса (bad-request) (bad-sessionid)', 'bad-request', 'bad-sessionid'],
+            ['Нельзя', 'forbidden', 'forbidden'],
+        ] as const) {
+            cmd.start('link');
+            transport.fail('adhoc', 'execute', words, { condition, type: 'cancel' });
+            await flush();
+            expect(cmd.state).toMatchObject({ status: 'failed', condition: told });
+        }
         // Nothing left to cancel: the session died with the error.
         transport.sent = [];
         cmd.dispose();
