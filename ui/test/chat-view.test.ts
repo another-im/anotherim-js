@@ -1957,7 +1957,7 @@ describe('<aim-chat-view> with the store', () => {
         const key = () => view.shadowRoot!.querySelector<HTMLElement>('header .tools .looking');
         await state({});
         expect(lock()).toBeNull();
-        expect(key()!.getAttribute('title')).toBe('Checking encryption…');
+        expect(key()!.getAttribute('title')).toBe('Encryption not known yet');
         expect(await row()).toEqual([false, false]);
         // Either way can still be chosen, neither being in force.
         key()!.click();

@@ -74,6 +74,7 @@ export function matrixKeyGroups(b64: string): string {
 
 /** The state line's heading: what the next message will be. */
 export function encryptionTitle(s: OmemoChatState): string {
+    if (s.reason === 'looking') return t('Encryption not known yet');
     if (!s.known) return t('Checking encryption…');
     if (s.enabled) return t('Encrypted with OMEMO');
     return t('Not encrypted');

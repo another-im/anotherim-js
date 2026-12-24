@@ -6342,7 +6342,7 @@ export class AimChatView extends LitElement {
     /** In the padlock's place then: a key, neither open nor closed, whose menu is the padlock's selector, so either way can still be chosen. */
     #lookingButton() {
         if (!this.#looking()) return nothing;
-        const what = t('Checking encryption…');
+        const what = t('Encryption not known yet');
         const choose = (e: Event) => (e.preventDefault(), this.#lockSelector(below(e.currentTarget as Element)));
         return html`<button class="tool looking" title=${what} aria-haspopup="menu" @click=${choose} @contextmenu=${choose}>${icon('key', 18)}<span class="sr-only">${what}</span></button>`;
     }
