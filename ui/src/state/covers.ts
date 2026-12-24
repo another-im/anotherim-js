@@ -165,24 +165,28 @@ export class Covers extends Observable {
     /**
      * The profile's visibility changed to `visibility`: our cover, if any,
      * published again to the audience that gives (the bytes first), which
-     * takes it from the old one. Nothing for a cover already there.
+     * takes it from the old one. Nothing for a cover already there. One that
+     * was to be hidden and still stands for everyone is said.
      */
     async reaudience(acc: string, visibility: string): Promise<void> {
         const shared = this.#store.api.wire.shared;
         const audience = coverAudience(visibility);
+        let shown = false;
         try {
             const item = await shared.get<SharedItem>({ acc, jid: acc, key: COVER_KEY });
             const o = itemJson(item);
             if (!o || !isBlobHash(o.image) || item.audience === audience) return;
+            shown = item.audience === 'open';
             const blob = item.blobs?.find((b) => b.hash === o.image);
             const data = String((await shared.blob<string>({ acc, hash: o.image })) ?? '').replace(/\s+/g, '');
-            if (!data) return;
+            if (!data) throw new Error('no bytes');
             let pic = { data, type: String(blob?.type ?? 'image/jpeg'), width: Number(o.width) || 0, height: Number(o.height) || 0 };
             // Past the blob cap (a cover of before 1.3): made smaller, as a new one is, or the server refuses it.
             if (base64Bytes(data) > AVATAR_MAX_BYTES) pic = await this.#encode(new Blob([fromBase64(data)], { type: pic.type }));
             await this.#put(acc, audience, pic.data, pic.type, pic.width, pic.height);
         } catch {
             // Not moved (offline, a server refusing): the cover stays where it was until it is published again.
+            if (shown) this.#store.ui.toast(t('Your cover is still visible to everyone. Set it again.'), 8000);
         }
     }
 
