@@ -109,6 +109,9 @@ class CallCoordinator(
 
   /** The calls ([callId]) the backend or a push said are over, and when: a push for one rings nothing ([OVER_KEPT_MS]). */
   private val over = LinkedHashMap<String, Long>()
+
+  /** The pushes' calls ([callId]) declined whose propose had not come by the ring's end: declined when it does. */
+  private val turnedDown = HashSet<String>()
   private val listeners = ArrayList<() -> Unit>()
 
   /** The callers ([ringKey]) the backend turned away as strangers, and when ([REFUSED_MS]). */
@@ -178,6 +181,7 @@ class CallCoordinator(
   private fun expire(key: String) {
     val exp = expected.remove(key) ?: return
     noteOver(exp.acc, exp.sid)
+    if (exp.declined && exp.sid.isNotEmpty()) turnedDown.add(callId(exp.acc, exp.sid))
     gone(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
     // The answered push's screen goes, another live call's stays (or comes back).
     if (exp.answered) showOngoingOrNone()
@@ -237,7 +241,11 @@ class CallCoordinator(
     // the backend's own <Ended>): offline storage handed it to a headless
     // run that connected after the answer elsewhere. Nothing rings, nothing
     // reaches Telecom; its late <Ended> finds no call and changes nothing.
-    if (isOver(acc, sid)) return
+    // One declined here meanwhile is still told so, or its caller rings out.
+    if (isOver(acc, sid)) {
+      if (turnedDown.remove(callId(acc, sid))) backend.reject(acc, sid)
+      return
+    }
     val c = Call(sid, acc, peer, video, incoming = true, phase = Phase.RINGING)
     calls[c.id] = c
     var exp = expected.remove(c.key)
