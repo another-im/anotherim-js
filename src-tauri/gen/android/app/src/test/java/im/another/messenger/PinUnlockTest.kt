@@ -393,7 +393,7 @@ class PinUnlockTest {
   }
 
   @Test fun aWrapMadeByTheDumpScriptsOwnArithmeticOpens() {
-    // tools/android-device/pin-dump.py derives the key this way; the vector was made by it
+    // tools/android-device/pin-dump.mjs derives the key this way; the vector was made by it
     // (Kp = 00..1f, salt = 64..73, iv = c8..d3, K2 = 20..3f, PIN 314159, 5 rounds, PBKDF2 x50).
     val blob = "010005000000326465666768696a6b6c6d6e6f70717273c8c9cacbcccdcecfd0d1d2d39846dafacf9224575b44ac809fc5a09be52b9b7104bba5b9a04222a6974ae044be8960b1ec0519e975370a58cb261fb2".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     File(ctx.dir, PinUnlock.FILE).writeBytes(blob)

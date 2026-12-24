@@ -39,9 +39,9 @@ import javax.crypto.spec.SecretKeySpec
  * kept. The files alone give nothing to guess against, because Kp (256
  * bits, StrongBox where the phone has one, else the TEE) is not in them.
  * On the phone every guess pays [rounds] Keystore operations. The count
- * is chosen at creation from the FASTEST of several single operations on
- * an already loaded key ([measure]): what even an attacker running as the
- * app must pay per round, not what a busy phone happened to take. Root
+ * is chosen at creation from the fastest of several short runs of
+ * operations on an already loaded key ([measure]): what even an attacker
+ * running as the app must pay per round, not what a busy phone happened to take. Root
  * cannot remove that cost; it may run guesses side by side where the
  * secure hardware serves several operations at once (docs/android-pin.md).
  * Kp asks for no fingerprint and is not bound to the screen lock, so
@@ -276,24 +276,28 @@ object PinUnlock {
 
   /**
    * How many Keystore rounds take about [targetMs] on this phone under
-   * the new key `alias`: by the fastest of [SAMPLES] single operations on
-   * the loaded key, after a few to warm it. The fastest, because a guess
-   * is made when the phone is idle, not while it is busy making keys.
+   * the new key `alias`: the key loaded once and warmed, then [BATCHES]
+   * runs of [BATCH] operations one after another, and the FASTEST run's
+   * mean decides. A run, because a guess pays many operations in a row
+   * and a single lucky one says little; the fastest, because a guess is
+   * made when the phone is idle, not while it is busy making keys.
    */
   private fun measure(alias: String): Int {
     val mac = hardware.open(alias)
     val probe = ByteArray(32)
     repeat(3) { mac(probe) }
     var best = Long.MAX_VALUE
-    repeat(SAMPLES) {
+    repeat(BATCHES) {
       val t0 = nanos()
-      mac(probe)
-      best = minOf(best, nanos() - t0)
+      repeat(BATCH) { mac(probe) }
+      best = minOf(best, (nanos() - t0) / BATCH)
     }
     return roundsFor(best)
   }
 
-  private const val SAMPLES = 16
+  private const val BATCHES = 6
+  private const val BATCH = 8
+
 
   /** The rounds for an operation that takes `perNanos` at its fastest: [targetMs] worth, within what the header holds. */
   fun roundsFor(perNanos: Long): Int =

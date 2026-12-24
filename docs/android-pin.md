@@ -58,8 +58,8 @@ What Android gives an app (looked up, sources at the end):
   when the screen lock is removed and cannot be made without one. Not
   used for Kp.
 - Hardware speed is the one thing root cannot change. So n is chosen
-  when the PIN is made: the key is loaded once and the fastest of 16
-  single HMACs is taken (what an attacker running as the app must pay
+  when the PIN is made: the key is loaded once and the fastest of six
+  runs of eight HMACs is taken (what an attacker running as the app must pay
   too, not what a busy phone took), and n is one second's worth of them,
   4 to 65 535. Every guess, ours or an attacker's, pays n operations.
 - Guesses are not promised to run one after another. KeyMint must keep
