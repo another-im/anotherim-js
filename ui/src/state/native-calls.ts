@@ -1,6 +1,7 @@
 import { androidCallbacks, callShell, type AndroidCallShell } from './android-shell.js';
 import { type Call, callOver, ringingAtUs } from './calls.js';
 import { holdScreenOn } from './keep-screen-on.js';
+import { mediaErrorText } from './media-errors.js';
 import { endOtherCalls } from './one-call.js';
 import type { Store } from './store.js';
 
@@ -293,6 +294,16 @@ export function routesOf(v: unknown): AudioRoute[] {
 /** The page's one instance, made at boot; a null object outside the Android app. */
 export function nativeCalls(store: Store): NativeCalls {
     return store.feature('native-calls', (s) => new NativeCalls(s));
+}
+
+/**
+ * On Android the microphone is asked for before a group or voice call is
+ * joined, as it is for a one-to-one call; refused, the join goes on and
+ * that is said. Elsewhere nothing: the system or the browser asks.
+ */
+export async function askMicrophone(store: Store): Promise<void> {
+    if (!callShell()) return;
+    if (!(await nativeCalls(store).requestPermissions(false))) store.ui.toast(mediaErrorText({ name: 'NotAllowedError' }, false), 5000);
 }
 
 /** Boot: make it, so the shell's callbacks are in the window from the start. */
