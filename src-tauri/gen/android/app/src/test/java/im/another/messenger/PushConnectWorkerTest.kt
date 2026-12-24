@@ -962,4 +962,13 @@ class PushConnectWorkerTest {
     run()
     assertNull(Robo.chat("\u001f"))
   }
+
+  @Test fun aRunWhoseEndThrowsDoesNotKeepTheNextOneOut() {
+    pushFor("bob@x")
+    NativeFake.startThrows = IllegalStateException("boom")
+    ShellNotifications.clock = { throw IllegalStateException("the notice too") }
+    runCatching { run() }
+    ShellNotifications.clock = { System.currentTimeMillis() }
+    assertEquals(ListenableWorker.Result.success(), run())
+  }
 }
