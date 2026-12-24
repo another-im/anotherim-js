@@ -2401,6 +2401,8 @@ export class AimMessageRow extends LitElement {
      * view knows the chat's state): its bubble is red, with "Not encrypted".
      */
     @property({ type: Boolean }) exposed = false;
+    /** Our own message, waiting in a room that has not said yet what it is (state/omemo-room.ts `unheardRow`): no shield. */
+    @property({ type: Boolean }) unheard = false;
     /** Whether Matrix end-to-end encryption is switched on (`matrix_e2e_enabled`): a Matrix row's shield is drawn only then. */
     @property({ type: Boolean }) matrixUi = false;
 
@@ -4771,7 +4773,7 @@ export class AimMessageRow extends LitElement {
      */
     #meta(m: Message, own: boolean) {
         const seen = this.seenCount > 0 ? this.#seenEye(m) : nothing;
-        const shieldMark = html`${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}`;
+        const shieldMark = html`${m.encryption === 'omemo' && !this.unheard ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}`;
         const pin = this.sharedPinned
             ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
             : this.pinned

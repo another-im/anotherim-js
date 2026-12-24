@@ -1,3 +1,4 @@
+import { unheardRow } from '../state/omemo-room.js';
 import { html, type TemplateResult } from 'lit';
 import type { MessageReader } from '../protocol/generated/api.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
@@ -171,6 +172,7 @@ export function messageRow(
         .senderDevice=${o.senderDevice ?? ''}
         .weakDevices=${o.weakDevices ?? ''}
         ?exposed=${o.exposed ?? false}
+        ?unheard=${unheardRow(store, acc, jid, m)}
         ?matrixUi=${o.matrixUi ?? false}
         ?pinned=${store ? pins(store).isPinned(acc, jid, mk) : false}
         sharedPinned=${store && sharedPins(store).isPinned(acc, jid, mk) ? (groupchat ? 'everyone' : 'both') : ''}
