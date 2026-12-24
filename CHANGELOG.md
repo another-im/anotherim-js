@@ -8,9 +8,41 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+Built on libtacky 1.5.0-beta1 (a0ccd6ccc).
+
+Update every device of your account. A device still on 0.9 keeps
+working, but mutes and pins of one-to-one chats, trust and keys no
+longer pass between it and your updated devices until it is updated
+too. Do not sign in on a new device with 0.9.
+
+New:
+
+- A code block that names its language (bash, json, python, js, ts,
+  rust, go, sql, xml or html, yaml, diff) is shown in colours (forge
+  #256).
+- Android: a still picture waiting above the message field has a pencil
+  button that opens it in the phone's own editor; the edited picture
+  takes its place (forge #275).
+- On a desktop a double click beside a message answers it. A double
+  click on words still picks the word.
 - New channel in a space has an Encryption switch, on by default: a text
   channel can be made without end-to-end encryption, for good. Shown where
-  the server allows such channels.
+  the server allows such channels. Such a channel has an open padlock
+  on its row and in its header, and "Not end-to-end encrypted" stands
+  over its message field.
+- A room says how you were put out of it: "You were kicked from this
+  room by …", banned, no longer a member, members only, the server shut
+  down, with "Reason: …" when one was given. After a ban the button
+  reads "Try again" (was "Join") (forge #299).
+- Camera and Share screen work in a call through a gateway.
+- About has "Copy version info" and "Chat with the developers".
+- Each picture of an album being sent shows its own progress.
+
+Changed:
+
+- A full swipe on a chat's row closes the chat (it pinned it). The tiles
+  under the row are Close, Mute, Pin (were Pin, Mute, Close). A chat
+  closed by a swipe opens no other chat.
 - Android: one app for everyone. It installs over either of the two there
   were, and your choices stay: Google push, ntfy or another push app, or
   staying connected. If your notices came through Conversations, Monocles
@@ -22,12 +54,115 @@ new words: the end-to-end tests find controls by their English labels.
 - Android: Settings, Notifications has two switches, "Use push" (was
   "Push") with "Push through" under it (was "Push app" and "Push through
   Google"), and "Stay connected in the background". Any combination works.
+  "Get a UnifiedPush app" and "Choose another push app" are now "Install
+  another push app" and "Change".
 - Android: on Huawei, Honor, Xiaomi, OPPO, realme, OnePlus and vivo
   phones, while messages come over the app's own connection, one line
   leads to the phone's autostart switch (forge #277).
+- A push that does not say which chat it is for (a server that is not
+  ours, or one this device could not open) no longer sounds by itself:
+  the app looks first and tells of the real message, by its chat's own
+  rules. Where it cannot look (a locked phone, a browser with the page
+  closed) a quiet "New message" stays, on a phone or desktop at most
+  once per account in 15 minutes (forge #295).
+- Settings, Notifications says when a push last came ("Last push: …"),
+  and when the push service refused the device or stopped answering;
+  the registration is made again by itself (forge #297).
+- A notice goes only when its message was read: not for a read of an
+  older message on another device, and not when another notice of the
+  group is taken down. On a locked phone a notice is titled by the
+  contact's name, and a mention in a room is told.
+- A message this device cannot read says "Encrypted message you can't
+  read on this device" in the chat list and in its notice, for a live
+  message of a one-to-one chat (forge #271).
+- An edit that makes an old message unread again counts as a mention
+  only when it names you (forge #287).
 - With Tabbed interface on, a tab's number leaves muted chats out while
   another chat in it waits unread; with only muted ones waiting it is
   their number, grey, as before (forge #285).
+- A window's Notifications set to Mentions leaves chats with people
+  alone: it silenced them. Chats it muted that way are unmuted (forge
+  #302).
+- In a room, Unmute goes back to the level the room had before, and
+  "Mentions only" sets that level from any other.
+- Log out takes the device off the account's encryption lists first (ten
+  seconds at most), and says so when that failed.
+- One of your devices still on an old version is said once, then stands
+  as a line in Settings until dismissed.
+- A group call of two asks "Call without encryption?" when the other
+  side cannot encrypt, as a call of three does; a tile not connected yet
+  says "Connecting…" or "Not connected" (forge #276).
+- Android: Unlock reads "Unlock" (was "Unlock with your fingerprint,
+  face or screen lock"). A stuck fingerprint service is said as that,
+  with "Use screen lock"; "Start over…" is a small link, shown only
+  where the key may be lost (forge #303).
+- Android: the log keeps the whole day and a week of days, 64 MB at
+  most, and Open and Send hand out every day kept (forge #283).
+- The @ list in a big room shows fifty people at a time; typing narrows
+  it.
+- A stopped upload says "Cancelled" with Retry. A file that cannot go
+  directly says why: nobody online, no answer yet, too large, not
+  supported. "Waiting for approval on …" is gone.
+- An error from underneath is said in plain words ("Something went
+  wrong", "Not enough free space on the device."); its raw text no
+  longer goes into the log people send.
+
+Fixed:
+
+- A start no longer shows "No conversations yet." before the chats are
+  read; a list that could not be read says "Could not load the list."
+  and is read again (forge #301).
+- A first start after an update that takes minutes on a big account is
+  waited for, with "Updating your messages…" and, after two minutes,
+  "Still working. This can take several minutes." (Quit on a desktop).
+  It ended in "storage.status did not answer", "This device could not
+  open the store" or "another.im is taking too long to start.".
+- The chat list is read once at a start, not four times.
+- Our own picture in a call is a mirror for a front camera only (forge
+  #274).
+- Of two calls that cross, one goes on; the other's card goes at once
+  (forge #279). Android: a call answered on its notice opens as
+  "Connecting…" with Hang up (forge #280); a call over before it came
+  up no longer crashes the app (forge #278).
+- Android: QR codes are read by the app itself, on phones without
+  Google's reader too (forge #272).
+- Android: Save of a received file works again (0.10.0); a full disk or
+  a refused folder is said as such (forge #284).
+- Android: a long press on a picture alone opens the message menu, and
+  the menu stays by its message as the keyboard goes.
+- Android: one spinner at the start, not two (forge #263).
+- Android: message and call notices offer no system "Email contact"; a
+  push naming no chat names the account by its name (forge #282).
+- A new push token reaches another server's push target with the app
+  closed (forge #264). A push app that was removed gives way to Google
+  push, and Settings says so (forge #267).
+- A room that asks a CAPTCHA to join is not joined again by itself at
+  every start (forge #300).
+- Edit history shows a kept form's files as cards, never their address
+  and key (forge #269).
+- Words picked in a message stay highlighted under its menu (forge
+  #265).
+- The message field goes when a contact is blocked and comes back with
+  its draft at Unblock; a blocked contact is not offered a call (forge
+  #253, #261).
+- On a phone a notice over the chat list is a row of the list: it hid
+  the tabs and the first chat (forge #248).
+- Search lists rooms you closed under "Closed rooms", after the people;
+  a search hit keeps the message's formatting (forge #261).
+- A room with no row in the list is titled by its name, not its address
+  (forge #250). A contact with no preview shows the address once, under
+  the name (forge #249).
+- Cut and wrong words: the "Read by" menu's names, a long name in a call
+  window, a docked window's buttons, the Lobby's menu, and others (forge
+  #249, #251, #261).
+- Leaving a space leaves its channels and they stay left: a window with
+  a rule for them joined them again.
+- A guest may write in a channel made without encryption.
+
+Packaging: the Android version code follows Tauri's rule, minor × 1000
++ patch (0.11.0 is 11000); `versionCode` is gone from tauri.conf.json.
+A release apk needs `ANOTHER_IM_GOOGLE_SERVICES`; without it the app is
+built with no Google push.
 
 ## 0.10.3 — 2026-12-18
 
