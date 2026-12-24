@@ -2687,6 +2687,7 @@
   "This data is from a newer version of another.im. Install the newer version again.": "",
   "This deletes from this device, for every account:": "",
   "This device": "",
+  "This device already has another OpenPGP key.": "",
   "This device can keep the key.": "",
   "This device can't get your verification keys. Verify it from another device, or reset.": "",
   "This device can't join encrypted voice": "",

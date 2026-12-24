@@ -405,13 +405,16 @@ export function pgpWhyNot(reason: string, name: string): string {
     }
 }
 
-/** Why the backup code did not work, in the reader's words; libtacky's own for the rest. */
-export function restoreRefusal(err: unknown): string {
+/** Why the key could not be made, backed up or taken over: by libtacky's code first, else by its text; its own words for the rest. */
+export function keyRefusal(err: unknown): string {
     const code = errorCode(err);
     const text = rawReason(err);
-    if (code === 'OX NO_BACKUP' || /no key backup/i.test(text)) return t('There is no backup of the key on the server.');
-    if (/\(RSA\)/.test(text)) return t("This backup is another app's and can't be used here.");
-    if (code === 'OX BAD_CODE' || /backup code does not open/i.test(text)) return t('Wrong code. Check it and try again.');
+    const is = (c: string, words: RegExp) => (code ? code === `OX ${c}` : words.test(text));
+    if (is('NO_BACKUP', /no key backup/i)) return t('There is no backup of the key on the server.');
+    if (is('KEY_KIND', /\(RSA\)/)) return t("This backup is another app's and can't be used here.");
+    if (is('BAD_CODE', /backup code does not open/i)) return t('Wrong code. Check it and try again.');
+    if (is('OTHER_KEY', /this device holds another OpenPGP key/i)) return t('This device already has another OpenPGP key.');
+    if (is('OFFLINE', /^not connected$/i)) return t('Not connected.');
     return reasonWords(text);
 }
 

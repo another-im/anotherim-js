@@ -3781,5 +3781,6 @@
   "Their app": "Tema rakendus",
   "This invite has another key than the one known so far. Compare it with them first.": "Kutses on teine võti kui seni teada. Võrdle seda enne temaga.",
   "Turn on Delta Chat in My keys first.": "Lülita enne «Minu võtmete» all Delta Chat sisse.",
-  "The invite has expired. Ask {name} for a new one.": "Kutse on aegunud. Küsi uus: {name}."
+  "The invite has expired. Ask {name} for a new one.": "Kutse on aegunud. Küsi uus: {name}.",
+  "This device already has another OpenPGP key.": "Selles seadmes on juba teine OpenPGP-võti."
 }

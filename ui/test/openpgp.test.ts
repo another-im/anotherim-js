@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PGP_CHANGED, PGP_CODE, PGP_EXPIRED, PGP_OWN, PGP_PEER } from '../src/protocol/mock/openpgp.js';
 import { MockRefusal } from '../src/protocol/mock/handlers.js';
 import { BackendError } from '../src/protocol/backend.js';
-import { keyChanged, keyFault, keyFrom, openPgp, restoreRefusal } from '../src/state/openpgp.js';
+import { keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
 import { pgpRows, sealedKeys } from '../src/state/key-list.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
 import type { Store } from '../src/state/store.js';
@@ -233,10 +233,20 @@ describe('the switch and the key, in our own keys window', () => {
 
     it('words a refused restore by its code, else by its text', () => {
         const err = (code: string, text: string) => new BackendError('ox', 'restore', text, code);
-        expect(restoreRefusal(err('OX NO_BACKUP', 'x'))).toBe('There is no backup of the key on the server.');
-        expect(restoreRefusal(err('', 'no key backup on the server'))).toBe('There is no backup of the key on the server.');
-        expect(restoreRefusal(err('OX BAD_CODE', 'x'))).toBe('Wrong code. Check it and try again.');
-        expect(restoreRefusal(err('', 'the backup code does not open the key backup'))).toBe('Wrong code. Check it and try again.');
+        // libtacky's own codes and texts (ox.tcl OnBackupRead).
+        const both: Array<[string, string, string]> = [
+            ['OX NO_BACKUP', 'no key backup on the server', 'There is no backup of the key on the server.'],
+            ['OX BAD_CODE', 'the backup code does not open the key backup', 'Wrong code. Check it and try again.'],
+            ['OX KEY_KIND', 'the backup holds a kind of OpenPGP key this library does not use (RSA)', "This backup is another app's and can't be used here."],
+            ['OX OTHER_KEY', `this device holds another OpenPGP key (${PGP_OWN})`, 'This device already has another OpenPGP key.'],
+            ['OX OFFLINE', 'not connected', 'Not connected.'],
+        ];
+        for (const [code, text, words] of both) {
+            expect(keyRefusal(err(code, 'x')), code).toBe(words);
+            expect(keyRefusal(err('', text)), text).toBe(words);
+        }
+        // The code decides where both speak.
+        expect(keyRefusal(err('OX BAD_CODE', 'no key backup on the server'))).toBe('Wrong code. Check it and try again.');
         expect(new MockRefusal('A B', 'c').code).toBe('A B');
     });
 });

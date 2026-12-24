@@ -4021,5 +4021,6 @@
   "Their app": "Приложение собеседника",
   "This invite has another key than the one known so far. Compare it with them first.": "Ключ в приглашении не тот, что известен до сих пор. Сначала сверьте его с собеседником.",
   "Turn on Delta Chat in My keys first.": "Сначала включите Delta Chat в «Моих ключах».",
-  "The invite has expired. Ask {name} for a new one.": "Приглашение истекло. Попросите у {name} новое."
+  "The invite has expired. Ask {name} for a new one.": "Приглашение истекло. Попросите у {name} новое.",
+  "This device already has another OpenPGP key.": "На этом устройстве уже есть другой ключ OpenPGP."
 }

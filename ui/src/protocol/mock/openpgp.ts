@@ -149,7 +149,7 @@ mockHandler('ox.ensure', (args, ctx) => {
 
 mockHandler('ox.backup', (_args, ctx) => {
     const w = needOx(ctx);
-    if (w.status.state !== 'ready') throw new Error('there is no key on this device');
+    if (w.status.state !== 'ready') throw new MockRefusal('OX NO_KEY', 'there is no OpenPGP key on this device');
     w.status.backup = true;
     w.stored = true;
     return { code: PGP_CODE, fpr: w.status.fpr };

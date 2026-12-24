@@ -3895,5 +3895,6 @@
   "Their app": "Su app",
   "This invite has another key than the one known so far. Compare it with them first.": "Esta invitación tiene otra clave distinta de la conocida. Compárala antes con esa persona.",
   "Turn on Delta Chat in My keys first.": "Primero activa Delta Chat en Mis claves.",
-  "The invite has expired. Ask {name} for a new one.": "La invitación ha caducado. Pide otra a {name}."
+  "The invite has expired. Ask {name} for a new one.": "La invitación ha caducado. Pide otra a {name}.",
+  "This device already has another OpenPGP key.": "Este dispositivo ya tiene otra clave OpenPGP."
 }

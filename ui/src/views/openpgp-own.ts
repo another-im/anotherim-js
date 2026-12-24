@@ -5,8 +5,7 @@ import { saveCancelled } from '../protocol/transport.js';
 import type { Store } from '../state/store.js';
 import { mailChats } from '../state/chatmail.js';
 import { sealedKeys } from '../state/key-list.js';
-import { openPgp, restoreRefusal, type KeyedModule } from '../state/openpgp.js';
-import { reason } from '../state/reason.js';
+import { keyRefusal, openPgp, type KeyedModule } from '../state/openpgp.js';
 import { applyScreenProtect, screenProtected } from '../state/screen-protect.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -194,7 +193,7 @@ export class AimOpenpgpOwn extends LitElement {
         } catch (err) {
             // Another device has the key, or may have one: libtacky says so for both.
             if (/another device/i.test(err instanceof Error ? err.message : '')) elsewhere = true;
-            else this.error = reason(err);
+            else this.error = keyRefusal(err);
         } finally {
             this.busy = false;
         }
@@ -223,7 +222,7 @@ export class AimOpenpgpOwn extends LitElement {
         try {
             await this.#newCode();
         } catch (err) {
-            this.error = reason(err);
+            this.error = keyRefusal(err);
         } finally {
             this.busy = false;
         }
@@ -255,7 +254,7 @@ export class AimOpenpgpOwn extends LitElement {
         try {
             await openPgp(this.store).restore(this.acc, code.trim());
         } catch (err) {
-            this.error = restoreRefusal(err);
+            this.error = keyRefusal(err);
         } finally {
             this.busy = false;
         }
