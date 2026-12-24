@@ -89,6 +89,10 @@ export class AimVoicePlace extends LitElement {
             .faces {
                 display: flex;
                 align-items: center;
+                /* One line of them: a face with no room goes to a second, out of sight, never cut in half. */
+                flex-wrap: wrap;
+                height: 32px;
+                line-height: 32px;
                 gap: 4px;
                 flex: 1 1 0;
                 min-width: 0;

@@ -225,9 +225,15 @@ export class AimRoomMembers extends LitElement {
     }
 
     /** The tab picked is on screen, where they scroll. */
-    override updated(changed: Map<PropertyKey, unknown>) {
-        if (changed.has('tab')) this.renderRoot.querySelector('.tab[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    override updated() {
+        const tabs = this.renderRoot.querySelectorAll('.tab').length;
+        const now = `${this.tab} ${tabs}`;
+        if (!tabs || now === this.#tabShown) return;
+        this.#tabShown = now;
+        requestAnimationFrame(() => this.renderRoot.querySelector('.tab[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
     }
+
+    #tabShown = '';
 
     #open(tab: MembersTab) {
         if (this.tab === tab) return;

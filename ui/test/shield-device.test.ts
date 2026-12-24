@@ -78,7 +78,7 @@ describe('incomingTrust', () => {
 
 // Issue #69 (bmt, 0.7.18): "Changed key is labeled 'Sent from a key you refused'": a contact who reset OMEMO or
 // reinstalled has a device libtacky marks compromised (its key changed), which nobody refused. The row stays red,
-// but its line says the key changed, as the key list's "Compromised - key changed" does; "refused" is for untrusted.
+// but its line says the key changed, as the key list's "Key changed" does; "refused" is for untrusted.
 describe('keyDanger', () => {
     it('says a changed key changed and a refused key was refused; nothing for any other', () => {
         expect(keyDanger('compromised')).toBe('changed');

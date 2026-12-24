@@ -42,7 +42,7 @@ export function trustWord(trust: string, verified = true): string {
         case 'untrusted':
             return t('Not trusted');
         case 'compromised':
-            return t('Compromised - key changed');
+            return t('Key changed');
         default:
             return '';
     }

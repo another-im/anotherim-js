@@ -521,10 +521,12 @@ OVERLAPS_MEANT = [
     # The history's pill and the cards float over the oldest rows: they come and go with the network, and a row moved aside for them would move the place read from.
     {'kind': 'text under', 'a': r'aim-message-row', 'b': r'div\.tops'},
     # "@" and the arrow float over the newest rows until the mention is read or the arrow pressed.
-    {'kind': 'text under', 'a': r'aim-message-row', 'b': r'div\.latest-slot'},
+    {'kind': 'text under', 'a': r'aim-(message|service)-row', 'b': r'div\.latest-slot'},
     {'kind': 'control under', 'a': r'aim-message-row', 'b': r'div\.latest-slot'},
     # A stranger's address keeps its domain's end: the start is cut and the "…" drawn before it (address-tag.ts).
     {'kind': 'text cut', 'a': r'span\.addr-tail$'},
+    # A toast is gone in a moment, and stands clear of the composer.
+    {'b': r'div\.toast$'},
     # The ring of an upload, or its Retry, over the picture it is of.
     {'kind': 'control under', 'a': r'div\.tray.*button\.view', 'b': r'div\.tile > button\.up'},
     # The XML console's chip, while a console records.
@@ -8662,7 +8664,7 @@ def account_screens(theme):
             "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
             "",
             f"{ACCT_FIELDS}.querySelector('.card.tools').scrollIntoView()",
-            ('Tools: Stickers; Disconnect in the danger zone', f"[...{ACCT_FIELDS}.querySelectorAll('.card.tools .row')].map((r) => r.classList.contains('stickers') ? 's' : '?').join('') === 's' && !!{ACCT_FIELDS}.querySelector('.card.danger .disconnect')"),
+            ('Blocked contacts, Link a device and Stickers in one card; Disconnect in the danger zone', f"[...{ACCT_FIELDS}.querySelectorAll('.card.tools .row')].map((r) => ['blocked-contacts', 'make-link', 'stickers'].find((c) => r.classList.contains(c)) ?? '?').join() === 'blocked-contacts,make-link,stickers' && !!{ACCT_FIELDS}.querySelector('.card.danger .disconnect')"),
         ], '', None, theme),
         (f'account page stickers {theme}', 1100, 720, [
             "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
@@ -18928,6 +18930,29 @@ SCREENS += narrow_ru_screens() + [
         "anotherim.store.openChat('tacky@conference.another.im')", '', '',
         ("with the window's own buttons in the bar the name is still read", f"{WIDE_ENOUGH}({CHAT}.querySelector('header .title .name, header .name'), 45, 'the name')"),
     ], '&frame', None, 'day'),
+]
+
+# Rows that belong together stand in one card with hairlines between them: a
+# run of cards of one row each, none with a heading, stripes the page (the
+# owner, 2026-12-24, of the folded cards Advanced settings had until
+# 0.10.0-rc3). Every settings page, an account's, a contact's and a room's.
+LONE_CARDS = ("(() => { const cards = []; const go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.matches('.card, aim-media-rows') && e.getClientRects().length && !e.matches('[role=dialog]')) cards.push(e); if (e.shadowRoot) go(e.shadowRoot); } }; "
+              "go({root}); const rows = (c) => [...(c.shadowRoot ?? c).querySelectorAll('.rows > *')].filter((x) => x.getClientRects().length).length; "
+              "const lone = cards.map((c) => rows(c) === 1 && !c.querySelector(':scope > header h3')); "
+              "const bad = cards.filter((c, i) => lone[i] && lone[i + 1]).map((c) => c.className); if (bad.length) throw new Error('alone, and so is the next: ' + bad.join(' | ')); return cards.length > 0; })()")
+CARD_PAGES = {
+    **{f'settings {sec}': (f"anotherim.store.ui.open('preferences', {{ section: '{sec}' }})", PREFS)
+       for sec in ('accounts', 'privacy', 'notifications', 'appearance', 'storage', 'expert', 'licenses')},
+    'account': ("anotherim.store.ui.open('account', { acc: 'ann@another.im' })", OVERLAYS),
+    'contact': ("anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", OVERLAYS),
+    'my profile': ("anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", OVERLAYS),
+    'room': ("anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })", OVERLAYS),
+}
+SCREENS += [
+    (f'cards of {what} {theme} {form}', w, h, [step, '', '', ('no run of cards of one row each', LONE_CARDS.replace('{root}', root))], '', None, theme)
+    for what, (step, root) in CARD_PAGES.items()
+    for theme in ('night', 'day')
+    for form, w, h in (('desk', 1100, 1900), ('phone', 390, 1900))
 ]
 
 try:

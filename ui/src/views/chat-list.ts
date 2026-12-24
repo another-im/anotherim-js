@@ -1334,11 +1334,11 @@ export class AimChatList extends LitElement {
                 align-items: center;
                 justify-content: center;
                 gap: 5px;
-                padding: 0 4px;
+                padding: 0 2px;
                 border: 0;
                 border-radius: var(--radius-control);
                 font: inherit;
-                font-size: 11.5px;
+                font-size: 10.5px;
                 font-weight: 600;
                 line-height: 1.15;
                 text-align: center;
@@ -1357,6 +1357,14 @@ export class AimChatList extends LitElement {
 
             .row-action svg {
                 flex: none;
+            }
+
+            /* One line under the glyph: a second one had no room in the row's height. */
+            .row-action > span {
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .row-pin {

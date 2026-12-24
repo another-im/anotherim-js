@@ -113,7 +113,7 @@
     const say = (kind, a, words, b, more = '') => {
         if (app && (!inside(a, app) || (b && !inside(b, app)))) return;
         const pa = path(a), pb = b ? path(b) : '';
-        for (const x of ALLOW) if ((!x.kind || x.kind === kind) && new RegExp(x.a).test(pa) && (!x.b || new RegExp(x.b).test(pb))) return;
+        for (const x of ALLOW) if ((!x.kind || x.kind === kind) && (!x.a || new RegExp(x.a).test(pa)) && (!x.b || new RegExp(x.b).test(pb))) return;
         const line = `${kind}: "${words.slice(0, 40)}" ${pa}${b ? ' | ' + pb : ''}${more ? ' (' + more + ')' : ''}`;
         if (!faults.includes(line)) faults.push(line);
     };
@@ -135,7 +135,7 @@
     // -- a control something covers (as a press would find it) -------------
     const top = (x, y) => { let e = document.elementFromPoint(x, y); while (e && e.shadowRoot) { const n = e.shadowRoot.elementFromPoint(x, y); if (!n || n === e) break; e = n; } return e; };
     // An open menu, popup, sheet or dialog is over the page, and so is its scrim: what lies under it is no fault.
-    const layer = (el) => { for (let e = el; e; e = up(e)) { const c = style(e); if ((c.position === 'fixed' || c.position === 'absolute') && e.tagName !== 'BUTTON') { const b = e.getBoundingClientRect(); if (/sheet|menu|dialog|scrim|pop|picker|\btip\b|panel|drawer|backdrop|veil|overlay|viewer/i.test(path(e).split(' > ').pop()) || (b.width >= W * 0.9 && b.height >= H * 0.6)) return e; } } return null; };
+    const layer = (el) => { for (let e = el; e; e = up(e)) { const c = style(e); if ((c.position === 'fixed' || c.position === 'absolute') && e.tagName !== 'BUTTON') { const b = e.getBoundingClientRect(); if (/sheet|menu|dialog|scrim|pop|picker|\btip\b|panel|drawer|backdrop|veil|overlay|viewer|thread-pane/i.test(path(e).split(' > ').pop()) || (b.width >= W * 0.9 && b.height >= H * 0.6)) return e; } } return null; };
     for (const el of controls) {
         if (style(el).pointerEvents === 'none' || el.disabled) continue;
         const r = el.getBoundingClientRect();

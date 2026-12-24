@@ -438,7 +438,6 @@
     "other": "Compare these {n} emoji with the other person's {network} app."
   },
   "Compromised": "",
-  "Compromised - key changed": "",
   "Compromised keys: {n}": "",
   "Computer": "",
   "Connect": "",
@@ -1084,6 +1083,7 @@
   "Keep on top": "",
   "Keep unverified": "",
   "Keep when empty": "",
+  "Key changed": "",
   "Key held by Windows Hello.": "",
   "Key in StrongBox, behind your screen lock or fingerprint.": "",
   "Key in StrongBox.": "",
@@ -2172,7 +2172,6 @@
   "Shown": "",
   "Shown in the server's list of rooms, for anyone to find.": "",
   "Shows": "",
-  "Shows a code for the other device to scan.": "",
   "Shows what the camera sees. Nothing is sent.": "",
   "Sign in": "",
   "Sign in as {jid}?": "",
