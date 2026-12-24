@@ -157,6 +157,7 @@ export class TauriTransport implements Transport {
             });
             return { removed, freed, left, pending };
         },
+        forget: (acc, paths, all) => this.#call<string[]>('account_files_forget', { acc, paths: [...paths], all }),
         outboxUsage: () => this.#call<number>('outbox_usage', {}),
         write: async (place, name, source) => {
             const path = await this.#call<string>('file_begin', { place, name });

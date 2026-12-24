@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "file_adopt",
     "outbox_trim",
     "outbox_usage",
+    "account_files_forget",
     "file_scratch",
     "file_take",
     "file_drop",

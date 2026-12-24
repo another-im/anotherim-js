@@ -262,6 +262,23 @@ object ChatShortcuts {
     }
   }
 
+  /** `acc` was logged out: its chats' shortcuts go, those the system keeps for a notice too, and their pictures. */
+  @Synchronized
+  fun forgetAccount(context: Context, acc: String) {
+    val of = PushNotices.noticeJid(acc) + "\u001f"
+    fun mine(id: String) = keyOf(id)?.startsWith(of) == true
+    last = last.filter { !mine(idOf(PushNotices.keyOf(it.acc, it.jid))) }
+    pictures.keys.removeAll { it.startsWith(of) }
+    live.keys.removeAll { mine(it) }
+    try {
+      val held = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED)
+      val ids = held.map { it.id }.filter { mine(it) }.distinct()
+      if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "a removed account's shortcuts could not be removed: $e")
+    }
+  }
+
   /** The person is back: the page's last list published again, where it is not up as it stands already. */
   @Synchronized
   fun reopen(context: Context) {

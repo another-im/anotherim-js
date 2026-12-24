@@ -155,7 +155,85 @@ export const CACHE = 'anotherim-attachments';
  * ciphertext entry from a plaintext one. What an earlier version left here
  * goes the same way when the policy is read with the switch off.
  */
-const PLAIN_CACHE = 'anotherim-attachments-plain';
+export const PLAIN_CACHE = 'anotherim-attachments-plain';
+
+/**
+ * An account's own cache of the two kinds, so that Log out takes all that
+ * was kept for it, and nothing of another's, by deleting one cache
+ * (account-files.ts). The bare name is what versions before 0.11 kept every
+ * account's files in: read still, written no more. Two accounts that drew
+ * the same file each keep it.
+ */
+export function cacheOf(kind: string, acc: string): string {
+    return acc ? `${kind}:${acc.toLowerCase()}` : kind;
+}
+
+/** Every cache of `kind` this origin has, the shared one of before with them. */
+async function cachesOf(kind: string): Promise<string[]> {
+    if (typeof caches.keys !== 'function') return [kind];
+    return (await caches.keys()).filter((n) => n === kind || n.startsWith(`${kind}:`));
+}
+
+/**
+ * `url` in the account's own cache, else in another's or the shared one of
+ * before: taken over into its own then, so it stays when that one goes.
+ */
+async function findCached(kind: string, acc: string, url: string): Promise<Response | null> {
+    const own = await caches.open(cacheOf(kind, acc));
+    const hit = await own.match(url);
+    if (hit) return hit;
+    for (const name of await cachesOf(kind)) {
+        if (name === cacheOf(kind, acc)) continue;
+        const theirs = await caches.open(name);
+        const other = await theirs.match(url);
+        if (!other) continue;
+        try {
+            await own.put(url, other);
+            return (await own.match(url)) ?? null;
+        } catch {
+            // No room for a copy of our own: read from theirs.
+            return (await theirs.match(url)) ?? null;
+        }
+    }
+    return null;
+}
+
+/** Drop everything the browser's caches keep of `acc`; whether it went. */
+export async function forgetAccountCache(acc: string): Promise<boolean> {
+    if (typeof caches === 'undefined') return true;
+    try {
+        for (const kind of [CACHE, PLAIN_CACHE]) await caches.delete(cacheOf(kind, acc));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Drop the attachment caches of every account (none is left, Start over); whether they went. */
+export async function forgetAllCaches(): Promise<boolean> {
+    if (typeof caches === 'undefined') return true;
+    try {
+        for (const kind of [CACHE, PLAIN_CACHE]) for (const name of await cachesOf(kind)) await caches.delete(name);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Drop `urls` (as messages quote them) from the shared cache of before 0.11, whose entries name no account; whether they went. */
+export async function forgetShared(urls: Iterable<string>): Promise<boolean> {
+    if (typeof caches === 'undefined') return true;
+    try {
+        for (const kind of [CACHE, PLAIN_CACHE]) {
+            if (!(await cachesOf(kind)).includes(kind)) continue;
+            const c = await caches.open(kind);
+            for (const url of urls) if (fetchable(url)) await c.delete(parseAesgcmUrl(url)?.url ?? url);
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 /**
  * Who hears of every answer the two caches keep, by its URL: a guest's
@@ -172,11 +250,12 @@ export function noteCached(url: string): void {
     cacheWatch?.(url);
 }
 
-/** Drop these URLs from both caches (a guest's files at Leave, or at the next start). */
+/** Drop these URLs from every cache (a guest's files at Leave, or at the next start). */
 export async function forgetCached(urls: Iterable<string>): Promise<void> {
     if (typeof caches === 'undefined') return;
     try {
-        const kept = [await caches.open(CACHE), await caches.open(PLAIN_CACHE)];
+        const kept: Cache[] = [];
+        for (const name of new Set([CACHE, PLAIN_CACHE, ...(await cachesOf(CACHE)), ...(await cachesOf(PLAIN_CACHE))])) kept.push(await caches.open(name));
         for (const url of urls) for (const c of kept) await c.delete(url);
     } catch {
         // No storage to delete from: nothing was kept.
@@ -378,7 +457,8 @@ export function loggable(url: string): string {
  * without being asked -- is a browser's own work.
  *
  * **What is cached is the ciphertext**, exactly as the server served it,
- * keyed by the `https://` URL. Decryption happens on every use and costs
+ * keyed by the `https://` URL, in a cache of the account's own
+ * (`cacheOf`). Decryption happens on every use and costs
  * nothing worth measuring. The alternative -- caching what was decrypted --
  * would leave OMEMO media in plaintext in the browser profile beside a store
  * that may be encrypted, which is the trade `file.tcl` refuses too ("never
@@ -917,8 +997,9 @@ export class Attachments {
         await this.#written(httpUrl, CACHE);
         if (this.#keepDecrypted) await this.#written(httpUrl, PLAIN_CACHE);
         try {
-            if (await (await caches.open(CACHE)).match(httpUrl)) return true;
-            return this.#keepDecrypted && !!(await (await caches.open(PLAIN_CACHE)).match(httpUrl));
+            const acc = this.#account();
+            if (await findCached(CACHE, acc, httpUrl)) return true;
+            return this.#keepDecrypted && !!(await findCached(PLAIN_CACHE, acc, httpUrl));
         } catch {
             return false;
         }
@@ -1231,12 +1312,13 @@ export class Attachments {
         if (seen && (seen.state === 'active' || seen.state === 'done')) return;
         this.#local.set(url, plain);
         this.#set(url, { state: 'active', loaded: 0, total: plain.size, src: '', width: 0, height: 0, error: '' });
+        const acc = this.#account();
         try {
             const secret = parseAesgcmUrl(url);
             const httpUrl = secret?.url ?? url;
             const bytes = sent instanceof ArrayBuffer ? sent : await sent.arrayBuffer();
-            await this.#store(httpUrl, bytes);
-            if (secret) await this.#keep(httpUrl, await plain.arrayBuffer());
+            await this.#store(acc, httpUrl, bytes);
+            if (secret) await this.#keep(acc, httpUrl, await plain.arrayBuffer());
             trace('media', 'adopt: our own upload', { url: loggable(url), bytes: plain.size });
             await this.#finish(url, plain, mime);
         } catch (err) {
@@ -1360,14 +1442,14 @@ export class Attachments {
         const secret = parseAesgcmUrl(url);
         const httpUrl = secret?.url ?? url;
         if (secret) {
-            const kept = await this.#cachedPlain(httpUrl);
+            const kept = await this.#cachedPlain(acc, httpUrl);
             if (kept) return kept;
         }
         const options: HttpOptions = { acc: acc || undefined };
-        const cached = await this.#cached(httpUrl);
+        const cached = await this.#cached(acc, httpUrl);
         const got = cached ? { bytes: cached, response: null, cached: true } : await this.#download(httpUrl, options);
         try {
-            return await this.#reveal(url, httpUrl, secret, got, () => this.#download(httpUrl, options));
+            return await this.#reveal(acc, url, httpUrl, secret, got, () => this.#download(httpUrl, options));
         } catch (err) {
             throw err instanceof MediaDecryptError ? new UndecryptableAttachment(this.#decryptFailure(url, err)) : err;
         }
@@ -1393,6 +1475,7 @@ export class Attachments {
      * (`#reportDecryptFailure`) and thrown as the `MediaDecryptError`.
      */
     async #reveal(
+        acc: string,
         url: string,
         httpUrl: string,
         secret: MediaSecret | null,
@@ -1401,26 +1484,26 @@ export class Attachments {
     ): Promise<ArrayBuffer> {
         // The cache is written behind the picture: it is not what the row waits for.
         if (!secret) {
-            if (!got.cached) this.#writeBehind(httpUrl, got.bytes);
+            if (!got.cached) this.#writeBehind(acc, httpUrl, got.bytes);
             return got.bytes;
         }
         try {
             const plain = await decryptMedia(got.bytes, secret);
             markMedia(url, 'decrypt-done');
-            if (!got.cached) this.#writeBehind(httpUrl, got.bytes);
-            if (this.#keepDecrypted) this.#writeBehind(httpUrl, plain, PLAIN_CACHE);
+            if (!got.cached) this.#writeBehind(acc, httpUrl, got.bytes);
+            if (this.#keepDecrypted) this.#writeBehind(acc, httpUrl, plain, PLAIN_CACHE);
             return plain;
         } catch (err) {
             if (!(err instanceof MediaDecryptError)) throw err;
             this.#reportDecryptFailure(url, httpUrl, secret, got, err);
             if (!got.cached) throw err;
-            await this.#uncache(httpUrl);
+            await this.#uncache(acc, httpUrl);
         }
         const again = await refetch();
         try {
             const plain = await decryptMedia(again.bytes, secret);
-            await this.#store(httpUrl, again.bytes);
-            await this.#keep(httpUrl, plain);
+            await this.#store(acc, httpUrl, again.bytes);
+            await this.#keep(acc, httpUrl, plain);
             return plain;
         } catch (err) {
             if (err instanceof MediaDecryptError) this.#reportDecryptFailure(url, httpUrl, secret, again, err);
@@ -1493,11 +1576,28 @@ export class Attachments {
         const httpUrl = parseAesgcmUrl(url)?.url ?? url;
         if (typeof caches === 'undefined') return;
         try {
-            await (await caches.open(CACHE)).delete(httpUrl);
-            await (await caches.open(PLAIN_CACHE)).delete(httpUrl);
+            for (const kind of [CACHE, PLAIN_CACHE]) {
+                await (await caches.open(cacheOf(kind, acc))).delete(httpUrl);
+                // Else the copy of before would be taken over again (`findCached`).
+                await (await caches.open(kind)).delete(httpUrl);
+            }
         } catch {
             // No storage to delete from; nothing was kept.
         }
+    }
+
+    /** The accounts logged out this run: an answer still on its way keeps nothing of theirs. */
+    #left = new Set<string>();
+
+    /**
+     * `acc` was logged out (account-files.ts): nothing more is kept for it,
+     * and what the media cache holds of pictures not on screen, anybody's,
+     * goes. Added again (`back`), it is an account like any other.
+     */
+    forgetAccount(acc: string, back = false): void {
+        if (back) return void this.#left.delete(acc);
+        this.#left.add(acc);
+        this.#cache.deleteWhere((key) => !this.#cache.pinned(key));
     }
 
     /**
@@ -1647,7 +1747,7 @@ export class Attachments {
         if (!this.#onDisk.has(url) && fetchable(url)) {
             const secret = parseAesgcmUrl(url);
             const httpUrl = secret?.url ?? url;
-            const hit = secret ? (this.#keepDecrypted ? await this.#cachedResponse(httpUrl, PLAIN_CACHE) : null) : await this.#cachedResponse(httpUrl);
+            const hit = secret ? (this.#keepDecrypted ? await this.#cachedResponse(acc, httpUrl, PLAIN_CACHE) : null) : await this.#cachedResponse(acc, httpUrl);
             if (hit?.body) return writeFile(files, 'xfer', name, hit.body);
         }
         if (!isDirectUrl(url) && !this.#onDisk.has(url)) await this.#api.fileDownload(acc, url);
@@ -1759,11 +1859,11 @@ export class Attachments {
             },
         };
         try {
-            const bytes = await this.#cached(httpUrl);
+            const bytes = await this.#cached(acc, httpUrl);
             markMedia(url, 'cache-read', bytes ? { via: 'cache', bytes: bytes.byteLength } : {});
             // The plaintext kept by the reader's choice stands in for both
             // the ciphertext and the decryption.
-            const kept = secret && !bytes ? await this.#cachedPlain(httpUrl) : null;
+            const kept = secret && !bytes ? await this.#cachedPlain(acc, httpUrl) : null;
             trace('media', bytes || kept ? 'fetch: cache hit' : 'fetch: cache miss', {
                 url: httpUrl,
                 encrypted: secret !== null,
@@ -1780,7 +1880,7 @@ export class Attachments {
                     markMedia(url, 'download-done', { bytes: got.bytes.byteLength });
                     trace('media', 'fetch: got bytes', { url: httpUrl, bytes: got.bytes.byteLength });
                 }
-                plain = await this.#reveal(url, httpUrl, secret, got, () => this.#download(httpUrl, options));
+                plain = await this.#reveal(acc, url, httpUrl, secret, got, () => this.#download(httpUrl, options));
                 if (secret) trace('media', 'fetch: decrypted', { url: httpUrl, bytes: plain.byteLength });
             }
             if (sticker) await this.#checkSticker(plain, sticker);
@@ -1935,11 +2035,11 @@ export class Attachments {
 
     // -- the browser's cache, when it has one ---------------------------
 
-    async #cached(url: string, cache = CACHE): Promise<ArrayBuffer | null> {
+    async #cached(acc: string, url: string, cache = CACHE): Promise<ArrayBuffer | null> {
         if (typeof caches === 'undefined') return null;
         await this.#written(url, cache);
         try {
-            const hit = await (await caches.open(cache)).match(url);
+            const hit = await findCached(cache, acc, url);
             return hit ? await hit.arrayBuffer() : null;
         } catch {
             // A private window, or site data blocked. Fetching still works.
@@ -1948,22 +2048,23 @@ export class Attachments {
     }
 
     /** The browser's cached answer for `url`, unread; null when there is none. */
-    async #cachedResponse(url: string, cache = CACHE): Promise<Response | null> {
+    async #cachedResponse(acc: string, url: string, cache = CACHE): Promise<Response | null> {
         if (typeof caches === 'undefined') return null;
         await this.#written(url, cache);
         try {
-            return (await (await caches.open(cache)).match(url)) ?? null;
+            return await findCached(cache, acc, url);
         } catch {
             return null;
         }
     }
 
-    async #store(url: string, bytes: ArrayBuffer, cache = CACHE): Promise<void> {
-        if (typeof caches === 'undefined') return;
+    async #store(acc: string, url: string, bytes: ArrayBuffer, cache = CACHE): Promise<void> {
+        // An answer that came after the account was logged out is not kept.
+        if (typeof caches === 'undefined' || this.#left.has(acc)) return;
         const key = `${cache}\n${url}`;
         const put = (async () => {
             try {
-                await (await caches.open(cache)).put(url, new Response(bytes));
+                await (await caches.open(cacheOf(cache, acc))).put(url, new Response(bytes));
                 noteCached(url);
             } catch {
                 // Out of quota, or no storage at all. Not worth failing a transfer
@@ -1996,14 +2097,15 @@ export class Attachments {
      * (tens of ms each, behind one another, for a chat of photos) goes on
      * while the bytes are decoded and drawn.
      */
-    #writeBehind(url: string, bytes: ArrayBuffer, cache = CACHE): void {
-        void this.#store(url, bytes, cache);
+    #writeBehind(acc: string, url: string, bytes: ArrayBuffer, cache = CACHE): void {
+        void this.#store(acc, url, bytes, cache);
     }
 
     /** Drop a cached ciphertext that turned out not to be the file. */
-    async #uncache(url: string): Promise<void> {
+    async #uncache(acc: string, url: string): Promise<void> {
         if (typeof caches === 'undefined') return;
         try {
+            await (await caches.open(cacheOf(CACHE, acc))).delete(url);
             await (await caches.open(CACHE)).delete(url);
         } catch {
             // No storage to delete from.
@@ -2011,20 +2113,20 @@ export class Attachments {
     }
 
     /** The kept plaintext of an encrypted share, only while keep-decrypted is on. */
-    async #cachedPlain(url: string): Promise<ArrayBuffer | null> {
-        return this.#keepDecrypted ? this.#cached(url, PLAIN_CACHE) : null;
+    async #cachedPlain(acc: string, url: string): Promise<ArrayBuffer | null> {
+        return this.#keepDecrypted ? this.#cached(acc, url, PLAIN_CACHE) : null;
     }
 
     /** Keep the plaintext of an encrypted share, only while keep-decrypted is on. */
-    async #keep(url: string, plain: ArrayBuffer): Promise<void> {
-        if (this.#keepDecrypted) await this.#store(url, plain, PLAIN_CACHE);
+    async #keep(acc: string, url: string, plain: ArrayBuffer): Promise<void> {
+        if (this.#keepDecrypted) await this.#store(acc, url, plain, PLAIN_CACHE);
     }
 
     /** Keep-decrypted turned off: what was kept goes, all of it, at once. */
     async #dropPlain(): Promise<void> {
         if (typeof caches === 'undefined') return;
         try {
-            await caches.delete(PLAIN_CACHE);
+            for (const name of await cachesOf(PLAIN_CACHE)) await caches.delete(name);
         } catch {
             // Nothing there to drop.
         }

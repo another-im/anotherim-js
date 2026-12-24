@@ -389,6 +389,33 @@ pub fn outbox_usage(app: AppHandle) -> Result<u64, String> {
     crate::outbox::usage(&outbox_dir(&app)?)
 }
 
+/// What the shell keeps readable of `acc`, logged out (account_files.rs):
+/// its notices' pictures, and of `paths` (its messages' files that no other
+/// account names, ui/src/state/account-files.ts) the ones in the outbox or
+/// among the backend's downloads; `all`: every account's. Those that could
+/// not go yet, `acc` itself for its pictures. Off the main thread: a sent
+/// album is many files.
+#[tauri::command(async)]
+pub fn account_files_forget(app: AppHandle, acc: String, paths: Vec<String>, all: bool) -> Result<Vec<String>, String> {
+    let mut folders = vec![outbox_dir(&app)?];
+    folders.extend(backend_data_dir(&app).map(|d| d.join("attachments")));
+    let mut left = crate::account_files::forget(&folders, &paths, all);
+    let pictures = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(crate::notify_icon::DIR);
+    if !crate::account_files::forget_pictures(&pictures, &crate::notify::account_dir(&acc), all) {
+        left.push(acc);
+    }
+    Ok(left)
+}
+
+/// The backend's data directory, where it keeps what it downloaded
+/// (`attachments`): app.rs `store_dirs` on Android, else profile.rs's.
+fn backend_data_dir(app: &AppHandle) -> Option<PathBuf> {
+    if cfg!(target_os = "android") {
+        return app.path().app_data_dir().ok().map(|d| d.join(crate::args::PRODUCT_SEGMENT).join("data"));
+    }
+    crate::profile::data_dir()
+}
+
 /// A path the backend may write `name` to, for `file_take` later: never one
 /// an earlier call was given (`open.rs`'s `scratch_path`), since two
 /// downloads in flight once shared one and each took back a mix of both.

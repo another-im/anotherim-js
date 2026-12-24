@@ -1442,6 +1442,11 @@ export class Store {
         this.#attachments.useTrustTest(fn);
     }
 
+    /** Whether attachments are kept for `acc` in the page's caches: not once it was logged out (account-files.ts). */
+    keepFilesOf(acc: string, on: boolean): void {
+        this.#attachments.forgetAccount(acc, on);
+    }
+
     /**
      * The open chat's pictures that waited for a tap, judged again: someone
      * just went on the "Always download from" list (`trusted-senders.ts`).
@@ -2159,7 +2164,7 @@ export class Store {
         if (!files || !this.backend.hostUploads) return null;
         const android = androidFiles();
         if (android) {
-            const paths = byPath(android);
+            const paths = byPath(android, this.#state.activeAccount);
             return paths ? { files, android: paths } : null;
         }
         return files.saveFrom ? { files, android: null } : null;
@@ -2182,10 +2187,11 @@ export class Store {
     async shareAttachment(url: string, name: string, mime = ''): Promise<void> {
         const android = androidFiles();
         if (!android) throw new Error('no share sheet here');
+        const acc = this.#state.activeAccount;
         const out = this.#handOutByPath()?.android;
         const path = out ? await this.#attachments.toFile(url, name) : null;
         if (out && path !== null) return out.share(path, name, mime, t('Share'));
-        await shareBytes(android, name, mime, await this.#attachments.bytes(url), t('Share'));
+        await shareBytes(android, name, mime, await this.#attachments.bytes(url), t('Share'), acc);
     }
 
     /**
@@ -2196,10 +2202,11 @@ export class Store {
     async openAttachmentOnDevice(url: string, name: string, mime = ''): Promise<void> {
         const android = androidFiles();
         if (!android) throw new Error('no viewer here');
+        const acc = this.#state.activeAccount;
         const out = this.#handOutByPath()?.android;
         const path = out ? await this.#attachments.toFile(url, name) : null;
         if (out && path !== null) return out.open(path, name, mime, t('Open with'));
-        await openBytes(android, name, mime, await this.#attachments.bytes(url), t('Open with'));
+        await openBytes(android, name, mime, await this.#attachments.bytes(url), t('Open with'), acc);
     }
 
     /**

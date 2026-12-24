@@ -188,7 +188,7 @@ pub async fn notify_show(
         if let (Some(ids), Ok(mut live)) = (&ids, app.state::<Notices>().live.lock()) {
             live.told(&crate::push_notice::norm_key(&key), ids);
         }
-        let image = icon.as_deref().and_then(|url| icon_file(&app, url));
+        let image = icon.as_deref().and_then(|url| icon_file(&app, url, key.split_once('\u{1f}').map_or("", |(acc, _)| acc)));
         // A Mac notice that carried its own sound: none of the page's.
         #[cfg(target_os = "macos")]
         if crate::notify_mac::active() {
@@ -251,14 +251,27 @@ fn flash_for(app: &AppHandle, silent: bool) {
     }
 }
 
-/// The picture of a `data:` URL as a file in the app's cache, written once
-/// per picture; None when it is not a picture or cannot be written (the
+/// The folder under notify_icon.rs's DIR that holds the pictures of `acc`'s
+/// notices, "" for no account: a name of its own that is a folder's
+/// whatever the address, so they go with it (account_files.rs).
+pub(crate) fn account_dir(acc: &str) -> String {
+    if acc.is_empty() {
+        return String::new();
+    }
+    let digest: [u8; 32] = <sha2::Sha256 as sha2::Digest>::digest(acc.to_lowercase().as_bytes()).into();
+    digest[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The picture of a `data:` URL as a file in the app's cache, in `acc`'s
+/// folder ([`account_dir`]), written once per picture; None when it is not a picture or cannot be written (the
 /// notice then goes up without one). Writing a new one prunes the pictures
 /// no notice has used for a month (notify_icon.rs).
-pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
+pub(crate) fn icon_file(app: &AppHandle, url: &str, acc: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
-    let dir = app.path().app_cache_dir().ok()?.join(crate::notify_icon::DIR);
+    let root = app.path().app_cache_dir().ok()?.join(crate::notify_icon::DIR);
+    let own = account_dir(acc);
+    let dir = if own.is_empty() { root.clone() } else { root.join(own) };
     // Named by the bytes the page sent, so a WebP's PNG is made once (D-6).
     let digest: [u8; 32] = <sha2::Sha256 as sha2::Digest>::digest(&bytes).into();
     let path = dir.join(crate::notify_icon::file_name(&digest, crate::notify_icon::stored_ext(ext)));
@@ -268,6 +281,8 @@ pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
         let bytes = if ext == "webp" { webp_as_png(&bytes)? } else { bytes };
         // The user's alone, as the shell's other copies (private_files.rs, N3-3).
         crate::private_files::dir(&dir).ok()?;
+        // The ones in no account's folder too: a call's, an older build's.
+        crate::notify_icon::prune(&root, crate::notify_icon::MAX_AGE, std::time::SystemTime::now());
         crate::notify_icon::prune(&dir, crate::notify_icon::MAX_AGE, std::time::SystemTime::now());
         if let Err(e) = crate::private_files::write_new(&path, &bytes) {
             // Another notice wrote the same picture meanwhile: it is there.

@@ -7,6 +7,7 @@ import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import { startMark } from '../startup-trace.js';
 import type { RoomMirror } from './room-mirror.js';
+import { accountFiles } from './account-files.js';
 import { forgetLocal } from './local-keys.js';
 import { forgetGifs } from './gif-shelf.js';
 import { forgetShelfCache } from './synced-shelf.js';
@@ -1018,6 +1019,8 @@ export class StorageControl extends Observable {
             // Open web apps close first, so that their storage goes with every app's (forgetAll).
             this.#store.peekFeature<{ closeAll(): void }>('webapps')?.closeAll();
             void import('./webxdc.js').then(({ webxdc }) => webxdc(this.#store).forgetAll());
+            // And every account's files outside the store (state/account-files.ts).
+            void accountFiles(this.#store).forgetAll();
             this.#slots = null;
             this.#info = null;
             this.#mainFailure = '';
