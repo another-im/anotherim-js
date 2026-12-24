@@ -183,7 +183,7 @@ Measured on 2026-12-18 for v0.10.3 (libtacky b680b67f, v1.4.2); Android's covera
 | Types and catalogues | `make check` | -- | -- | 2026-12-18: passed, 3,279 strings in all five languages |
 | Shell, plain-std modules | `make test-shell` | 66 | 574 | 2026-12-18: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
-| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 74 | 917 | 2026-12-18: all passed (free 913, gms 917) |
+| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 85 | 1062 | 2026-12-24: all passed (one build, one suite) |
 | wasm worker under node | `make test-worker` | 5 | -- | 2026-12-18: all passed |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 27,567 checks | 2026-12-18: all passed but one under load (passed alone 3x) |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | 2026-12-18: passed |
