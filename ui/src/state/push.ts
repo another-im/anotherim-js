@@ -257,6 +257,12 @@ export interface ShellPush {
     /** The distributor's name as the system labels it, '' where unknown. */
     distributor?(): string;
     /**
+     * A registration made the other way never delivered: Android moved from
+     * a chat app's distributor, whose endpoint only answered 404 (pushStatus
+     * `fallback: moved`). Such a one is no push to keep "on" for.
+     */
+    dead?(): boolean;
+    /**
      * The shell withdraws a chat's notice on a read push (mod_apush's
      * summary of `kind: "read"`, docs/push.md "Read elsewhere"), so its
      * registrations ask for them (`apushRead`). Android only: a desktop or
@@ -586,6 +592,11 @@ export class Push {
         return p;
     }
 
+    /** Whether a registration kept for `node` can be counted on while the way is `fcm` or not: not one made the other way that never delivered (ShellPush `dead`). */
+    #delivers(node: string, fcm: boolean): boolean {
+        return fcmNode(node) === fcm || !this.#env.shell?.dead?.();
+    }
+
     async #register(acc: string): Promise<void> {
         const epoch = this.#epoch.get(acc) ?? 0;
         const forgotten = () => (this.#epoch.get(acc) ?? 0) !== epoch;
@@ -612,7 +623,7 @@ export class Push {
             // and on forgets the record's service.
             if (!service) {
                 const own = await this.#env.keystore.get(acc).catch(() => undefined);
-                if (own?.node && own.service && !own.public && own.service !== PUBLIC_SERVICE) {
+                if (own?.node && own.service && !own.public && own.service !== PUBLIC_SERVICE && this.#delivers(own.node, fcm)) {
                     console.warn(`anotherim: push: ${own.service} not found for ${acc}; the registration made there stands`);
                     say('on', '', own.service, false);
                     this.#retryLater(acc, epoch);
@@ -655,7 +666,7 @@ export class Push {
                   ? { key: kept.vapid ?? '', module: kept.module ?? '' }
                   : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
-            if (rec.node && rec.service && !rec.stale) prior = { service: rec.service, public: !!rec.public };
+            if (rec.node && rec.service && !rec.stale && this.#delivers(rec.node, fcm)) prior = { service: rec.service, public: !!rec.public };
             let endpoint: string;
             let p256dh: string;
             let auth: string;
@@ -802,7 +813,7 @@ export class Push {
         // its module and service are not this node's, so it stands until the
         // unlock's full registration.
         if (!node || node === rec.node || !rec.module || fcmNode(rec.node) !== fcm) {
-            if ((this.#epoch.get(acc) ?? 0) === epoch) this.#account(acc, 'on', '', rec.service, rec.public);
+            if ((this.#epoch.get(acc) ?? 0) === epoch && this.#delivers(rec.node, fcm)) this.#account(acc, 'on', '', rec.service, rec.public);
             return;
         }
         if (rec.public) {
@@ -1242,6 +1253,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
         token?: string;
         envelope_key?: string;
         distributor_label?: string;
+        fallback?: string;
         /** When the distributor last sent the endpoint (ms since the epoch), 0 never. */
         endpoint_at?: number;
         error?: string;
@@ -1353,6 +1365,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             registered: (r) => shell.pushRegistered?.(JSON.stringify(r)),
             via: () => status().via ?? '',
             distributor: () => status().distributor_label ?? '',
+            dead: () => status().fallback === 'moved',
             current: async () => {
                 const s = status();
                 return { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key, token: s.token };

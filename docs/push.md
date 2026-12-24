@@ -598,8 +598,8 @@ without it, the app is the same and offers no Google push.
   |---|---|
   | Google push in use | Google push |
   | a distributor such as ntfy in use | that one, as the reader's pick |
-  | gms, a chat app's distributor in use | Google push, and Settings says so (`fallback: "moved"`) |
-  | free, a chat app's distributor in use | no push; staying connected if they had said yes, else asked |
+  | gms, a chat app's distributor picked (it delivered nothing) | Google push, and Settings says so (`fallback: "moved"`) |
+  | free, a chat app's distributor picked (it delivered nothing) | no push; staying connected if they had said yes, else asked |
   | free, no distributor | no push; staying connected as it was |
   | gms, nothing chosen | Google push, the default; only offered where they stay connected instead |
   | push turned off | off |
@@ -607,9 +607,11 @@ without it, the app is the same and offers no Google push.
   To whoever had the free apk Google push is only offered: their "Use push"
   is off, and turning it on takes it. Which apk it was is not recorded, but
   Firebase started with every process of the gms one and left its files.
-  The chat app's registration stands until something is in its place: until
-  every account is registered through Google push, or until staying
-  connected is answered (pushStatus `left`, `Delivery`). Killed halfway the
+  A chat app's distributor never delivered (its endpoint only answered
+  404), so its registration is not counted as push: an account that cannot
+  register through Google push is not "on" for it (`ShellPush.dead`). It is
+  withdrawn once every account is registered through Google push, or once
+  staying connected is answered (pushStatus `left`, `Delivery`). Killed halfway the
   migration runs again and ends the same.
 - **The registration** is the same `push set_target`, with Firebase's
   token as the node, `apushCalls: also`, the shell's X25519 key
