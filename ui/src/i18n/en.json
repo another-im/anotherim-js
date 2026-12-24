@@ -1220,6 +1220,7 @@
   },
   "Leave {room} and all its channels?": "",
   "Leave {room} and drop it from your bookmarks?": "",
+  "Leave {room}? Only a new invite brings you back.": "",
   "Leave, keep following": "",
   "Left out": "",
   "Left out wins, then added, then the rules above.": "",
@@ -1976,6 +1977,7 @@
   "Remove unused keys…": "",
   "Remove {jid} from your contacts?": "",
   "Remove {name}": "",
+  "Remove {name} from the group? Everyone in it is told.": "",
   "Remove {n} contact from your contacts?": {
     "one": "Remove {n} contact from your contacts?",
     "other": "Remove {n} contacts from your contacts?"

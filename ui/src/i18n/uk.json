@@ -4075,5 +4075,7 @@
     "other": "{n} вашого ключа до перегляду"
   },
   "In the invite: {key}": "У запрошенні: {key}",
-  "Known so far: {key}": "Відомий досі: {key}"
+  "Known so far: {key}": "Відомий досі: {key}",
+  "Leave {room}? Only a new invite brings you back.": "Покинути {room}? Повернутися можна лише за новим запрошенням.",
+  "Remove {name} from the group? Everyone in it is told.": "Вилучити {name} з групи? Про це дізнаються всі учасники."
 }

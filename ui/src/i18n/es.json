@@ -3947,5 +3947,7 @@
     "other": "{n} claves tuyas por revisar"
   },
   "In the invite: {key}": "En la invitación: {key}",
-  "Known so far: {key}": "Conocida hasta ahora: {key}"
+  "Known so far: {key}": "Conocida hasta ahora: {key}",
+  "Leave {room}? Only a new invite brings you back.": "¿Salir de {room}? Solo una invitación nueva te trae de vuelta.",
+  "Remove {name} from the group? Everyone in it is told.": "¿Quitar a {name} del grupo? Lo sabrán todos sus miembros."
 }

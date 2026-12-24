@@ -633,6 +633,11 @@ describe('groups', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.tile.more')!.click();
         const items = store.ui.state.menu!.items;
         expect(items.map((i) => i.label)).toEqual(['Invite…', expect.any(String), 'Leave room']);
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValue(true);
+        items.at(-1)!.run();
+        await settle();
+        expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Leave room', danger: true });
+        expect(transport.calls('chatmail', 'remove_member')).toEqual([]);
         items.at(-1)!.run();
         await until(() => transport.calls('chatmail', 'remove_member').length);
         expect(transport.calls('chatmail', 'remove_member')).toEqual([{ acc: ANN, room: MAIL_GROUP, jid: ANN }]);
