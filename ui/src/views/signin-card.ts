@@ -1511,7 +1511,9 @@ export class AimSignInCard extends LitElement {
                       <aim-data-form
                           .form=${this.#formFor(reg)}
                           .media=${reg.media}
-                          .problems=${reg.nameRefused ? { username: t('The server did not accept this name. Try another.') } : {}}
+                          .problems=${reg.nameRefused
+                              ? { username: reg.nameRefused === 'forbidden' ? t('This name is reserved or not allowed. Try another.') : t('The server did not accept this name. Try another.') }
+                              : {}}
                           ?busy=${busy}
                           bare
                           @answers-change=${(e: CustomEvent<{ complete: boolean }>) => {

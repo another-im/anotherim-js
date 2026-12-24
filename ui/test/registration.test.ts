@@ -141,7 +141,8 @@ describe('Registration', () => {
             transport.event('register', 'Error', { token: reg.token, message });
             return reg.nameRefused;
         };
-        for (const m of ['not-allowed', 'forbidden', 'not-acceptable', 'jid-malformed', 'Access denied by service policy', 'Not allowed', 'Malformed username']) expect(said(m), m).toBe(true);
+        for (const m of ['not-allowed', 'not-acceptable', 'jid-malformed', 'Not allowed', 'Malformed username']) expect(said(m), m).toBe('refused');
+        for (const m of ['forbidden', 'Access denied by service policy']) expect(said(m), m).toBe('forbidden');
         for (const m of [
             'conflict',
             'User already exists',
@@ -151,10 +152,10 @@ describe('Registration', () => {
             'The password is too weak',
             'Names here have at least five letters',
         ])
-            expect(said(m), m).toBe(false);
+            expect(said(m), m).toBe('');
         // Before any answers went, it is not the name.
         reg.start('other.example');
-        expect(said('Access denied by service policy')).toBe(false);
+        expect(said('Access denied by service policy')).toBe('');
     });
 
     it('after a refused submit, sends the answers with a fresh form, never the spent one', async () => {

@@ -577,12 +577,20 @@ describe('<aim-signin-card>: the Create account button', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             await form.updateComplete;
-            expect(form.shadowRoot!.querySelector('.problem')?.textContent).toBe('The server did not accept this name. Try another.');
+            expect(form.shadowRoot!.querySelector('.problem')?.textContent).toBe('This name is reserved or not allowed. Try another.');
         }, WAIT);
         const box = form.shadowRoot!.querySelector(`#${FIELD_ID('username')}`)!;
         expect(box.getAttribute('aria-invalid')).toBe('true');
         expect(form.shadowRoot!.querySelectorAll('.problem')).toHaveLength(1);
         expect(root(el).querySelector('.register-error')).toBeNull();
+        // Another name, nothing else typed again: it goes by itself with a fresh form.
+        await fill('username', 'abcdef');
+        const first = form.form;
+        root(el).querySelector<HTMLButtonElement>('.register-go')!.click();
+        const again = await formIn(el, first);
+        await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2), WAIT);
+        expect(submit.mock.calls[1]![1]).toMatchObject({ username: 'abcdef', password: 'secret' });
+        expect(again.shadowRoot!.querySelector('.problem')).toBeNull();
         await backend.stop();
     });
 

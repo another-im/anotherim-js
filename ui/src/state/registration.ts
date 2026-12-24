@@ -14,7 +14,9 @@ export type RegistrationState = 'idle' | 'connecting' | 'ready' | 'submitting' |
  * A name taken, a captcha and a limit have words of their own.
  * libtacky's `<Error>` tells the text alone, never the condition beside it.
  */
-const NAME_REFUSED = /^(?:not-allowed|not-acceptable|forbidden|jid-malformed|policy-violation|not allowed|access denied by service policy|malformed username)\.?$/i;
+const NAME_REFUSED = /^(?:not-allowed|not-acceptable|jid-malformed|policy-violation|not allowed|malformed username)\.?$/i;
+/** The same for `forbidden`, which a server's rule on names answers: reserved, or not one it gives out. */
+const NAME_FORBIDDEN = /^(?:forbidden|access denied by service policy)\.?$/i;
 
 let tokenSeq = 0;
 
@@ -121,8 +123,10 @@ export class Registration extends Observable {
     }
 
     /** The answers were refused for what can only be the name in them: said at its field, the server's words adding nothing. */
-    get nameRefused(): boolean {
-        return this.#state === 'failed' && !!this.#form?.fields.some((f) => fieldVar(f) === 'username') && NAME_REFUSED.test(this.#error.trim());
+    get nameRefused(): '' | 'forbidden' | 'refused' {
+        if (this.#state !== 'failed' || !this.#form?.fields.some((f) => fieldVar(f) === 'username')) return '';
+        const said = this.#error.trim();
+        return NAME_FORBIDDEN.test(said) ? 'forbidden' : NAME_REFUSED.test(said) ? 'refused' : '';
     }
 
     get host(): string {
