@@ -87,6 +87,9 @@ export class AimOpenpgpOwn extends LitElement {
     @state() private code = '';
     @state() private error = '';
     @state() private busy = false;
+    /** libtacky refused to make a key since another device has one: `ox status` may still say none (the server lists no key here yet). */
+    @state() private away = false;
+
     @state() private rev = 0;
 
     #off: (() => void) | undefined;
@@ -143,16 +146,17 @@ export class AimOpenpgpOwn extends LitElement {
         const s = openPgp(store).status(acc);
         if (this.code) return this.#code();
         const here = s?.state === 'ready' || s?.state === 'unpublished';
+        const elsewhere = !here && (s?.state === 'elsewhere' || this.away);
         return html`${s
                 ? here
                     ? html`<aim-trust-list class="pgp" .store=${store} .acc=${acc} .jid=${acc} .list=${sealedKeys(store, acc, acc)} own headed .ownControls=${false}></aim-trust-list>`
-                    : html`<p class="what no-key">${s.state === 'elsewhere' ? t('Your OpenPGP key is on another device.') : t('No OpenPGP key yet.')}</p>`
+                    : html`<p class="what no-key">${elsewhere ? t('Your OpenPGP key is on another device.') : t('No OpenPGP key yet.')}</p>`
                 : nothing}
             ${this.error ? noteRow(this.error, { cls: 'pgp-error', error: true }) : nothing}
             <div class="buttons">
                 ${here
                     ? html`<button type="button" class="btn btn--quiet backup" ?disabled=${this.busy} @click=${() => void this.#askNewCode()}>${t('Backup code…')}</button>`
-                    : s?.state === 'elsewhere'
+                    : elsewhere
                       ? html`<button type="button" class="btn btn--quiet fresh" ?disabled=${this.busy} @click=${() => void this.#fresh()}>${t('Make a new key…')}</button>
                             <button type="button" class="btn enter-code" ?disabled=${this.busy} @click=${() => void this.#restore()}>${t('Enter the backup code…')}</button>`
                       : s && !this.busy
@@ -200,6 +204,7 @@ export class AimOpenpgpOwn extends LitElement {
         } finally {
             this.busy = false;
         }
+        this.away = elsewhere;
         if (elsewhere && this.isConnected) void this.#restore();
     }
 

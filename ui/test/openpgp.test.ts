@@ -244,6 +244,22 @@ describe('the switch and the key, in our own keys window', () => {
         expect(q('.pgp-error')).toBeNull();
     });
 
+    it('told only as a key is to be made that another device has one, it keeps asking for the code: no "Make a key"', async () => {
+        const { store, q } = await own();
+        // libtacky's status says none: the server lists no key to this device yet.
+        vi.spyOn(store.api.wire.ox, 'status').mockResolvedValue({ fpr: '', state: 'none', backup: false } as never);
+        vi.spyOn(store.api.wire.ox, 'ensure').mockRejectedValue(new BackendError('ox', 'ensure', "the account's OpenPGP key is on another device: restore it with its backup code", 'OX KEY_ELSEWHERE'));
+        vi.spyOn(store.api.wire.ox, 'restore').mockRejectedValueOnce(new BackendError('ox', 'restore', 'x', 'OX BAD_CODE'));
+        const ask = vi.spyOn(store.ui, 'prompt').mockResolvedValueOnce('AAAA').mockResolvedValue(null);
+        q('.openpgp-enabled')!.click();
+        await until(() => q('.pgp-error'));
+        expect(q('.pgp-error')!.textContent).toContain('Wrong code');
+        expect(q('.make-key')).toBeNull();
+        expect(q('.no-key')!.textContent).toBe('Your OpenPGP key is on another device.');
+        q('.enter-code')!.click();
+        await until(() => ask.mock.calls.length === 2);
+    });
+
     it('with the code lost another key is made only once the user has said so', async () => {
         const { store, transport, q } = await own(({ backend }) => backend.notify('mock', 'pgpElsewhere', {}));
         vi.spyOn(store.ui, 'prompt').mockResolvedValue(null);
