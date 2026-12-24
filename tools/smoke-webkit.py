@@ -11030,7 +11030,10 @@ def network_badge_screens(theme, width=1100):
         (f'network badge list {theme}{phone}', width, 720, [
             f"anotherim.store.settings.set('status_dots', '1')",
             # The mock's rows carry no presence: Mari online, her row wears the badge and the online dot.
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            # Through the store, as tacky says it: a dot set on the list's rows alone
+            # went with the next list the shell handed down (Lena's request
+            # landing late on a loaded machine).
+            f"anotherim.backend.notify('mock', 'presence', {{ jid: '{TG_PEER}', show: 'available' }})",
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
@@ -11039,7 +11042,7 @@ def network_badge_screens(theme, width=1100):
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === 'pavel@another.im' ? {{ ...c, presence: 'available' }} : c); }})()",
+            "anotherim.backend.notify('mock', 'presence', { jid: 'pavel@another.im', show: 'available' })",
             # The ring (corner-mark.ts, design v3's kit): the surface's own colour cut round the mark, 1 to 1.5px, the same on both.
             ('one thin ring of the surface\'s colour round the dot and the badge, the same on both',
              f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const sh = els.map((e) => getComputedStyle(e).boxShadow); const m = sh.map((x) => /(rgba?\\([^)]*\\)) 0px 0px 0px ([\\d.]+)px$/.exec(x.trim())); const p = document.createElement('span'); p.style.color = 'var(--surface)'; f.appendChild(p); const surface = getComputedStyle(p).color; p.remove(); return m.every((x) => !!x && +x[2] >= 1 && +x[2] <= 1.5) && sh[0] === sh[1] && m[0][1] === surface; }})()"),
@@ -11086,7 +11089,7 @@ def network_badge_screens(theme, width=1100):
             "",
             f"{PREFS}.querySelector('.network-badges').click()",
             ('badges off: the list wears no badge', f"anotherim.store.settings.get('network_badges') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a))"),
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            f"anotherim.backend.notify('mock', 'presence', {{ jid: '{TG_PEER}', show: 'available' }})",
             ('the dots kept', f"!!{LIST}.querySelector('.face .dot')"),
             f"{PREFS}.querySelector('.network-badges').click()",
             f"{PREFS}.querySelector('.status-dots').click()",

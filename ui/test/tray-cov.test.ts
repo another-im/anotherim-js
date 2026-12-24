@@ -93,24 +93,22 @@ describe('the tray’s count when things change under it', () => {
         expect(tray.total).toBe(2);
     });
 
-    it('a list answered after its account was removed is not counted', async () => {
+    it("counts the store's rows, reading no list of its own, and leaves a removed account's out", async () => {
         const { transport, store, begun } = await opened([A, B]);
-        answerList(transport, A, []);
-        answerList(transport, B, []);
+        answerList(transport, A, [chatRow({ jid: 'pavel@another.im', unread: 1 })]);
+        answerList(transport, B, [chatRow({ jid: 'reed@example.net', unread: 4 })]);
         await finish(transport, begun);
         transport.sent = [];
-        // The tray made once the app is open: its own reads of A and B go out.
         const shell = quietShell();
         const tray = new Tray(store, shell, null);
-        await until(() => transport.calls('chatlist', 'get').length === 2, 'the tray’s reads');
+        expect(tray.total).toBe(5);
+        await flush();
+        expect(transport.calls('chatlist', 'get')).toEqual([]);
         transport.event('account', 'Removed', { acc: B });
         await until(() => transport.calls('account', 'list').length > 0, 'the list again');
         transport.answer('account', 'list', [A]);
-        await until(() => store.state.accounts.length === 1, 'B gone');
-        answerList(transport, B, [chatRow({ jid: 'reed@example.net', unread: 4 })]);
-        answerList(transport, A, [chatRow({ jid: 'pavel@another.im', unread: 1 })]);
-        await until(() => tray.total === 1, 'A counted');
-        expect(shell.counts).toEqual([1]);
+        await until(() => tray.total === 1, 'B dropped');
+        expect(shell.counts).toEqual([5, 1]);
     });
 });
 
