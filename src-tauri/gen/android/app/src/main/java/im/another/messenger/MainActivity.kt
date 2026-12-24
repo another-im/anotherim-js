@@ -1169,6 +1169,13 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
 
+    /** `acc` was removed on this phone: what the notices keep of its chats goes too. */
+    @JavascriptInterface
+    fun accountGone(acc: String) {
+      NoticeMarks.forgetAccount(this@MainActivity, acc)
+      PushStamps.forgetAccount(this@MainActivity, acc)
+    }
+
     @JavascriptInterface
     fun pushUnregister() {
       pushWork.execute { PushServiceImpl.unregister(this@MainActivity) }

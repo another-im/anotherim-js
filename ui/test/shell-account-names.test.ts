@@ -40,6 +40,23 @@ describe("the accounts' names told to the shell", () => {
         expect(sent.at(-1)).toEqual([ANN, 'Ann Lee']);
     });
 
+    it("says a removed account is gone, so the shell forgets its chats' addresses", async () => {
+        const gone: string[] = [];
+        const shell = fakeAndroidShell({ accountName: () => undefined, accountGone: (acc: string) => void gone.push(acc) });
+        const { store, transport } = await seededStore({ [ANN]: [], [WORK]: [] });
+        shellAccountNameSync(store, shell);
+        await flush();
+        expect(gone).toEqual([]);
+        transport.event('account', 'Removed', { acc: WORK });
+        await flush();
+        // The attachment policy is read again first.
+        transport.answerSettings();
+        await flush();
+        transport.answer('account', 'list', [ANN]);
+        await flush();
+        expect(gone).toEqual([WORK]);
+    });
+
     it('is nothing on a shell without the call', async () => {
         const { store } = await seededStore({ [ANN]: [] });
         expect(shellAccountNameSync(store, fakeAndroidShell())).toBeNull();
