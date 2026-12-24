@@ -5,6 +5,8 @@ import { icon, type IconName } from '../src/views/icon.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated/api.js';
+import { keyOf } from '../src/protocol/message-key.js';
+import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_GATEWAY_ROOM } from '../src/protocol/mock/rooms.js';
 import { omemoRooms, roomOmemoImpossible, roomStateFrom, roomSwitchable } from '../src/state/omemo-room.js';
@@ -13,6 +15,7 @@ import { canEnable, roomEncryptionReason, roomEncryptionTitle } from '../src/vie
 import { unreachableReason } from '../src/state/omemo-room.js';
 import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
+import { viewXml } from '../src/views/chat-actions.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -228,6 +231,31 @@ describe('the padlock in a room', () => {
             expect(lock()!.classList.contains('lock--off')).toBe(false);
             await done();
         });
+
+    it('a message of ours waiting in it wears no shield and names no version, though its row says omemo; the answer brings both', async () => {
+        const { store, view, event, redraw, done } = await page(status({ eligible: false, enabled: true, offered: false, reasons: ['unknown'], members: [], member_list: 'none' }));
+        const own = { ...store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!, encryption: 'omemo', omemo_profiles: ['v2'] } as Message;
+        const theirs = { ...store.state.messages.find((m) => !m.is_outgoing && m.content?.type === 'text')!, encryption: 'omemo', omemo_profiles: ['v2'] } as Message;
+        const at = (m: Message) => ({ shield: !!view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(m)}"]`)!.shadowRoot!.querySelector('.meta .omemo') });
+        const show = async (m: Message, server_status: string) => {
+            view.messages = [theirs, { ...m, server_status } as Message];
+            await redraw();
+            const row = view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(m)}"]`) as unknown as { updateComplete: Promise<unknown> };
+            await row.updateComplete;
+            viewXml(store, ACC, ROOM, { ...m, server_status } as Message);
+            const version = (store.ui.state.sheets.at(-1)!.props as { version: string }).version;
+            store.ui.close();
+            return { ...at(m), version };
+        };
+        expect(await show(own, 'pending')).toEqual({ shield: false, version: '' });
+        expect(await show(own, 'failed')).toEqual({ shield: false, version: '' });
+        // What is sent, and what came, is as its row says.
+        expect((await show(own, '')).shield).toBe(true);
+        expect(at(theirs).shield).toBe(true);
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+        expect(await show(own, 'pending')).toEqual({ shield: true, version: 'OMEMO 2' });
+        await done();
+    });
 
     it('stays as it was known while the room has not answered a new connection', async () => {
         const { store, lock, notice, conn, redraw, done } = await page();
