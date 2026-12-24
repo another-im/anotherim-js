@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- New channel in a space has an Encryption switch, on by default: a text
+  channel can be made without end-to-end encryption, for good. Shown where
+  the server allows such channels.
 - With Tabbed interface on, a tab's number leaves muted chats out while
   another chat in it waits unread; with only muted ones waiting it is
   their number, grey, as before (forge #285).

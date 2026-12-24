@@ -3560,6 +3560,8 @@ export class AimMessageRow extends LitElement {
         }
         const why =
             (m.fail_reason === 'blocked' ? t('Not sent') : '') ||
+            // The user stopped it: no failure, and libtacky's `error` is the bare word.
+            (m.fail_reason === 'cancelled' ? failReasonText(m.fail_reason) : '') ||
             // A room's private message from outside the room: our words, not
             // the room's refusal.
             (m.fail_reason === 'not-in-room' ? failReasonText(m.fail_reason) : '') ||
@@ -5255,7 +5257,7 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if (server === 'pending' && this.queued) {
             const words = t('Waiting for network');
@@ -5766,6 +5768,9 @@ export function failReasonText(reason: string | undefined): string {
     switch (reason) {
         case 'upload':
             return t('Upload failed');
+        case 'cancelled':
+            // A file whose upload or direct transfer the user stopped.
+            return t('Cancelled');
         case 'encrypt':
             return t('Could not encrypt');
         case 'policy-violation':

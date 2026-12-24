@@ -7,7 +7,7 @@ import { localGet, localJson, localSet, localSetJson } from './local.js';
  * rooms on (room-discovery.ts), and the XEP-0439 buttons we pressed
  * (quick-responses.ts), and the contacts whose web apps the user let open
  * (webapp-consent.ts), and the rooms the user chose to read as threads or
- * as a timeline (room-threads.ts). They are kept outside the store because the first is
+ * as a timeline (room-threads.ts), and the account's devices on an old version (history-sync.ts). They are kept outside the store because the first is
  * read before the store opens; what is left of them goes with the account
  * removed, and all of them with Start over.
  */
@@ -19,11 +19,12 @@ export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
 export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 export const WEBAPP_CONSENT_KEY = 'anotherim.webappConsent';
 export const ROOM_VIEW_KEY = 'anotherim.roomView';
+export const OUTDATED_KEY = 'anotherim.outdatedDevices';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -33,10 +34,11 @@ export function forgetLocal(acc?: string): void {
     if (ends && typeof ends === 'object' && !Array.isArray(ends)) {
         localSetJson(ENDS_KEY, Object.fromEntries(Object.entries(ends).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
     }
-    const services = localJson(ROOM_SERVICES_KEY) as Record<string, unknown> | null;
-    if (services && typeof services === 'object' && !Array.isArray(services) && acc in services) {
-        delete services[acc];
-        localSetJson(ROOM_SERVICES_KEY, services);
+    for (const k of [ROOM_SERVICES_KEY, OUTDATED_KEY]) {
+        const byAcc = localJson(k) as Record<string, unknown> | null;
+        if (!byAcc || typeof byAcc !== 'object' || Array.isArray(byAcc) || !(acc in byAcc)) continue;
+        delete byAcc[acc];
+        localSetJson(k, byAcc);
     }
     for (const k of [PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY]) {
         const closed = localJson(k);

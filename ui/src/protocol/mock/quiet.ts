@@ -1,6 +1,6 @@
 import { rowId } from './ids.js';
 import type { JsonValue } from '../frames.js';
-import { mockHandler } from './handlers.js';
+import { mockHandler, type MockContext } from './handlers.js';
 import { mockOwnOccupant } from './rooms.js';
 import { ROSTER } from './fixtures.js';
 import type { RosterItem } from '../model.js';
@@ -16,6 +16,9 @@ mockHandler('chats.mute', (args, ctx) => {
     const chat = ctx.chats.find((c) => c.jid === ctx.jid);
     if (!chat) return null;
     const until = args.until;
+    // The level from before the mute, the first one's of two (libtacky 1.5), which the unmute goes back to.
+    const levels = before(ctx);
+    if (!levels.has(chat.jid)) levels.set(chat.jid, { muted: chat.muted ?? 0, notify: chat.notify ?? 'all', quiet: chat.quiet ?? false });
     chat.muted = 1;
     chat.muted_until = until === 'never' || until === undefined ? 'never' : new Date(Date.now() + Number(until) * 1000).toISOString();
     // A room's mute keeps its mentions only when asked (libtacky's `chats mute -mentions`); a mute ends quiet.
@@ -28,11 +31,14 @@ mockHandler('chats.mute', (args, ctx) => {
 mockHandler('chats.unmute', (_args, ctx) => {
     const chat = ctx.chats.find((c) => c.jid === ctx.jid);
     if (!chat) return null;
-    // The kind's default: a room on mentions only, a 1:1 chat on every message.
-    chat.muted = chat.groupchat ? 1 : 0;
+    // A room goes back to its level before the mute, to mentions only where none is known; one that
+    // is not muted stays as it is. A 1:1 chat is on every message.
+    if (chat.groupchat && !isTrue(chat.muted)) return null;
+    const was = before(ctx).get(chat.jid);
+    before(ctx).delete(chat.jid);
+    const to = chat.groupchat ? (was ?? { muted: 1, notify: 'mentions', quiet: false }) : { muted: 0, notify: 'all', quiet: false };
     chat.muted_until = '';
-    chat.notify = chat.groupchat ? 'mentions' : 'all';
-    chat.quiet = false;
+    Object.assign(chat, to);
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     return null;
 });
@@ -45,6 +51,11 @@ mockHandler('notify.set', (args, ctx) => {
     if (!chat) return null;
     const muted = String(args.muted ?? '0') === '1';
     chat.muted = muted ? 1 : 0;
+    before(ctx).delete(chat.jid);
+    if (muted && isTrue(args.mentions)) {
+        chat.muted_until = '';
+        chat.notify = 'mentions';
+    }
     if (!muted) {
         chat.muted_until = '';
         chat.notify = 'all';
@@ -55,6 +66,24 @@ mockHandler('notify.set', (args, ctx) => {
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     return null;
 });
+
+// The policy as set, what the app reads after an unmute (state/room-mirror.ts).
+mockHandler('notify.get', (args, ctx) => {
+    const jid = String(args.chat ?? '').replace(/\?join$/, '');
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    return { muted: isTrue(chat?.muted), mentions: chat?.notify === 'mentions', quiet: chat?.quiet === true };
+});
+
+const isTrue = (v: unknown) => v === true || v === 1 || v === '1';
+
+type Level = Pick<MockContext['chats'][number], 'muted' | 'notify' | 'quiet'>;
+
+/** Per chat, its level before the mute it is under. */
+function before(ctx: { state: Map<string, unknown> }): Map<string, Level> {
+    let m = ctx.state.get('mute-before') as Map<string, Level> | undefined;
+    if (!m) ctx.state.set('mute-before', (m = new Map()));
+    return m;
+}
 
 function blocked(ctx: { state: Map<string, unknown> }): Set<string> {
     let s = ctx.state.get('blocked') as Set<string> | undefined;

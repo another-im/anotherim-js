@@ -7,6 +7,9 @@ import type { ChatEntry } from './model.js';
  * never joined.
  */
 
+/** The mark of a MUX channel made without encryption (mux-0 §6.3); on a service, that such channels may be made there. */
+export const CLEAR_NS = 'https://ns.another.im/mux/clear/0';
+
 export function requiresOf(c: { requires?: readonly string[] | null } | undefined | null): readonly string[] {
     return Array.isArray(c?.requires) ? c!.requires! : [];
 }

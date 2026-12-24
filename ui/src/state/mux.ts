@@ -1,6 +1,8 @@
+import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
 import type { ChatEntry } from '../protocol/model.js';
+import { shownJid } from '../protocol/jid.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     asChild,
@@ -33,6 +35,7 @@ import {
     type ListItem,
     MUX_DEFAULT_SUBSCRIPTIONS,
     guestJidsOf,
+    modeMismatch,
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
@@ -44,6 +47,7 @@ import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
+import { roomFollow } from './room-follow.js';
 import { roomDms } from './mux-dms.js';
 import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
@@ -199,6 +203,12 @@ export class Mux extends Observable {
                 void workspaces(store).roomLeft(String(a.acc ?? ''), room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
+        });
+        // A channel says another encryption than this device holds: it is encrypted here for good, and the user is told.
+        on('ModeConflict', (a) => {
+            const jid = String(a.channel ?? '');
+            const name = this.channel(String(a.acc ?? ''), low(String(a.room ?? '')), low(jid))?.name || shownJid(jid);
+            store.ui.toast(t('{channel} changed its encryption. Messages here are encrypted.', { channel: name }), 8000);
         });
         // Told before the join's error frame, so the join's catch finds it.
         on('JoinRefused', (a, s) => {
@@ -401,7 +411,7 @@ export class Mux extends Observable {
         if (!why) {
             const s = this.#account(acc);
             s.membership.set(low(room), false);
-            for (const c of this.rowsOf(acc, room)) chatActions(this.#store).removeBookmark(acc, c.jid);
+            for (const c of this.rowsOf(acc, room)) roomFollow(this.#store).left(acc, c.jid);
             this.#pageGone(acc, room);
             void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
@@ -724,7 +734,8 @@ export class Mux extends Observable {
             const s = this.#account(acc);
             s.perms.delete(low(room));
             s.membership.set(low(room), false);
-            for (const c of this.rowsOf(acc, room)) chatActions(this.#store).leaveRoom(acc, c.jid);
+            // The channels left and their bookmarks removed is libtacky's (1.5): a `bookmarks leave` here would put them back.
+            for (const c of this.rowsOf(acc, room)) roomFollow(this.#store).left(acc, c.jid);
             this.#pageGone(acc, room);
             void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
@@ -851,11 +862,16 @@ export class Mux extends Observable {
         return why;
     }
 
-    /** Make a channel; its JID, or throws with the room's words. Its address is made from its name unless given. */
+    /**
+     * Make a channel; its JID, or throws with the room's words (a
+     * `ChannelMadeOtherwise` when it was made, but encrypted against
+     * `clear`). Its address is made from its name unless given. `clear`: a
+     * text channel without encryption, for good (libtacky 1.5).
+     */
     async createChannel(
         acc: string,
         room: string,
-        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[]; stage?: boolean },
+        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[]; stage?: boolean; clear?: boolean },
     ): Promise<string> {
         const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
         const made = await this.#ask<MuxCreated>('create_channel', {
@@ -870,6 +886,14 @@ export class Mux extends Observable {
             ...(o.requires?.length ? { requires: [...new Set(o.requires)] } : {}),
             // A stage (mux-voice-0 §3.1): only speakers publish, the audience raises hands.
             ...(o.stage ? { voice_stage: true } : {}),
+            ...(o.clear ? { encryption: 'none' } : {}),
+        }).catch(async (err: unknown) => {
+            const other = modeMismatch(rawReason(err));
+            if (!other) throw err;
+            // The channel is there: the list has it, and may know what a channel that did not say is held as.
+            await this.refreshChannels(acc, room);
+            const is = other.encryption === 'unknown' ? this.channel(acc, room, other.jid)?.encryption : other.encryption;
+            throw new ChannelMadeOtherwise(is === 'omemo' || is === 'megolm');
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
         await this.refreshChannels(acc, room);
@@ -1316,7 +1340,8 @@ export class Mux extends Observable {
         for (const w of workspaces(this.#store).list) {
             for (const rule of categoryRules(w.filter.room_categories)) {
                 const acc = s.accounts.find((a) => normJid(a) === rule.acc.toLowerCase());
-                if (!acc || s.connState[acc] !== 'connected') continue;
+                // A room we left, or were put out of, is not joined again by its rule.
+                if (!acc || s.connState[acc] !== 'connected' || !this.member(acc, rule.room)) continue;
                 const list = this.channels(acc, rule.room);
                 if (!list) continue;
                 const cats = new Set(rule.categories);
@@ -1391,6 +1416,13 @@ export class Mux extends Observable {
 
 function low(jid: string): string {
     return roomOf(jid).toLowerCase();
+}
+
+/** A channel asked for without encryption was made, but not as that: encrypted, or nobody could say. */
+export class ChannelMadeOtherwise extends Error {
+    constructor(readonly encrypted: boolean) {
+        super('the channel was made with another encryption');
+    }
 }
 
 export function mux(store: Store): Mux {

@@ -4,7 +4,7 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { historySync, type HistoryLine } from '../state/history-sync.js';
+import { historySync, outdatedWords, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -838,7 +838,7 @@ export class AimAccountFields extends LitElement {
     async #remove() {
         const ok = await confirmRemove(this.store, this.acc);
         if (!ok) return;
-        this.#accounts?.remove(this.acc);
+        this.#accounts?.logOut(this.acc);
         // The page's subject is gone: whoever drew it goes back to its list.
         this.dispatchEvent(new CustomEvent('account-removed', { bubbles: true, composed: true, detail: this.acc }));
     }
@@ -903,8 +903,17 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
     const sync = historySync(store);
     const on = sync.on(acc);
     if (on === null) return [];
+    const old = sync.outdated(acc);
     const line = on ? sync.line(acc) : null;
     return [
+        ...old.map((d) =>
+            actionRow({
+                title: outdatedWords(d),
+                cls: 'history-outdated',
+                trailing: { button: t('Dismiss') },
+                onClick: () => sync.dismissOutdated(acc, d.device),
+            }),
+        ),
         toggleRow({
             title: t('Share history between my devices'),
             subtitle: t('Only with devices you verified'),
@@ -912,7 +921,8 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
             cls: 'history-switch',
             onChange: (yes) => sync.set(acc, yes),
         }),
-        ...(line ? [historyLine(store, acc, line)] : []),
+        // Not "Up to date" under a device that passes nothing on.
+        ...(line && !(old.length && line.kind === 'current') ? [historyLine(store, acc, line)] : []),
     ];
 }
 
@@ -924,8 +934,6 @@ function historyLine(store: Store, acc: string, line: HistoryLine): TemplateResu
                 cls: 'history-verify',
                 onClick: () => store.ui.open('encryption-info', { acc, jid: acc }),
             });
-        case 'waiting':
-            return noteRow(t('Waiting for approval on {device}', { device: line.label }), { cls: 'history-line waiting' });
         case 'fetching':
             return noteRow(
                 line.total > 0

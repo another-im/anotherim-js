@@ -5,8 +5,11 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { featuresOfRefusal, refusalRequires } from '../src/protocol/requires.js';
-import { missingFeatures, needsAppText } from '../src/state/requires.js';
+import { CLEAR_NS, missingFeatures, needsAppText } from '../src/state/requires.js';
 import { mux } from '../src/state/mux.js';
+import { roomOmemoImpossible, roomStateFrom, roomSwitchable } from '../src/state/omemo-room.js';
+import { isEncryptedChannel } from '../src/protocol/mux.js';
+import type { ChatEntry } from '../src/protocol/model.js';
 import '../src/views/features.js';
 import type { AimMuxRoom } from '../src/views/mux.js';
 import { waitUntil } from './timing.js';
@@ -33,6 +36,28 @@ describe('a channel with requirements', () => {
         expect(featuresOfRefusal('forbidden')).toBeNull();
         expect(refusalRequires({ room_error: 'not-acceptable', room_reason: `missing_features\n${FUTURE_NS}` })).toEqual([FUTURE_NS]);
         expect(needsAppText()).toBe('Needs a newer app.');
+    });
+
+    it('opens one made without encryption only where libtacky holds it as that, and says so (libtacky 1.5)', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 4000 });
+        await backend.start();
+        const store = new Store(backend);
+        const listed = (encryption?: string) => missingFeatures(store, ACC, { jid: FUTURE, requires: [CLEAR_NS], ...(encryption ? { encryption } : {}) });
+        expect(listed('none')).toEqual([]);
+        expect(listed('omemo')).toEqual([CLEAR_NS]);
+        expect(listed()).toEqual([CLEAR_NS]);
+        const row = { jid: FUTURE, mux_room: MUX_ROOM, groupchat: true, requires: [CLEAR_NS] } as unknown as ChatEntry;
+        expect(missingFeatures(store, ACC, { ...row, mux_encryption: 'none' })).toEqual([]);
+        expect(isEncryptedChannel({ ...row, mux_encryption: 'none' })).toBe(false);
+        expect(isEncryptedChannel({ ...row, mux_encryption: 'omemo' })).toBe(true);
+        expect(isEncryptedChannel(row)).toBe(true);
+        const s = roomStateFrom({ channel: 0, eligible: 0, enabled: 0, offered: 0, reasons: ['clear_channel'] });
+        expect(roomOmemoImpossible(s)).toBe('This channel was made without end-to-end encryption');
+        expect(roomSwitchable(s)).toBe(false);
+        mux(store);
+        backend.notify('mock', 'emit', { module: 'mux', name: 'ModeConflict', args: { acc: ACC, room: MUX_ROOM, channel: FUTURE, kept: 'encrypted', claimed: 'clear' } });
+        await waitUntil(() => !!store.ui.state.toast);
+        expect(store.ui.state.toast).toContain('changed its encryption. Messages here are encrypted.');
     });
 
     it('is dimmed on the room page with why, and never joined', async () => {

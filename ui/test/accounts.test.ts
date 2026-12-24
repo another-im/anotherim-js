@@ -228,6 +228,66 @@ describe('AccountsState', () => {
         ]);
     });
 
+    it('takes this device off the encryption lists before a connected account goes, says when that failed, and removes it all the same', async () => {
+        vi.useFakeTimers();
+        try {
+            const { transport, store } = await setup();
+            const a = new AccountsState(store);
+            transport.event('account', 'Enabled', { acc: ACC });
+            transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+            const removed = () => transport.calls('account', 'remove').length;
+            const toast = vi.spyOn(store.ui, 'toast');
+            const go = async (settle: () => unknown) => {
+                const before = removed();
+                a.remove(ACC);
+                await vi.advanceTimersByTimeAsync(0);
+                expect(removed()).toBe(before);
+                await settle();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(removed()).toBe(before + 1);
+                return toast.mock.calls.splice(0).length;
+            };
+            const last = () => transport.calls('omemo', 'retire').at(-1)![1]!;
+            expect(await go(() => transport.deliver(['result', last(), { ok: true, results: [] }]))).toBe(0);
+            expect(await go(() => transport.deliver(['error', last(), 'OMEMO is not ready']))).toBe(0);
+            expect(await go(() => transport.deliver(['result', last(), { ok: false, results: [] }]))).toBe(1);
+            expect(await go(() => transport.deliver(['error', last(), 'the list could not be read']))).toBe(1);
+            expect(await go(() => vi.advanceTimersByTimeAsync(10_000))).toBe(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('says at a log out what it cannot take off the lists with no session, removes the account all the same, and only once', async () => {
+        const { transport, store } = await setup();
+        const a = new AccountsState(store);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const words = `This device may still be on ${ACC}'s encryption list`;
+        const removed = () => transport.calls('account', 'remove').length;
+        transport.event('account', 'Enabled', { acc: ACC });
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        a.logOut(ACC);
+        expect(toast.mock.calls.map(([w]) => w)).toEqual([words]);
+        expect(removed()).toBe(1);
+        expect(transport.calls('omemo', 'retire')).toHaveLength(0);
+        // An attempt to sign in taken back, or an account deleted at its server, has nothing to say.
+        a.remove(ACC);
+        expect(toast).toHaveBeenCalledTimes(1);
+        // Pressed twice while the server is slow: one request, one removal.
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        a.logOut(ACC);
+        a.logOut(ACC);
+        const asked = transport.calls('omemo', 'retire');
+        expect(asked).toHaveLength(1);
+        // The link went meanwhile: `not ready` is then no word that there was nothing to take off.
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        transport.deliver(['error', asked[0]![1]!, 'OMEMO is not ready']);
+        await flush();
+        expect(removed()).toBe(3);
+        expect(toast).toHaveBeenCalledTimes(2);
+        expect(toast).toHaveBeenLastCalledWith(words, 6000);
+    });
+
     it('forgets what the page keeps of a removed account outside the store, and only of it (the audit of 2026-10-27, U13)', async () => {
         const kept = fakeLocalStorage({
             'anotherim.front': ACC,

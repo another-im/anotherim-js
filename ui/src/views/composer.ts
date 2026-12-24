@@ -1092,6 +1092,8 @@ export class AimComposer extends LitElement {
     @property({ type: Number }) longAt = 0;
 
     @property({ attribute: false }) banner: ComposerBanner | null = null;
+    /** A line that stays right over the field while writing, '' for none: a channel without encryption (chat-view.ts). A passing hint takes its place. */
+    @property({ attribute: false }) note = '';
 
     /** An edit is up: the tray does not go with it, so only words can send. */
     @property({ type: Boolean }) editing = false;
@@ -1446,6 +1448,7 @@ export class AimComposer extends LitElement {
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
             ${this.armed ? html`<p class="record-hint enter-hint" role="status">${t('Enter again to send')}</p>` : nothing}
+            ${this.note && !this.voiceError && !this.hint && !this.armed ? html`<p class="record-hint field-note" role="note">${this.note}</p>` : nothing}
             ${this.#pickerList()} ${this.#commandList()}
             <slot name="popover"></slot>
             <form

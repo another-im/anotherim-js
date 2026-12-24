@@ -905,7 +905,9 @@ mod mac {
                 note_newest(&crate::push_notice::notice_key(&s("acc"), &s("jid")), if ms > 0 { ms } else { crate::push_mutes::now_ms() });
                 let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
                 let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
-                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body: s("body"), nick: s("nick"), mention: flag("mention"), silent: flag("silent"), ids };
+                // One this device cannot read: the page's words, not libtacky's "[OMEMO] ..." placeholder.
+                let body = if s("unreadable").is_empty() { s("body") } else { "Encrypted message you can't read on this device".to_owned() };
+                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body, nick: s("nick"), mention: flag("mention"), silent: flag("silent"), ids };
                 shell_notice(arrival, s("message_id"));
             }
             _ => {}

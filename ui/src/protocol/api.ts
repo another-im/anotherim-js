@@ -643,6 +643,7 @@ export class TackyApi {
         this.wire.tell.chats.mute(mentions === undefined ? { acc, jid, until } : { acc, jid, until, mentions });
     }
 
+    /** Back to what the chat was on before its mute; a room that is not muted stays as it is (libtacky 1.5). */
     chatUnmute(acc: string, jid: string): void {
         this.wire.tell.chats.unmute({ acc, jid });
     }
@@ -650,6 +651,11 @@ export class TackyApi {
     /** Alert on every message of the chat (a room's "Every message"): `notify set -muted 0`. */
     chatNotifyAll(acc: string, jid: string): void {
         this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: false });
+    }
+
+    /** Only a room's mentions alert, with no end: `notify set -muted 1 -mentions 1`, whatever the room was on. */
+    chatMentionsOnly(acc: string, jid: string): void {
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '1', mentions: true, until: '' });
     }
 
     /** Every message with no sound unless it mentions us (`notify set -quiet 1`). */

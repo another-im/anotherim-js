@@ -7,6 +7,7 @@ import { Store } from '../src/state/store.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
+import { CLEAR_NS } from '../src/state/requires.js';
 import { muxNotifyEntry, type AimMuxDefaults, type AimMuxNotify } from '../src/views/mux-notify.js';
 import '../src/views/mux.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -125,6 +126,8 @@ describe('channel notifications', () => {
         expect(muxNotifyEntry(ACC, row({ jid: 'x.a@m', mux_room: 'x@m' }), store)).toBe(false);
         // A channel with requirements: its client subscribes it at all or none, and the room's rules skip it.
         expect(muxNotifyEntry(ACC, row({ jid: 'd.sec@m', mux_room: 'd@m', mux_kind: 'text', requires: ['https://ns.another.im/future/9'] }), store)).toBe(false);
+        // The mark of one made without encryption is no such requirement: the rules reach it as any text channel (mux-0 6.3).
+        expect(muxNotifyEntry(ACC, row({ jid: 'd.open@m', mux_room: 'd@m', mux_kind: 'text', mux_encryption: 'none', requires: [CLEAR_NS] }), store)).toMatchObject({ icon: 'notifications' });
     });
 
     it("says a default and its hat, sends our own level, and offers Reset to default once the level is ours", async () => {

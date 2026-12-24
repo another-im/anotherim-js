@@ -189,6 +189,8 @@ export interface MuxChannel {
     privacy?: 'inherit' | 'hats' | 'explicit' | (string & {});
     /** The feature vars a client must have to join it (protocol/requires.ts). */
     requires?: string[];
+    /** `none` for the lobby and a channel made without encryption, `omemo` or `megolm`, as this device holds it (libtacky 1.5). */
+    encryption?: string;
     autojoin?: boolean;
     /** A channel in Megolm mode: its room key's rotation period in ms (the item's <megolm/>; libtacky says 604800000 when it says none). */
     rotation_period_ms?: number;
@@ -323,6 +325,21 @@ export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
     return '';
 }
 
+/**
+ * What a new channel turned out to be where the service made another mode
+ * than asked for (libtacky 1.5's `mode_mismatch\n<jid>\n<encryption>`: the
+ * channel exists; `unknown` when it did not say); null for another refusal.
+ */
+export function modeMismatch(words: string): { jid: string; encryption: string } | null {
+    const m = /(?:^|\s)mode_mismatch\n([^\n]*)\n(\S*)/.exec(words);
+    return m ? { jid: m[1]!.toLowerCase(), encryption: m[2] || 'unknown' } : null;
+}
+
+/** Whether a new channel was refused for being unencrypted: a service without such channels, or libtacky's own word that this one cannot be. */
+export function clearRefusal(words: string): boolean {
+    return /unencrypted channel|can be unencrypted|goes without encryption/.test(words);
+}
+
 /** Whether a chat row is a MUX channel (the lobby included). */
 export function isMux(c: Pick<ChatEntry, 'mux_room'>): boolean {
     return !!c.mux_room;
@@ -346,10 +363,16 @@ export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
 /**
  * Whether a row is a MUX channel other than the lobby: an OMEMO room
  * (members-only, non-anonymous) that is always encrypted, with no switch
- * to plain text (2026-11-28). The lobby stays the room's open face.
+ * to plain text (2026-11-28). The lobby stays the room's open face, and
+ * one libtacky knows as made without encryption (`mux_encryption` none) is none.
  */
-export function isEncryptedChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat'>): boolean {
-    return !!c.groupchat && isMux(c) && !isLobby(c);
+export function isEncryptedChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'mux_encryption'>): boolean {
+    return !!c.groupchat && isMux(c) && !isLobby(c) && c.mux_encryption !== 'none';
+}
+
+/** Whether a row is a MUX channel made without encryption, as libtacky holds it: marked so in the list, the header and at the composer. */
+export function isClearChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'mux_encryption'>): boolean {
+    return !!c.groupchat && isMux(c) && !isLobby(c) && c.mux_encryption === 'none';
 }
 
 /*

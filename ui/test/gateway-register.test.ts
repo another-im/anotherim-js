@@ -86,6 +86,25 @@ describe('a gateway that registers (XEP-0077)', () => {
         expect(gateways(store).find(ACC, 'tg.x')!.registered).toBe(true);
     });
 
+    it('gets its form back as it came, `legacy` and all, with values for its own fields alone, after a reload too (libtacky #145)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const form: WireForm = { ...CODE, legacy: true };
+        const answers = { code: ['12345'], stray: ['x'] };
+        const ctl = new GatewayRegistration(backend, ACC, 'tg.x');
+        ctl.start();
+        transport.answer('gateway', 'registration', { registered: false, form: form as unknown as JsonValue });
+        await flush();
+        ctl.submit(answers);
+        const again = new GatewayRegistration(backend, ACC, 'tg.x');
+        again.resume(JSON.parse(JSON.stringify(form)) as WireForm, '');
+        again.submit(answers);
+        const sent = transport.calls('gateway', 'register').map(([a]) => a);
+        expect(sent).toEqual([
+            { acc: ACC, jid: 'tg.x', form, values: { code: '12345' } },
+            { acc: ACC, jid: 'tg.x', form, values: { code: '12345' } },
+        ]);
+    });
+
     it('is asked no registration while a Link sheet is open on it, and once when it closes (#71)', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);

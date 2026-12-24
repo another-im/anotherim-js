@@ -1575,6 +1575,12 @@ export interface ChatEntry {
      */
     mux_category?: string;
     /**
+     * A MUX channel's row: how its messages go, `none` (the lobby, or a
+     * channel made without encryption), `omemo` or `megolm`, as this device
+     * holds it (libtacky 1.5). Absent for other chats.
+     */
+    mux_encryption?: string;
+    /**
      * A MUX channel's `requires`: the feature vars a client must have to
      * join it (protocol/requires.ts).
      */
@@ -2050,6 +2056,8 @@ export type { MediaEngine };
  * which is why the renderer is one component (`views/data-form.ts`).
  */
 export interface DataForm {
+    /** Made from a service's legacy fields (XEP-0077 without a data form): libtacky answers the form by it, so it goes back with it. */
+    legacy?: boolean;
     /** `form` (questions), `result` (an answer, read-only), `submit`, `cancel`; absent reads as `form`. */
     type?: string;
     title?: string;

@@ -219,7 +219,7 @@ describe('the row menu', () => {
         expect(picked(levels(store, chat({ jid: 'p@x', source: 'roster', notify: 'none', muted: 1, muted_until: 'never' })))).toEqual(['Off…']);
     });
 
-    it('sends each level: every message and quiet as notify set, mentions only as the unmute, Off… as the mute sheet', async () => {
+    it('sends each level: every message and quiet as notify set, mentions only too (an unmute leaves a room on every message there), Off… as the mute sheet', async () => {
         const { store, transport } = await seeded();
         const quiet = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'mentions', muted: 1, muted_until: '' });
         levels(store, quiet).find((i) => i.label === 'All messages')!.run();
@@ -227,7 +227,8 @@ describe('the row menu', () => {
         levels(store, quiet).find((i) => i.label === 'Quiet')!.run();
         expect(transport.calls('notify', 'set').at(-1)![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0', quiet: true });
         levels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all' })).find((i) => i.label === 'Mentions only')!.run();
-        expect(transport.calls('chats', 'unmute').at(-1)![0]).toEqual({ acc: ACC, jid: 'r@x?join' });
+        expect(transport.calls('notify', 'set').at(-1)![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '1', mentions: true, until: '' });
+        expect(transport.calls('chats', 'unmute')).toEqual([]);
         levels(store, chat({ jid: 'p@x', source: 'roster', notify: 'none', muted: 1, muted_until: 'never' })).find((i) => i.label === 'All messages')!.run();
         expect(transport.calls('notify', 'set').at(-1)![0]).toEqual({ acc: ACC, chat: 'p@x', muted: '0', quiet: false });
         levels(store, quiet).find((i) => i.label === 'Off…')!.run();

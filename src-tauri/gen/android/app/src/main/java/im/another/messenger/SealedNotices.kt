@@ -49,6 +49,8 @@ object SealedNotices {
     val mention: Boolean = false,
     /** When it came, libtacky's `timestamp` in ms (0: not said). */
     val ts: Long = 0,
+    /** A 1:1 message with no key for this device (libtacky 1.5's `unreadable`): unlocking will not show it either. */
+    val unreadable: Boolean = false,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor(acc, chat)). */
     val key: String get() = PushNotices.keyOf(acc, chat)
@@ -72,6 +74,7 @@ object SealedNotices {
     return Sealed(
       acc, chat, args.optString("nick"), args.optString("kind").ifEmpty { "chat" }, flag(args.opt("silent")),
       args.optString("name").trim(), flag(args.opt("mention")), args.optLong("timestamp", 0L) / 1000,
+      unreadable = args.optString("unreadable").isNotEmpty(),
     )
   }
 
@@ -126,8 +129,17 @@ object SealedNotices {
   const val SECRET_TITLE = "Secret chat"
   const val SECRET_BODY = "Secret message"
 
-  /** The notice's text: how many, or for a secret chat only that there is one. */
-  fun body(s: Sealed, n: Int): String = if (s.kind == "secret") SECRET_BODY else PushNotices.newMessages(n)
+  /**
+   * The notice's text: how many, or for a secret chat only that there is
+   * one. A message this device cannot read is said so while it is the only
+   * one waiting; beside others it is counted as they are, so no message is
+   * left out of the number.
+   */
+  fun body(s: Sealed, n: Int): String = when {
+    s.kind == "secret" -> SECRET_BODY
+    s.unreadable && n == 1 -> NoticeWords.current.unreadable()
+    else -> PushNotices.newMessages(n)
+  }
 
   private val counts = HashMap<String, Int>()
 

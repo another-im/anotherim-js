@@ -48,7 +48,7 @@ import './pinned-bar.js';
 import { omemoRooms, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
-import { channelName, channelOfRow, isLobby, isVoiceChat } from '../protocol/mux.js';
+import { channelName, channelOfRow, isClearChannel, isLobby, isVoiceChat } from '../protocol/mux.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
@@ -5236,6 +5236,7 @@ export class AimChatView extends LitElement {
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
+            .note=${isClearChannel(chat) && !out ? t('Not end-to-end encrypted') : ''}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
             @sender-pick=${this.#onSenderPick}
@@ -6312,6 +6313,8 @@ export class AimChatView extends LitElement {
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
+            // A channel made without encryption is known as that before the room says anything.
+            if (isClearChannel(chat)) return false;
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known ? r.enabled : null;
         }

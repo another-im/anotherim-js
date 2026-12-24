@@ -50,7 +50,7 @@ const SID = 'tk-1';
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-async function rig(opts: { status?: JsonValue; video?: boolean; permission?: boolean; gateway?: string | null; parent?: (key: string) => Promise<string> } = {}) {
+async function rig(opts: { status?: JsonValue; video?: boolean; permission?: boolean; parent?: (key: string) => Promise<string> } = {}) {
     const transport = new StubTransport();
     if (opts.status !== undefined) transport.status = opts.status;
     const backend = new Backend(transport, { timeoutMs: 1000 });
@@ -59,7 +59,6 @@ async function rig(opts: { status?: JsonValue; video?: boolean; permission?: boo
     let calls: Record<string, Call> = {};
     const engine = new Calls(api, (c) => (calls = c));
     engine.useEngine(() => 'native');
-    if (opts.gateway !== undefined) engine.useGateway((acc, peer) => (acc === ACC && peer === PEER ? opts.gateway! : null));
     if (opts.parent) engine.useScreenParent(opts.parent);
     const asked: boolean[] = [];
     if (opts.permission !== undefined) {
@@ -255,31 +254,13 @@ describe('the native engine: sharing the screen', () => {
     });
 });
 
-describe('the native engine: a call through a gateway (#153) and the picker\'s parent (#155)', () => {
-    it('a Telegram contact\'s audio call: Share screen and Camera are refused here, with why, before the portal or a content-add', async () => {
-        const r = await rig({ gateway: 'Telegram' });
+describe('the native engine: a call through a gateway and the picker\'s parent (#155)', () => {
+    it('a Telegram contact\'s audio call takes Share screen as any call: set_video goes, libtacky sends the content-add (tackygram#23)', async () => {
+        const r = await rig({});
         r.engine.shareScreen(SID, true);
         await settle();
-        expect(r.transport.sent).toEqual([]);
-        expect(r.call()).toMatchObject({ video: false, screen: false, warning: 'Video cannot be added to a call through Telegram.' });
-        r.engine.toggleCamera(SID);
-        await settle();
-        expect(r.transport.sent).toEqual([]);
-        expect(r.call()).toMatchObject({ video: false, cameraOff: false });
-        expect(r.refused).toEqual([]);
-        expect(r.engine.noVideoReason(r.call())).toBe('Video cannot be added to a call through Telegram.');
-    });
-
-    it('a gateway with no word for its network says so plainly; a Telegram video call keeps Camera and Share screen', async () => {
-        const plain = await rig({ gateway: '' });
-        plain.engine.shareScreen(SID, true);
-        await settle();
-        expect(plain.call().warning).toBe('Video cannot be added to a call through a gateway.');
-        const video = await rig({ gateway: 'Telegram', video: true });
-        video.engine.shareScreen(SID, true);
-        await settle();
-        expect(video.transport.to('set_video')).toEqual([{ acc: ACC, sid: SID, on: 1, source: 'screen' }]);
-        expect(video.call()).toMatchObject({ screen: true, warning: '' });
+        expect(r.transport.to('set_video')).toEqual([{ acc: ACC, sid: SID, on: 1, source: 'screen' }]);
+        expect(r.call()).toMatchObject({ warning: '' });
     });
 
     it('the shell\'s window for the picker goes with set_video, the camera names none', async () => {

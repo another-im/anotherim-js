@@ -143,8 +143,8 @@ export function roomNotifyMode(
  * alerts on a mention: a room counts only silenced (`roomNotifyMode`
  * `muted` or `muted-until`: `notify` `none`, what `chats mute` makes of a
  * room without `mentions`). A room at its default, or on mentions only for
- * a time, is offered Mute…, which silences it; Unmute lands on mentions
- * only (`chats unmute`).
+ * a time, is offered Mute…, which silences it; Unmute lands on the level
+ * the room had before (`chats unmute`).
  */
 export function isMutedByUser(
     c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'groupchat'> | undefined,
@@ -232,10 +232,16 @@ export class Mutes {
         this.#store.api.chatNotifyAll(acc, jid);
     }
 
-    /** A room lands on mentions only. */
+    /** A room lands on the level it had before the mute, mentions only where none is known. */
     unmute(acc: string, jid: string): void {
-        roomMirror(this.#store).level(acc, jid, 'on-mention');
         this.#store.api.chatUnmute(acc, jid);
+        roomMirror(this.#store).unmuted(acc, jid);
+    }
+
+    /** A room on mentions only, from any level: no unmute, which leaves a room that is not muted as it is. */
+    mentionsOnly(acc: string, jid: string): void {
+        roomMirror(this.#store).level(acc, jid, 'on-mention');
+        this.#store.api.chatMentionsOnly(acc, jid);
     }
 
     /**
