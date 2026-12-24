@@ -277,6 +277,13 @@ export class OmemoChats extends Observable {
         return true;
     }
 
+    /** `fn` once the first lines held for the chat have gone; false when none are. */
+    afterHeld(acc: string, jid: string, fn: () => void): boolean {
+        const lines = this.#held.get(accChatKey(acc, jid));
+        lines?.push(fn);
+        return !!lines;
+    }
+
     /**
      * Whether the chat is not known for what it is: its state is not read,
      * or on by nothing but the default with nothing known of the peer, and
