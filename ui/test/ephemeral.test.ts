@@ -4,7 +4,7 @@ import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { isService, messagePreview, retractedWords } from '../src/protocol/model.js';
-import { ephemeral, EPHEMERAL_CHOICES, TELEGRAM_CHOICES, TELEGRAM_MONTH, timerJid } from '../src/state/ephemeral.js';
+import { ephemeral, EPHEMERAL_CHOICES, timerJid } from '../src/state/ephemeral.js';
 import { gateways } from '../src/state/gateways.js';
 import { ChatHistory } from '../src/state/history.js';
 import { Store } from '../src/state/store.js';
@@ -188,21 +188,37 @@ describe('the chat timer', () => {
         expect(s.ui.state.menu!.subtitle).toBe("Messages vanish from every member's device this long after sending. Moderators only.");
     });
 
-    it("a Telegram contact's are Telegram's: off, a day, a week, a month", async () => {
+    it.each(['telegram', 'matrix', 'smtp'])("a contact's behind a gateway (%s) are the same; what the gateway answers instead is listed, ticked and in the chat's menu", async (type) => {
         const { transport, store: s } = await store();
         gateways(s).apply(ACC, [
-            { jid: 'telegram.example.org', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
+            { jid: 'telegram.example.org', name: 'Telegram', category: 'gateway', type, features: [], identities: [{ category: 'gateway', type, name: 'Net' }] },
         ] as never);
         const tg = '100200300@telegram.example.org';
-        ephemeral(s);
-        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: tg, seconds: TELEGRAM_MONTH, by: tg });
+        const MONTH = 2_678_400;
+        const menu = () => {
+            ephemeral(s).menu(ACC, tg, { x: 0, y: 0 });
+            return s.ui.state.menu!.items;
+        };
+        const entry = () => menuItems('chat-header', { acc: ACC, chat: chat({ jid: tg }) }, s).find((i) => i.label.startsWith('Disappearing messages'))!.label;
+        const all = ['Off', '5 minutes', '1 hour', '8 hours', '1 day', '1 week', '4 weeks'];
+        expect(menu().map((i) => i.label)).toEqual(all);
+        // Five minutes asked for; the network's shortest is a day, and the gateway says so.
+        menu()[1]!.run();
+        expect(ephemeral(s).timer(ACC, tg)).toBe(300);
+        transport.answer('ephemeral', 'set_timer', '');
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: tg, seconds: 86_400, by: tg });
         await flush();
-        ephemeral(s).menu(ACC, tg, { x: 0, y: 0 });
-        const spec = s.ui.state.menu!;
-        expect(spec.items.map((i) => i.label)).toEqual(['Off', '1 day', '1 week', '1 month']);
-        expect(spec.items.filter((i) => i.checked).map((i) => i.label)).toEqual(['1 month']);
-        expect(TELEGRAM_CHOICES).toEqual([0, 86_400, 604_800, 2_678_400]);
-        expect(serviceText(row(9, { jid: tg, content: { type: 'ephemeral_timer', seconds: TELEGRAM_MONTH, by: tg } }), 'Mari', false)).toBe(
+        expect(entry()).toBe('Disappearing messages: 1 day');
+        expect(menu().filter((i) => i.checked).map((i) => i.label)).toEqual(['1 day']);
+        // Four weeks asked for, its month answered: a length we do not offer by ourselves.
+        menu()[6]!.run();
+        transport.answer('ephemeral', 'set_timer', '');
+        transport.event('ephemeral', 'TimerChanged', { acc: ACC, jid: tg, seconds: MONTH, by: tg });
+        await flush();
+        expect(entry()).toBe('Disappearing messages: 1 month');
+        expect(menu().map((i) => i.label)).toEqual([...all, '1 month']);
+        expect(menu().filter((i) => i.checked).map((i) => i.label)).toEqual(['1 month']);
+        expect(serviceText(row(9, { jid: tg, content: { type: 'ephemeral_timer', seconds: MONTH, by: tg } }), 'Mari', false)).toBe(
             'Mari set messages to disappear after 1 month',
         );
     });
