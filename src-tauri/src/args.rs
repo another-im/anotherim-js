@@ -102,7 +102,7 @@ pub fn flags_part<S: AsRef<str>>(args: &[S]) -> &[S] {
 /// This process's command line as `flags_part` has it: what every flag the
 /// shell reads is looked for in.
 pub fn shell_flags() -> Vec<String> {
-    let all: Vec<String> = std::env::args().skip(1).collect();
+    let all: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     flags_part(&all).to_vec()
 }
 

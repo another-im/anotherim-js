@@ -189,7 +189,7 @@ mod linux {
         if !owned {
             return;
         }
-        let mut argv: Vec<String> = std::env::args().collect();
+        let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
         argv.push(format!("{}{token}", activation_logic::TOKEN_ARG));
         let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
         if conn

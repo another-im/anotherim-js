@@ -622,7 +622,7 @@ pub fn webview_dir() -> Option<PathBuf> {
 /// `make test-shell` compiles it alone): a link's text is never a
 /// `--profile` or a directory.
 fn own_flags() -> Vec<String> {
-    let all: Vec<String> = std::env::args().skip(1).collect();
+    let all: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let end = all.iter().position(|a| a == "--url" || a.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))).unwrap_or(all.len());
     all[..end].to_vec()
 }

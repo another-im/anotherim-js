@@ -2087,7 +2087,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 app.state::<crate::dropped::Dropped>().refuse_under(crate::dropped::sensitive_dirs(home.as_deref(), own));
             }
             // Started for a link (`anotherim xmpp:...`): the page takes it once up.
-            if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
+            if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned())) {
                 crate::deep_link::put(uri);
             }
             // SIGTERM, SIGINT and SIGHUP quit as Quit does, the streams
