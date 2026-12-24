@@ -5,6 +5,7 @@ import { roomOf, sameChat } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
+import { holdScreenOn } from './keep-screen-on.js';
 import { errorText, Observable } from './observable.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
@@ -668,8 +669,16 @@ export class GroupCallGrid extends Observable {
         this.#set({ ...c, participants: this.#participants(k, c.kind, this.#rawParticipants.get(k)) });
     }
 
+    /**
+     * The phone's screen kept on while we are in a call, null while it may
+     * time out: Android has no service for these calls yet, so it cuts their
+     * microphone once the phone locks.
+     */
+    #screen: (() => void) | null = null;
+
     #set(c: GridCall): void {
         this.#calls.set(c.key, c);
+        this.#screen ??= holdScreenOn();
         this.changed();
     }
 
@@ -687,6 +696,10 @@ export class GroupCallGrid extends Observable {
         this.#watched.delete(k);
         this.#sharing.delete(k);
         if (!this.#calls.delete(k)) return;
+        if (!this.#calls.size) {
+            this.#screen?.();
+            this.#screen = null;
+        }
         if (!this.#calls.size && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(false);
         this.changed();
     }

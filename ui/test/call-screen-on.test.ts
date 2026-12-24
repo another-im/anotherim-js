@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import { Backend } from '../src/protocol/backend.js';
+import { groupCallGrid } from '../src/state/group-call-grid.js';
 import { installNativeCalls } from '../src/state/native-calls.js';
 import { Store } from '../src/state/store.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
@@ -44,6 +45,7 @@ async function booted() {
     const store = new Store(backend);
     await store.begin();
     installNativeCalls(store, shell);
+    groupCallGrid(store);
     const event = async (module: string, name: string, args: Record<string, JsonValue>) => {
         transport.event(module, name, { acc: ACC, ...args });
         await Promise.resolve();
@@ -64,6 +66,16 @@ describe('the screen during a call', () => {
         await event('calls', 'PeerState', { sid: 'v1', video_muted: true });
         expect(on).toEqual([true]);
         await event('calls', 'Ended', { sid: 'v1' });
+        expect(on).toEqual([true, false]);
+    });
+
+    it('stays on through a group or voice call, whose microphone Android cuts once the phone locks', async () => {
+        const { on, event } = await booted();
+        const state = (phase: string) => event('groupcall', 'State', { jid: 'voice@conference.another.im', kind: 'muxvoice', phase, participants: [] });
+        await state('joining');
+        await state('live');
+        expect(on).toEqual([true]);
+        await state('left');
         expect(on).toEqual([true, false]);
     });
 });
