@@ -31,10 +31,21 @@ import { workspaces } from './workspaces.js';
  * before its store was read in step with the server this session
  * (SyncStore.synced), or a device starting from a stale copy would undo
  * another device's "user".
+ *
+ * All messages is a level too (issue #306): the window's rooms on mentions
+ * only, a room's default, are put on every message, since libtacky tells of
+ * nothing else there. Kept apart (`WORKSPACE_RAISED_KEY`: an older version
+ * would drop what it does not know from the map above), "all" for a room
+ * raised here, put back on mentions only when the window lets it go, "user"
+ * for one the user set back meanwhile, left alone until then. A room off,
+ * quiet or on mentions for a time is the user's own and not raised.
  */
 
 /** The sync store key of the mutes the workspaces made, per account. */
 export const WORKSPACE_MUTES_KEY = 'workspace-mutes';
+
+/** The sync store key of the rooms the workspaces put on every message, per account. */
+export const WORKSPACE_RAISED_KEY = 'workspace-raised';
 
 /** What a workspace asks of a chat: silenced, or mentions only; "user" for one the user took back. */
 export type ImposedMute = 'none' | 'mentions' | 'user';
@@ -50,6 +61,8 @@ export class WorkspaceMutes {
     #sent = new Set<string>();
     /** "acc\njid" of the mutes lifted this session: a device that asks otherwise (an older version, for one) puts them back, and the two would go on for ever. */
     #lifted = new Set<string>();
+    /** The same three for the rooms raised (`#raise`). */
+    #raised = { confirmed: new Set<string>(), sent: new Set<string>(), lifted: new Set<string>() };
     #rows: readonly ChatEntry[] | null = null;
 
     constructor(store: Store) {
@@ -61,9 +74,10 @@ export class WorkspaceMutes {
             this.#soon();
         });
         const sync = syncStore(store);
-        sync.on(WORKSPACE_MUTES_KEY, (_acc, key) => {
-            if (key === WORKSPACE_MUTES_KEY) this.#soon();
-        });
+        for (const mine of [WORKSPACE_MUTES_KEY, WORKSPACE_RAISED_KEY])
+            sync.on(mine, (_acc, key) => {
+                if (key === mine) this.#soon();
+            });
         // An account's store in step with the server: its turn now.
         let synced = '';
         sync.subscribe(() => {
@@ -82,8 +96,8 @@ export class WorkspaceMutes {
         }, SETTLE_MS);
     }
 
-    /** What the workspaces ask of chat `row` of `acc`: undefined for nothing. */
-    wanted(row: ChatEntry, acc: string): 'none' | 'mentions' | undefined {
+    /** What the workspaces ask of chat `row` of `acc`, the loudest of them: undefined for nothing. Mentions and All are a room's. */
+    wanted(row: ChatEntry, acc: string): 'none' | 'mentions' | 'all' | undefined {
         const ws = workspaces(this.#store);
         if (!ws.enabled) return undefined;
         let loudest = -1;
@@ -92,7 +106,8 @@ export class WorkspaceMutes {
             if (!w.notify || !ws.showsByRules(w, row, acc)) continue;
             loudest = Math.max(loudest, w.notify === 'none' ? 0 : w.notify === 'mentions' ? 1 : 2);
         }
-        return loudest === 0 ? 'none' : loudest === 1 && row.groupchat ? 'mentions' : undefined;
+        if (loudest === 0) return 'none';
+        return !row.groupchat ? undefined : loudest === 1 ? 'mentions' : loudest === 2 ? 'all' : undefined;
     }
 
     /** Bring every ready account's chats to what the workspaces ask (the debounced work; a test calls it). */
@@ -114,13 +129,71 @@ export class WorkspaceMutes {
             // left from the last run, a chat the user unmuted on another device meanwhile ("user"
             // there) would be muted again here and the whole map written over theirs.
             if (!sync.synced(acc) || !chatsListed.includes(acc)) continue;
+            const rows = byAcc.get(acc) ?? [];
             const had = readImposed(sync.json(acc, WORKSPACE_MUTES_KEY));
-            const next = this.#account(acc, byAcc.get(acc) ?? [], had);
+            const raised = readMap(sync.json(acc, WORKSPACE_RAISED_KEY), ['all', 'user'] as const);
+            const up = this.#raise(acc, rows, raised, had);
+            const next = this.#account(acc, rows, had, up.back);
+            if (!sameMap(raised, up.map)) sync.put(acc, WORKSPACE_RAISED_KEY, Object.keys(up.map).length ? up.map : null);
             if (!sameMap(had, next)) sync.put(acc, WORKSPACE_MUTES_KEY, Object.keys(next).length ? next : null);
         }
     }
 
-    #account(acc: string, rows: readonly ChatEntry[], had: Record<string, ImposedMute>): Record<string, ImposedMute> {
+    /**
+     * The rooms All messages puts on every message, and back. A room muted
+     * by a window is let go first (`#account`) and raised once its row says
+     * so; one put `back` here is muted, if a window asks, once its row does.
+     */
+    #raise(acc: string, rows: readonly ChatEntry[], had: Record<string, 'all' | 'user'>, muted: Record<string, ImposedMute>): { map: Record<string, 'all' | 'user'>; back: Set<string> } {
+        const api = this.#store.api;
+        const { confirmed, sent, lifted } = this.#raised;
+        const map: Record<string, 'all' | 'user'> = {};
+        const back = new Set<string>();
+        for (const row of rows) {
+            const jid = row.jid;
+            if (!row.groupchat || back.has(jid) || jid in map) continue;
+            const key = `${normJid(acc)}\n${jid}`;
+            const mine = had[jid];
+            const level = chatLevel(row);
+            const timed = muteEnd(row) !== null;
+            if (this.wanted(row, acc) !== 'all') {
+                // A mute for a time lapses back to every message, the level it was made over: put back then.
+                if (mine === 'all' && (timed || (level === 'all' && lifted.has(key)))) map[jid] = 'all';
+                else if (mine === 'all' && level === 'all') {
+                    lifted.add(key);
+                    api.chatMentionsOnly(acc, jid);
+                    back.add(jid);
+                }
+                confirmed.delete(key);
+                sent.delete(key);
+                continue;
+            }
+            if (mine === 'user') map[jid] = 'user';
+            else if (mine === 'all') {
+                map[jid] = 'all';
+                if (level === 'all') {
+                    confirmed.add(key);
+                    lifted.delete(key);
+                } else if (level === 'mentions' && !timed) {
+                    // Seen in place and set back since: the user's choice. Else not in place yet: asked once more.
+                    if (confirmed.delete(key)) map[jid] = 'user';
+                    else if (!sent.has(key)) this.#all(acc, jid, key);
+                }
+            } else if (level === 'mentions' && !timed && !(muted[jid] === 'none' || muted[jid] === 'mentions')) {
+                this.#all(acc, jid, key);
+                map[jid] = 'all';
+            }
+        }
+        return { map, back };
+    }
+
+    #all(acc: string, jid: string, key: string): void {
+        this.#raised.sent.add(key);
+        this.#raised.lifted.delete(key);
+        this.#store.api.chatNotifyAll(acc, jid);
+    }
+
+    #account(acc: string, rows: readonly ChatEntry[], had: Record<string, ImposedMute>, back: ReadonlySet<string>): Record<string, ImposedMute> {
         const api = this.#store.api;
         const out: Record<string, ImposedMute> = {};
         const seen = new Set<string>();
@@ -129,8 +202,13 @@ export class WorkspaceMutes {
             if (seen.has(jid)) continue;
             seen.add(jid);
             const key = `${normJid(acc)}\n${jid}`;
-            const want = this.wanted(row, acc);
+            const asked = this.wanted(row, acc);
+            const want = asked === 'all' ? undefined : asked;
             const mine = had[jid];
+            if (back.has(jid)) {
+                if (mine) out[jid] = mine;
+                continue;
+            }
             const ours = mine === 'none' || mine === 'mentions' ? asImposed(row, mine) : 'no';
             if (!want) {
                 // Let go: ours lifted, once a session (kept as ours when put back), the user's own left as it is.
@@ -205,11 +283,16 @@ function quietEnough(row: ChatEntry, want: 'none' | 'mentions'): boolean {
     return want === 'mentions' && !!row.groupchat && level === 'mentions';
 }
 
-/** The map as kept (`WORKSPACE_MUTES_KEY`), anything unknown left out. */
+/** The mutes' map as kept (`WORKSPACE_MUTES_KEY`), anything unknown left out. */
 function readImposed(v: unknown): Record<string, ImposedMute> {
-    const out: Record<string, ImposedMute> = {};
+    return readMap(v, ['none', 'mentions', 'user'] as const);
+}
+
+/** A map as kept, chat to one of `words`, anything else left out. */
+function readMap<T extends string>(v: unknown, words: readonly T[]): Record<string, T> {
+    const out: Record<string, T> = {};
     if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-    for (const [jid, m] of Object.entries(v)) if (jid && (m === 'none' || m === 'mentions' || m === 'user')) out[jid] = m;
+    for (const [jid, m] of Object.entries(v)) if (jid && words.includes(m as T)) out[jid] = m as T;
     return out;
 }
 
