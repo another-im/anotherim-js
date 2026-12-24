@@ -190,23 +190,15 @@ export class OmemoRooms extends Observable {
     #state = new Map<string, OmemoRoomState>();
     #reading = new Map<string, number>();
     #gen = 0;
-    /** Gateway rooms libtacky had on, switched off here once per session (`#settleGateway`). */
-    #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#state, this.#reading, this.#gatewayOff)) this.changed();
+            if (dropAccount(acc, this.#state, this.#reading)) this.changed();
         });
-        // A room found to be a gateway's reads as off from then on.
-        gatewayChats(store).subscribe(() => {
-            for (const k of this.#state.keys()) {
-                const at = k.indexOf('\n');
-                this.#settleGateway(k.slice(0, at), k.slice(at + 1));
-            }
-            this.changed();
-        });
+        // A gateway's name, for a room of its (`gatewayOf`).
+        gatewayChats(store).subscribe(() => this.changed());
         const on = (name: string, fn: (acc: string, room: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('omemo', name, (args) => {
                 const acc = String(args.acc ?? '');
@@ -246,18 +238,13 @@ export class OmemoRooms extends Observable {
      * The room's status, asked for on first use; `jid` may carry the chat
      * list's `?join`. A gateway's room (a Telegram group at the Telegram
      * gateway) is not eligible: the gateway reads what it passes on, so
-     * there is no end to encrypt to. libtacky's groups branch says so itself
-     * (the reason `gateway`); until every libtacky does, a room whose domain
-     * is a gateway (state/gateway-chat.ts: one the server lists, else one
-     * its `disco info` says is, asked once per domain) reads the same,
-     * off and not eligible with that reason, whatever libtacky says.
+     * there is no end to encrypt to. libtacky says so (the reason
+     * `gateway`), and only its word counts: the page switches no room off.
      */
     get(acc: string, jid: string): OmemoRoomState {
         const room = roomOf(jid);
         if (!acc || !room) return UNKNOWN;
-        const s = this.#read(acc, room);
-        if (!gatewayChats(this.#store).want(acc, room)) return s;
-        return { ...s, known: true, eligible: false, enabled: false, offered: false, reasons: ['gateway'], members: [], attention: 0, memberList: 'none', unreachable: [], unreachableSent: false };
+        return this.#read(acc, room);
     }
 
     /**
@@ -315,23 +302,7 @@ export class OmemoRooms extends Observable {
 
     #set(acc: string, room: string, s: OmemoRoomState): void {
         this.#state.set(accChatKey(acc, room), s);
-        if (s.enabled) this.#settleGateway(acc, room);
         this.changed();
-    }
-
-    /**
-     * libtacky's state for a gateway's room made to read as off: a room
-     * that is members-only and non-anonymous is on by default, or it was
-     * switched on before it was known to be a gateway's; it is switched
-     * off, once per room per session, so what goes out matches what is shown.
-     */
-    #settleGateway(acc: string, room: string): void {
-        const k = accChatKey(acc, room);
-        const s = this.#state.get(k);
-        if (!s?.known || !s.enabled || this.#gatewayOff.has(k)) return;
-        if (!gatewayChats(this.#store).gatewayFor(acc, room)) return;
-        this.#gatewayOff.add(k);
-        this.setEnabled(acc, room, false);
     }
 
 }

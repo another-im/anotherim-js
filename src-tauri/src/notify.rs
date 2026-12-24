@@ -29,11 +29,11 @@ use tauri::{AppHandle, Emitter};
 const ACTIVATED_EVENT: &str = "notification://activated";
 
 /// The event a reply typed into a notice arrives on (Windows).
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 const REPLY_EVENT: &str = "notification://reply";
 
 /// The event a notice's Mark read button arrives on (Windows).
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 const READ_EVENT: &str = "notification://read";
 
 #[derive(Default)]
@@ -152,6 +152,8 @@ pub async fn notify_show(
     read_label: Option<String>,
     sound: Option<String>,
     row: Option<String>,
+    acc: Option<String>,
+    jid: Option<String>,
     actions: Option<bool>,
     ids: Option<Vec<String>>,
 ) -> Result<bool, String> {
@@ -182,7 +184,7 @@ pub async fn notify_show(
         #[cfg(target_os = "macos")]
         if crate::notify_mac::active() {
             let _ = &reply;
-            let page = mac::PageNotice { sound: sound.as_deref(), row: row.as_deref().unwrap_or(""), actions: actions.unwrap_or(false), ids: ids.unwrap_or_default() };
+            let page = mac::PageNotice { sound: sound.as_deref(), row: row.as_deref().unwrap_or(""), acc: acc.as_deref().unwrap_or(""), chat: jid.as_deref().unwrap_or(""), actions: actions.unwrap_or(false), ids: ids.unwrap_or_default() };
             return mac::page_show(&app.state::<Notices>(), &key, &title, &body, silent, image.as_deref(), page).map(|sounded| !sounded);
         }
         show_with(&app.state::<Notices>(), key, &title, &body, silent, image.as_deref(), reply, quiet.popup).map(|()| quiet.sound)
@@ -771,6 +773,8 @@ mod mac {
     pub struct PageNotice<'a> {
         pub sound: Option<&'a str>,
         pub row: &'a str,
+        pub acc: &'a str,
+        pub chat: &'a str,
         pub actions: bool,
         pub ids: Vec<String>,
     }
@@ -784,7 +788,7 @@ mod mac {
         let now = crate::push_mutes::now_ms();
         let shell_told = notice_mac::same_message(told(&SHELL_TOLD, &key).as_ref(), &p.ids, now);
         let quiet = silent || shell_told;
-        let sounded = notify_mac::show(&Notice { key: &key, title, body, quiet, image, sound: p.sound, row: p.row, actions: p.actions })?;
+        let sounded = notify_mac::show(&Notice { key: &key, title, body, quiet, image, sound: p.sound, row: p.row, acc: p.acc, chat: p.chat, actions: p.actions })?;
         tell(&PAGE_TOLD, &key, Told { ids: p.ids, at: now });
         ids.insert(key, 0);
         Ok(sounded || shell_told)
@@ -832,24 +836,30 @@ mod mac {
 
     pub fn setup(app: AppHandle) {
         let words = CONTEXT.lock().ok().and_then(|c| c.as_ref().map(|c| c.words.clone())).unwrap_or_default();
-        notify_mac::setup(&words, move |key, row, pick| {
+        notify_mac::setup(&words, move |p| {
             let app = app.clone();
             // Off the center's queue: a reply waits for the backend.
-            std::thread::spawn(move || picked(&app, key, row, pick));
+            std::thread::spawn(move || picked(&app, p));
         });
     }
 
     /// A click opens the chat; Reply sends to it and reads it; Mark as read reads it.
-    fn picked(app: &AppHandle, key: String, row: String, pick: Pick) {
-        let Some((acc, jid)) = notice_mac::parts(&key).map(|(a, j)| (a.to_owned(), j.to_owned())) else {
-            if pick == Pick::Open {
-                open(app, &key);
-            }
-            return;
+    fn picked(app: &AppHandle, p: notify_mac::Picked) {
+        let notify_mac::Picked { key, row, acc, chat, pick } = p;
+        let target = || {
+            let room = CONTEXT.lock().ok().and_then(|c| c.as_ref().and_then(|c| c.chats.get(&key).map(|c| c.room)));
+            notice_mac::target(&key, &acc, &chat, room)
         };
         match pick {
             Pick::Open => open(app, &key),
             Pick::Reply(text) => {
+                let Some((acc, jid)) = target() else {
+                    // An earlier version's notice, not known here to be a
+                    // person's or a room's: the page finds its chat and sends.
+                    let (acc, jid) = notice_mac::parts(&key).unwrap_or(("", ""));
+                    let _ = app.emit(super::REPLY_EVENT, serde_json::json!({ "key": key, "text": text, "acc": acc, "jid": jid }));
+                    return;
+                };
                 let args = serde_json::json!({ "acc": acc, "chat": jid, "body": text }).to_string();
                 if let Err(e) = crate::app::shell_request("message", "send", &args) {
                     // Not only to the log (D-4): the person believes it went,
@@ -863,7 +873,13 @@ mod mac {
                 }
                 read(&key, &acc, &jid, &row);
             }
-            Pick::Read => read(&key, &acc, &jid, &row),
+            Pick::Read => match target() {
+                Some((acc, jid)) => read(&key, &acc, &jid, &row),
+                None => {
+                    let (acc, jid) = notice_mac::parts(&key).unwrap_or(("", ""));
+                    let _ = app.emit(super::READ_EVENT, serde_json::json!({ "key": key, "acc": acc, "jid": jid }));
+                }
+            },
             Pick::Nothing => {}
         }
     }
@@ -968,7 +984,7 @@ mod mac {
         };
         let muted = app
             .try_state::<crate::push_mutes::PushMutes>()
-            .is_some_and(|m| m.decide(&a.acc, &a.jid, false, a.mention, now) != crate::push_mutes::Decision::Show);
+            .is_some_and(|m| m.decide(&a.acc, a.jid.strip_suffix("?join").unwrap_or(&a.jid), false, a.mention, now) != crate::push_mutes::Decision::Show);
         // Asked before the notices' lock: reading a window waits on the main
         // thread, where notify_withdraw and push_mutes take that lock.
         let hidden = page_hidden(&app);
@@ -981,7 +997,7 @@ mod mac {
             return;
         }
         let (title, body) = notice_mac::words_for(chat.as_ref(), &a);
-        let n = Notice { key: &key, title: &title, body: &body, quiet: a.silent, image: None, sound: sound.as_deref(), row: &row, actions: true };
+        let n = Notice { key: &key, title: &title, body: &body, quiet: a.silent, image: None, sound: sound.as_deref(), row: &row, acc: &a.acc, chat: &a.jid, actions: true };
         match notify_mac::show(&n) {
             Ok(_) => {
                 tell(&SHELL_TOLD, &key, Told { ids: a.ids, at: now });

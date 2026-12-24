@@ -333,9 +333,10 @@ export class OmemoChats extends Observable {
 
     /**
      * libtacky's state for a gateway chat made to read as off: on by
-     * default while the peer's lists are still to come, or switched on by
-     * the user before the chat was known to be a gateway's, it is switched
-     * off, once per chat per session, so what goes out matches what is shown.
+     * default while the peer's lists are still to come, it is switched off,
+     * once per chat per session, so what goes out matches what is shown.
+     * Never a chat whose peer has OMEMO devices, or that the person
+     * switched on (`holdsOmemo`): that a domain is a gateway is its own word.
      */
     #settleGateway(acc: string, jid: string): void {
         const k = accChatKey(acc, jid);
@@ -349,6 +350,7 @@ export class OmemoChats extends Observable {
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = accChatKey(acc, jid);
         this.#state.set(k, s);
+        if (s.known && !this.#rooms.has(k)) gatewayChats(this.#store).holdsOmemo(acc, jid, s.peerSupports === 'yes' || (s.explicit && s.enabled));
         if (s.enabled) this.#settleGateway(acc, jid);
         if (this.#wanted.has(k)) this.#prepare(acc, jid, s);
         this.changed();
