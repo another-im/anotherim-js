@@ -372,7 +372,7 @@ export class Anonymiser {
         let t = text.replace(/\[webapp [^\]]*\]/g, () => this.#keep(`[webapp ${CUT}]`));
         t = t.replace(PRIVATE_PAIR, (all, q: string, dash: string, key: string, sep: string | undefined, _value: string, at: number) =>
             // `file: ` at the start is the module that speaks.
-            !q && !dash && sep?.trim() === ':' && !t.slice(0, at).trim() ? all : `${q}${this.#keep(this.#w.idents.has(key) || this.#w.has(lower(key)) || !/\p{Lu}|_/u.test(key) ? dash + key : CUT)}${q}${sep ?? ' '}${this.#keep(CUT)}`);
+            !q && !dash && sep?.trim() === ':' && !t.slice(0, at).trim() ? all : `${q}${this.#keep(this.#w.idents.has(key) || key.split(/[_-]/).every((p) => this.#w.has(p)) ? dash + key : CUT)}${q}${sep ?? ' '}${this.#keep(CUT)}`);
         t = t.replace(/\b(pin|code|otp|passcode|password)\b(\W{0,3}(?:(?:is|was)\W{1,3})?)\d{4,}/gi, (_all, w: string, gap: string) => `${w}${gap}${this.#keep(CUT)}`);
         t = t.replace(/\b(bytes|size|ms|\w+Ms|\w+Bytes|total)=(\d{5,10})\b/g, (_all, w: string, n: string) => `${w}=${this.#keep(n)}`);
         t = this.#shapes(t);

@@ -207,4 +207,12 @@ describe('the anonymous report, attacked', () => {
         expect(a.record(`${T}::c: joined as Chat`)).not.toMatch(/chat/i);
         expect(a.record(`${T}::c: joined as admin`)).not.toMatch(/admin/);
     });
+
+    it('a name joined to a key word is no key of the code: annas-phone, moscow-city, jean-luc-file', () => {
+        for (const line of ['device annas-phone: connected', 'from zorblax-phone: hi', 'zorblax-name=5', 'zorblax-quux-title "x"', 'sent to moscow-city: 5 new', 'jean-luc-file {a b}', '-zorblax-key value here', '{"zorblax-token": "x"}', 'zorblax_nick=5']) {
+            expect(made(line), line).not.toMatch(/anna|zorblax|quux|moscow|jean|luc/);
+        }
+        // The code's own options and keys stay by name, their values cut.
+        expect(made('-file_name {a b} -nick zorblax')).toBe('-file_name … -nick …');
+    });
 });
