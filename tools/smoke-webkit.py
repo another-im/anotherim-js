@@ -12742,7 +12742,7 @@ def notify_levels_screens(theme):
     out = []
     for kind, w in (('', 1100), (' phone', 380)):
         out.append((f'notification levels room{kind} {theme}', w, 720, [
-            "anotherim.store.api.chatUnmute('ann@another.im', 'tacky@conference.another.im')",
+            "anotherim.store.api.chatMentionsOnly('ann@another.im', 'tacky@conference.another.im')",
             '',
             ROW_MENU.format(ROOM_ROW),
             ('the row menu has Notifications, no Mute… beside it', f"{MENU_ITEMS}.some((b) => b.textContent.trim().startsWith('Notifications')) && !{MENU_ITEMS}.some((b) => /^(Mute…|Unmute|Every message)$/.test(b.textContent.trim()))"),
