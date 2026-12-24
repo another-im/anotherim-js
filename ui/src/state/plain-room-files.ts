@@ -39,19 +39,23 @@ const GATE_MS = 250;
  *
  * Send waits for it with its words and its files still in the field, so
  * libtacky has GATE_MS to say how the chat goes; one that is busy says it to
- * the files' rows, and the question stays owed. `late` is that asking: it
- * has the time it takes.
+ * the files' rows, and the question stays owed. `late` is given by that
+ * asking, and called where it is still not known: it has the time it takes,
+ * and leaves the next send's marks alone. So has Send in an app that is not connected: there
+ * the file is libtacky's at once, and no row of the page's asks (Store.#sendByPath).
  */
-export async function askPlainRoomFiles(store: Store, acc: string, jid: string, count: number, late = false): Promise<boolean> {
-    store.oweAsk(acc, jid, false);
+export async function askPlainRoomFiles(store: Store, acc: string, jid: string, count: number, late?: () => void): Promise<boolean> {
+    const mark = (owed: boolean, answered = false) => (late ? owed && late() : store.oweAsk(acc, jid, owed, answered));
+    mark(false);
     if (count < 1 || !neverPlainFiles(store.settings)) return true;
     const row = store.state.chats.find((c) => sameChat(c, acc, jid));
     if (!jid || (row && rowIsMegolm(row)) || isSecretChatJid(store.state.chats, acc, jid)) return true;
     // A room's own chat (room?join) not listed yet is a room's all the same (Store.openChat).
     const room = row ? !!row.groupchat : /\?join$/.test(jid);
     if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
-    const ask = () =>
-        store.ui.confirm({
+    // A yes is the file's own: one that waits for the network after it is not asked about again.
+    const ask = async () => {
+        const yes = await store.ui.confirm({
             title: tn('Send this file unencrypted?', 'Send these files unencrypted?', count),
             text: tn(
                 '{chat} is not end-to-end encrypted: the file can be read by the server.',
@@ -62,20 +66,22 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
             confirm: t('Send unencrypted'),
             safeFocus: true,
         });
+        if (yes) mark(false, true);
+        return yes;
+    };
     // A room that has not said yet what it is, a contact whose devices are being looked for: nothing to ask about it. Its files wait, and the question stays owed (Store.#roomFirst).
-    const soon = <T, F>(p: Promise<T>, busy: F): Promise<T | F> => (late ? p : orAfter(p, GATE_MS, busy));
+    const whole = !!late || (store.backend.hostUploads && store.state.connState[acc] !== 'connected');
+    const soon = <T, F>(p: Promise<T>, busy: F): Promise<T | F> => (whole ? p : orAfter(p, GATE_MS, busy));
     if ((await soon((room ? roomWord : chatWord)(store.api, acc, jid).catch(() => 'clear'), 'unknown')) === 'unknown') {
         // A contact's chat drawn as "Not encrypted" by what was last written in it is asked about at once, as ever; a yes holds whatever is heard then.
         if (room || omemoChats(store).get(acc, jid).reason !== 'last_clear') {
-            store.oweAsk(acc, jid, true);
+            mark(true);
             return true;
         }
-        const yes = await ask();
-        if (yes) store.oweAsk(acc, jid, false, true);
-        return yes;
+        return ask();
     }
     const plain = await soon(plainTargets(store, acc, [{ jid, name: row?.name ?? '', groupchat: room }]), null);
-    if (!plain) store.oweAsk(acc, jid, true);
+    if (!plain) mark(true);
     return !plain?.length || ask();
 }
 

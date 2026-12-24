@@ -553,14 +553,19 @@ describe('a file for a contact whose devices are not known yet', () => {
                 puts.length = 0;
                 const { w, say, asked } = await contact('plain');
                 asked.mockResolvedValue(yes);
+                const words = vi.spyOn(w.store.api, 'messageSend');
                 await go(w);
                 await settle();
                 expect([puts, w.sent, asked.mock.calls]).toEqual([[], [], []]);
                 say(none);
                 if (yes) await waitUntil(() => w.sent.length === 1);
                 else await waitUntil(() => w.store.state.uploads.filter((u) => u.error === 'Not sent').length === n);
+                await settle();
                 expect(asked).toHaveBeenCalledTimes(1);
                 expect(puts).toHaveLength(yes ? n : 0);
+                // Nor any message: an album's words go with it or not at all.
+                expect(w.sent).toHaveLength(yes ? 1 : 0);
+                expect(words).not.toHaveBeenCalled();
                 await w.backend.stop();
             }
         });
@@ -575,6 +580,57 @@ describe('a file for a contact whose devices are not known yet', () => {
         say(some);
         await waitUntil(() => w.sent.length === 1);
         expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
+    });
+
+    it('an album refused at its rows keeps its words, the reply and the thread for the Retry of its last file', async () => {
+        const { w, say, asked } = await contact('plain');
+        asked.mockResolvedValue(false);
+        const words = vi.spyOn(w.store.api, 'messageSend');
+        w.store.sendAlbum([text('a.txt'), text('b.txt')], 'two', 'm-7' as never, [], { thread: 't1' });
+        await settle();
+        say(none);
+        await waitUntil(() => w.store.state.uploads.filter((u) => u.error === 'Not sent').length === 2);
+        await settle();
+        expect([puts, w.sent, words.mock.calls]).toEqual([[], [], []]);
+        const file = vi.spyOn(w.store.api, 'messageSendFile');
+        asked.mockResolvedValue(true);
+        w.store.retryUpload(w.store.state.uploads.find((u) => u.name === 'b.txt')!.id);
+        await waitUntil(() => w.sent.length === 1);
+        expect(file.mock.calls[0]![2]).toMatchObject({ name: 'b.txt', caption: 'two', replyTo: 'm-7', thread: 't1' });
+        w.store.retryUpload(w.store.state.uploads.find((u) => u.name === 'a.txt')!.id);
+        await waitUntil(() => w.sent.length === 2);
+        expect(file.mock.calls[1]![2]).toMatchObject({ name: 'a.txt', thread: 't1' });
+        expect(file.mock.calls[1]![2].caption).toBeUndefined();
+        expect(words).not.toHaveBeenCalled();
+    });
+
+    // Send takes the file though libtacky is busy: whoever takes it on asks.
+    it.each([
+        ["a room's private message", 'tacky@conference.another.im/Kalev', { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' }],
+        ['Saved messages with encryption off', '', { enabled: false, explicit: true, peer_supports: 'yes', reason: 'off_by_user' }],
+    ])('libtacky busy at Send: %s is asked about at the row; a no puts nothing up', async (_what, chat, state) => {
+        const { w, asked } = await contact('plain');
+        const jid = chat || w.acc;
+        await w.store.openChat(jid);
+        vi.mocked(w.store.api.omemoChatState).mockImplementation(async (_a, j) => (await new Promise((r) => setTimeout(r, 400)), { jid: j, ...state }) as never);
+        asked.mockResolvedValue(false);
+        expect(await askPlainRoomFiles(w.store, w.acc, jid, 1)).toBe(true);
+        expect(asked).not.toHaveBeenCalled();
+        w.store.sendFile([text('a.txt')]);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error || w.sent.length > 0);
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect([puts, w.sent]).toEqual([[], []]);
+        expect(w.store.state.uploads.at(-1)!.error).toBe('Not sent');
+    });
+
+    it('libtacky busy at Send in an app that is not connected: asked at Send, however long the word takes, since the file is libtacky\'s from there', async () => {
+        const { w, asked } = await contact('plain');
+        Object.defineProperty(w.backend, 'hostUploads', { value: true, configurable: true });
+        w.wire.hear(['event', 'conn', 'State', { acc: w.acc, state: 'connecting' }] as never);
+        vi.mocked(w.store.api.omemoChatState).mockImplementation(async (_a, j) => (await new Promise((r) => setTimeout(r, 400)), { jid: j, ...none }) as never);
+        asked.mockResolvedValue(false);
+        expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(false);
+        expect(asked).toHaveBeenCalledTimes(1);
     });
 
     it('the late question passed over, the word gone for the moment: still owed, nothing goes in the clear unasked', async () => {
@@ -712,6 +768,28 @@ describe('a file sent while the account is not connected, where the page uploads
         expect(asked).toHaveBeenCalledTimes(1);
         expect(puts).toEqual([WORDS]);
         expect(w.store.state.uploads.some((u) => u.name === 'b.txt')).toBe(false);
+    });
+
+    it('the chat switched to no encryption while it waited: asked about, though known at once after the connect; one asked about at Send is not again', async () => {
+        const off = { enabled: false, explicit: true, peer_supports: 'yes', reason: 'off_by_user' };
+        const on = { enabled: true, explicit: true, peer_supports: 'yes', reason: 'explicit' };
+        for (const before of [on, off]) {
+            puts.length = 0;
+            const { w, conn } = await offline('plain');
+            let now: Record<string, unknown> = before;
+            vi.spyOn(w.store.api, 'omemoChatState').mockImplementation(async (_a, jid) => ({ jid, ...now }) as never);
+            const asked = vi.spyOn(w.store.ui, 'confirm').mockResolvedValue(true);
+            expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(true);
+            expect(asked).toHaveBeenCalledTimes(before === off ? 1 : 0);
+            w.store.sendFile([text('a.txt')]);
+            await waitUntil(() => w.store.state.uploads.at(-1)?.offline === true);
+            now = off;
+            conn('connected');
+            await waitUntil(() => w.sent.length === 1);
+            expect(asked).toHaveBeenCalledTimes(1);
+            expect(puts).toEqual([WORDS]);
+            await w.backend.stop();
+        }
     });
 
     it('the connection lost as it is asked: the true words, and a Retry that waits and goes; a connected server that has none is told so', async () => {

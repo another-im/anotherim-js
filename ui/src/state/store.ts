@@ -1237,7 +1237,10 @@ export class Store {
         if (!opts.thread) opts = { ...opts, ...this.#roomThread(acc, chat) };
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
-        for (const f of files) this.#sends.delete(f);
+        for (const f of files) {
+            this.#sends.delete(f);
+            this.#refused.delete(f);
+        }
         this.#takeOwed(acc, chat, files);
         const ids = files.map((f, i) => this.#pendingRow(acc, chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
         const fit = fitMentions(caption, mentions);
@@ -1255,6 +1258,15 @@ export class Store {
                 const shares = got.filter((s): s is AlbumShare => !!s);
                 if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
                 else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
+                // Refused in the clear: nor do the words go. They wait on the last row left, for its Retry.
+                else if (files.some((f) => this.#refused.has(f))) {
+                    const left = files.filter((_, i) => this.#state.uploads.some((u) => u.id === ids[i]));
+                    const thread: ThreadSend = opts.thread ? { thread: opts.thread, ...(opts.threadParent ? { threadParent: opts.threadParent } : {}) } : {};
+                    for (const f of left) {
+                        this.#sends.set(f, f === left.at(-1) ? { caption: caption.trim() || undefined, replyTo: replyTo || undefined, ...(fit.length ? { mentions: fit } : {}), ...thread } : thread);
+                        if (opts.silent) this.#sendOpts.set(f, { silent: true });
+                    }
+                }
                 // None went up: the words alone, unless every row was cancelled.
                 else if (caption && ids.some((id) => this.#state.uploads.some((u) => u.id === id))) this.#sendText(acc, chat, caption, replyTo, fit, opts);
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
@@ -1570,6 +1582,8 @@ export class Store {
     /** Chats whose next send was asked about and may go, though libtacky does not know yet how; and the files of such a send. */
     #asksDone = new Set<string>();
     #asked = new WeakSet<File>();
+    /** Files the person did not let go in the clear when asked at their rows: the words of their album do not either. */
+    #refused = new WeakSet<File>();
 
     /** The gate's word for the send that follows (state/plain-room-files.ts): whether its question is still owed, or was `answered` before its chat was known. */
     oweAsk(acc: string, chat: string, owed: boolean, answered = false): void {
@@ -1601,9 +1615,9 @@ export class Store {
         const room = this.#isRoom(acc, chat);
         // An album's picture: by path or up from here, once the contact is known for Delta Chat's or not.
         if (!room && !this.backend.hostUploads && this.#mayBeMail(acc, chat)) await this.peekFeature<MailChats>('chatmail')!.decided(acc, chat);
-        // Not a private message (never encrypted), Saved messages, nor what another encryption seals.
-        if (!room && (chat.includes('/') || this.#noClear(acc, chat) || this.#selfChat(acc, chat))) return;
-        if (!room && !this.#asksOwed.has(file) && this.peekFeature<OmemoChats>('omemo-chat')?.settled(acc, chat)) return;
+        // Not what another encryption seals; nor, with no question owed, a private message (never encrypted), Saved messages, a chat known already.
+        if (!room && this.#noClear(acc, chat)) return;
+        if (!room && !this.#asksOwed.has(file) && (chat.includes('/') || this.#selfChat(acc, chat) || this.peekFeature<OmemoChats>('omemo-chat')?.settled(acc, chat))) return;
         const abort = this.#uploadAborts.get(id) ?? new AbortController();
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
@@ -1614,15 +1628,19 @@ export class Store {
         if (!ask) {
             const n = this.#state.uploads.filter((u) => u.chat === chat && u.waiting && !u.error).length || 1;
             // Imported here: its modules import this one.
+            // Passed over once more, the word gone for the moment: still owed.
+            let still = false;
             ask = import('./plain-room-files.js')
-                .then((m) => m.askPlainRoomFiles(this, acc, chat, n, true))
-                // Passed over once more, the word gone for the moment: still owed.
-                .then((ok) => (this.#asksDue.delete(key) ? ('unknown' as const) : ok))
+                .then((m) => m.askPlainRoomFiles(this, acc, chat, n, () => (still = true)))
+                .then((ok) => (still ? ('unknown' as const) : ok))
                 .finally(() => this.#lateAsks.delete(key));
             this.#lateAsks.set(key, ask);
         }
         const ok = await ask;
-        if (!ok) throw new Error(t('Not sent'));
+        if (!ok) {
+            this.#refused.add(file);
+            throw new Error(t('Not sent'));
+        }
         if (ok === 'unknown') return this.#roomFirst(id, acc, chat, file);
         this.#asksOwed.delete(file);
         if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
@@ -1649,6 +1667,9 @@ export class Store {
         });
         if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
         this.#patchUpload(id, (u) => ({ ...u, offline: false }));
+        // The chat may have been switched meanwhile: in the clear by now, the file is asked about, unless it was.
+        const file = this.#uploadFiles.get(id);
+        if (file && !this.#asked.has(file)) this.#asksOwed.add(file);
     }
 
     /** Known not to be connected, not merely unread yet. */
