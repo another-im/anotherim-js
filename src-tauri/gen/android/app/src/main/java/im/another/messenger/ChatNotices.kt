@@ -179,6 +179,21 @@ object ChatNotices {
   }
 
   /**
+   * A reply that waited and could not be sent (`text` says so with its
+   * words), for a chat with no readable notice to say it under (`prev`:
+   * swiped away, tapped, or sealed since): a notice of its own, so the
+   * reply is never lost without a word (not drawn as the person's own
+   * line: with no other, Android would title the notice "You"). `closed` (the messages locked with
+   * the phone): `sealedText` instead, without the words.
+   */
+  fun unsent(prev: Notice?, key: String, acc: String, jid: String, title: String, text: String, sealedText: String, closed: Boolean, now: Long): Notice {
+    if (!closed) replied(prev, text, now)?.let { return it }
+    val n = prev ?: Notice(key, acc, jid, title.ifEmpty { addressTitle(jid) }, emptyList(), 0, 0, "", now)
+    return if (closed) n.copy(lines = emptyList(), body = sealedText, at = now)
+    else n.copy(lines = listOf(Line("", text, now)), at = now)
+  }
+
+  /**
    * A push for the chat whose notice is `prev`: the sealed notice to post,
    * or null when the readable one showing already has these messages.
    */

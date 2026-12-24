@@ -54,8 +54,8 @@ object NoticeActions {
   /** What a press asks of the backend. */
   enum class Kind { REPLY, MARK_READ }
 
-  /** A press waiting for a backend: the chat (`key` the notice's, `jid` the backend's), the reply, the newest message's id. */
-  data class Errand(val kind: Kind, val key: String, val acc: String, val jid: String, val text: String = "", val row: String = "")
+  /** A press waiting for a backend: the chat (`key` the notice's, `jid` the backend's), the reply, the newest message's id, the chat's name as its notice had it. */
+  data class Errand(val kind: Kind, val key: String, val acc: String, val jid: String, val text: String = "", val row: String = "", val title: String = "")
 
   /** How a request went: done, no backend to take it (the errand waits for a run), or refused. */
   sealed class Outcome {
@@ -122,7 +122,7 @@ object NoticeActions {
   }
 
   fun toJson(e: Errand): JSONObject =
-    JSONObject().put("kind", e.kind.name).put("key", e.key).put("acc", e.acc).put("jid", e.jid).put("text", e.text).put("row", e.row)
+    JSONObject().put("kind", e.kind.name).put("key", e.key).put("acc", e.acc).put("jid", e.jid).put("text", e.text).put("row", e.row).put("title", e.title)
 
   /** An errand as [toJson] kept it, or null for anything else. */
   fun fromJson(o: JSONObject?): Errand? {
@@ -131,7 +131,7 @@ object NoticeActions {
     return errandOf(
       if (kind == Kind.REPLY) ACTION_REPLY else ACTION_MARK_READ,
       o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("text"), o.optString("row"),
-    )
+    )?.copy(title = o.optString("title"))
   }
 
   fun encode(all: List<Errand>): String = JSONArray().apply { all.forEach { put(toJson(it)) } }.toString()
@@ -199,7 +199,7 @@ object NoticeActions {
       Kind.REPLY -> when (out) {
         is Outcome.Refused -> {
           Log.w(TAG, "the reply was refused: ${out.why}")
-          ShellNotifications.replied(context, e.key, NoticeWords.current.notSent(e.text))
+          ShellNotifications.settled(context, e, NoticeWords.current.notSent(e.text), append = true)
         }
         Outcome.NoBackend -> ShellNotifications.replied(context, e.key, NoticeWords.current.sending(e.text), pending = e.text)
         Outcome.Done -> ShellNotifications.replied(context, e.key, e.text)
@@ -224,7 +224,7 @@ object NoticeActions {
     }
     if (out is Outcome.Refused) Log.w(TAG, "the reply was refused: ${out.why}")
     val line = if (out == Outcome.Done) e.text else NoticeWords.current.notSent(e.text)
-    ShellNotifications.settled(context, e.key, e.text, line, append = out != Outcome.Done)
+    ShellNotifications.settled(context, e, line, append = out != Outcome.Done)
   }
 
   /** A press that waited and could not be done (no run could open the messages): a reply says so, a mark is done with. */
@@ -240,7 +240,8 @@ object NoticeActions {
     val out = send(e, request)
     if (out == Outcome.NoBackend) {
       Log.i(TAG, "no backend runs: the ${e.kind} waits for a run")
-      queue(context, e)
+      // With the chat's name: its notice may be gone when the reply fails.
+      queue(context, e.copy(title = ShellNotifications.titleOf(context, e.key) ?: ""))
       startRun(context)
     }
     settle(context, e, out)
