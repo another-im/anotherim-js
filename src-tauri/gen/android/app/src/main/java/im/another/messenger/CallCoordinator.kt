@@ -168,8 +168,7 @@ class CallCoordinator(
   private fun expire(key: String) {
     val exp = expected.remove(key) ?: return
     noteOver(exp.acc, exp.sid)
-    system.ended(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
-    ui.hideIncoming(key)
+    gone(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
     // The answered push's screen goes, another live call's stays (or comes back).
     if (exp.answered) showOngoingOrNone()
     if (!exp.declined) ui.showMissed(exp.acc, exp.peer)
@@ -206,7 +205,7 @@ class CallCoordinator(
         val c = calls.remove(callId(acc, sid)) ?: return endExpected(acc, sid, outcome)
         if (name == "Ended" && !c.incoming && c.phase == Phase.CALLING && outcome == "declined") busyDue = true
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
-        gone(c, if (missed) EndCause.MISSED else EndCause.REMOTE)
+        gone(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
         showOngoingOrNone()
         if (missed) ui.showMissed(c.acc, c.peer)
       }
@@ -270,7 +269,7 @@ class CallCoordinator(
     }
     calls.remove(c.id)
     noteOver(c.acc, c.sid)
-    gone(c, EndCause.MISSED)
+    gone(c.key, EndCause.MISSED)
     showOngoingOrNone()
     ui.showMissed(c.acc, c.peer)
     changed()
@@ -290,8 +289,7 @@ class CallCoordinator(
   private fun dropExpected(key: String, exp: Expected, missed: Boolean) {
     expected.remove(key)
     exp.cancel()
-    system.ended(key, if (exp.declined) EndCause.REJECTED else if (missed) EndCause.MISSED else EndCause.REMOTE)
-    ui.hideIncoming(key)
+    gone(key, if (exp.declined) EndCause.REJECTED else if (missed) EndCause.MISSED else EndCause.REMOTE)
     if (exp.answered) showOngoingOrNone()
     if (missed && !exp.declined) ui.showMissed(exp.acc, exp.peer)
     changed()
@@ -313,8 +311,7 @@ class CallCoordinator(
       if (!c.incoming || c.phase != Phase.RINGING) return
       calls.remove(c.id)
       noteOver(c.acc, c.sid)
-      system.ended(c.key, if (retracted) EndCause.MISSED else EndCause.REMOTE)
-      ui.hideIncoming(c.key)
+      gone(c.key, if (retracted) EndCause.MISSED else EndCause.REMOTE)
       showOngoingOrNone()
       if (retracted) ui.showMissed(c.acc, c.peer)
       changed()
@@ -455,7 +452,7 @@ class CallCoordinator(
     if (c != null) {
       calls.remove(c.id)
       backend.reject(c.acc, c.sid)
-      gone(c, EndCause.REJECTED)
+      gone(c.key, EndCause.REJECTED)
       showOngoingOrNone()
       changed()
       return
@@ -463,8 +460,7 @@ class CallCoordinator(
     val exp = expected[key] ?: return
     exp.declined = true
     exp.answered = false
-    system.ended(key, EndCause.REJECTED)
-    ui.hideIncoming(key)
+    gone(key, EndCause.REJECTED)
     // As a known call's decline: another live call keeps its screen.
     showOngoingOrNone()
     changed()
@@ -475,7 +471,7 @@ class CallCoordinator(
     val c = callOf(acc, sid) ?: return
     calls.remove(c.id)
     backend.hangup(c.acc, c.sid)
-    gone(c, EndCause.LOCAL)
+    gone(c.key, EndCause.LOCAL)
     showOngoingOrNone()
     changed()
   }
@@ -614,13 +610,13 @@ class CallCoordinator(
   private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt, muted)
 
   /**
-   * `c` is over and out of [calls]: its system entry and its ring go, but
-   * for what a call that crossed it still has under the same key (the two
-   * rang each other, issue #279).
+   * A call under `key` is over and out of [calls] or [expected]: its system
+   * entry and its ring go, but for what a call that crossed it still has
+   * under the same key, a push's too (the two rang each other, issue #279).
    */
-  private fun gone(c: Call, cause: EndCause) {
-    if (calls.values.none { it.key == c.key }) system.ended(c.key, cause)
-    if (ringingCall(c.key) == null) ui.hideIncoming(c.key)
+  private fun gone(key: String, cause: EndCause) {
+    if (calls.values.none { it.key == key } && expected[key]?.declined != false) system.ended(key, cause)
+    if (ringing(key) == null) ui.hideIncoming(key)
   }
 
   private fun showOngoingOrNone() {

@@ -95,7 +95,8 @@ class CallService : Service() {
   override fun onDestroy() {
     running = false
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-    CallsShell.get(this).audio.end()
+    // Not a next call's, placed as this service was going: it has its audio already ([CallNotifier.showOngoing]).
+    if (!wanted) CallsShell.get(this).audio.end()
     super.onDestroy()
   }
 

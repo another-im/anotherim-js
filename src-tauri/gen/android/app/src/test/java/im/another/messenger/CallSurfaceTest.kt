@@ -365,6 +365,31 @@ class CallSurfaceTest {
     assertNull(ringing())
   }
 
+  /** The same, theirs known by its push alone, and ended by a push. */
+  @Test fun ourCallEndedByTheirsLeavesAPushsRingAndAPushsEndLeavesOurs() {
+    shell
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"bob@x"}""")
+    shell.coordinator.pushRinging("ann@x", "bob@x", "s1")
+    assertNotNull(ringing())
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertNotNull(ringing())
+    shell.coordinator.pushEnded("ann@x", "bob@x", "s1", retracted = true)
+    assertNull(ringing())
+  }
+
+  /** The old service goes after the next call began: that one's audio, its camera's proximity rule with it, stays. */
+  @Test fun aServiceGoingAsTheNextCallBeginsLeavesItsAudio() {
+    shell
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    val old = Robolectric.buildService(CallService::class.java, shadowOf(app).nextStartedService).create().startCommand(0, 1)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"unanswered"}""")
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"cid@x","video":true}""")
+    old.destroy()
+    assertTrue(shell.audio.active)
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertFalse(shell.audio.active)
+  }
+
   @Test fun hangUpOfAPushsCallBeforeItsProposeDeclinesWhatIsExpected() {
     shell.coordinator.pushRinging("ann@x", "bob@x")
     // The push woke the backend for its propose.
