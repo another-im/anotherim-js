@@ -340,9 +340,8 @@ export class AimUnreadableInfo extends LitElement {
                       </li>`
                     : nothing}
                 ${device
-                    ? html`<li>${t('Verify this device from another device of yours.')}</li>
-                          <li>${t('Ask the contact to trust this device in their app.')}</li>
-                          <li>${t('Once verified, earlier messages come from your other devices.')}</li>`
+                    ? html`<li>${t('Verify this device from another of yours: earlier messages then come from it.')}</li>
+                          <li>${t('Ask the contact to trust this device in their app.')}</li>`
                     : nothing}
             </ul>`;
     }

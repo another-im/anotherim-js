@@ -747,7 +747,12 @@ export class AimMessageRow extends LitElement {
 
             /* A moving sticker with no thumbnail: its emoji, large. */
             .emoji-sticker {
-                display: block;
+                /* Words in place of an emoji (a stranger may send any) stay two lines at most. */
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+                overflow: hidden;
+                overflow-wrap: anywhere;
                 font-size: 96px;
                 line-height: 1.1;
                 cursor: pointer;

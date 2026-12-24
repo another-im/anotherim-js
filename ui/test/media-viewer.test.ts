@@ -755,7 +755,7 @@ describe('the media viewer: what it will not show', () => {
             Object.defineProperty(video, 'error', { value: { code: 4, message: 'no decoder for video/x-h265' } });
             video.dispatchEvent(new Event('error'));
             await el.updateComplete;
-            expect(root.querySelector('.unsupported .why')!.textContent).toBe('unsupported: no decoder for video/x-h265');
+            expect(root.querySelector('.unsupported')!.getAttribute('title')).toBe('unsupported: no decoder for video/x-h265');
             expect(lines.some((l) => l.startsWith('warning') && l.includes('unsupported: no decoder for video/x-h265'))).toBe(true);
         } finally {
             traceSink(null);

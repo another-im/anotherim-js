@@ -253,6 +253,9 @@ export function closePlainCard(acc: string, jid: string): void {
 /** A row brought into the feed's view, and nothing else moved (feed-follow.ts, shared with the thread pane). */
 export { revealIn };
 
+/** A padlock's name for a screen reader: its state; what the presses do stays in the tooltip, read after it. */
+const spoken = (title: string): string => title.split('; ', 1)[0]!;
+
 /** One of the picked messages' actions: the selection bar's button, and an item of its menu. */
 type SelectionAction = { id: string; label: string; icon: Parameters<typeof icon>[0]; run: () => void };
 
@@ -3490,7 +3493,7 @@ export class AimChatView extends LitElement {
             return html`<div class="shared-composer">
                 <button class="thread-target offered" data-thread=${pane.thread} @click=${take}>
                     <span class="mark">${icon('reply', 16)}</span>
-                    <span class="what">${t('Thread opened · tap to write there')}</span>
+                    <span class="what">${t('Thread opened · write there')}</span>
                 </button>
                 ${this.#composer(name)}
             </div>`;
@@ -6110,7 +6113,7 @@ export class AimChatView extends LitElement {
                 @click=${keys}
                 @contextmenu=${(e: MouseEvent) => (e.preventDefault(), keys())}
             >
-                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${what}</span>
+                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(what)}</span>
             </button>`;
         }
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
@@ -6190,7 +6193,7 @@ export class AimChatView extends LitElement {
                           ? megolmMarked(shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18))
                           : shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span
                   >`
-                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(title)}</span>
         </button>`;
     }
 

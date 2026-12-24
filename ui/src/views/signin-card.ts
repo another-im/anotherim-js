@@ -249,6 +249,10 @@ export class AimSignInCard extends LitElement {
             }
 
             .with-suffix .suffix {
+                /* A long server's name leaves the field its room. */
+                max-width: 55%;
+                overflow: hidden;
+                text-overflow: ellipsis;
                 color: var(--text-dim);
                 white-space: nowrap;
             }

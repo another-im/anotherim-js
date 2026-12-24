@@ -208,7 +208,7 @@ describe('the pill', () => {
         expect(words).toContain('sent before it was added');
         expect(words).toContain("the sender doesn't trust it yet");
         expect(words).toContain('4 messages could not be decrypted on this device');
-        expect(words).toContain('Verify this device from another device of yours');
+        expect(words).toContain('Verify this device from another of yours');
         expect(words).toContain('Ask the contact to trust this device');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.encryption-info')!.click();
         // From the chat's row, so where the dialogs' policy puts it (Ui.show).
@@ -342,7 +342,7 @@ describe('messages from members the room does not name', () => {
         const words = text(el);
         expect(words).toContain("6 messages are from members the room doesn't name");
         expect(words).toContain('no keys to decrypt them with');
-        expect(words).toContain("Ask the room's admin to make it members-only and non-anonymous");
+        expect(words).toContain("Ask the room's admin to make it members-only, with addresses shown");
         // Every message is the room's doing: nothing about this device.
         expect(words).not.toContain('sent before it was added');
         expect(words).not.toContain('Ask the contact to trust this device');
