@@ -402,7 +402,7 @@ class CallCoordinator(
     exp.declined = false
     system.answered(key, video = false)
     ui.hideIncoming(key)
-    ui.showOngoing(Ongoing("", exp.acc, exp.peer, false, incoming = true, connected = false, startedAt = 0))
+    ui.showOngoing(ongoingOf(exp))
     changed()
   }
 
@@ -410,6 +410,8 @@ class CallCoordinator(
     endOthers(c.key, c)
     c.phase = Phase.ANSWERING
     backend.accept(c.acc, c.sid)
+    // Muted while a push's call waited for its propose: no backend may have been up to take the word.
+    if (muted) backend.mute(true)
     system.answered(c.key, c.video)
     ui.hideIncoming(c.key)
     ui.showOngoing(ongoingOf(c))
@@ -520,7 +522,7 @@ class CallCoordinator(
    * its own Mute), and the ongoing notification follows.
    */
   fun setMuted(on: Boolean) {
-    if (ongoingCall() == null || muted == on) return
+    if (muted == on || (ongoingCall() == null && expected.values.none { it.answered })) return
     muted = on
     backend.mute(on)
     showOngoingOrNone()
@@ -645,6 +647,9 @@ class CallCoordinator(
 
   private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt, muted)
 
+  /** A push's call answered before its propose came: "Connecting…". */
+  private fun ongoingOf(e: Expected) = Ongoing("", e.acc, e.peer, false, incoming = true, connected = false, startedAt = 0, muted = muted)
+
   /**
    * A call under `key` is over and out of [calls] or [expected]: its system
    * entry and its ring go, but for what a call that crossed it still has
@@ -659,8 +664,10 @@ class CallCoordinator(
     heldForFocus.retainAll(calls.keys)
     heldBySystem.retainAll(calls.keys)
     val c = ongoingCall()
+    val waiting = expected.values.firstOrNull { it.answered }
     if (c != null) ui.showOngoing(ongoingOf(c))
-    else if (expected.values.none { it.answered }) {
+    else if (waiting != null) ui.showOngoing(ongoingOf(waiting))
+    else {
       // The microphone's gain is the process's: the next call does not start muted.
       if (muted) backend.mute(false)
       muted = false
