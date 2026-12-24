@@ -14,6 +14,8 @@
 //!   the shell to withdraw that chat's notice; the full session's `notify
 //!   <Notify>` as `notify.Notify` (`call_events::notify_event`), which the
 //!   shell tells itself while the activity is out of sight (LiveNotices.kt);
+//!   someone turned away, `message <Blocked>` (`call_events::blocked_event`),
+//!   whose push may be ringing here;
 //!   and the store's own
 //!   `storage <Unlocked>`, `<Locked>` and `<MigrationComplete>`
 //!   (`call_events::storage_event`), on which the window kept over the
@@ -61,7 +63,7 @@ use jni::signature::{Primitive, ReturnType};
 use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
-use crate::call_events::{notify_event, read_event, sealed_event, storage_event, wanted_call_event, NOTIFY, SEALED};
+use crate::call_events::{blocked_event, notify_event, read_event, sealed_event, storage_event, wanted_call_event, BLOCKED, NOTIFY, SEALED};
 use crate::jni_util::{ret, string};
 
 /// The Kotlin side's static method and its JNI descriptor: `fun onCallEvent(name: String, json: String)`.
@@ -129,6 +131,7 @@ pub fn on_frame(frame: &str) {
         .or_else(|| sealed_event(frame).map(|o| (SEALED, o)))
         .or_else(|| notify_event(frame).map(|o| (NOTIFY, o)))
         .or_else(|| read_event(frame))
+        .or_else(|| blocked_event(frame).map(|o| (BLOCKED, o)))
         .or_else(|| storage_event(frame))
     else {
         return;

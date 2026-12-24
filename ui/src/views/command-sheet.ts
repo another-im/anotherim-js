@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { AdhocCommand, FINAL, actionLabel, type AdhocState } from '../state/adhoc.js';
+import { conditionWords } from '../state/reason.js';
 import { displayFormCache, formComplete, readOnlyForm } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
 import { registerDialog } from './sheets/registry.js';
@@ -153,7 +154,7 @@ export class AimCommandSheet extends LitElement {
                       </ul>`}
             ${c.error
                 ? html`<p class="error">
-                      ${c.error}${c.condition && !c.error.includes(c.condition)
+                      ${c.error}${c.condition && !c.error.includes(c.condition) && c.condition !== 'undefined-condition' && !conditionWords(c.condition)
                           ? html` <span class="condition">(${c.condition})</span>`
                           : nothing}
                   </p>`

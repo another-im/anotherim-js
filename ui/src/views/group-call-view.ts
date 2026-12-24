@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
 import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
-import { SELF_ID, downWords, gridLayout, groupCallGrid, legDown, participantName, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
+import { SELF_ID, SELF_SCREEN_ID, downWords, gridLayout, groupCallGrid, legDown, participantName, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
@@ -292,10 +292,10 @@ export class AimGroupCallView extends LitElement {
 
     override willUpdate(): void {
         // A screen newly watched comes up focused (Discord's stream view); one let go leaves the grid as it was.
-        // A MatrixRTC call's screen is its sharer's own tile (issue #253).
+        // A MatrixRTC call's screen is its sharer's own tile (issue #253) unless their camera is beside it.
         const c = this.call;
         const now = new Set(
-            !c ? [] : c.kind === 'matrixrtc' ? c.participants.filter((p) => p.watching).map((p) => p.nick) : watchedScreens(c).map((p) => screenTileId(p.occupantId || p.nick)),
+            !c || c.kind === 'muji' ? [] : c.participants.filter((p) => p.watching).map((p) => (ownScreenTile(c, p) ? screenTileId(p.occupantId || p.nick) : p.nick)),
         );
         for (const id of now) if (!this.#screens.has(id)) this.spotlight = id;
         this.#screens = now;
@@ -304,7 +304,7 @@ export class AimGroupCallView extends LitElement {
     override render() {
         const c = this.call;
         if (!c) return nothing;
-        const ids = [...watchedScreens(c).map((p) => screenTileId(p.occupantId || p.nick)), ...c.participants.map((p) => p.nick), SELF_ID];
+        const ids = [...watchedScreens(c).map((p) => screenTileId(p.occupantId || p.nick)), ...c.participants.map((p) => p.nick), ...(c.both && c.screenPreview ? [SELF_SCREEN_ID] : []), SELF_ID];
         const layout = gridLayout(ids, this.width || this.clientWidth, this.height || this.clientHeight, this.spotlight);
         return html`<div class="band">
                 <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
@@ -421,6 +421,7 @@ export class AimGroupCallView extends LitElement {
         const byId = new Map(c.participants.map((p) => [p.nick, p]));
         const screens = new Map(watchedScreens(c).map((p) => [screenTileId(p.occupantId || p.nick), p]));
         const tile = (id: string, compact: boolean) => {
+            if (id === SELF_SCREEN_ID) return this.#screenTile(c, id, null, compact, id === layout.main);
             const shared = screens.get(id);
             if (shared) return this.#screenTile(c, id, shared, compact, id === layout.main);
             return this.#tile(c, id, id === SELF_ID ? null : (byId.get(id) ?? null), compact, id === layout.main);
@@ -437,20 +438,21 @@ export class AimGroupCallView extends LitElement {
         </div>`;
     }
 
-    /** A watched screen's own tile (a voice channel's): its stream once <StreamWatch> brought it, the sharer's name on it. */
-    #screenTile(c: GridCall, id: string, p: GridParticipant, compact: boolean, main: boolean) {
+    /** A shared screen's own tile: a watched one's stream once <StreamWatch> brought it, with the sharer's name, or (`p` null) ours. */
+    #screenTile(c: GridCall, id: string, p: GridParticipant | null, compact: boolean, main: boolean) {
         const native = this.store.state.mediaEngine === 'native';
-        const media = native || !p.screen ? null : withVideo(this.store.callEngine.legTrack(p.screen));
+        const stream = p ? p.screen : c.screenPreview;
+        const media = native || !stream ? null : withVideo(this.store.callEngine.legTrack(stream));
         return html`<aim-call-tile
             data-tile=${id}
-            data-screen=${p.nick}
+            data-screen=${p ? p.nick : 'self'}
             class=${main ? 'main' : ''}
             .acc=${c.acc}
-            .jid=${p.jid}
-            .name=${t("{name}'s screen", { name: this.#name(c, p) })}
-            .stream=${native ? p.screen : ''}
+            .jid=${p ? p.jid : c.acc}
+            .name=${p ? t("{name}'s screen", { name: this.#name(c, p) }) : t('Your screen')}
+            .stream=${native ? stream : ''}
             .media=${media}
-            ?video=${!!p.screen}
+            ?video=${!!stream}
             sharing
             ?compact=${compact}
             ?focused=${main && this.spotlight === id}
@@ -484,7 +486,7 @@ export class AimGroupCallView extends LitElement {
                 ?sharing=${c.screen}
                 ?speaking=${!c.muted && speaks(c.self)}
                 self
-                ?mirror=${selfMirror({ localStream: media, screen: c.screen }, this.devices.camera)}
+                ?mirror=${selfMirror({ localStream: media, screen: c.screen && !c.both }, this.devices.camera)}
                 ?compact=${compact}
                 ?focused=${focused}
                 role=${compact ? 'listitem' : nothing}
@@ -494,8 +496,8 @@ export class AimGroupCallView extends LitElement {
         }
         let media: MediaStream | null = null;
         if (!native) media = withVideo(c.kind === 'muji' && p.sid ? engine.legStream(c.acc, p.sid) : engine.legTrack(p.stream));
-        // A shared screen takes the tile's picture (a MatrixRTC call's), their camera otherwise; a voice channel's watched screen has a tile of its own.
-        const screen = !!p.screen && c.kind !== 'muxvoice';
+        // A shared screen takes the tile's picture (a MatrixRTC call's), their camera otherwise; one with a tile of its own does not (`ownScreenTile`).
+        const screen = !!p.screen && !ownScreenTile(c, p);
         if (!native && screen) media = withVideo(engine.legTrack(p.screen));
         const voice = p.voice;
         const may = c.kind === 'muxvoice' && !!voice ? mayModerate(this.store, c.acc, c.jid) : null;
@@ -556,7 +558,8 @@ export class AimGroupCallView extends LitElement {
         const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
         // The screen where the backend holds the media (the desktop and Android webrtc engine), or where the page does and
         // can capture one (getDisplayMedia, <MediaAddScreen>: a desktop browser; a phone's has none).
-        const screenOk = voice && info?.screen !== false && (this.store.state.mediaEngine === 'native' || this.store.callEngine.canShareScreen);
+        // In a MatrixRTC call where camera and screen go together.
+        const screenOk = (voice ? info?.screen !== false : c.kind === 'matrixrtc' && c.both) && (this.store.state.mediaEngine === 'native' || this.store.callEngine.canShareScreen);
         const deaf = voice ? !!c.voice?.self_deaf : !!c.deafened;
         return html`
             ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
@@ -610,9 +613,18 @@ function speaks(level: number | undefined): boolean {
     return level !== undefined && level >= SPEAKING_LEVEL;
 }
 
-/** A voice channel's screens we watch, as their sharers (a MatrixRTC call's screen is its sharer's picture instead). */
+/** The screens we watch that have a tile of their own, as their sharers. */
 function watchedScreens(c: GridCall): GridParticipant[] {
-    return c.kind === 'muxvoice' ? c.participants.filter((p) => p.watching) : [];
+    return c.participants.filter((p) => p.watching && ownScreenTile(c, p));
+}
+
+/**
+ * Whether the screen we watch of `p` stands beside their camera's tile: always
+ * a voice channel's; a MatrixRTC call's while their camera is on too, where
+ * camera and screen go together, else it is their one tile's picture.
+ */
+function ownScreenTile(c: GridCall, p: GridParticipant): boolean {
+    return c.kind === 'muxvoice' || (c.kind === 'matrixrtc' && c.both && !!p.screen && !!p.stream && p.video && !p.videoMuted);
 }
 
 /** The stream when it carries a picture, else null: a tile shows its picture only then. */

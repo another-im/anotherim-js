@@ -93,6 +93,17 @@ pub fn read_event(frame: &str) -> Option<(&'static str, &str)> {
     module_event(frame, "message").filter(|(name, _)| *name == "OwnRead").map(|(_, object)| (OWN_READ, object))
 }
 
+/// The name Kotlin hears a `message <Blocked>` by.
+pub const BLOCKED: &str = "message.Blocked";
+
+/// libtacky's `message <Blocked>`, the argument object's JSON: `from` was
+/// turned away. A stranger's call among them (`reason` `stranger`, with the
+/// messages locked too since 1.5.0), which a push may have rung for already:
+/// the shell stops that ring (`CallCoordinator.refused`).
+pub fn blocked_event(frame: &str) -> Option<&str> {
+    module_event(frame, "message").filter(|(name, _)| *name == "Blocked").map(|(_, object)| object)
+}
+
 /// The names Kotlin hears the store's own word by: the messages' tier
 /// opened or closed (`storage <Unlocked>`, `<Locked>`) or a migration done
 /// (`<MigrationComplete>`), the events the page's store re-asks the status
@@ -199,6 +210,17 @@ mod tests {
         assert_eq!(read_event(r#"["result","t",{}]"#), None);
         // the sealed message's own reading is untouched
         assert_eq!(sealed_event(r#"["event","notify","SealedRead",{}]"#), None);
+    }
+
+    #[test]
+    fn a_caller_turned_away_is_its_object_and_nothing_else_is() {
+        assert_eq!(
+            blocked_event(r#"["event","message","Blocked",{"acc":"a@x","from":"s@y","reason":"stranger"}]"#),
+            Some(r#"{"acc":"a@x","from":"s@y","reason":"stranger"}"#)
+        );
+        assert_eq!(blocked_event(r#"["event","message","OwnRead",{"acc":"a@x"}]"#), None);
+        assert_eq!(blocked_event(r#"["event","block","Blocked",{}]"#), None);
+        assert_eq!(read_event(r#"["event","message","Blocked",{}]"#), None);
     }
 
     #[test]

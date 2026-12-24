@@ -124,6 +124,14 @@ export interface GridCall {
     self: number;
     /** We share our screen (an SFU call's). */
     screen: boolean;
+    /**
+     * An SFU call where camera and screen go together, each turned by itself
+     * (`calls status` `screen_with_camera`, libtacky 1.5.0-beta2): a camera and
+     * a screen of one person are two tiles, ours too. False in a Muji call.
+     */
+    both: boolean;
+    /** Our shared screen's own frame stream beside the camera's `preview` (`screen_preview`), '' for none. */
+    screenPreview: string;
     /** A voice channel's call: our own occupancy item (deafened, hand, a moderator's mutes); null otherwise. */
     voice: VoiceOccupant | null;
     /** A voice channel's call: its media's end-to-end encryption, `none` or `pairwise`; '' otherwise. */
@@ -310,6 +318,15 @@ export const GROUPCALL_SET_MUTE: boolean = true satisfies GroupcallTakesMute;
 
 /** The id our own tile goes by (no nick can be empty). */
 export const SELF_ID = '\nself';
+
+/** The id our own shared screen's tile goes by, beside our camera's. */
+export const SELF_SCREEN_ID = '\nself-screen';
+
+/** A call's <State>'s `screen_preview` as its frame stream (libtacky 1.5.0-beta2; not in the generated types before). */
+function screenPreviewOf(a: Args): string {
+    const p = a.screen_preview;
+    return p && typeof p === 'object' && !Array.isArray(p) ? str(p.name) || str(p.id) : '';
+}
 
 /** The id a watched screen's tile goes by (a voice channel's, by its sharer's occupant id), beside its sharer's own. */
 export function screenTileId(occupantId: string): string {
@@ -567,6 +584,8 @@ export class GroupCallGrid extends Observable {
             levels: was?.levels ?? {},
             self: was?.self ?? -1,
             screen: wireBool(a.screen),
+            both: kind !== 'muji' && this.#both,
+            screenPreview: kind !== 'muji' && wireBool(a.screen) ? screenPreviewOf(a) : '',
             voice,
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
@@ -575,6 +594,7 @@ export class GroupCallGrid extends Observable {
             listenOff: kind === 'matrixrtc' && Array.isArray(a.listen_off) ? a.listen_off.map((x) => str(x)).filter(Boolean) : [],
         };
         this.#set(next);
+        if (kind !== 'muji' && phase === 'live' && was?.phase !== 'live') this.#askBoth(k);
         // The page's microphone as this call shows it (a new call does not inherit the last one's mute).
         if ((!was || was.muted !== next.muted) && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(next.muted);
         // Brought up once, by the window that holds the calls (not a call window mirroring them).
@@ -582,6 +602,22 @@ export class GroupCallGrid extends Observable {
             this.#opened.add(k);
             this.open(k);
         }
+    }
+
+    /** Whether camera and screen go together here, as last asked. */
+    #both = false;
+
+    /** Asked as a call goes live: the media backend is there by then, and says what it can. */
+    #askBoth(k: string): void {
+        const acc = this.#calls.get(k)?.acc ?? '';
+        void this.#store.api.callsStatus(acc).then(
+            (st) => {
+                this.#both = wireBool((st as { screen_with_camera?: JsonValue } | null)?.screen_with_camera);
+                const c = this.#calls.get(k);
+                if (c && c.both !== this.#both) this.#set({ ...c, both: this.#both });
+            },
+            () => undefined,
+        );
     }
 
     /** Who speaks: the levels replace the last ones whole (one left out is silent). */

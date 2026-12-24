@@ -710,18 +710,18 @@ describe('a voice call against a transport the test answers', () => {
         expect(mutes()).toEqual([true, false, true]);
     });
 
-    it("asks before a channel whose encryption was turned off is joined (<Warning> e2ee-downgrade): no means no join, Join without encryption joins with allow_downgrade", async () => {
-        const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
+    it('asks before a channel whose encryption was weakened is joined (<Warning> e2ee-downgrade): no means no join, Join anyway joins with allow_downgrade', async () => {
+        const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'pairwise' };
         const { transport, store } = await answered({ 'muxvoice.channel': info });
         type Ask = { type: string; title: string; confirm?: string; resolve: (ok: boolean) => void };
         const ask = () => store.ui.state.dialog as unknown as Ask | null;
         const toast = vi.spyOn(store.ui, 'toast');
         muxVoice(store);
-        const refused = { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'e2ee-downgrade', pinned: 'pairwise', reason: "the voice channel's encryption was turned off (it was pairwise)" };
+        const refused = { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'e2ee-downgrade', pinned: 'megolm', reason: "the voice channel's encryption is weaker than before (megolm before, pairwise now)" };
         transport.event('groupcall', 'Warning', refused);
         await waitUntil(() => ask()?.type === 'confirm');
-        expect(ask()!.title).toBe("This channel's encryption was turned off");
-        expect(ask()!.confirm).toBe('Join without encryption');
+        expect(ask()!.title).toBe("This channel's encryption was weakened");
+        expect(ask()!.confirm).toBe('Join anyway');
         ask()!.resolve(false);
         await flush();
         expect(transport.calls('groupcall', 'join')).toEqual([]);
@@ -732,6 +732,19 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'join')[0]![0]).toEqual({ acc: ACC, jid: VOICE, video: false, allow_downgrade: true });
         // Never a toast of libtacky's words beside the question.
         expect(toast).not.toHaveBeenCalled();
+    });
+
+    it.each(['no-e2ee', 'e2ee-downgrade'])('a voice channel without encryption is not joined, and the reason is said, with nothing to press (<Warning> %s)', async (code) => {
+        const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
+        const { transport, store } = await answered({ 'muxvoice.channel': info });
+        const toast = vi.spyOn(store.ui, 'toast');
+        muxVoice(store);
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', code, reason: "this voice channel's media is not encrypted; an admin of the room can turn its encryption on" });
+        transport.event('groupcall', 'Left', { acc: ACC, jid: VOICE, kind: 'muxvoice', reason: 'failed' });
+        await waitUntil(() => toast.mock.calls.length > 0);
+        expect(toast.mock.calls).toEqual([['This voice channel is not encrypted. An admin can turn encryption on.', 5000]]);
+        expect(store.ui.state.dialog).toBeNull();
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
     });
 
     it('says a track left out of an encrypted call once, in a few words (<Warning> e2ee-track)', async () => {

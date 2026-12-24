@@ -222,6 +222,10 @@ export class MuxVoice extends Observable {
                 void this.#downgraded(acc, str(a.jid));
                 return;
             }
+            if (code === 'no-e2ee') {
+                void this.#notEncrypted(acc, str(a.jid));
+                return;
+            }
             // The service refused our encrypted join of the voice channel: its own words (libtacky's reason).
             const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
@@ -459,18 +463,29 @@ export class MuxVoice extends Observable {
     }
 
     /**
+     * A join refused for want of media encryption (`no-e2ee`), libtacky
+     * leaving the channel after it: the channel has none (libtacky 1.5
+     * joins no such call, whatever the user allows), or this device cannot
+     * do the channel's. The channel's own form, read again, says which.
+     */
+    async #notEncrypted(acc: string, jid: string): Promise<void> {
+        const info = jid ? await this.resolve(acc, jid) : null;
+        this.#store.ui.toast(info?.e2ee === 'none' ? t('This voice channel is not encrypted. An admin can turn encryption on.') : voiceWarningText('no-e2ee'), 5000);
+    }
+
+    /**
      * A join refused because the channel now encrypts less than it was seen
      * to (libtacky's pin, `e2ee-downgrade`): said, and joined anyway only
-     * when the user chooses it (`allow_downgrade`), never by itself.
+     * when the user chooses it (`allow_downgrade`), never by itself. One
+     * that no longer encrypts at all is not joined.
      */
     async #downgraded(acc: string, jid: string): Promise<void> {
         if (!jid) return;
-        const info = await this.resolve(acc, jid);
-        const off = !info || !info.e2ee || info.e2ee === 'none';
+        if ((await this.resolve(acc, jid))?.e2ee === 'none') return this.#notEncrypted(acc, jid);
         const ok = await this.#store.ui.confirm({
-            title: off ? t("This channel's encryption was turned off") : t("This channel's encryption was weakened"),
-            text: off ? t('Its server could hear this call.') : t('It is less protected than before.'),
-            confirm: off ? t('Join without encryption') : t('Join anyway'),
+            title: t("This channel's encryption was weakened"),
+            text: t('It is less protected than before.'),
+            confirm: t('Join anyway'),
             danger: true,
             safeFocus: true,
         });

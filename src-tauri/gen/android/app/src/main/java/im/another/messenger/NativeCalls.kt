@@ -108,6 +108,12 @@ object NativeCalls {
         }
         return@post
       }
+      // Someone turned away as a stranger (call_events.rs blocked_event): the ring a push of theirs started stops.
+      if (name == BLOCKED) {
+        val args = runCatching { JSONObject(json) }.getOrNull() ?: return@post
+        if (args.optString("reason") == "stranger") shell.coordinator.refused(args.optString("acc"), args.optString("from"))
+        return@post
+      }
       // The store's own word (call_events.rs storage_event): the window
       // over the keyguard for a call asks whether the messages opened.
       if (name.startsWith(STORAGE_PREFIX)) {
@@ -136,6 +142,9 @@ object NativeCalls {
   /** The names a chat read elsewhere comes by (call_events.rs SEALED_READ, OWN_READ). */
   const val SEALED_READ = "notify.SealedRead"
   const val OWN_READ = "message.OwnRead"
+
+  /** The name a `message <Blocked>` comes by (call_events.rs BLOCKED). */
+  const val BLOCKED = "message.Blocked"
 
   /** The store's events come as `storage.Unlocked`, `storage.Locked`, `storage.MigrationComplete` (call_events.rs STORAGE_EVENTS). */
   const val STORAGE_PREFIX = "storage."

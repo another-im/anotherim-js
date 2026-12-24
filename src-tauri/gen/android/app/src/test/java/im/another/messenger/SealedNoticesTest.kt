@@ -6,8 +6,10 @@ import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +148,66 @@ class SealedNoticesTest {
     SealedNotices.show(app, dark())
     assertEquals(PushNotices.newMessages(3), said())
   }
+
+  /**
+   * libtacky 1.5.0-beta2 tells every message this device cannot read, the
+   * later ones of a chat not read since with `quiet`: each counted, one alert.
+   */
+  @Test fun ofTheMessagesThisDeviceCannotReadOnlyTheFirstRingsAndEachIsCounted() {
+    var now = System.currentTimeMillis()
+    ShellNotifications.clock = { now }
+    val key = "ann@x\u001fbob@x"
+    val dark = { id: String, quiet: Any -> sealed("bob@x").put("unreadable", "not_for_us").put("id", id).put("server_id", "S$id").put("timestamp", now * 1000).put("quiet", quiet) }
+    val rings = { !isQuiet(chat("ann@x", "bob@x")!!) }
+    val said = { text(chat("ann@x", "bob@x")!!) }
+    SealedNotices.show(app, dark("1", false), now)
+    assertEquals(NoticeWords.current.unreadable(), said())
+    assertTrue(rings())
+    // Long past the window in which a chat's notices ring once.
+    now += 10 * 60_000
+    SealedNotices.show(app, dark("2", true), now)
+    assertEquals(PushNotices.newMessages(2), said())
+    assertFalse(rings())
+    // The same one told once more is neither counted nor told.
+    SealedNotices.show(app, dark("2", 1), now)
+    assertEquals(PushNotices.newMessages(2), said())
+    // A quiet one holds back no ring of a message that can be read.
+    now += 1_000
+    SealedNotices.show(app, sealed("bob@x").put("id", "3").put("timestamp", now * 1000), now)
+    assertEquals(PushNotices.newMessages(3), said())
+    assertTrue(rings())
+    // Another process (a push job's ended): one more than the notice says, still quiet.
+    SealedNotices.forget()
+    SealedNotices.forgetTold()
+    now += 10 * 60_000
+    SealedNotices.show(app, dark("4", true), now)
+    assertEquals(PushNotices.newMessages(4), said())
+    assertFalse(rings())
+    // Its push, landing late, adds nothing.
+    assertFalse(ShellNotifications.showSealed(app, key, "Bob", PushNotices.newMessages(1), "ann@x", "bob@x", 1, ids = listOf("4", "S4")))
+    // The unlock tells the unread ones in one notice: no second alert.
+    ShellNotifications.present()
+    ShellNotifications.showMessage(app, key, "Bob", NoticeWords.current.unreadable(), "ann@x", "bob@x", unread = 4, silent = true, ids = listOf("4", "S4"), ts = now)
+    assertFalse(rings())
+    // Read, and the next one alerts again, counted from one.
+    ShellNotifications.withdraw(app, key)
+    now += 10 * 60_000
+    SealedNotices.show(app, dark("5", false), now)
+    assertEquals(NoticeWords.current.unreadable(), said())
+    assertTrue(rings())
+  }
+
+  /** A push told of the message already: its count stands, a quiet frame of the same one adds none. */
+  @Test fun aQuietOneAPushToldOfIsNotCountedTwice() {
+    val key = "ann@x\u001fbob@x"
+    ShellNotifications.showSealed(app, key, "Bob", PushNotices.newMessages(2), "ann@x", "bob@x", 2, ids = listOf("7"))
+    SealedNotices.show(app, sealed("bob@x").put("unreadable", "not_for_us").put("id", "7").put("quiet", true))
+    assertEquals(PushNotices.newMessages(2), text(chat("ann@x", "bob@x")!!))
+    assertTrue(isQuiet(chat("ann@x", "bob@x")!!))
+  }
+
+  private fun isQuiet(n: Notification) =
+    androidx.core.app.NotificationCompat.getGroupAlertBehavior(n) == androidx.core.app.NotificationCompat.GROUP_ALERT_SUMMARY
 
   @Test fun aChatReadOnAnotherDeviceLosesItsNoticeAndCountsFromOneAgain() {
     // Not hundreds of notices from alice's chat, answered on the desktop

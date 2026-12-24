@@ -196,7 +196,7 @@ class PushServiceImpl : PushService() {
           // once the ring is up, which is what the run checks for.
           val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), holding)
           shell.onMain {
-            val ringing = shell.coordinator.pushRinging(acc, jid, push.ids.firstOrNull() ?: "")
+            val ringing = shell.coordinator.pushRinging(acc, jid, push.ids.firstOrNull() ?: "", backendUp = !run)
             if (run && ringing) {
               PushConnectWorker.enqueue(context)
               PushLog.say("push: no backend up, a headless run takes the call ($who)")
