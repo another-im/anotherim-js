@@ -4,7 +4,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -3240,7 +3240,7 @@ export class AimChatList extends LitElement {
         const parts =
             c.last_message && !dark
                 ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc))
-                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
+                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: dark === 'sealed' ? placeholderWords(c.last_message!) : !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.

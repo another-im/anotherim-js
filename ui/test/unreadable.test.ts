@@ -248,6 +248,19 @@ describe('the pill', () => {
     });
 });
 
+describe("libtacky's placeholder in a bubble", () => {
+    const body = (unreadable: string, text: string) => messageBody(row(1, { unreadable, content: { type: 'text', body: text } }));
+
+    it("is said in the reader's words: waiting for its key, or not to be read here; a reason of its own stands", () => {
+        expect(body('sealed', '[OMEMO] Could not decrypt message: no key for this device yet')).toBe('Waiting for the key to this message.');
+        expect(body('not_for_us', '[OMEMO] Message not encrypted for this device')).toBe("Encrypted message you can't read on this device");
+        expect(body('crypto', '[OMEMO] Could not decrypt message')).toBe("Encrypted message you can't read on this device");
+        expect(body('crypto', "[OMEMO] Sender's identity key changed - possible MITM")).toContain('identity key changed');
+        // Words of a person are theirs.
+        expect(messageBody(row(1, { content: { type: 'text', body: '[OMEMO] is an encryption' } }))).toBe('[OMEMO] is an encryption');
+    });
+});
+
 describe('the chat list preview', () => {
     // Issue #271: the list said nothing of a message someone wrote.
     it('says a message this device cannot read in short words, never libtacky\'s placeholder', async () => {

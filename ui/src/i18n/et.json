@@ -3702,5 +3702,6 @@
   "{n} unverified device on your account": {
     "one": "Sinu kontol on {n} kontrollimata seade",
     "other": "Sinu kontol on {n} kontrollimata seadet"
-  }
+  },
+  "Waiting for the key to this message.": "Ootame selle sõnumi võtit."
 }

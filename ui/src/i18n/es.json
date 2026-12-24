@@ -3816,5 +3816,6 @@
     "one": "{n} dispositivo sin verificar en tu cuenta",
     "many": "{n} dispositivos sin verificar en tu cuenta",
     "other": "{n} dispositivos sin verificar en tu cuenta"
-  }
+  },
+  "Waiting for the key to this message.": "Esperando la clave de este mensaje."
 }

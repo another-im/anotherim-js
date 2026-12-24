@@ -542,6 +542,19 @@ export function unreadableWords(): string {
     return t("Encrypted message you can't read on this device");
 }
 
+/**
+ * libtacky's placeholder body of an OMEMO message this device cannot read, in the reader's words: one
+ * whose key is still to come (`sealed`: it is read in place, an <Edited>), one that cannot be read at
+ * all; '' for any other row, whose body stands, and for a reason of its own (a changed key).
+ */
+export function placeholderWords(m: Message): string {
+    const body = m.content?.body ?? '';
+    if (!body.startsWith('[OMEMO] ')) return '';
+    if (m.unreadable === 'sealed') return t('Waiting for the key to this message.');
+    if (m.unreadable === 'not_for_us' || (m.unreadable === 'crypto' && /^\[OMEMO\] Could not (?:decrypt message|read message payload)$/.test(body))) return unreadableWords();
+    return '';
+}
+
 /** The run a row stands for (`unreadable: run`), or null for every other row. */
 export function unreadableRun(m: Message): UnreadableRun | null {
     const c = m.content;
@@ -771,6 +784,10 @@ export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
+    if (m.unreadable) {
+        const words = placeholderWords(m);
+        if (words) return words;
+    }
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
     // A caption that is one `aesgcm://` url is the share's stand-in, its key
     // in the fragment, never words to show: an older forward into a plain
