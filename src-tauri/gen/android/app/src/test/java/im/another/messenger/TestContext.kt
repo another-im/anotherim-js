@@ -76,6 +76,7 @@ class FakeContext : ContextWrapper(null) {
   override fun getSystemService(name: String): Any? = null
   override fun getNoBackupFilesDir(): File = dir
   override fun getDataDir(): File = File(dir, "data")
+  override fun getFilesDir(): File = File(dir, "files")
   override fun getCacheDir(): File = File(dir, "cache")
 
   override fun startService(service: Intent?): ComponentName? {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Android device lane (`make test-android-device`, the shell audit of
-# 2026-11-02, android-9): the free debug apk on a headless Android emulator,
+# 2026-11-02, android-9): the debug apk on a headless Android emulator,
 # driven from outside the app the way the system and a distributor drive it,
 # and checked through what the system says (dumpsys) and the app's log.
 # Inside docker/android-emulator.Dockerfile (docker/run.sh emulator, which
@@ -35,7 +35,7 @@
 # within any timeout worth having; the lane says so rather than fail).
 #
 # ANOTHER_IM_DEVICE_APK names the apk (default: the newest
-# dist/another-im-tauri-*-debug.apk, the free flavour; `ANOTHER_IM_ANDROID_DEBUG=1
+# dist/another-im-tauri-*-debug.apk; `ANOTHER_IM_ANDROID_DEBUG=1
 # make bundle-android` makes it). It must be a debug build: the lane reads the
 # app's files with run-as and its page over DevTools, which a release build
 # allows neither. ANOTHER_IM_LANE_ONLY=start,reply,... runs some checks (in that order:
@@ -72,7 +72,7 @@ fi
 
 apk=${ANOTHER_IM_DEVICE_APK:-}
 if [ -z "$apk" ]; then
-    apk=$(ls -t dist/another-im-tauri-*-debug.apk 2>/dev/null | grep -v -- '-gms-' | head -1 || true)
+    apk=$(ls -t dist/another-im-tauri-*-debug.apk 2>/dev/null | head -1 || true)
 fi
 if [ -z "$apk" ] || [ ! -s "$apk" ]; then
     echo "android-emulator.sh: no debug apk (ANOTHER_IM_ANDROID_DEBUG=1 make bundle-android makes dist/another-im-tauri-<version>-debug.apk, or name one in ANOTHER_IM_DEVICE_APK)" >&2
@@ -231,13 +231,12 @@ if wants start || wants push || wants reply || wants boot; then
     if page_up 120; then
         page=1
         up_ms=$(( $(now_ms) - t ))
-        kind=$(js "AndroidShell.buildKind()")
         status=$(js "AndroidShell.pushStatus()")
         echo "$status" > "$out/push-status-before.json"
-        if [ "$kind" = '"free"' ] && echo "$status" | grep -q '\\"available\\":true,\\"via\\":\\"unifiedpush\\"'; then
-            wants start && result PASS start "activity drawn in ${total:-?} ms, page and bridge up in ${up_ms} ms; buildKind free; pushStatus: available through UnifiedPush (the fake distributor installed)"
+        if echo "$status" | grep -q '\\"available\\":true,\\"via\\":\\"unifiedpush\\"'; then
+            wants start && result PASS start "activity drawn in ${total:-?} ms, page and bridge up in ${up_ms} ms; pushStatus: available through UnifiedPush (the fake distributor installed)"
         else
-            wants start && result FAIL start "the bridge answered buildKind=$kind pushStatus=$status"
+            wants start && result FAIL start "the bridge answered pushStatus=$status"
         fi
     else
         result FAIL start "no page with AndroidShell over DevTools in 120 s (am start: $(tr -d '\r' < "$out/am-start.txt" | tr '\n' ' '))"

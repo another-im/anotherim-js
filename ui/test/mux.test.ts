@@ -27,9 +27,11 @@ import { chatAcc } from '../src/protocol/model.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { tags } from '../src/state/tags.js';
 import { workspaces } from '../src/state/workspaces.js';
+import { CLEAR_NS, missingFeatures } from '../src/state/requires.js';
 import { DEFAULT_WORKSPACE } from '../src/protocol/mock/sync.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
+import '../src/views/chat-view.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimMuxSpace } from '../src/views/mux-space.js';
 import type { AimMuxAccess, AimMuxInvite, AimMuxRoom } from '../src/views/mux.js';
@@ -476,6 +478,11 @@ describe('the mux state', () => {
 });
 
 /** The mock's world, with its MUX service. */
+/** The steady line over a chat's field, '' for none. */
+function composerSays(view: HTMLElement): string {
+    return view.shadowRoot!.querySelector('aim-composer')?.shadowRoot!.querySelector('.field-note')?.textContent?.trim() ?? '';
+}
+
 async function world() {
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 4000 });
@@ -540,6 +547,70 @@ describe('MUX rooms against the mock', () => {
         mux(store).openPage(ACC, null);
         expect(mux(store).page).toBeNull();
         off();
+    });
+
+    it('marks a channel made without encryption in the list, the header and the composer, and no other (libtacky 1.5)', async () => {
+        localStorage.removeItem('aim.mux.unfolded');
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const dev = () => store.state.chats.find((c) => c.jid.startsWith('another.dev@'))!;
+        const say = async (mux_encryption: string) => {
+            backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...dev(), mux_encryption } } as never });
+            await waitUntil(() => dev().mux_encryption === mux_encryption);
+        };
+        const list = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const view = await mount<HTMLElement & { chat: ChatEntry; updateComplete: Promise<boolean> }>('aim-chat-view', { store, acc: ACC, chat: dev() });
+        const row = () => list.shadowRoot!.querySelector(`li[data-jid^="another.dev@"]`);
+        await waitUntil(() => !!list.shadowRoot!.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"]`));
+        list.shadowRoot!.querySelector<HTMLButtonElement>(`li.mux-head[data-jid="${MUX_ROOM}"] button.row`)!.click();
+        const seen = async () => {
+            list.chats = store.state.chats;
+            view.chat = dev();
+            await list.updateComplete;
+            await view.updateComplete;
+            await waitUntil(() => !!row());
+            const lock = view.shadowRoot!.querySelector('.tool.lock');
+            return [
+                row()!.querySelector('.state.clear')?.getAttribute('title') ?? '',
+                lock?.classList.contains('lock--off') ?? null,
+                composerSays(view),
+            ];
+        };
+        await say('none');
+        expect(await seen()).toEqual(['Not end-to-end encrypted', true, 'Not end-to-end encrypted']);
+        // Still there while writing.
+        const box = view.shadowRoot!.querySelector('aim-composer')!;
+        const field = box.shadowRoot!.querySelector('textarea, [contenteditable]') as HTMLTextAreaElement;
+        field.value = 'hello';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await box.updateComplete;
+        expect(composerSays(view)).toBe('Not end-to-end encrypted');
+        await say('omemo');
+        expect((await seen())[0]).toBe('');
+        expect((await seen())[2]).toBe('');
+    });
+
+    it('offers one made without encryption that is not joined yet, marked, in the list, the space and the room page (libtacky 1.5)', async () => {
+        localStorage.removeItem('aim.mux.unfolded');
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', { unjoined: ['another.dev@mux.another.im'] });
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const ch = mux(store).channel(ACC, MUX_ROOM, 'another.dev@mux.another.im')!;
+        Object.assign(ch, { requires: [CLEAR_NS], encryption: 'none' });
+        const ghost = { mux_ghost: true, acc: ACC, room: MUX_ROOM, jid: ch.jid, name: 'dev', kind: 'text', requires: [CLEAR_NS] };
+        expect(missingFeatures(store, ACC, ghost)).toEqual([]);
+        const title = 'Not end-to-end encrypted';
+        const space = await mount<AimMuxSpace>('aim-mux-space', { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        await waitUntil(() => !!space.shadowRoot!.querySelector('li.ghost[data-jid^="another.dev@"]'));
+        const li = space.shadowRoot!.querySelector('li.ghost[data-jid^="another.dev@"]')!;
+        expect(li.textContent).toContain('Not joined');
+        expect(li.querySelector('.state.clear')?.getAttribute('title')).toBe(title);
+        const page = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
+        const marked = () => [...page.shadowRoot!.querySelectorAll('[data-jid]')].filter((x) => x.querySelector('.state.clear')).map((x) => x.getAttribute('data-jid'));
+        await waitUntil(() => !!page.shadowRoot!.querySelector('[data-jid^="another.dev@"]'));
+        expect(marked()).toEqual([ch.jid]);
     });
 
     it("unfolds the space in the list on the row's press (the owner, 2026-12-17): its channels under it with their own badges, remembered on this device; again folds it", async () => {
@@ -1117,6 +1188,21 @@ describe("a workspace's category rules (a support desk)", () => {
         backend.notify('mock', 'mux_desk', { move: 'desk.t103@mux.another.im', category: 'New' });
         await waitUntil(() => shown().length === 2);
         expect(shown().sort()).toEqual(['desk.t102@mux.another.im', 'desk.t103@mux.another.im']);
+    });
+
+    it('takes no channel of a room we left, or were put out of, back in (libtacky #136, #143)', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_desk', {});
+        await waitUntil(() => store.state.chats.some((c) => c.jid.startsWith(MUX_DESK)));
+        const m = mux(store);
+        await m.refreshChannels(ACC, MUX_DESK);
+        // Told before the rule is there: none of its channels was joined by it.
+        backend.notify('mock', 'emit', { module: 'mux', name: 'Left', args: { acc: ACC, room: MUX_DESK, reason: 'removed' } });
+        await waitUntil(() => !m.member(ACC, MUX_DESK));
+        const join = vi.spyOn(chatActions(store), 'joinRoom');
+        await tags(store).save({ name: 'Desk', filter: { room_categories: [{ acc: ACC, room: MUX_DESK, categories: ['New', 'In progress'] }], color: 'teal' } as TagFilter });
+        await new Promise((r) => setTimeout(r, 600));
+        expect(join.mock.calls).toEqual([]);
     });
 });
 

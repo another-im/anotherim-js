@@ -41,7 +41,7 @@ servers.
 
 Builds of each release are on the
 [releases page](https://dev.another.im/another-im/anotherim-js/releases):
-the Android apk (UnifiedPush, or FCM in the `-gms` one), the Linux AppImage
+the Android apk (Google push or UnifiedPush; the `-gms` one is the same file), the Linux AppImage
 and Flatpak, the Windows installer and portable zip, and the browser client
 as a tarball to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
 
@@ -88,7 +88,7 @@ make dev                      # the UI on http://localhost:5173 (DEV_BACKEND=moc
 | Browser | `make web-tar` |
 | Linux | `make bundle-appimage`, `make bundle-flatpak` |
 | Windows | `make bundle-windows` |
-| Android | `make bundle-android`, `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<file>` |
+| Android | `make bundle-android ANOTHER_IM_GOOGLE_SERVICES=<file>` (without the file: no Google push) |
 | macOS | `make bundle-macos`, on a Mac |
 
 `make help` lists every target. Outputs, signing, build knobs, command-line
@@ -165,7 +165,7 @@ Measured on 2026-12-18 for v0.10.3 (libtacky b680b67f, v1.4.2); Android's covera
   (`ui/src/protocol/generated/api.ts`, 21,086 lines), JSON, CSS, HTML and
   the language catalogues are not counted.
 - *tests*: `ui/test/`, `src-tauri/tests/`, `src-tauri/src/*_tests.rs`, Rust `#[cfg(test)]` modules,
-  Kotlin `src/test/` and `src/testGms/`, `worker/test/`.
+  Kotlin `src/test/`, `worker/test/`.
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
   over every `ui/src` file but the generated API: 114,001 of 119,194 lines,
   89.4% of branches. `make coverage-shell-all` runs all of `src-tauri/src`

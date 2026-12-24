@@ -119,6 +119,34 @@ class SealedNoticesTest {
     assertEquals(PushNotices.newMessages(1), text(chat("ann@x", "bob@x")!!))
   }
 
+  /** Issue #271: told as unreadable while alone, counted beside readable ones whichever came first, before the lock too. */
+  @Test fun aMessageThisDeviceCannotReadIsSaidSoAloneAndCountedBesideOthers() {
+    val dark = { sealed("bob@x").put("unreadable", "not_for_us") }
+    val words = NoticeWords.current.unreadable()
+    val said = { text(chat("ann@x", "bob@x")!!) }
+    SealedNotices.show(app, dark())
+    assertEquals(words, said())
+    SealedNotices.show(app, sealed("bob@x"))
+    assertEquals(PushNotices.newMessages(2), said())
+    ShellNotifications.withdraw(app, "ann@x\u001fbob@x")
+    SealedNotices.show(app, sealed("bob@x"))
+    SealedNotices.show(app, dark())
+    assertEquals(PushNotices.newMessages(2), said())
+    // Two read before the lock and still shown: three wait.
+    ShellNotifications.present()
+    ShellNotifications.withdraw(app, "ann@x\u001fbob@x")
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "two", "ann@x", "bob@x", unread = 2)
+    ShellNotifications.sealAll(app)
+    SealedNotices.show(app, dark())
+    assertEquals(PushNotices.newMessages(3), said())
+    ShellNotifications.present()
+    // A push's "3 new messages" showing keeps its number.
+    ShellNotifications.withdraw(app, "ann@x\u001fbob@x")
+    ShellNotifications.showSealed(app, "ann@x\u001fbob@x", "Bob", PushNotices.newMessages(3), "ann@x", "bob@x", 3)
+    SealedNotices.show(app, dark())
+    assertEquals(PushNotices.newMessages(3), said())
+  }
+
   @Test fun aChatReadOnAnotherDeviceLosesItsNoticeAndCountsFromOneAgain() {
     // Not hundreds of notices from alice's chat, answered on the desktop
     // while the phone's call tier counted every

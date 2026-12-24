@@ -227,6 +227,13 @@ describe('files on their way', () => {
         expect(q(el, '.attachment--elsewhere')!.textContent).toContain('Transfer failed');
     });
 
+    it('an upload the user stopped is Cancelled, in our words, with Retry (issue 118 of libtacky)', async () => {
+        const el = await draw(msg({ is_outgoing: true, server_status: 'failed', fail_reason: 'cancelled', error: 'cancelled', content: share({ url: '', path: '/tmp/a.pdf', mime: 'application/pdf', name: 'a.pdf', size: 9 }) }));
+        expect(q(el, '.failed-line .why')!.textContent).toBe('Cancelled');
+        expect(q(el, '.failed-line .retry-send')).not.toBeNull();
+        expect(q(el, '.failed')!.getAttribute('title')).toBe('Cancelled');
+    });
+
     it("a Telegram secret chat's message the gateway did not take says so, with Retry", async () => {
         const el = await draw(msg({ is_outgoing: true, server_status: 'failed', fail_reason: 'mtproto', content: { type: 'text', body: 'hi' } }));
         expect(q(el, '.failed-line .why')!.textContent).toBe('Not sent: the Telegram gateway did not take it');

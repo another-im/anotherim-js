@@ -1,6 +1,8 @@
 import { t } from '../i18n/index.js';
-import type { HistoryDevice, HistoryStatus } from '../protocol/generated/api.js';
+import type { HistoryStatus } from '../protocol/generated/api.js';
 import { onStoreOpen, type Store } from './store.js';
+import { localJson, localSetJson } from './local.js';
+import { OUTDATED_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 
@@ -16,19 +18,28 @@ const CHAT_ASK_MS = 60_000;
  * The account page's one line about it, null for none (off, not read yet,
  * no other device):
  * - `verify`: no other device is verified, so nothing is asked of anyone;
- * - `waiting`: a device on an older version was asked and its user has not said yes;
  * - `fetching`: a device's whole history is being pulled, `done` of `total` chats (0 of 0 before they are listed);
  * - `current`: nothing is waited for.
  */
 export type HistoryLine =
     | { kind: 'verify' }
-    | { kind: 'waiting'; device: number; label: string }
     | { kind: 'fetching'; done: number; total: number }
     | { kind: 'current' };
+
+/** Another device of the account, on an old version. */
+export interface OutdatedDevice {
+    device: number;
+    label: string;
+}
 
 /** A device as a person knows it: the name it gave itself, else its number. */
 export function historyDeviceName(label: string, device: number): string {
     return label || t('Device {id}', { id: device });
+}
+
+/** What a device on an old version is told of with. */
+export function outdatedWords(d: OutdatedDevice): string {
+    return t('{device} runs an old version. Update it.', { device: historyDeviceName(d.label, d.device) });
 }
 
 /** A key's first group of eight, the short form the app shows a fingerprint in. */
@@ -48,7 +59,7 @@ export function shortFingerprint(fp: string): string {
  * - the switch on the account page, the setting `history_sync` ("0" off,
  *   "1" on; while it is unset the older `history_relay` says), which asks
  *   at once when turned on;
- * - one line under it (`line`) from `history status` and `devices` and the
+ * - one line under it (`line`) from `history status` and the
  *   events;
  * - a chat that shows messages this device cannot read is asked for first
  *   (`askChat`).
@@ -64,7 +75,6 @@ export class HistorySync extends Observable {
     /** The accounts whose status was asked for: read again on their events. */
     #looked = new Set<string>();
     #status = new Map<string, HistoryStatus>();
-    #devices = new Map<string, HistoryDevice[]>();
     /** acc -> the pull under way, as its last <Progress> told it. */
     #progress = new Map<string, { device: number; done: number; total: number }>();
     /** acc\njid -> when that chat was last asked for. */
@@ -83,7 +93,14 @@ export class HistorySync extends Observable {
             this.#progress.delete(acc(a));
             this.#again(acc(a));
         });
-        backend.on('history', 'Waiting', (a) => this.#again(acc(a)));
+        backend.on('history', 'DeviceOutdated', (a) => {
+            const device = Number(a.device ?? 0);
+            if (!acc(a) || !device) return;
+            const label = String(a.label ?? '');
+            // Said once; the line in the settings stays.
+            if (!this.outdated(acc(a)).some((d) => d.device === device)) this.#store.ui.toast(outdatedWords({ device, label }), 8000);
+            this.#keepOutdated(acc(a), [...this.outdated(acc(a)).filter((d) => d.device !== device), { device, label }]);
+        });
         backend.on('history', 'Received', (a) => this.#again(acc(a)));
         // A device of ours verified (by hand or by a QR link) changes who is asked.
         backend.on('omemo', 'TrustChanged', (a) => {
@@ -91,7 +108,7 @@ export class HistorySync extends Observable {
         });
         backend.on('omemo', 'LinkVerified', (a) => this.#again(acc(a)));
         onAccountRemoved(backend, (gone) => {
-            if (dropAccount(gone, this.#on, this.#reading, this.#looked, this.#status, this.#devices, this.#progress, this.#chatAsked)) this.changed();
+            if (dropAccount(gone, this.#on, this.#reading, this.#looked, this.#status, this.#progress, this.#chatAsked)) this.changed();
         });
     }
 
@@ -141,13 +158,7 @@ export class HistorySync extends Observable {
         return this.#status.get(acc) ?? null;
     }
 
-    /** `history devices`, null until read; read with the status. */
-    devices(acc: string): HistoryDevice[] | null {
-        if (!this.#looked.has(acc)) this.refresh(acc);
-        return this.#devices.get(acc) ?? null;
-    }
-
-    /** Read the status and the devices again. */
+    /** Read the status again. */
     refresh(acc: string): void {
         if (!acc) return;
         this.#looked.add(acc);
@@ -157,13 +168,6 @@ export class HistorySync extends Observable {
                 if (st && typeof st === 'object') this.#status.set(acc, st);
                 else this.#status.delete(acc);
                 if (!st?.pulling) this.#progress.delete(acc);
-                this.changed();
-            },
-            () => undefined,
-        );
-        backend.request<HistoryDevice[]>('history', 'devices', { acc }).then(
-            (list) => {
-                this.#devices.set(acc, Array.isArray(list) ? list : []);
                 this.changed();
             },
             () => undefined,
@@ -181,15 +185,35 @@ export class HistorySync extends Observable {
         const st = this.status(acc);
         if (!st || st.mode === 'off') return null;
         if (!st.verified) return st.online > 0 || st.unreadable > 0 ? { kind: 'verify' } : null;
-        const waiting = Array.isArray(st.waiting) ? st.waiting : [];
-        if (waiting.length) {
-            const device = Number(waiting[0]);
-            const d = this.#devices.get(acc)?.find((x) => x.device === device);
-            return { kind: 'waiting', device, label: historyDeviceName(d?.label ?? '', device) };
-        }
         const p = this.#progress.get(acc);
         if (st.pulling || p) return { kind: 'fetching', done: p?.done ?? 0, total: p?.total ?? 0 };
         return { kind: 'current' };
+    }
+
+    // -- a device on an old version -------------------------------------------
+
+    /**
+     * The account's devices on a version not supported beside this one
+     * (`history <DeviceOutdated>`: no mutes, pins, trust or keys pass
+     * between them). libtacky tells of each once, over restarts too, and
+     * not when it was updated: kept here until the user puts the line away.
+     */
+    outdated(acc: string): OutdatedDevice[] {
+        const all = localJson(OUTDATED_KEY) as Record<string, unknown> | null;
+        const list = all && typeof all === 'object' ? all[acc] : null;
+        if (!Array.isArray(list)) return [];
+        return list.filter((d): d is OutdatedDevice => typeof d?.device === 'number' && typeof d.label === 'string');
+    }
+
+    /** The user put the line about `device` away. */
+    dismissOutdated(acc: string, device: number): void {
+        this.#keepOutdated(acc, this.outdated(acc).filter((d) => d.device !== device));
+    }
+
+    #keepOutdated(acc: string, list: OutdatedDevice[]): void {
+        const { [acc]: _was, ...rest } = (localJson(OUTDATED_KEY) ?? {}) as Record<string, unknown>;
+        localSetJson(OUTDATED_KEY, list.length ? { ...rest, [acc]: list } : rest);
+        this.changed();
     }
 
     // -- a chat --------------------------------------------------------------

@@ -45,7 +45,7 @@ say() { printf '==> %s\n' "$*"; }
 now_ms() { date +%s%3N; }
 js() { node --experimental-websocket --no-warnings "$app/tools/android-device/cdp.mjs" "$cdp_port" "$1"; }
 
-apk=${ANOTHER_IM_DEVICE_APK:-$(ls -t dist/another-im-tauri-*-debug.apk 2>/dev/null | grep -v -- '-gms-' | head -1)}
+apk=${ANOTHER_IM_DEVICE_APK:-$(ls -t dist/another-im-tauri-*-debug.apk 2>/dev/null | head -1)}
 [ -s "$apk" ] || { echo "android-cold-start.sh: no debug apk" >&2; exit 1; }
 image=${ANOTHER_IM_EMULATOR_IMAGE:?the emulator image sets this}
 

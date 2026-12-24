@@ -80,7 +80,7 @@ describe('the Android push environment', () => {
         ]);
     });
 
-    it('over FCM (the gms build), is supported, says so, and resolves with the token', async () => {
+    it('over FCM, is supported, says so, and resolves with the token', async () => {
         const status: Record<string, unknown> = { available: true, via: 'fcm' };
         const { shell, calls } = fakeShell(status);
         const env = androidEnv(shell);
@@ -107,11 +107,6 @@ describe('the Android push environment', () => {
         expect(() => androidEnv(shell).shell!.registered!(r)).not.toThrow();
         // The shell encodes a new node as this does (PushTargetsTest pins the same text).
         expect(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG')).toBe('eyJlIjoiaHR0cHM6Ly91cC5leGFtcGxlL25ldyIsImsiOiJCUCIsImEiOiJBVSIsInQiOiJUQUcifQ');
-    });
-
-    it("reads why the shell took Google's push by itself (forge #267), '' where it did not", () => {
-        expect(androidEnv(fakeShell({ available: true, via: 'fcm', fallback: 'gone' }).shell).shell!.fallback!()).toBe('gone');
-        expect(androidEnv(fakeShell({ available: true }).shell).shell!.fallback!()).toBe('');
     });
 
     it('hears a new FCM token as the subscription changing', () => {

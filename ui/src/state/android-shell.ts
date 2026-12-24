@@ -4,7 +4,7 @@
  * Every method is synchronous on the page's side; what the shell has to say
  * later comes back through the `window.__another*` callbacks named here.
  * The page and the shell ship in the same APK, so every method named here
- * is there (MainActivity's ShellBridge, both flavours). Nowhere but the
+ * is there (MainActivity's ShellBridge). Nowhere but the
  * Android app has the object, so `androidShell()` is null everywhere else
  * and each caller falls through to what it did before.
  */
@@ -49,8 +49,6 @@ export interface AndroidShell {
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. */
     takeDeepLink(): string;
-    /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for the settings' version line. */
-    buildKind(): string;
     /**
      * The system's clock, `h23` or `h12` (Settings' "Use 24-hour format"),
      * which every time the page writes follows (views/format.ts
@@ -98,28 +96,20 @@ export interface AndroidShell {
     takeEdited?(id: string): string;
     /** This page just started: a tray whose editor an earlier page opened is announced by `__anotherShare`. */
     pictureEditsLeft?(): void;
-    // -- push (the UnifiedPush connector, or FCM in the gms build) --
+    // -- push (the UnifiedPush connector, or Google push) --
     /**
-     * JSON: `available` (a distributor is installed, or FCM can be used),
-     * `via` (`unifiedpush`, `fcm` or ''), `distributor`, `endpoint`,
-     * `p256dh`, `auth`, `token` (FCM's), `envelope_key`; in the gms build
-     * `google_offered` (Play services, no distributor settled on) and
-     * `google` (the reader picked Google's push there); `distributors`
-     * (`[{id, label, embedded}]`, every one installed), `choose` (the
-     * reader is to pick one), `suggested` and `chosen` (the reader's pick).
+     * JSON: `available` (there is a way of push), `off` (the reader turned
+     * push off), `via` (`unifiedpush`, `fcm` or ''), `distributor`,
+     * `distributors` (`[{id, label}]`, every one installed), `choose` (the
+     * reader is to pick one), `google_offered` (Play services there),
+     * `google` (Google push is the way), `fallback` (why it was taken without
+     * a pick: `gone`, `moved`), `left` (a chat app's distributor still
+     * registered from before 0.11, and no way now), `endpoint`, `p256dh`,
+     * `auth`, `token` (FCM's), `envelope_key`.
      */
     pushStatus(): string;
-    /**
-     * The reader picked the UnifiedPush distributor `id` (a package);
-     * answers the new pushStatus. Absent on an older shell.
-     */
-    pushChooseDistributor?(id: string): string;
-    /**
-     * Google's push picked (`true`) or dropped, in the gms build: FCM is
-     * asked for a token only once picked (PushRoute). Answers the new
-     * pushStatus.
-     */
-    pushUseGoogle?(on: boolean): string;
+    /** The reader picked the way pushes come: `google`, or a distributor's package; answers the new pushStatus. */
+    pushThrough(way: string): string;
     /** Answered through `__anotherPushEndpoint(status)`, an error as `{endpoint: '', error}`. */
     pushRegister(vapid: string): void;
     pushMap(tag: string, acc: string): void;
@@ -200,15 +190,19 @@ export interface AndroidShell {
     /**
      * JSON: `exempt` (from battery optimisation), `service` (the foreground
      * "connected" service is wanted), `stay` (the reader's answer to
-     * staying connected: `yes`, `no`, '' never asked).
+     * staying connected: `yes`, `no`, '' never asked), `autostart` (the
+     * vendor whose battery manager closes background apps, '' for none or
+     * once its button was pressed).
      */
     backgroundStatus(): string;
     /** The system's ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS dialog; the answer comes as `__anotherBackgroundChanged`. */
     requestBatteryExemption(): void;
     /** Keep the foreground "connected" service running (and start it now), or stop it. */
     setConnectedService(on: boolean): void;
-    /** The build without Google: the reader's answer to staying connected, `yes` or `no`, read back as `stay`; absent on an older shell. */
-    setStayConnected?(answer: string): void;
+    /** The reader's answer to staying connected, `yes`, `no` or '' (to be asked again), read back as `stay`. */
+    setStayConnected(answer: string): void;
+    /** The vendor's autostart switch, or the app's page in the system's settings (VendorAutostart.kt). */
+    openAutostart(): void;
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
     /** Whether the shell keeps a sealed store key. */
     deviceUnlockSaved(): boolean;
@@ -381,7 +375,7 @@ export interface AndroidCallbacks {
     __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;
     /** The background status changed (the activity resumed after the exemption dialog). */
-    __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean; stay?: string }) => void;
+    __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean; stay?: string; autostart?: string }) => void;
     /** A `deviceUnlock` action done: "" when it was, else why not. */
     __anotherDeviceUnlock?: (error: string) => void;
     /** `confirmPresence`'s answer, for the question asked under `id`. */

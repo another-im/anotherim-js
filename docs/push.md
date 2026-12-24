@@ -6,7 +6,7 @@ Three situations, three mechanisms, one UI:
 |---|---|---|
 | browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → apushd → the browser's push service → `sw.js` |
 | desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → apushd → the distributor → the shell's connector, which the distributor starts |
-| Android app | `notify <Notify>` → the shell's notices | **UnifiedPush** as on the desktop; in the gms build with no distributor, **FCM**: server → apushd → Firebase → `FcmService` |
+| Android app | `notify <Notify>` → the shell's notices | **Google push** (FCM: server → apushd → Firebase → `FcmService`) where Play services are there, or **UnifiedPush** as on the desktop, as the reader picks |
 
 Whether a message reaches a device at all while the app is closed -- push,
 a background mode, or neither -- is assessed on the first run and in
@@ -530,33 +530,37 @@ the pushes:
   is recovered from a sealed backup. With the switch off (strict
   passphrase mode) both keys and both Keystore entries are gone and a push
   shows only the summary.
-- No distributor installed: the Notifications sheet says so, as on the
-  desktop without one on the bus (the gms build first tries FCM, below).
-- Which distributor (`PushRegistration.pick`), never by install order:
-  the reader's pick while it is installed; the one saved before; the
-  system's default for UnifiedPush (`resolveDefaultDistributor`); the only
-  dedicated one (ntfy, Sunup, NextPush). Chat apps that carry a
-  distributor of their own (Conversations, Monocles, Cheogram, blabber.im,
-  Quicksy, Snikket: `PushRegistration.EMBEDDED`) work only through the
-  reader's own XMPP account and its push server, so they are never taken
-  for the reader, only offered. Several dedicated ones and no default, or
-  only chat apps' ones, and the reader is asked: the register answers
-  `choose a UnifiedPush distributor` and the pushStatus `choose: true`
-  with every one installed (`distributors`), which Settings, Notifications'
-  "While another.im is closed" lists to pick from (`pushChooseDistributor`;
-  dedicated first, the suggested one leading). Where several are
-  installed, "Push app" names the one in use with Change; a registration
-  that fails offers "Choose another push app". The one in use or picked
-  uninstalled (`DistributorGone`, PACKAGE_FULLY_REMOVED), the pick is
-  forgotten and every account registers again, with the next one or the
-  reader asked; the page does the same when the one in use changed while
-  it was away (`Delivery`, on resume), and the shell's next register finds
-  it gone too. In the gms build with Play services, no other push app left,
-  the gone one not the reader's own pick and Google's push never turned
-  off, the shell takes Google's push by itself (`PushRoute.fallBackToGoogle`,
-  forge #267): `google` kept on, `fallback: "gone"` in pushStatus until the
-  reader picks a way, and the account's push row says "The push app was
-  removed; Google push now." With another push app left nothing changes.
+- No way of push -- no Play services and no distributor: "Use push" is a
+  dead switch that says so, and the reader is asked once whether to stay
+  connected ([docs/delivery.md](delivery.md)).
+- Which way (`PushRegistration.pick`): the reader's pick while it is
+  possible; the distributor in use before; Google push where Play services
+  are there and it was never turned down; the only distributor installed;
+  several, and the reader is asked (the register answers `choose a
+  UnifiedPush distributor`, pushStatus `choose: true`). Chat apps that
+  carry a distributor of their own (Conversations, Monocles, Cheogram,
+  blabber.im, Quicksy, Snikket: `PushRegistration.EMBEDDED`) work only
+  through the reader's own XMPP account and its push server, and lost
+  pushes (forge #267): they are neither picked nor listed. A distributor
+  declares nothing that tells the two kinds apart, so it is a list of
+  packages; an unknown fork is one like any other, named in "Push through".
+- "Push through" in Settings, Notifications' "While another.im is closed"
+  names the way; with several, Change lists Google push and every
+  distributor (`pushThrough`). A pick registers every account the new way,
+  each old registration withdrawn after the new one stands, and the shell
+  lets the old way go once no account is left on it
+  (`PushServiceImpl.settle`: the distributor unregistered, or the token
+  deleted), so an account whose server cannot take the new way keeps its
+  pushes. A registration made one way is never renewed with the other's
+  token or endpoint: its module is not theirs (`Push` `fcmNode`).
+- The distributor in use uninstalled (`DistributorGone`,
+  PACKAGE_FULLY_REMOVED), it is forgotten and every account registers
+  again: through Google push where Play services are there and it was not
+  turned down, said in Settings ("The push app was removed; Google push
+  now.", pushStatus `fallback: "gone"`, until the reader picks a way);
+  else with the reader asked. The page does the same when the way changed
+  while it was away (`Delivery`, on resume), and the shell's next register
+  finds it gone too.
 - A distributor whose endpoint died at its server (a 404 there, which
   only apushd sees: forge #267) is not heard of by the app. The register
   goes to the distributor again once a day in a process that lives that
@@ -564,36 +568,49 @@ the pushes:
   distributor that makes a new endpoint hands it over, and a moved
   endpoint is declared as below.
 
-## The Android app's gms build, through FCM
+## The Android app through Google push (FCM)
 
-The apk comes in two builds, a product flavor each
-(`src-tauri/gen/android/app/build.gradle.kts`, dimension `push`):
-**free** (`make apk`, `another-im-tauri-<version>.apk`), everything above
-and no Google code at all, which `docker/apk.sh` checks in the dex, and
-**gms** (`make apk-gms`, `another-im-tauri-<version>-gms.apk`), the same
-plus Firebase Cloud Messaging (`src/gms`: `Fcm.kt`, `FcmService.kt`). The
-gms build reads the Firebase project's `google-services.json` from the
-file `ANOTHER_IM_GOOGLE_SERVICES` names (copied into `gen/android/app`,
-git-ignored; the free build never needs it), and turns it into the strings
-Firebase starts from, without the google-services plugin.
+There is one apk (until 0.10 two: `free`, without Google code, and `gms`).
+Firebase Cloud Messaging (`Fcm.kt`, `FcmService.kt`) is in it, and nothing
+of it runs unless Google push is the way. The build reads the Firebase
+project's `google-services.json` from the file `ANOTHER_IM_GOOGLE_SERVICES`
+names (copied into `gen/android/app`, git-ignored) and turns it into the
+strings Firebase starts from, without the google-services plugin; built
+without it, the app is the same and offers no Google push.
 
-- **Which way** (`PushRoute.kt`, tested in `PushRouteTest`): a UnifiedPush
-  distributor whenever one is installed, in either build; else FCM, in the
-  gms build where Google Play services are there and the reader picked
-  Google's push; else nothing wakes the app. FCM is never picked for the
-  reader: with no distributor the delivery step offers "Use Google push",
-  "Stay connected (no push)" and "Install a push app", and "Push through
-  Google" in Settings, Notifications changes it later (`pushUseGoogle`,
-  kept in the `push_route` preferences; dropping it withdraws every
-  registration first). An install from before the pick that holds an FCM
-  token counts as picked, so its pushes go on. The one exception: the push
-  app in use uninstalled with nothing left to take over (above, "Which
-  distributor"). The shell tells the page
-  as `via` (`unifiedpush`, `fcm` or nothing), `google_offered` and
-  `google` in `pushStatus`, and `available` is true for either way.
-  Firebase's automatic token is off in the manifest, so a phone pushing
-  through a distributor never registers with Google; `Fcm.fetch` turns it
-  on when FCM is picked, `pushUnregister` off again and deletes the token.
+- **When Firebase runs.** The manifest takes out `FirebaseInitProvider`,
+  which would start it with every process. `Fcm.start` starts it only while
+  Google push is the way and push is on: as the page registers
+  (`Fcm.fetch`), and as a push or a new token comes into a process of its
+  own (`FcmService.onCreate`), where Firebase renews a token that needs it.
+  The push itself needs no Firebase: one that comes when Google push is no
+  longer the way is shown all the same. Google push left (`Fcm.stop`): the
+  token deleted, the automatic token off, Firebase closed. Whether Play
+  services are there is asked of the phone, not the network.
+- **Which way** is above ("Which way"). The shell tells the page as `via`
+  (`unifiedpush`, `fcm` or nothing), `google_offered` and `google` in
+  `pushStatus`, and `available` is true for either way.
+- **An update from one of the two apks** (`PushMigration.kt`; both had this
+  application id and key, so 0.11 installs over either) takes the choices
+  over once:
+
+  | was | becomes |
+  |---|---|
+  | Google push in use | Google push |
+  | a distributor such as ntfy in use | that one, as the reader's pick |
+  | gms, a chat app's distributor in use | Google push, and Settings says so (`fallback: "moved"`) |
+  | free, a chat app's distributor in use | no push; staying connected if they had said yes, else asked |
+  | free, no distributor | no push; staying connected as it was |
+  | gms, nothing chosen | Google push, the default; only offered where they stay connected instead |
+  | push turned off | off |
+
+  To whoever had the free apk Google push is only offered: their "Use push"
+  is off, and turning it on takes it. Which apk it was is not recorded, but
+  Firebase started with every process of the gms one and left its files.
+  The chat app's registration stands until something is in its place: until
+  every account is registered through Google push, or until staying
+  connected is answered (pushStatus `left`, `Delivery`). Killed halfway the
+  migration runs again and ends the same.
 - **The registration** is the same `push set_target`, with Firebase's
   token as the node, `apushCalls: also`, the shell's X25519 key
   (`apushEncryptionPublicKey`) and as `pushModule` apushd's FCM module by
@@ -772,10 +789,9 @@ H8, H9, M9, M15):
   server refused the enable) is the account's error in the server's words;
   a transient one keeps the row on and says it retries; `push <Accepted>`
   clears it. An older libtacky sends neither.
-- **A UnifiedPush app gone** on the gms build with Play services: Google's
-  push takes over by itself where nothing else is left
-  (`PushRoute.fallBackToGoogle`, above "Which distributor"); a distributor
-  is asked again once a day, so a dead endpoint is replaced.
+- **A UnifiedPush app gone**: Google push takes over by itself where Play
+  services are there and it was not turned down (above, "Which way"); a
+  distributor is asked again once a day, so a dead endpoint is replaced.
 - **FCM dropped what it held** (over 100 pending, `onDeletedMessages`): a
   catch-up run (`PushConnect.wantCatchUp`), or the running backend woken.
 - **A push that does not decrypt**: a quiet "New message", a catch-up, and
@@ -786,7 +802,8 @@ H8, H9, M9, M15):
   again (Android 12+, not exempt from battery optimisation) or its session
   ends by itself (a strict passphrase, no account), a visible
   "Disconnected" notice says so, and a periodic catch-up run
-  (`CatchUpWorker`, every 15 minutes with a network) fetches what came
+  (`CatchUpWorker`, every 15 minutes with a network, ordinary work in a
+  chain of its own: the expedited quota is the pushes') fetches what came
   until the service runs again. Every push also pokes the held session
   (`conn network_changed`), so a dead socket does not wait for the alarm.
 - The push switch turned in another tab is followed (the `storage` event).

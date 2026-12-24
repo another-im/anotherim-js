@@ -5,8 +5,12 @@ import { consentedBots } from './webapp-consent.js';
 import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
+import { rawReason } from './reason.js';
 import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
 import { signInProtocolError } from './sign-in-protocol.js';
+
+/** How long an account's removal waits for `omemo retire`. */
+const RETIRE_MS = 10_000;
 
 /**
  * What the rail says about each account: enabled or not, and what its
@@ -258,12 +262,34 @@ export class AccountsState extends Observable {
     }
 
     /**
+     * Log out: `remove`, and a word when this device could not be taken off
+     * the account's OMEMO lists, having no session to ask it on.
+     */
+    logOut(acc: string): void {
+        if (!this.#removing.has(acc) && !this.#hasSession(acc)) this.#stillListed(acc);
+        this.remove(acc);
+    }
+
+    #hasSession(acc: string): boolean {
+        return this.enabled(acc) && this.connState(acc) === 'connected';
+    }
+
+    #stillListed(acc: string): void {
+        this.#store.ui.toast(t("This device may still be on {acc}'s encryption list", { acc }), 6000);
+    }
+
+    /** The accounts whose removal waits for the server (`remove`). */
+    #removing = new Set<string>();
+
+    /**
      * Drops the account and its local cache; the rail follows `account <Removed>`.
      * Its push registration is withdrawn first, while the session can still
      * send the disable, so the server stops pushing for an account this
-     * device no longer has.
+     * device no longer has; and this device is taken off the account's OMEMO
+     * lists (`#retire`), so contacts stop encrypting to it.
      */
     remove(acc: string): void {
+        if (this.#removing.has(acc)) return;
         // What the page keeps of it outside the store goes too.
         this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
         // The web apps it let open: their pages' storage on this device (state/webapps.ts).
@@ -271,11 +297,41 @@ export class AccountsState extends Observable {
         if (bots.length) void import('./webapps.js').then(({ webapps }) => webapps(this.#store).forgetAccount(acc, bots));
         forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');
-        if (!push) {
+        const retired = this.#retire(acc);
+        if (!push && !retired) {
             this.#store.api.accountRemove(acc);
             return;
         }
-        void push.forget(acc).finally(() => this.#store.api.accountRemove(acc));
+        this.#removing.add(acc);
+        void Promise.allSettled([push?.forget(acc), retired]).then(() => {
+            this.#removing.delete(acc);
+            this.#store.api.accountRemove(acc);
+        });
+    }
+
+    /**
+     * `omemo retire` before the account goes: undefined with no session to
+     * send it on. What failed is said, and the account is removed all the
+     * same, as when the server has not answered in RETIRE_MS.
+     */
+    #retire(acc: string): Promise<void> | undefined {
+        if (!this.#hasSession(acc)) return undefined;
+        return new Promise((done) => {
+            let over = false;
+            const end = (ok: boolean) => {
+                if (over) return;
+                over = true;
+                clearTimeout(timer);
+                if (!ok) this.#stillListed(acc);
+                done();
+            };
+            const timer = setTimeout(() => end(false), RETIRE_MS);
+            this.#store.api.wire.omemo.retire({ acc }).then(
+                (r) => end(!!r?.ok),
+                // No OMEMO identity here: on no list. libtacky says the same of a link just lost, which is no such word.
+                (err: unknown) => end(this.#hasSession(acc) && /OMEMO is not ready|not implemented/.test(rawReason(err))),
+            );
+        });
     }
 
     #pull(acc: string): void {

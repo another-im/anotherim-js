@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Line coverage per Kotlin source file from JaCoCo reports.
+"""Line coverage per Kotlin source file from a JaCoCo report.
 
     tools/jacoco-summary.py REPORT.xml:SRC_SET[:SRC_SET...] ...
 
-Each argument is one report and the source sets (app/src/main,
-app/src/free, ...) whose files count from it: a file counts when it is
-in one of them and git tracks it, so Tauri's generated activity classes
-(app/src/main/java/.../generated, git-ignored), BuildConfig and R are left
-out, and a file two reports share (the gms flavor's report covers main too)
-is counted from the report whose argument names its source set. Prints a
-line per file, worst first, then the total.
+Each argument is one report and the source sets (app/src/main, ...) whose
+files count from it: a file counts when it is in one of them and git tracks
+it, so Tauri's generated activity classes (app/src/main/java/.../generated,
+git-ignored), BuildConfig and R are left out. Prints a line per file, worst
+first, then the total.
 """
 import os
 import subprocess

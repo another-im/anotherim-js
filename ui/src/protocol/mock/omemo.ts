@@ -339,6 +339,12 @@ mockHandler('omemo.apply_trust_uri', (args, ctx) => {
  * comes back whole, as `<TrustList>`. This device is refused, as tacky's
  * own call would take it only to renew it.
  */
+mockHandler('omemo.retire', () => ({
+    ok: true,
+    renewed: false,
+    results: ['v2', 'legacy'].map((profile) => ({ device: OWN_DEVICE, profile, list: 'removed', bundle: 'deleted' })),
+}));
+
 mockHandler('omemo.wipe_own_device', (args, ctx) => {
     const device = Number(args.device);
     if (device === OWN_DEVICE) throw new Error('this device is renewed, not wiped, from here');

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
@@ -275,7 +275,10 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         const solo = await tags(store).save({ name: 'Club', filter: { chats: [MUX_ROOM, 'another.dev@mux.another.im'], color: 'teal' } as TagFilter });
         workspaces(store).select(solo.id);
+        const notify = vi.spyOn(store.backend, 'notify');
         expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
+        // The bookmarks are libtacky's to remove (1.5): a `bookmarks leave` after it would make them anew.
+        expect(notify.mock.calls.filter(([m, v]) => m === 'bookmarks' && v === 'leave')).toEqual([]);
         await new Promise((r) => setTimeout(r, 30));
         expect(workspaces(store).list.some((w) => w.id === solo.id)).toBe(true);
         expect(workspaces(store).current?.name).toBe('Club');

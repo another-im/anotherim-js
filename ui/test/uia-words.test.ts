@@ -104,12 +104,13 @@ describe('K37: a push timeout names UnifiedPush only where UnifiedPush is used',
         expect(e.raw).toBe('timeout');
     });
 
-    it('names the distributor on Android, or where the words name one', () => {
+    it('names the distributor where one is known, or where the words name one', () => {
         expect(pushError('the UnifiedPush distributor gave no endpoint').text).toBe(
             'The UnifiedPush app does not answer. Open it, allow UnifiedPush, check its server, then Retry.',
         );
         expect(pushError('timeout', 'ntfy').text).toContain('The ntfy app does not answer.');
+        // On Android a bare timeout may be Google push's (0.11): no push app is blamed.
         g.AndroidShell = { pushStatus: () => '' };
-        expect(pushError('registration timed out').text).toContain('The UnifiedPush app does not answer.');
+        expect(pushError('registration timed out').text).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
     });
 });

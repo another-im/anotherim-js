@@ -8,7 +8,6 @@ import org.unifiedpush.android.connector.PushService
 import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
-import org.unifiedpush.android.connector.data.ResolvedDistributor
 
 /**
  * The UnifiedPush connector's service: what the distributor tells this app.
@@ -21,8 +20,8 @@ import org.unifiedpush.android.connector.data.ResolvedDistributor
  * the `push` preferences so the page can read it at any later start
  * (pushStatus) and PushCrypto's key file says whose a push is.
  *
- * The companion is also the gms build's FCM half where the two meet: which
- * way pushes come (PushRoute), Firebase's token, and [deliver], where an
+ * The companion is also where the two ways of push meet: which one pushes
+ * come (PushRoute), Firebase's token, and [deliver], where an
  * FCM push ends as a UnifiedPush one does.
  */
 class PushServiceImpl : PushService() {
@@ -154,7 +153,8 @@ class PushServiceImpl : PushService() {
       if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
       // "Stay connected"'s held session (ConnectedService): a dead socket is
       // replaced now, not at the next keepalive alarm (NL2).
-      if (ConnectedService.holding) nudge(context)
+      val holding = ConnectedService.holding
+      if (holding) nudge(context)
       if (push == null) {
         PushLog.warn("push: not opened: " + out.optString("error"))
         return
@@ -194,7 +194,7 @@ class PushServiceImpl : PushService() {
           // No backend in this process to take the propose: a headless run brings it, so Decline
           // reaches the caller and Answer works from the notice. Asked for
           // once the ring is up, which is what the run checks for.
-          val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), ConnectedService.holding)
+          val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), holding)
           shell.onMain {
             val ringing = shell.coordinator.pushRinging(acc, jid, push.ids.firstOrNull() ?: "")
             if (run && ringing) {
@@ -212,10 +212,10 @@ class PushServiceImpl : PushService() {
       // the alert, with libtacky's mutes and read state applied; only a run
       // that fails, runs out or has not started within LATE_MS shows the
       // senderless notice, quietly (PushConnectWorker.fallback). With the
-      // app's backend up, the wake above has it look, and the quiet notice
-      // goes up at once.
+      // app's backend up, or the one "Stay connected" holds, it was told to
+      // look above, no run is queued, and the quiet notice goes up at once.
       if (jid.isEmpty()) {
-        if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+        if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
           PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
           PushConnectWorker.enqueue(context)
           PushConnectWorker.watch(context)
@@ -272,8 +272,10 @@ class PushServiceImpl : PushService() {
       // The summary is kept for the run, marked shown: it is what the run
       // waits for, and never shown a second time. A call's push without a
       // caller is a summary, as before.
-      // A contact request is all there is: no message to fetch.
-      if (!push.call && !push.subscribe && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      // A contact request is all there is: no message to fetch. Beside "Stay
+      // connected"'s held session no run either: the nudge has it look, and
+      // it tells of the same message by its id, so no second notice.
+      if (!push.call && !push.subscribe && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
         PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis(), shown = true)
         PushConnectWorker.enqueue(context)
         PushLog.say("push: no app up, a headless run connects for it ($who)")
@@ -288,7 +290,7 @@ class PushServiceImpl : PushService() {
       val c = cache ?: synchronized(this) {
         cache ?: PushRegistration.Cache {
           val app = context.applicationContext
-          val installed = UnifiedPush.getDistributors(app)
+          val installed = UnifiedPush.getDistributors(app).filterNot(PushRegistration::embedded)
           val saved = UnifiedPush.getSavedDistributor(app)
           // The reader's pick, forgotten once its app is gone (uninstalled
           // while no receiver heard it): asked again, never another taken.
@@ -296,33 +298,22 @@ class PushServiceImpl : PushService() {
           val chosen = PushRegistration.chosenStill(picked, installed)
           if (picked != null && chosen == null) choicePrefs(app).edit().remove("distributor").apply()
           val labels = installed.associateWith { label(app, it) }
-          val d = PushRegistration.Distributors(installed, saved, "", chosen, systemDefault(app, installed), labels)
-          val use = (PushRegistration.pick(d, false, false) as? PushRegistration.Pick.Use)?.pkg ?: saved
+          val d = PushRegistration.Distributors(installed, saved, "", chosen, labels)
+          val use = (PushRegistration.pick(d, false, null) as? PushRegistration.Pick.Use)?.pkg ?: saved
           d.copy(label = labels[use] ?: label(app, use))
         }.also { cache = it }
       }
       return c.get()
     }
 
-    /**
-     * The system's default for UnifiedPush (the app the reader set to open
-     * its LINK, or the only one installed), null where there is none or
-     * several to pick from. Asked only where there is a choice.
-     */
-    private fun systemDefault(context: Context, installed: List<String>): String? {
-      if (installed.size < 2) return installed.firstOrNull()
-      return try {
-        (UnifiedPush.resolveDefaultDistributor(context) as? ResolvedDistributor.Found)?.packageName
-      } catch (e: Exception) {
-        null
-      }
-    }
-
-    /** What [PushRegistration.pick] makes of the distributors now, with Play services and Google's pick. */
+    /** What [PushRegistration.pick] makes of the distributors now, with Play services and the reader's word on Google push. */
     private fun pick(context: Context, d: PushRegistration.Distributors = distributors(context)): PushRegistration.Pick =
-      PushRegistration.pick(d, playServices(context), googleChosen(context))
+      PushRegistration.pick(d, playServices(context), google(context))
 
-    /** Whether Google's push is there (Fcm.available); the tests say. */
+    /** Whether pushes come through Google push now: the pick, and push on. */
+    fun viaGoogle(context: Context): Boolean = !isOff(context) && pick(context) == PushRegistration.Pick.Google
+
+    /** Whether Google push can be used here (Fcm.available); the tests say. */
     @Volatile
     var playServices: (Context) -> Boolean = { Fcm.available(it) }
 
@@ -342,6 +333,31 @@ class PushServiceImpl : PushService() {
       cache?.forget()
     }
 
+    /**
+     * An account registered (the bridge's pushRegistered): once none is left
+     * registered the other way, that way is dropped -- never before, so an
+     * account whose server cannot take the new one keeps its pushes.
+     */
+    fun settle(context: Context) {
+      if (isOff(context)) return
+      val ways = PushTargets.all(context).map(PushTargets::wayOf)
+      when (pick(context)) {
+        PushRegistration.Pick.Google -> if ("unifiedpush" !in ways && distributors(context).saved != null) {
+          PushLog.say("push: every account goes through Google push, the distributor let go")
+          UnifiedPush.unregister(context)
+          prefs(context).edit().clear().commit()
+          registeredHere = null
+          forgetDistributors()
+        }
+        is PushRegistration.Pick.Use -> if ("fcm" !in ways && !fcmPrefs(context).getString("token", "").isNullOrEmpty()) {
+          PushLog.say("push: every account goes through the push app, Google push let go")
+          Fcm.stop(context)
+          fcmPrefs(context).edit().clear().commit()
+        }
+        else -> {}
+      }
+    }
+
     /** The key this process registered with the distributor, if any. */
     @Volatile
     private var registeredHere: String? = null
@@ -351,14 +367,13 @@ class PushServiceImpl : PushService() {
       val p = prefs(context)
       val d = distributors(context)
       val play = playServices(context)
-      val google = googleChosen(context)
-      val pick = PushRegistration.pick(d, play, google)
+      val pick = PushRegistration.pick(d, play, google(context))
       val way = PushRoute.choose(pick)
       val use = (pick as? PushRegistration.Pick.Use)?.pkg
       // Every distributor installed, for the reader's pick (state/delivery.ts AndroidDistributors).
       val list = JSONArray()
       for (pkg in d.installed) {
-        list.put(JSONObject().put("id", pkg).put("label", d.labels[pkg].orEmpty().ifEmpty { pkg }).put("embedded", PushRegistration.embedded(pkg)))
+        list.put(JSONObject().put("id", pkg).put("label", d.labels[pkg].orEmpty().ifEmpty { pkg }))
       }
       return JSONObject()
         .put("available", way != PushRoute.Way.NONE)
@@ -366,20 +381,21 @@ class PushServiceImpl : PushService() {
         .put("off", isOff(context))
         // `unifiedpush` or `fcm` (PushRoute): which of the two the page registers.
         .put("via", way.word)
-        // Google's push to pick, and whether it is (state/delivery.ts GooglePush).
-        .put("google_offered", PushRoute.googleOffered(pick, play))
-        .put("google", google)
-        // Google's push taken by itself, and why (`gone`: the push app in use was uninstalled; PushRoute.fallBackToGoogle).
+        // Whether Google push can be picked here, and is the way (state/delivery.ts GooglePush).
+        .put("google_offered", play)
+        .put("google", way == PushRoute.Way.FCM)
+        // Google push taken by itself, and why ([KEY_FALLBACK]).
         .put("fallback", if (way == PushRoute.Way.FCM) choicePrefs(context).getString(KEY_FALLBACK, "") ?: "" else "")
         // The distributor pushes come through, '' while none is settled on.
         .put("distributor", use ?: "")
-        // Its name, for the words of a failed registration (push-errors.ts).
-        .put("distributor_label", if (use != null) d.labels[use].orEmpty() else d.label)
+        // Its name, for the words of a failed registration (push-errors.ts); none for Google push.
+        .put("distributor_label", if (use != null) d.labels[use].orEmpty() else if (way == PushRoute.Way.FCM) "" else d.label)
         .put("distributors", list)
-        // The reader is to pick one (several, or only chat apps' ones), and the one suggested.
-        .put("choose", pick is PushRegistration.Pick.Ask)
-        .put("suggested", (pick as? PushRegistration.Pick.Ask)?.suggested ?: "")
-        .put("chosen", d.chosen ?: "")
+        // A chat app's distributor still registered from before 0.11 and no way of push now: the page
+        // withdraws it once staying connected is answered (state/delivery.ts).
+        .put("left", pick == PushRegistration.Pick.None && d.saved != null && PushRegistration.embedded(d.saved))
+        // The reader is to pick one.
+        .put("choose", pick == PushRegistration.Pick.Ask)
         .put("endpoint", p.getString("endpoint", "") ?: "")
         .put("endpoint_at", p.getLong("endpoint_at", 0L))
         .put("p256dh", p.getString("p256dh", "") ?: "")
@@ -394,12 +410,10 @@ class PushServiceImpl : PushService() {
 
     /**
      * Register the way PushRoute picks. With a distributor: with it, for
-     * this VAPID key, the one PushRegistration.pick settles on (the
-     * reader's, the saved one, the system's default, the only dedicated
-     * one), saved with the connector first where it is another (which
-     * withdraws the registration from the old one); where the reader is to
-     * pick, nothing is registered and the page is told so ([CHOOSE]); the
-     * endpoint arrives at the service. Not again for a key this process
+     * this VAPID key, the one PushRegistration.pick settles on, saved with
+     * the connector first where it is another (which withdraws the
+     * registration from the old one); where the reader is to pick, nothing
+     * is registered and the page is told so ([CHOOSE]); the endpoint arrives at the service. Not again for a key this process
      * registered already (PushRegistration.needed): the caller then answers
      * with the endpoint kept. With FCM: Firebase's token, which arrives at
      * [fcmToken]; the VAPID key is not needed. Off the main thread: the
@@ -419,7 +433,7 @@ class PushServiceImpl : PushService() {
           Fcm.fetch(context)
           return null
         }
-        is PushRegistration.Pick.Ask -> return CHOOSE
+        PushRegistration.Pick.Ask -> return CHOOSE
         is PushRegistration.Pick.Use -> pick.pkg
       }
       val endpoint = prefs(context).getString("endpoint", "") ?: ""
@@ -448,7 +462,7 @@ class PushServiceImpl : PushService() {
     @Volatile
     private var registeredAt = 0L
 
-    /** Why Google's push was taken by itself, in [choicePrefs] (status `fallback`). */
+    /** Why Google push was taken by itself, in [choicePrefs] (status `fallback`): `gone`, the push app in use was uninstalled; `moved`, from a chat app's distributor (PushMigration). */
     const val KEY_FALLBACK = "fallback"
 
     /** What [register] says while the reader has push off ([isOff]): nothing is registered. */
@@ -461,9 +475,8 @@ class PushServiceImpl : PushService() {
      * Whether the reader turned push off on this device (Settings' Push
      * switch, the bridge's pushSetOff; state/push.ts keeps it too). Kept
      * until turned on: while off nothing registers ([register]), a new
-     * token or endpoint is not declared ([moved], [fcmToken]), the retry
-     * chain stops (PushTargetsRetryWorker), and a push app gone does not
-     * fall back to staying connected (ConnectedService.fallBack).
+     * token or endpoint is not declared ([moved], [fcmToken]) and the retry
+     * chain stops (PushTargetsRetryWorker).
      */
     fun isOff(context: Context): Boolean = choicePrefs(context).getBoolean(KEY_OFF, false)
 
@@ -480,17 +493,22 @@ class PushServiceImpl : PushService() {
     }
 
     /** What [register] says where the reader is to pick the distributor (push-errors.ts `choose`). */
-    const val CHOOSE = "choose a UnifiedPush distributor: several are installed, or only chat apps' ones"
+    const val CHOOSE = "choose a UnifiedPush distributor: several are installed"
 
     /**
-     * The reader picked [pkg] (the bridge's pushChooseDistributor): kept,
-     * the next register goes to it, the old one's registration withdrawn by
+     * The reader picked [pkg] (the bridge's pushThrough): kept, the next
+     * register goes to it, the old one's registration withdrawn by
      * the connector as it saves the new one. Not installed: nothing kept.
      */
     fun chooseDistributor(context: Context, pkg: String) {
       forgetDistributors()
       if (pkg !in distributors(context).installed) return
-      choicePrefs(context).edit().putString("distributor", pkg).remove(KEY_FALLBACK).commit()
+      val p = choicePrefs(context)
+      p.edit().apply {
+        putString("distributor", pkg).remove(KEY_FALLBACK)
+        // Google push picked before is no longer the pick; turned down before, it stays so.
+        if (p.getBoolean("google", false)) remove("google")
+      }.commit()
       registeredHere = null
       forgetDistributors()
     }
@@ -500,11 +518,9 @@ class PushServiceImpl : PushService() {
      * the distributor in use or the reader's pick, the pick is forgotten
      * and every account registers again -- with the next one PushRegistration.pick
      * settles on, or the reader asked -- the page now, else at its next start.
-     * The build without Google, no other push app taking over: back to
-     * staying connected where the reader said yes to it (ConnectedService.fallBack).
-     * The gms build with no other push app left and the gone one not the
-     * reader's own pick: Google's push by itself (PushRoute.fallBackToGoogle,
-     * forge #267), said in the account's push row (status `fallback`).
+     * No push app settled on and Play services there: Google push by itself,
+     * unless the reader turned it down (forge #267), said in Settings
+     * (status `fallback`).
      * [tell] false where the page is registering already ([register]).
      */
     fun distributorGone(context: Context, pkg: String, tell: Boolean = true) {
@@ -520,15 +536,10 @@ class PushServiceImpl : PushService() {
         if (pkg == p.getString("using", null)) remove("using")
       }.commit()
       registeredHere = null
-      var left = pick(app)
-      val declined = p.contains("google") && !p.getBoolean("google", false)
-      if (PushRoute.fallBackToGoogle(left, playServices(app), picked, declined, isOff(app))) {
-        PushLog.say("push: no push app left, through Google's push now")
-        p.edit().putBoolean("google", true).putString(KEY_FALLBACK, "gone").commit()
-        forgetDistributors()
-        left = PushRegistration.Pick.Google
+      if (!isOff(app) && pick(app) == PushRegistration.Pick.Google) {
+        PushLog.say("push: the push app went, through Google push now")
+        p.edit().putString(KEY_FALLBACK, "gone").commit()
       }
-      ConnectedService.fallBack(app, left is PushRegistration.Pick.Use || left is PushRegistration.Pick.Google, isOff(app))
       if (tell) MainActivity.page?.pushChanged()
     }
 
@@ -541,27 +552,25 @@ class PushServiceImpl : PushService() {
       fcmPrefs(context).edit().clear().apply()
     }
 
-    /** The reader's pick of Google's push, apart from the token, which unregister clears. */
-    fun choicePrefs(context: Context) = context.getSharedPreferences("push_route", Context.MODE_PRIVATE)
-
-    /**
-     * Whether the reader picked Google's push (the bridge's pushUseGoogle).
-     * An install from before the pick was asked for that holds an FCM
-     * token already pushes through Google: it is taken as picked, once, so
-     * its pushes go on as they were; the switch is in the delivery step
-     * and in Notifications to turn it off.
-     */
-    fun googleChosen(context: Context): Boolean {
-      val p = choicePrefs(context)
-      if (p.contains("google")) return p.getBoolean("google", false)
-      val had = !fcmPrefs(context).getString("token", "").isNullOrEmpty()
-      if (had) p.edit().putBoolean("google", true).apply()
-      return had
+    /** The reader's choices of push, those of an apk before 0.11 brought over first (PushMigration). */
+    fun choicePrefs(context: Context): android.content.SharedPreferences {
+      PushMigration.run(context)
+      return context.getSharedPreferences("push_route", Context.MODE_PRIVATE)
     }
 
-    /** Google's push picked or dropped; the page withdraws the registrations of a dropped one first. */
-    fun chooseGoogle(context: Context, on: Boolean) {
-      choicePrefs(context).edit().putBoolean("google", on).remove(KEY_FALLBACK).commit()
+    /**
+     * The reader's word on Google push: true, their pick; false, turned
+     * down, so it is never taken by itself, only offered; null, none yet.
+     */
+    fun google(context: Context): Boolean? {
+      val p = choicePrefs(context)
+      return if (p.contains("google")) p.getBoolean("google", false) else null
+    }
+
+    /** The reader picked Google push: the next register asks for its token. */
+    fun chooseGoogle(context: Context) {
+      choicePrefs(context).edit().putBoolean("google", true).remove(KEY_FALLBACK).remove("distributor").remove("using").commit()
+      registeredHere = null
       forgetDistributors()
     }
 
@@ -635,12 +644,15 @@ class PushServiceImpl : PushService() {
      * The running backend (the app's, or "Stay connected"'s held one) told
      * `conn network_changed` -- a stream that died unseen is replaced, a
      * live one answers a ping -- at most once a minute (PushWake.nudgeDue).
+     * The held one has no activity to keep the phone awake for its answer or
+     * its redial: a short wake lock does, as the keepalive's.
      */
     fun nudge(context: Context) {
       // The library may be missing (a plain JVM test): no backend to nudge then.
       if (!ConnectedService.holding && !runCatching { HeadlessBackend.appUp() }.getOrDefault(false)) return
       if (!PushWake.nudgeDue(System.currentTimeMillis())) return
       PushLog.say("push: the running backend told to look at its session")
+      if (ConnectedService.holding) KeepaliveReceiver.wake(context)
       background(Runnable {
         val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
         if (reply.contains("\"error\"")) PushLog.warn("conn network_changed: $reply")
@@ -669,7 +681,7 @@ class PushServiceImpl : PushService() {
      */
     fun missed(context: Context) {
       val app = context.applicationContext ?: context
-      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) {
         PushLog.say("push: messages were dropped on the way, a run catches up")
         PushConnect.wantCatchUp(app, true)
         PushConnectWorker.enqueue(app)

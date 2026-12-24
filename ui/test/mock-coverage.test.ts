@@ -272,7 +272,7 @@ describe('files', () => {
         const ts = await rig.call<number>('message', 'send_file', { acc, chat: PAVEL, path, name: 'a.png', size: PNG.length, mime: 'image/png' });
         await rig.after(100);
         expect(rig.seen('message', 'Status').at(-1)).toMatchObject({ server_status: 'failed', fail_reason: 'upload', error: 'the upload service refused it', direct: 0 });
-        await expect(rig.refused('message', 'send_direct', { acc, chat: PAVEL, id: mockId(ts) })).resolves.toBe(`send_direct: no device of ${PAVEL} can take the file directly now`);
+        await expect(rig.refused('message', 'send_direct', { acc, chat: PAVEL, id: mockId(ts) })).resolves.toBe(`send_direct: offline, no device of ${PAVEL} is online`);
         const text = (await rig.call<Array<{ id: string; timestamp: number; content?: { type: string } }>>('message', 'history', { acc, chat: PAVEL })).find((m) => m.content?.type === 'text')!;
         await expect(rig.refused('message', 'send_direct', { acc, chat: PAVEL, id: text.id })).resolves.toBe(`send_direct: no failed file at ${text.timestamp}`);
         mockHandler('message.p2p_target', () => `${PAVEL}/phone`);

@@ -11,7 +11,6 @@
  * app asleep or restricted.
  */
 import { t } from '../i18n/index.js';
-import { androidShell } from './android-shell.js';
 
 export type PushErrorKind = 'no-answer' | 'no-distributor' | 'choose' | 'refused' | 'network' | 'key' | 'other';
 
@@ -50,10 +49,10 @@ export function pushError(raw: string, app = ''): PushError {
     let text: string;
     switch (kind) {
         case 'no-answer':
-            // A distributor's silence only where one was asked: Android, a
-            // distributor named, or words that say so (the desktop shell's).
-            // Elsewhere -- a browser's push service -- a plain sentence.
-            if (!androidShell() && !app.trim() && !/UnifiedPush|distributor/i.test(raw)) {
+            // A distributor's silence only where one was asked: named, or in
+            // words that say so (the shells'). Elsewhere -- Google push, a
+            // browser's push service -- a plain sentence.
+            if (!app.trim() && !/UnifiedPush|distributor/i.test(raw)) {
                 text = t('Push could not be set up. Retry; if it keeps failing, see Details.');
                 break;
             }

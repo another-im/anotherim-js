@@ -217,7 +217,7 @@ export class MuxVoice extends Observable {
             if (str(a.kind) !== 'muxvoice') return;
             const code = str(a.code);
             // The grid says a track left out (group-call-grid.ts).
-            if (code === 'e2ee-track') return;
+            if (code === 'e2ee-track' || code === 'track-refused') return;
             if (code === 'e2ee-downgrade') {
                 void this.#downgraded(acc, str(a.jid));
                 return;

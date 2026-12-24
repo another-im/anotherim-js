@@ -221,6 +221,7 @@ const REGISTER_FORM: DataForm = {
 
 /** What register.tcl makes of a server's pre-XEP-0004 fields: no FORM_TYPE, plain fields. */
 const LEGACY_FORM: DataForm = {
+    legacy: true,
     title: '',
     instructions: 'Choose a username and password to register with this server.',
     fields: [

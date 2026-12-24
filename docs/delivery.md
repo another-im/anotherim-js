@@ -26,32 +26,17 @@ paths.
 
 Per platform:
 
-- **Android** (`androidDeliveryEnv`): `push` when a UnifiedPush distributor
-  is installed, or in the gms build the reader picked Google's push
-  (`pushStatus().available`, PushServiceImpl.kt, PushRoute.kt), and every
-  account is `on`. Google's push is offered, never taken: with no
-  distributor the step lists "Use Google push", "Stay connected (no push)"
-  and "Install a push app" (`Assessment.google`). Else `background` when the foreground "connected"
+- **Android** (`androidDeliveryEnv`): `push` when there is a way --
+  Google push or a UnifiedPush distributor (`pushStatus().available`,
+  PushRegistration.pick; [docs/push.md](push.md)) -- push is on, and every
+  account is `on`. Else `background` when the foreground "connected"
   service is wanted (`backgroundStatus().service`); the answer is *shaky*
   -- it warns -- while the app is not exempt from battery optimisation
   (`exempt`), since Doze then still cuts the socket. Else `none`.
   POST_NOTIFICATIONS is read from the bridge, not from the push state
-  (which says `unsupported` with no distributor, whatever the permission):
+  (which says `unsupported` with no way of push, whatever the permission):
   without it neither a push nor the running app can show anything, and the
   assessment warns whatever the path.
-- **Android without Google** (the `free` build, `buildKind()`; the
-  owner's ruling, 2026-12-07): with no push app carrying -- none
-  installed, or several and none picked (`noPushApp`) -- staying
-  connected is the way, once the reader says yes to one question
-  (`Delivery.confirmStay`, asked in the first-run step's place and once
-  on a device that saw the step; then the system's battery dialog where
-  not exempt). The answer is the shell's (`backgroundStatus().stay`,
-  Background.KEY_STAY, `setStayConnected`). No: no service and no
-  warning, Settings' line "Messages arrive only while another.im is
-  open." and the row that asks again. A push app picked turns the
-  service off once push works through it; the push app gone turns it
-  on again where the answer is yes (the page, and DistributorGone
-  without it: ConnectedService.fallBack). The gms build is as above.
 - **Desktop** (`desktopDeliveryEnv`): `push` when a distributor is on the
   session bus (`unifiedpush_status().available`) and every account is on;
   else `background` when the shell's `hide_on_close` is set and acts
@@ -68,27 +53,54 @@ accounts it is not on for, `detail` the first failure's words. `warn` is
 what Settings, Notifications reads: `none`, a shaky
 `background`, or notices not allowed.
 
-## Push off, staying connected off (the owner, 2026-12-07)
+## Push and staying connected, two choices (the owner, 2026-12-07, 2026-12-24)
 
 Settings, Notifications on Android always has two switches, apart:
-**Push** and **Stay connected in the background**; any of the four
-combinations is allowed. Push off (`Delivery.setPush`, `Push.disable`):
-every account's registration withdrawn (`remove_target`), the push
-app's registration dropped and FCM's token deleted (`pushUnregister`),
-and the choice kept twice -- the page's `anotherim.push` and the shell's
-`push_route` `off` (`PushServiceImpl.isOff`, the bridge's `pushOff` and
-`pushSetOff`), so a page whose storage is cleared still reads it off.
-While off nothing registers by itself: `Push.register` returns at once
-in the apps, the shell's `register` answers `OFF`, a new endpoint or
-FCM token is not declared (`moved`, `fcmToken`), the kept targets are
-cleared and the retry chain ends (PushTargetsRetryWorker), and a push
-app uninstalled does not fall back to staying connected
-(`Background.fallsBack`). The way of push (Google's switch, the push
-app) shows only while Push is on. The assessment says `pushOff`,
-`pushProblem` `off`; with the service off too the path is `none` and
-the line "Messages arrive only while another.im is open." without a
-warning, and the build without Google asks nothing (`#keepStay`,
-`stayDue`). Turned on again, push goes back to its normal logic.
+**Use push** and **Stay connected in the background**. Any of the four
+combinations is allowed, and neither turns the other.
+
+- **A new install**: push on where there is a way, staying connected off.
+  With no way of push (`no-distributor`) the reader is asked once, "Stay
+  connected in the background?" (`Delivery.confirmStay`, in the first-run
+  step's place; then the system's battery dialog where not exempt). The
+  answer is the shell's (`backgroundStatus().stay`, `setStayConnected`).
+  No: no service and no warning, the line "Messages arrive only while
+  another.im is open.", and the switch. The switch turned off while push is
+  there answers nothing, so the question comes should the push go one day.
+- **Push off** (`Delivery.setPush`, `Push.disable`): every account's
+  registration withdrawn (`remove_target`), the push app's registration
+  dropped and FCM's token deleted (`pushUnregister`), and the choice kept
+  twice -- the page's `anotherim.push` and the shell's `push_route` `off`
+  (`PushServiceImpl.isOff`, the bridge's `pushOff` and `pushSetOff`), so a
+  page whose storage is cleared still reads it off. While off nothing
+  registers by itself: `Push.register` returns at once in the apps, the
+  shell's `register` answers `OFF`, a new endpoint or FCM token is not
+  declared (`moved`, `fcmToken`), the kept targets are cleared and the
+  retry chain ends (PushTargetsRetryWorker). The assessment says `pushOff`,
+  `pushProblem` `off`; with the service off too the path is `none`, without
+  a warning or a question.
+- **Both on**: a push that comes while the service's session holds the
+  connection starts no second backend (`PushServiceImpl.deliver`): its
+  notice goes up, the session is told to look (`conn network_changed`, once
+  a minute, under a short wake lock) and what it then tells of the same
+  message, by its ids, is that same notice (`BothWaysTest`).
+- **A vendor's battery manager** (Huawei, Honor, Xiaomi, OPPO, realme,
+  OnePlus, vivo; forge #277) closes background apps past Android's own
+  exemption. While messages rest on the connection (staying connected on,
+  push off or not there) one line says so, its button opening the vendor's
+  autostart screen, or the app's page in the system's settings where the
+  phone has none (`VendorAutostart.kt`), with a link to that vendor's page
+  on dontkillmyapp.com. No app can read whether autostart is allowed, so
+  the line goes once its button was pressed.
+
+| state | under "Use push" |
+|---|---|
+| Google push, or one distributor | "Push through" and its name |
+| several ways | "Push through" with Change: Google push, each distributor |
+| several distributors, none in use, no Google push | the pick, asked for |
+| no way | the switch dead, "No push service on this phone", "Install a push app" |
+| Google push only offered | the switch off, naming what Google sees; turning it on takes it |
+| the push app removed, or a move from a chat app's distributor | one line that says so |
 
 On Linux with a distributor Settings has the same **Push** switch
 (the desktop's push is UnifiedPush over D-Bus, Linux only); Windows
@@ -109,9 +121,9 @@ the verdict in one line, then this platform's cards.
 
 | platform, case | what it shows |
 |---|---|
-| Android, no distributor | the explanation; a link to [unifiedpush.org's distributors](https://unifiedpush.org/users/distributors/) (ntfy, Sunup, Conversations' built-in) as the better path; **Allow running in background** -- asks POST_NOTIFICATIONS where missing, turns the "connected" service on, and opens the system's own battery dialog (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; nothing is faked, the answer is read back on resume). With the service on: a switch to turn it off, and "Ask the system again" while not exempt |
-| Android, distributor, server has no push service / registration failed | says which account and why, Retry, and the background offer |
-| Android, distributor, notifications not allowed | **Turn on notifications**: the permission prompt, then the registration |
+| Android, no way of push | the dead "Use push" with a link to [unifiedpush.org's distributors](https://unifiedpush.org/users/distributors/); **Stay connected in the background** -- asks POST_NOTIFICATIONS where missing, turns the "connected" service on, and opens the system's own battery dialog (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; nothing is faked, the answer is read back on resume). With the service on: a switch to turn it off, and "Ask the system again" while not exempt |
+| Android, a way of push, server has no push service / registration failed | "Use push" and its way, which account and why, Retry, and the background switch |
+| Android, a way of push, notifications not allowed | **Allow notifications**: the permission prompt, then the registration |
 | Android, push on, notifications refused | the permission card alone |
 | Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart on Linux, the `Run` key on Windows; on macOS a note that it is not available yet) |
 | Desktop, distributor with a problem | as Android's second row, with the two switches |

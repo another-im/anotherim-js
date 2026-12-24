@@ -8,6 +8,7 @@ import {
     channelName,
     channelOfRow,
     isCategoryHead,
+    isClearChannel,
     isGhost,
     isLiveOccupant,
     isLiveVoice,
@@ -40,6 +41,7 @@ import { presenceDotMark } from './presence-dot.js';
 import { icon, type IconName } from './icon.js';
 import { megolmGlyph } from './megolm-glyph.js';
 import { below, openMenu } from './menus.js';
+import { clearMark } from './clear-mark.js';
 import { notifyMark } from './quiet-actions.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { openDmPicker } from './mux-dms.js';
@@ -489,7 +491,7 @@ export class AimMuxSpace extends LitElement {
             >
                 <span class="ic">${this.#glyph('text', isPrivateChannel(meta), lobby, megolmMode(c))}</span>
                 <span class="tx"><span class="t1 name">${name}</span>${sub ? html`<span class="t2">${sub}</span>` : nothing}</span>
-                <span class="end">${notifyMark(c)}${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}</span>
+                <span class="end">${clearMark(isClearChannel(c))}${notifyMark(c)}${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}</span>
             </button>
         </li>`;
     }
@@ -508,7 +510,8 @@ export class AimMuxSpace extends LitElement {
         const live = text || voice;
         const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         const chat = voice ? g.chat : undefined;
-        const priv = isPrivateChannel(mux(store).channel(g.acc, g.room, g.jid));
+        const listed = mux(store).channel(g.acc, g.room, g.jid);
+        const priv = isPrivateChannel(listed);
         const people = voice ? muxVoice(store).occupants(g.acc, g.jid) : null;
         const inCall = !!groupCallGrid(store).call(gridKey(g.acc, g.jid));
         return html`<li class="ghost ${g.kind}" data-jid=${g.jid}>
@@ -532,7 +535,7 @@ export class AimMuxSpace extends LitElement {
                 >
                     <span class="ic">${this.#glyph(g.kind, priv, false, g.kind !== 'voice' && megolmMode(g))}</span>
                     <span class="tx"><span class="t1 name">${g.name}</span><span class="t2">${line}</span></span>
-                    ${chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : nothing}
+                    ${chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
                 </button>
                 ${chat ? this.#chatButton(g.acc, g.jid, g.name) : nothing}
             </div>

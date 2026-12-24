@@ -13,7 +13,7 @@ const PACKAGE_AT_BUILD: Option<&str> = option_env!("ANOTHERIM_PACKAGE");
 /// beside the installer's `uninstall.exe`, `windows-portable` from the zip;
 /// macOS `macos`; on Linux the Flatpak (`$FLATPAK_ID`), an AppImage
 /// (`$APPIMAGE`), then by where the binary lies (`linux_package`). The
-/// Android app's build is its shell's to say (`buildKind`).
+/// Android app has one build.
 pub fn package_kind() -> String {
     if let Some(word) = PACKAGE_AT_BUILD.map(str::trim).filter(|w| !w.is_empty()) {
         return word.to_owned();

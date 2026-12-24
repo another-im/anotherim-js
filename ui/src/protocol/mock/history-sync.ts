@@ -35,7 +35,6 @@ mockHandler('history.status', (_args, ctx) => ({
     verified: 1,
     online: 1,
     pulling: world(ctx).pulling,
-    waiting: [],
 }));
 
 mockHandler('history.devices', (_args, ctx): JsonValue => {
@@ -46,7 +45,6 @@ mockHandler('history.devices', (_args, ctx): JsonValue => {
             label: 'Laptop',
             fingerprint: FP,
             jid: `${ctx.acc}/laptop`,
-            waiting: false,
             pull: w.pulling ? 'chats' : 'done',
             kept: 240,
         },

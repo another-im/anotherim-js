@@ -1,6 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry } from '../model.js';
 import type { MuxChannel, MuxDefaultRule, MuxInvite, MuxOverwrite, MuxRoom, MuxSubscription } from '../mux.js';
+import { CLEAR_NS } from '../requires.js';
 import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_DEFAULT_SUBSCRIPTIONS } from '../mux.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
@@ -276,6 +277,7 @@ function channelRow(ctx: MockContext, room: string, r: MockMuxRoom, c: MuxChanne
         mux_kind: c.kind ?? 'text',
         ...(c.category ? { mux_category: c.category } : {}),
         ...(c.requires?.length ? { requires: [...c.requires] } : {}),
+        ...(c.encryption ? { mux_encryption: c.encryption } : {}),
     };
     ctx.chats.push(row);
     // Its members pane and hats as a room of mock/rooms.ts.
@@ -481,7 +483,7 @@ mockHandler('mux.leave', (args, ctx) => {
     r.info.members = Math.max(0, (r.info.members ?? 1) - 1);
     // <Left> before the answer, as libtacky's OnLeft tells it: told after it, a
     // loaded machine's late one undid the membership of a join that followed.
-    ctx.emit('mux', 'Left', { acc: ctx.acc, room });
+    ctx.emit('mux', 'Left', { acc: ctx.acc, room, reason: 'left' });
     // The room's rows out of the list, as libtacky's chat list tells them after a leave.
     for (const c of ctx.chats.filter((x) => (x.mux_room && low(x.mux_room) === room) || low(x.jid) === room)) {
         c.room_state = 'idle';
@@ -947,10 +949,41 @@ export function mockMuxChannel(ctx: MockContext, jid: string): MuxChannel | unde
     return undefined;
 }
 
-// A new channel asked for with `requires`.
+/*
+ * Unencrypted channels (mux-0 §6.3, libtacky 1.5): `on` once the service
+ * makes them and says so in its disco#info (another build of it refuses).
+ * `makes` is what it makes instead of one asked for, for the mismatch.
+ *
+ *     anotherim.backend.notify('mock', 'clearChannels', { on: true, makes: 'omemo' })
+ */
+export function clearWorld(ctx: Pick<MockContext, 'state'>): { on: boolean; makes: string } {
+    let w = ctx.state.get('clear-channels') as { on: boolean; makes: string } | undefined;
+    if (!w) ctx.state.set('clear-channels', (w = { on: false, makes: 'none' }));
+    return w;
+}
+
+mockHandler('mock.clearChannels', (args, ctx) => {
+    const w = clearWorld(ctx);
+    if (typeof args.on === 'boolean') w.on = args.on;
+    w.makes = String(args.makes ?? 'none');
+    return null;
+});
+
+// A new channel asked for with `requires`, or without encryption.
 const createChannel = findMockHandler('mux.create_channel');
 mockHandler('mux.create_channel', (args, ctx) => {
+    const clear = args.encryption === 'none';
+    if (clear && (args.kind ?? 'text') !== 'text') throw new Error('mux create_channel: only a text channel goes without encryption');
+    if (clear && Array.isArray(args.requires) && args.requires.length) throw new Error('mux create_channel: an unencrypted channel has no other requirement');
+    if (clear && !clearWorld(ctx).on) throw new Error('This service makes no unencrypted channels');
     const out = createChannel?.(args, ctx) as unknown as { channels?: MuxChannel[] } | undefined;
+    const made = out?.channels?.[0];
+    if (clear && made) {
+        const { makes } = clearWorld(ctx);
+        if (makes !== 'unknown') made.encryption = makes;
+        if (makes === 'none') made.requires = [CLEAR_NS];
+        else throw new Error(`mode_mismatch\n${made.jid}\n${makes}`);
+    }
     if (Array.isArray(args.requires) && args.requires.length && out?.channels?.[0]) out.channels[0].requires = args.requires.map(String);
     return out as unknown as JsonValue;
 });

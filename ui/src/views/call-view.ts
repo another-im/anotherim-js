@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import { type Call, callAlerting, callElapsed, callOver, noVideoReason, ringingAtUs } from '../state/calls.js';
+import { type Call, callAlerting, callElapsed, callOver, ringingAtUs } from '../state/calls.js';
 import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
 import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSample } from '../state/call-stats.js';
@@ -1437,11 +1437,9 @@ export class AimCallView extends LitElement {
         // Switches keep their label; aria-pressed and the solid disc say the state.
         // An audio call's camera is off: on, it adds video.
         const camOn = c.video && !c.cameraOff;
-        // A gateway's audio call takes no video: both drawn unusable, with why.
-        const noVideo = noVideoReason(c, callGateway(this.store, c.acc, c.peer));
         return html`
-            ${cameraButton(c) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn, noVideo) : nothing}
-            ${c.state === 'active' && c.canScreen ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen, noVideo) : nothing}
+            ${cameraButton(c) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn) : nothing}
+            ${c.state === 'active' && c.canScreen ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen) : nothing}
             ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', true, c.muted)}
             ${nativeCalls(this.store).available ? this.#speaker() : nothing}
             ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative', true)}
@@ -1490,13 +1488,11 @@ export class AimCallView extends LitElement {
     }
 
     /** One round button; `pressed` makes it a switch (aria-pressed, the solid disc), its label fixed. */
-    /** `blocked`: why the button cannot work on this call; it stays pressable, and the press says that on the call. */
-    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean, blocked = '') {
+    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean) {
         return html`<button
             class="cbtn ${tone ? `cbtn--${tone}` : ''}"
             data-action=${action}
-            title=${blocked || label}
-            aria-disabled=${blocked ? 'true' : nothing}
+            title=${label}
             aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
             @click=${() => this.store.callAction(this.sid, action)}
         >

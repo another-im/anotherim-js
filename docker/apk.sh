@@ -15,13 +15,12 @@
 # ANOTHER_IM_ANDROID_DEBUG=1 gradle's debug build, signed with its debug key,
 # as dist/another-im-tauri-<version>-debug.apk.
 #
-# ANOTHER_IM_ANDROID_PUSH picks the push flavor (app/build.gradle.kts):
-# `free` (the default: UnifiedPush and the "connected" service, no Google
-# code, which is checked in the apk's dex below) or `gms` (the same plus
-# FCM), whose files are named another-im-tauri-<version>-gms[-unsigned|
-# -debug].apk. The gms build needs the Firebase project's client file,
-# google-services.json, named by ANOTHER_IM_GOOGLE_SERVICES (the Makefile
-# mounts it at /google-services.json) and copied into gen/android/app.
+# One build (app/build.gradle.kts): UnifiedPush, Google push where Play
+# services are there, and staying connected. Google push needs the Firebase
+# project's client file, google-services.json, named by
+# ANOTHER_IM_GOOGLE_SERVICES (the Makefile mounts it at
+# /google-services.json) and copied into gen/android/app; without it the
+# apk builds all the same and offers no Google push.
 #
 # The pieces, in order:
 #   1. the UI, npm ci and vite, into ui/dist (tauri.conf.json's frontendDist);
@@ -40,8 +39,8 @@
 #      distributionSha256Sum, gen/android/gradle/verification-metadata.xml;
 #      after a dependency bump, regenerate it in this image with
 #      `./gradlew --write-verification-metadata sha256 -x rustBuildUniversalRelease
-#      -x rustBuildUniversalDebug :app:assembleUniversal{Free,Gms}{Release,Debug}
-#      :app:createUniversal{Free,Gms}DebugUnitTestCoverageReport` and read the diff);
+#      -x rustBuildUniversalDebug :app:assembleUniversal{Release,Debug}
+#      :app:createUniversalDebugUnitTestCoverageReport` and read the diff);
 #   5. zipalign and apksigner when a key was named.
 set -euo pipefail
 
@@ -88,19 +87,13 @@ find gen/android/app/src/main/jniLibs -type f -name '*.so' -delete 2>/dev/null |
 install -Dm755 "$root/dist/libtackymedia_webrtc-android.so" gen/android/app/src/main/jniLibs/arm64-v8a/libtackymedia_webrtc.so
 install -Dm644 "$root/dist/webrtc-android.jar" gen/android/app/libs/webrtc.jar
 
-push=${ANOTHER_IM_ANDROID_PUSH:-free}
-case $push in
-    free) suffix= ; rm -f gen/android/app/google-services.json ;;
-    gms)
-        suffix=-gms
-        gs=${ANOTHER_IM_GOOGLE_SERVICES:?the gms build needs ANOTHER_IM_GOOGLE_SERVICES: the google-services.json of the Firebase project}
-        install -m644 "$gs" gen/android/app/google-services.json
-        ;;
-    *) echo "apk.sh: ANOTHER_IM_ANDROID_PUSH is free or gms, not $push" >&2; exit 1 ;;
-esac
-# The flavor's variants alone (app/build.gradle.kts), so cargo-mobile2's
-# assembleUniversal<Profile> builds this one.
-export ORG_GRADLE_PROJECT_anotherPush=$push
+gs=gen/android/app/google-services.json
+if [ -n "${ANOTHER_IM_GOOGLE_SERVICES-}" ]; then
+    install -m644 "$ANOTHER_IM_GOOGLE_SERVICES" "$gs"
+else
+    rm -f "$gs"
+    echo "apk.sh: no ANOTHER_IM_GOOGLE_SERVICES: this apk offers no Google push" >&2
+fi
 
 mode=release
 debug_args=()
@@ -108,7 +101,7 @@ if [ -n "${ANOTHER_IM_ANDROID_DEBUG-}" ]; then
     mode=debug
     debug_args=(--debug)
 fi
-echo "==> cargo tauri android build ($push, $mode)"
+echo "==> cargo tauri android build ($mode)"
 # The previous run's apk would satisfy the glob below if this one left none;
 # its mapping would be kept for an apk it does not decode.
 rm -rf gen/android/app/build/outputs/apk gen/android/app/build/outputs/mapping
@@ -127,18 +120,6 @@ shopt -u nullglob
 out=${apks[0]}
 echo "==> $out"
 mkdir -p "$app/dist"
-
-# The free build carries no Google code: no Firebase and no Play services
-# class in any dex (R8 renames classes, but not the ones a manifest names,
-# and the debug build keeps every name).
-if [ "$push" = free ]; then
-    google=$(unzip -p "$out" 'classes*.dex' | grep -a -o -E 'Lcom/google/(firebase|android/gms)/' | sort -u || true)
-    if [ -n "$google" ]; then
-        echo "apk.sh: the free apk has Google classes:" $google >&2
-        exit 1
-    fi
-    echo "==> no Google classes in the free apk"
-fi
 
 # 16 KiB pages (Android 15+ devices that run with them, newer SoCs; the
 # shell audit of 2026-11-02, android-11): every native library has to be
@@ -172,7 +153,7 @@ check_16k() {
 }
 
 if [ "$mode" = debug ]; then
-    dest=$app/dist/$product-$version$suffix-debug.apk
+    dest=$app/dist/$product-$version-debug.apk
     cp -f "$out" "$dest"
     check_16k "$dest"
     echo "==> done (debug, gradle's debug key):"
@@ -191,12 +172,12 @@ shopt -u nullglob
     echo "apk.sh: R8 left no mapping.txt for the release apk" >&2
     exit 1
 }
-mapping=$app/dist/$product-$version$suffix-mapping.txt
+mapping=$app/dist/$product-$version-mapping.txt
 cp -f "${maps[0]}" "$mapping"
 echo "==> $mapping"
 
 if [ -z "${ANOTHER_QT_ANDROID_KEYSTORE-}" ]; then
-    dest=$app/dist/$product-$version$suffix-unsigned.apk
+    dest=$app/dist/$product-$version-unsigned.apk
     cp -f "$out" "$dest"
     check_16k "$dest"
     echo "==> done (unsigned: name a keystore in ANOTHER_QT_ANDROID_KEYSTORE to sign):"
@@ -207,8 +188,8 @@ fi
 [ -x "$tools/apksigner" ] || { echo "apk.sh: no apksigner under $ANDROID_HOME/build-tools" >&2; exit 1; }
 : "${ANOTHER_QT_ANDROID_KEY_ALIAS:?ANOTHER_QT_ANDROID_KEYSTORE is set but ANOTHER_QT_ANDROID_KEY_ALIAS is not}"
 echo "==> signing"
-aligned=$CARGO_TARGET_DIR/$product-$version$suffix-aligned.apk
-signed=$app/dist/$product-$version$suffix.apk
+aligned=$CARGO_TARGET_DIR/$product-$version-aligned.apk
+signed=$app/dist/$product-$version.apk
 # -P 16: shared libraries on 16 KiB boundaries (build-tools 35+); -p
 # promised only 4 KiB, which a rewrite of the archive could leave them at.
 "$tools/zipalign" -P 16 -f 4 "$out" "$aligned"
@@ -224,5 +205,11 @@ rm -f "$signed"
     --out "$signed" "$aligned"
 "$tools/apksigner" verify --print-certs "$signed"
 check_16k "$signed"
+# The same bytes under the name the build with Google push had before 0.11,
+# for whoever updates by that name; gone in 0.12. Only with Google push in it.
+if [ -f "$gs" ]; then
+    cp -f "$signed" "$app/dist/$product-$version-gms.apk"
+    if [ -f "$signed.idsig" ]; then cp -f "$signed.idsig" "$app/dist/$product-$version-gms.apk.idsig"; fi
+fi
 echo "==> done:"
 sha256sum "$signed"; ls -l "$signed"

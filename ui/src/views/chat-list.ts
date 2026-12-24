@@ -22,6 +22,7 @@ import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
 import { isMuted, isMutedByUser } from '../state/mute.js';
+import { clearMark } from './clear-mark.js';
 import { muteEntry, notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON, type IconName } from './icon.js';
 import { below, menuItems, openMenu } from './menus.js';
@@ -83,7 +84,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isChild, isClearChannel, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
@@ -2873,7 +2874,7 @@ export class AimChatList extends LitElement {
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
-                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : nothing}
+                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : mux(this.store!).channel(g.acc, g.room, g.jid)?.encryption === 'none' ? html`<span class="marks">${clearMark(true)}</span>` : nothing}
                     </span>
                 </span>
             </button>
@@ -3155,6 +3156,7 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="marks">
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
+                        ${clearMark(isClearChannel(c))}
                         ${notifyMark(c)}
                         ${c.unread
                             ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
@@ -3449,6 +3451,7 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
+                            ${clearMark(isClearChannel(c))}
                             ${notifyMark(c)}
                             ${c.unread && !head?.open
                                 ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted: head ? (head.quiet ?? muted) : muted })

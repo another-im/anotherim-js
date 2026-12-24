@@ -1,3 +1,4 @@
+import { wireBool } from '../protocol/coerce.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { ENDS_KEY } from './local-keys.js';
 import type { Store } from './store.js';
@@ -19,8 +20,9 @@ import { localJson, localSetJson } from './local.js';
  * another device or the read-back changed it, so nothing echoes):
  *
  * - Mute… silencing everything, for a time or not: `never`;
- * - Mentions only (Unmute, the menu entry, or the mute sheet's "Mentions
- *   only" for a time): `on-mention`;
+ * - Mentions only (the menu entry, or the mute sheet's "Mentions only"
+ *   for a time): `on-mention`;
+ * - Unmute: the level libtacky put the room back to;
  * - Every message: `always`. Written, not removed: with no setting
  *   XEP-0492 has a public room on `on-mention` and a private one on
  *   `always`, so neither level survives a removal everywhere.
@@ -33,7 +35,7 @@ import { localJson, localSetJson } from './local.js';
  * In, from `bookmarks <Changed>` (Bookmarks re-reads the rows): a level or
  * pin that differs from what this session last saw in the bookmark is
  * another client's change, the newest, and is taken into the app's own
- * state (`chats mute`, `chats unmute`, `notify set`; `chatlist pin`,
+ * state (`chats mute`, `notify set`; `chatlist pin`,
  * `unpin`) unless the row already agrees -- after a short wait, so the
  * same change from another of our devices through our own nodes lands
  * first and is not overwritten by a cruder copy of it (a timed mute read
@@ -118,6 +120,21 @@ export class RoomMirror {
             this.#setEnd(k, { at: Date.now() + until * 1000, back });
         }
         void this.#write(acc, room, level);
+    }
+
+    /**
+     * The user unmuted a chat here (`chats unmute`, sent before this): a
+     * room is back on the level it had before the mute, which libtacky
+     * alone knows, so it is asked.
+     */
+    unmuted(acc: string, jid: string): void {
+        const room = this.#room(acc, jid);
+        if (!room) return;
+        this.#clearEnd(key(acc, room));
+        this.#store.api.wire.notify.get({ acc, chat: `${room}?join` }).then(
+            (p) => this.#write(acc, room, !wireBool(p.muted) ? 'always' : wireBool(p.mentions) ? 'on-mention' : 'never'),
+            () => undefined,
+        );
     }
 
     /** The user pinned or unpinned a chat here. */
@@ -288,7 +305,7 @@ export class RoomMirror {
         this.#clearEnd(key(acc, room));
         const api = this.#store.api;
         if (want === 'never') api.chatMute(acc, row.jid, 'never');
-        else if (want === 'on-mention') api.chatUnmute(acc, row.jid);
+        else if (want === 'on-mention') api.chatMentionsOnly(acc, row.jid);
         else if (want === 'always') api.chatNotifyAll(acc, row.jid);
     }
 

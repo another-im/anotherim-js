@@ -9,12 +9,15 @@ import {
     androidDeliveryEnv,
     androidDistributors,
     androidGoogle,
+    androidRemains,
     assess,
     desktopDistributors,
+    mockAndroidDeliveryEnv,
     seenFlag,
     type Assessment,
     type DeliveryEnv,
     type AndroidDistributors,
+    type GooglePush,
     type DeliveryInput,
     type PushLike,
 } from '../src/state/delivery.js';
@@ -111,10 +114,10 @@ describe('assess: Android', () => {
     });
 });
 
-describe('assess: Android, the push app (the owner\'s report, 2026-12-06: Monocles beside ntfy)', () => {
-    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false };
-    const MONOCLES = { id: 'de.monocles.chat', label: 'monocles chat', embedded: true };
-    const ds = (over: Partial<AndroidDistributors> = {}): AndroidDistributors => ({ list: [MONOCLES, NTFY], current: 'io.heckel.ntfy', choose: false, suggested: '', ...over });
+describe('assess: Android, the push app', () => {
+    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy' };
+    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup' };
+    const ds = (over: Partial<AndroidDistributors> = {}): AndroidDistributors => ({ list: [SUNUP, NTFY], current: 'io.heckel.ntfy', choose: false, ...over });
     const android = (over: Partial<DeliveryInput>) => assess(input({ platform: 'android', android: { exempt: false, service: false }, notifications: true, ...over }));
 
     it('is push through the one in use, the distributors kept for the pick', () => {
@@ -129,9 +132,8 @@ describe('assess: Android, the push app (the owner\'s report, 2026-12-06: Monocl
         expect(brief(android({ distributors: ds({ current: '', choose: true }), android: { exempt: true, service: true } }))).toEqual(['background', 'choose', false]);
     });
 
-    it('asks only once push is on, and never over Google push picked', () => {
+    it('asks only once push is on', () => {
         expect(android({ distributors: ds({ choose: true }), push: pushState({ permission: 'default', enabled: false }, {}) }).pushProblem).toBe('off');
-        expect(android({ distributors: ds({ choose: true }), google: { offered: true, chosen: true } }).pushProblem).toBe('');
     });
 
     it('keeps no distributors anywhere but Android, nor an empty list', () => {
@@ -139,22 +141,24 @@ describe('assess: Android, the push app (the owner\'s report, 2026-12-06: Monocl
         expect(android({ distributors: ds({ list: [] }) }).distributors).toBeNull();
     });
 
-    it('reads the shell\'s list, the one in use and the ask; nothing from an older shell', () => {
+    it("reads the shell's list, the one in use and the ask", () => {
         const said = JSON.stringify({
             available: true,
             distributor: '',
             choose: true,
-            suggested: 'io.heckel.ntfy',
-            distributors: [{ id: 'de.monocles.chat', label: 'monocles chat', embedded: true }, { id: 'io.heckel.ntfy', label: '', embedded: false }, { label: 'no id' }],
+            distributors: [SUNUP, { id: 'io.heckel.ntfy', label: '' }, { label: 'no id' }],
         });
-        expect(androidDistributors(() => said)).toEqual({
-            list: [MONOCLES, { id: 'io.heckel.ntfy', label: 'io.heckel.ntfy', embedded: false }],
-            current: '',
-            choose: true,
-            suggested: 'io.heckel.ntfy',
-        });
-        expect(androidDistributors(() => JSON.stringify({ available: true, distributor: 'io.heckel.ntfy' }))).toBeNull();
+        expect(androidDistributors(() => said)).toEqual({ list: [SUNUP, { id: 'io.heckel.ntfy', label: 'io.heckel.ntfy' }], current: '', choose: true });
+        expect(androidDistributors(() => JSON.stringify({ available: true }))).toBeNull();
         expect(androidDistributors(() => 'not json')).toBeNull();
+    });
+
+    it('says why Google push was taken only while it is the way', () => {
+        expect(android({ google: { offered: true, chosen: true }, fallback: 'moved' }).fallback).toBe('moved');
+        expect(android({ google: { offered: true, chosen: false }, fallback: 'moved' }).fallback).toBe('');
+        expect(androidRemains(() => JSON.stringify({ fallback: 'gone', left: true }))).toEqual({ fallback: 'gone', left: true });
+        expect(androidRemains(() => JSON.stringify({ fallback: 'other' }))).toEqual({ fallback: '', left: false });
+        expect(androidRemains(() => 'not json')).toEqual({ fallback: '', left: false });
     });
 });
 
@@ -192,12 +196,11 @@ describe('assess: the desktop', () => {
         const several = desktopDistributors({ available: true, distributor: '', choose: true, distributors: ['org.unifiedpush.Distributor.aaa', 'org.unifiedpush.Distributor.kde'] });
         expect(several).toEqual({
             list: [
-                { id: 'org.unifiedpush.Distributor.aaa', label: 'aaa', embedded: false },
-                { id: 'org.unifiedpush.Distributor.kde', label: 'kde', embedded: false },
+                { id: 'org.unifiedpush.Distributor.aaa', label: 'aaa' },
+                { id: 'org.unifiedpush.Distributor.kde', label: 'kde' },
             ],
             current: '',
             choose: true,
-            suggested: '',
         });
         const a = desktop({ distributors: several, push: pushState({}, { [ACC]: 'error' }) });
         expect(brief(a)).toEqual(['none', 'choose', true]);
@@ -417,17 +420,19 @@ describe('Delivery', () => {
         let exempt = false;
         let service = false;
         let allowed = false;
+        let stay: 'yes' | 'no' | '' = '';
         let onChange: (() => void) | undefined;
         const env: DeliveryEnv = {
             platform: 'android',
             pushSupported: () => false,
             android: {
-                status: () => ({ exempt, service }),
+                status: () => ({ exempt, service, stay }),
                 requestExemption: () => void calls.push('exemption'),
                 setService: (on) => {
                     calls.push(`service:${on}`);
                     service = on;
                 },
+                setStay: (answer) => void (stay = answer),
                 notificationsAllowed: () => allowed,
                 requestNotifications: async () => {
                     calls.push('notifications');
@@ -450,8 +455,9 @@ describe('Delivery', () => {
         // Exempt already: the dialog is not opened again.
         await d.allowBackground();
         expect(calls.filter((c) => c === 'exemption')).toHaveLength(1);
+        // Turned off again: the reader's no, not warned about.
         d.stopBackground();
-        expect(brief(d.assessment)).toEqual(['none', 'no-distributor', true]);
+        expect(brief(d.assessment)).toEqual(['none', 'no-distributor', false]);
     });
 
     it('the desktop: reads the shell\'s settings on construction and writes them back', async () => {
@@ -498,7 +504,7 @@ describe('Delivery', () => {
         const d = new Delivery(store, push, env);
         await flush();
         expect(d.assessment.pushProblem).toBe('choose');
-        await d.chooseDistributor('org.unifiedpush.Distributor.kde');
+        await d.pushThrough('org.unifiedpush.Distributor.kde');
         expect(picks).toEqual(['org.unifiedpush.Distributor.kde']);
         expect(push.enabled).toEqual([[ACC, ACC2]]);
         expect(push.registered).toEqual([]);
@@ -591,7 +597,7 @@ describe('the Android environment', () => {
         // The page's own switch: the status follows without asking.
         d.stopBackground();
         env.android!.setService(true);
-        // The fake shell is the build without Google: the switch turned off is kept as no.
+        // No way of push: the switch turned off is kept as no.
         expect(env.android!.status()).toEqual({ exempt: false, service: true, stay: 'no' });
         expect(statusReads).toBe(s0);
 
@@ -606,99 +612,62 @@ describe('the Android environment', () => {
         expect(d.assessment.pushProblem).toBe('off');
     });
 
-    it('reads Google push from the shell once and again from its answer to a pick', async () => {
-        let status = { available: false, google_offered: true, google: false };
+    it('reads the ways of push from the shell once, and again from its answer to a pick and after a registration', async () => {
+        const list = [
+            { id: 'io.heckel.ntfy', label: 'ntfy' },
+            { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup' },
+        ];
+        let status: Record<string, unknown> = { available: true, via: 'fcm', google_offered: true, google: true, distributor: '', distributors: list, fallback: 'moved' };
         let reads = 0;
+        const picks: string[] = [];
         const sh = shell({
             pushStatus: () => (reads++, JSON.stringify(status)),
-            pushUseGoogle: (on: boolean) => {
-                status = { available: on, google_offered: true, google: on };
+            pushThrough: (way: string) => {
+                picks.push(way);
+                status = { ...status, google: way === 'google', distributor: way === 'google' ? '' : way, fallback: '' };
                 return JSON.stringify(status);
             },
-        } as Partial<AndroidShell>);
+        });
         const env = androidDeliveryEnv(sh, memorySeen(true));
         expect(reads).toBe(1);
-        expect(env.android!.google!()).toEqual({ offered: true, chosen: false });
-        expect(env.pushSupported()).toBe(false);
-        env.android!.useGoogle!(true);
         expect(env.android!.google!()).toEqual({ offered: true, chosen: true });
-        expect(env.pushSupported()).toBe(true);
-        expect(reads).toBe(1);
-        // Not offered (a distributor, the free build): no Google at all.
+        expect(env.android!.fallback!()).toBe('moved');
+        const { store } = await storeWith([ACC, ACC2]);
+        const push = fakePush(pushState({}, { [ACC]: 'on', [ACC2]: 'on' }));
+        const d = new Delivery(store, push, env);
+        expect(d.assessment).toMatchObject({ path: 'push', fallback: 'moved' });
+        await d.pushThrough('org.unifiedpush.distributor.sunup');
+        expect(picks).toEqual(['org.unifiedpush.distributor.sunup']);
+        // Push on as from its switch: every account registers the new way, once; nothing withdrawn first.
+        expect(push.enabled).toEqual([[ACC, ACC2]]);
+        expect(push.registered).toEqual([]);
+        expect(d.assessment.distributors!.current).toBe('org.unifiedpush.distributor.sunup');
+        expect(d.assessment.google).toEqual({ offered: true, chosen: false });
+        expect(d.assessment.fallback).toBe('');
+        const before = reads;
+        push.set(pushState({}, { [ACC]: 'on', [ACC2]: 'error' }));
+        expect(reads).toBeGreaterThan(before);
+        // Without Play services: no Google push at all.
         expect(androidGoogle(() => JSON.stringify({ available: true }))).toBeNull();
         expect(androidGoogle(() => 'not json')).toBeNull();
         expect(assess(input({ platform: 'browser', google: { offered: true, chosen: true } })).google).toBeNull();
     });
 
-    it('reads the distributors once, again after a registration answered, and the pick through the bridge', async () => {
-        const list = [
-            { id: 'de.monocles.chat', label: 'monocles chat', embedded: true },
-            { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false },
-            { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false },
-        ];
-        let status: Record<string, unknown> = { available: true, via: 'unifiedpush', distributor: '', choose: true, suggested: 'io.heckel.ntfy', distributors: list };
-        let reads = 0;
-        const picks: string[] = [];
-        const sh = shell({
-            pushStatus: () => (reads++, JSON.stringify(status)),
-            pushChooseDistributor: (id: string) => {
-                picks.push(id);
-                status = { ...status, distributor: id, choose: false, chosen: id };
-                return JSON.stringify(status);
-            },
-        } as Partial<AndroidShell>);
-        const env = androidDeliveryEnv(sh, memorySeen(true));
-        expect(env.android!.distributors!()).toMatchObject({ current: '', choose: true, suggested: 'io.heckel.ntfy' });
-        const { store } = await storeWith([ACC, ACC2]);
-        const push = fakePush(pushState({}, { [ACC]: 'error', [ACC2]: 'error' }));
-        const d = new Delivery(store, push, env);
-        expect(d.assessment.pushProblem).toBe('choose');
-        const before = reads;
-        await d.chooseDistributor('org.unifiedpush.distributor.sunup');
-        expect(picks).toEqual(['org.unifiedpush.distributor.sunup']);
-        // Push on as from its switch: every account registers with the pick, once.
-        expect(push.enabled).toEqual([[ACC, ACC2]]);
-        expect(push.registered).toEqual([]);
-        expect(d.assessment.distributors!.current).toBe('org.unifiedpush.distributor.sunup');
-        // The push state moved: the shell's word read again with it.
-        expect(reads).toBeGreaterThan(before);
-        push.set(pushState({}, { [ACC]: 'on', [ACC2]: 'on' }));
-        expect(d.assessment.pushProblem).toBe('');
-    });
-
-    it('drops Google push picked before a distributor is picked, its registrations withdrawn first', async () => {
-        const order: string[] = [];
-        let google = { offered: true, chosen: true };
-        const env: DeliveryEnv = {
-            platform: 'android',
-            pushSupported: () => true,
-            android: {
-                status: () => ({ exempt: false, service: false }),
-                requestExemption: () => undefined,
-                setService: () => undefined,
-                notificationsAllowed: () => true,
-                requestNotifications: async () => true,
-                google: () => google,
-                useGoogle: (on) => (order.push(`google:${on}`), (google = { offered: true, chosen: on })),
-                distributors: () => ({ list: [{ id: 'de.monocles.chat', label: 'monocles chat', embedded: true }], current: '', choose: false, suggested: '' }),
-                chooseDistributor: (id) => void order.push(`choose:${id}`),
-            },
-            seen: memorySeen(true),
-        };
-        const { store } = await storeWith();
-        const push = fakePush();
-        push.withdraw = async () => void order.push('withdraw');
-        const d = new Delivery(store, push, env);
-        await d.chooseDistributor('de.monocles.chat');
-        expect(order).toEqual(['withdraw', 'google:false', 'choose:de.monocles.chat']);
-        expect(push.enabled).toEqual([[ACC]]);
+    it("reads the vendor's autostart and drops it with its button", () => {
+        const opened: string[] = [];
+        const sh = shell({ backgroundStatus: () => JSON.stringify({ exempt: true, service: true, autostart: 'xiaomi' }), openAutostart: () => void opened.push('open') });
+        const env = androidDeliveryEnv(sh, memorySeen());
+        expect(env.android!.status()!.autostart).toBe('xiaomi');
+        env.android!.openAutostart!();
+        expect(opened).toEqual(['open']);
+        expect(env.android!.status()!.autostart).toBe('');
     });
 
     it('registers every account again when the distributor in use changes under the page, not on a pick or with push off', async () => {
         let current = 'org.unifiedpush.distributor.sunup';
         const list = [
-            { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false },
-            { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false },
+            { id: 'io.heckel.ntfy', label: 'ntfy' },
+            { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup' },
         ];
         let resumed: (() => void) | undefined;
         const env: DeliveryEnv = {
@@ -710,8 +679,8 @@ describe('the Android environment', () => {
                 setService: () => undefined,
                 notificationsAllowed: () => true,
                 requestNotifications: async () => true,
-                distributors: () => ({ list, current, choose: !current, suggested: '' }),
-                chooseDistributor: (id) => void (current = id),
+                distributors: () => ({ list, current, choose: !current }),
+                pushThrough: (id) => void (current = id),
             },
             seen: memorySeen(true),
             onChange: (cb) => void (resumed = cb),
@@ -827,7 +796,7 @@ describe('the delivery warning (Settings, Notifications alone since 2026-11-29)'
 });
 
 describe('the delivery step', () => {
-    it('Android without a distributor: the verdict, the distributor link, and Allow running in background drives the shell; Later on the first run', async () => {
+    it('Android with no push: the dead switch, where to get a push app, and Stay connected drives the shell; Later on the first run', async () => {
         const calls: string[] = [];
         let service = false;
         const { store, overlays } = await opened({
@@ -851,7 +820,10 @@ describe('the delivery step', () => {
         expect(textOf(root.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
         expect(root.querySelector<HTMLAnchorElement>('a.get-distributor')!.href).toContain('unifiedpush.org');
         expect(root.querySelector('.done')!.textContent!.trim()).toBe('Later');
-        root.querySelector<HTMLButtonElement>('.allow-background')!.click();
+        const use = root.querySelector<HTMLButtonElement>('.push-switch')!;
+        expect(use.disabled).toBe(true);
+        expect(textOf(use.closest('.row')!)).toBe('Use push No push service on this phone');
+        root.querySelector<HTMLButtonElement>('.background-switch')!.click();
         await flush();
         await sheet.updateComplete;
         expect(calls).toEqual(['service:true', 'exemption']);
@@ -864,70 +836,28 @@ describe('the delivery step', () => {
         expect(store.ui.state.sheets).toEqual([]);
     });
 
-    it("Android's gms build with no distributor offers Google, staying connected and a push app, and picks none of them", async () => {
-        const calls: string[] = [];
-        let google = { offered: true, chosen: false };
-        let service = false;
+    it('Android with Google push only offered: the switch off names Google, and turning it on takes it', async () => {
+        const env = mockAndroidDeliveryEnv('offered');
+        const picks: string[] = [];
+        const through = env.android!.pushThrough!;
+        env.android!.pushThrough = (id) => (picks.push(id), through(id));
         const push = fakePush(pushState({ permission: 'unsupported', enabled: false }, {}));
-        const withdrawn: string[] = [];
-        Object.assign(push, { withdraw: async () => void withdrawn.push('withdraw') });
-        const { store, overlays } = await opened(
-            {
-                platform: 'android',
-                pushSupported: () => google.chosen,
-                android: {
-                    status: () => ({ exempt: false, service }),
-                    requestExemption: () => void calls.push('exemption'),
-                    setService: (on) => {
-                        calls.push(`service:${on}`);
-                        service = on;
-                    },
-                    notificationsAllowed: () => true,
-                    requestNotifications: async () => true,
-                    google: () => google,
-                    useGoogle: (on) => {
-                        calls.push(`google:${on}`);
-                        google = { offered: true, chosen: on };
-                    },
-                },
-                seen: memorySeen(),
-            },
-            push,
-        );
-        store.ui.open('delivery', { firstRun: true });
+        const { store, overlays } = await opened(env, push);
+        expect(picks).toEqual([]);
+        store.ui.open('delivery');
         const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
         const root = sheet.shadowRoot!;
-        expect(textOf(root.querySelector('.use-google')!)).toBe('Use Google push Google sees timing, not content');
-        expect(textOf(root.querySelector('.stay-connected-choice')!)).toBe('Stay connected (no push) Uses more battery.');
-        expect(textOf(root.querySelector('a.get-distributor')!)).toBe('Install a push app');
-        // Staying connected is one of the three, not a card of its own.
-        expect(root.querySelector('.background')).toBeNull();
-        expect(calls).toEqual([]);
-        expect(push.enabled).toEqual([]);
-
-        root.querySelector<HTMLButtonElement>('.use-google')!.click();
+        const use = () => root.querySelector<HTMLButtonElement>('.push-switch')!;
+        expect(use().getAttribute('aria-checked')).toBe('false');
+        expect(textOf(use().closest('.row')!)).toBe('Use push Google sees timing, not content');
+        expect(root.querySelector('.push-through')).toBeNull();
+        use().click();
         await flush();
         await sheet.updateComplete;
-        expect(calls).toEqual(['google:true']);
-        expect(push.enabled).toEqual([[ACCOUNT]]);
-        // Picked: its switch, to turn it off here again.
-        const sw = root.querySelector<HTMLButtonElement>('.vendor-push')!;
-        expect(sw.getAttribute('aria-checked')).toBe('true');
-        expect(textOf(sw.closest('.row')!)).toContain('Push through Google');
-        sw.click();
-        await flush();
-        await sheet.updateComplete;
-        expect(withdrawn).toEqual(['withdraw']);
-        expect(calls).toEqual(['google:true', 'google:false']);
-        expect(root.querySelector('.use-google')).not.toBeNull();
-
-        // Staying connected instead: the background card with its switch.
-        root.querySelector<HTMLButtonElement>('.stay-connected-choice')!.click();
-        await flush();
-        await sheet.updateComplete;
-        expect(calls.slice(2)).toEqual(['service:true', 'exemption']);
-        expect(root.querySelector('.stay-connected-choice')).toBeNull();
-        expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
+        expect(picks).toEqual(['google']);
+        expect(push.turnedOn).toEqual([[ACCOUNT]]);
+        expect(use().getAttribute('aria-checked')).toBe('true');
+        expect(textOf(root.querySelector('.push-through')!)).toBe('Push through Google push');
     });
 
     it('Android with a distributor whose server has no push service says which', async () => {
@@ -951,7 +881,7 @@ describe('the delivery step', () => {
         expect(textOf(root.querySelector('.no-service')!)).toBe(`The server of ${ACCOUNT} offers no push service.`);
         // Retrying cannot give a server a push service; the next connect looks again.
         expect(root.querySelector('.retry')).toBeNull();
-        expect(root.querySelector('.allow-background')).not.toBeNull();
+        expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
     });
 
     it("a browser's push is a switch naming the vendor's service, off until turned on, and a blocked one explains", async () => {
@@ -1017,7 +947,7 @@ describe('the delivery step', () => {
         const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
         const root = sheet.shadowRoot!;
         expect(textOf(root.querySelector('.choose-distributor')!)).toBe('Choose the app that brings push.');
-        const options = [...root.querySelectorAll<HTMLButtonElement>('.distributor-option')];
+        const options = [...root.querySelectorAll<HTMLButtonElement>('.push-way')];
         expect(options.map((o) => textOf(o.closest('.row') ?? o))).toEqual(['aaa', 'kde']);
         options[1]!.click();
         await flush();
@@ -1103,24 +1033,25 @@ describe('the delivery step', () => {
 });
 
 /*
- * The Android build without Google (the owner's ruling, 2026-12-07):
- * staying connected is the way with no push app, once the reader says yes
- * to one question; a UnifiedPush app stays the option.
+ * Push and staying connected, two choices apart on Android (the owner,
+ * 2026-12-07 and 2026-12-24); with no way of push the reader is asked once
+ * whether to stay connected, and a no is a no.
  */
-describe('Android without Google: staying connected by default', () => {
-    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false };
-    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false };
+describe('Android: push and staying connected apart', () => {
+    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy' };
+    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup' };
+    const none = pushState({ permission: 'unsupported', enabled: false }, {});
 
-    /** The free build's shell as the controller sees it, its calls kept. */
-    function freeEnv(over: { bg?: Partial<AndroidBackground>; ds?: AndroidDistributors | null; free?: boolean; seen?: boolean } = {}) {
+    /** The shell as the controller sees it, its calls kept: no way of push unless `ds` or `google` says. */
+    function shellEnv(over: { bg?: Partial<AndroidBackground>; ds?: AndroidDistributors | null; google?: GooglePush | null; seen?: boolean; left?: boolean } = {}) {
         const calls: string[] = [];
         let bg: AndroidBackground = { exempt: false, service: false, ...over.bg };
         let ds: AndroidDistributors | null = over.ds ?? null;
+        let google = over.google ?? null;
         const env: DeliveryEnv = {
             platform: 'android',
-            pushSupported: () => !!ds,
+            pushSupported: () => !!ds || !!google?.chosen,
             android: {
-                free: over.free ?? true,
                 status: () => bg,
                 requestExemption: () => void calls.push('exemption'),
                 setService: (on) => {
@@ -1133,10 +1064,13 @@ describe('Android without Google: staying connected by default', () => {
                 },
                 notificationsAllowed: () => true,
                 requestNotifications: async () => true,
+                google: () => google,
                 distributors: () => ds,
-                chooseDistributor: (id) => {
-                    calls.push(`choose:${id}`);
-                    if (ds) ds = { ...ds, current: id, choose: false };
+                left: () => !!over.left,
+                pushThrough: (id) => {
+                    calls.push(`through:${id}`);
+                    if (google) google = { ...google, chosen: id === 'google' };
+                    if (ds) ds = { ...ds, current: id === 'google' ? '' : id, choose: false };
                 },
             },
             seen: memorySeen(over.seen ?? false),
@@ -1145,9 +1079,18 @@ describe('Android without Google: staying connected by default', () => {
             env,
             calls,
             bg: () => bg,
-            setDistributors: (next: AndroidDistributors | null) => (ds = next),
+            lose: () => {
+                ds = null;
+                google = google && { ...google, chosen: false };
+            },
         };
     }
+
+    const connect = async (transport: { event(module: string, name: string, args: Record<string, unknown>): void }) => {
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await flush();
+    };
 
     /** The question on screen, answered. */
     async function answer(store: Store, yes: boolean) {
@@ -1159,54 +1102,14 @@ describe('Android without Google: staying connected by default', () => {
         await flush();
     }
 
-    describe('assess', () => {
-        const android = (over: Partial<DeliveryInput>) =>
-            assess(input({ platform: 'android', pushSupported: false, push: pushState({ permission: 'unsupported', enabled: false }, {}), notifications: true, ...over }));
-
-        it('warns while never asked, not once the reader said no; the gms build warns as before', () => {
-            expect(brief(android({ free: true, android: { exempt: false, service: false } }))).toEqual(['none', 'no-distributor', true]);
-            const declined = android({ free: true, android: { exempt: false, service: false, stay: 'no' } });
-            expect(brief(declined)).toEqual(['none', 'no-distributor', false]);
-            expect(declined.free).toBe(true);
-            expect(deliveryLine(declined)).toBe('Messages arrive only while another.im is open.');
-            const gms = android({ android: { exempt: false, service: false, stay: 'no' } });
-            expect(brief(gms)).toEqual(['none', 'no-distributor', true]);
-            expect(gms.free).toBe(false);
-        });
-
-        it("Push turned off: the reader's choice, never warned about; staying connected carries alone where on", () => {
-            const off = (over: Partial<DeliveryInput>) => android({ push: pushState({ permission: 'unsupported', enabled: false, off: true }, {}), ...over });
-            for (const free of [true, false]) {
-                const both = off({ free, android: { exempt: false, service: false } });
-                expect(brief(both)).toEqual(['none', 'off', false]);
-                expect(both.pushOff).toBe(true);
-                expect(deliveryLine(both)).toBe('Messages arrive only while another.im is open.');
-                expect(brief(off({ free, android: { exempt: true, service: true } }))).toEqual(['background', 'off', false]);
-                // With a push app there too.
-                expect(brief(off({ free, pushSupported: true, android: { exempt: false, service: false } }))).toEqual(['none', 'off', false]);
-            }
-            // A desktop with a distributor: the same; on Windows and macOS (none) there is no push to be off.
-            const desktop = (pushSupported: boolean) =>
-                assess(input({ platform: 'desktop', pushSupported, push: pushState({ enabled: false, off: true }, {}), desktop: { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true } }));
-            expect(brief(desktop(true))).toEqual(['none', 'off', false]);
-            expect(brief(desktop(false))).toEqual(['none', 'no-distributor', true]);
-            // A browser's off warns as before.
-            expect(brief(assess(input({ push: pushState({ enabled: false, off: true }, {}) })))).toEqual(['none', 'off', true]);
-        });
-
-        it('is background with the service on, push the option', () => {
-            expect(brief(android({ free: true, android: { exempt: true, service: true, stay: 'yes' } }))).toEqual(['background', 'no-distributor', false]);
-        });
-    });
-
-    it('a fresh install asks the one question in the first-run step\'s place; yes turns the service on and asks the system about the battery', async () => {
+    it('no way of push: asked once in the first-run step\'s place; yes turns the service on and asks the system about the battery', async () => {
         const { transport, store } = await storeWith();
-        const f = freeEnv();
-        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), f.env);
+        const f = shellEnv();
+        const d = new Delivery(store, fakePush(none), f.env);
         expect(d.stayDue).toBe(true);
         d.watchFirstRun();
         expect(store.ui.state.dialog).toBeNull();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await connect(transport);
         await answer(store, true);
         expect(f.calls).toEqual(['stay:yes', 'service:true', 'exemption']);
         expect(store.ui.state.sheets).toEqual([]);
@@ -1215,136 +1118,103 @@ describe('Android without Google: staying connected by default', () => {
         expect(brief(d.assessment)).toEqual(['background', 'no-distributor', true]);
     });
 
-    it('already exempt from battery optimisation: no system dialog after yes', async () => {
+    it('declined: kept as no, no warning, and never asked again by itself', async () => {
         const { transport, store } = await storeWith();
-        const f = freeEnv({ bg: { exempt: true } });
-        new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), f.env).watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await answer(store, true);
-        expect(f.calls).toEqual(['stay:yes', 'service:true']);
-    });
-
-    it('declined: no service, kept as no, no warning, and never asked again by itself', async () => {
-        const { transport, store } = await storeWith();
-        const f = freeEnv();
-        const push = fakePush(pushState({ permission: 'unsupported', enabled: false }, {}));
+        const f = shellEnv({ seen: true });
+        const push = fakePush(none);
         const d = new Delivery(store, push, f.env);
         d.watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await connect(transport);
         await answer(store, false);
         expect(f.calls).toEqual(['stay:no']);
         expect(brief(d.assessment)).toEqual(['none', 'no-distributor', false]);
-        // Later changes and connects ask nothing.
-        push.set(pushState({ permission: 'unsupported', enabled: false }, {}));
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
-        expect(store.ui.state.dialog).toBeNull();
-        // A page started afresh with the answer kept: nothing asked either.
         const again = new Delivery(store, push, f.env);
         again.watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
+        await connect(transport);
         expect(again.stayDue).toBe(false);
         expect(store.ui.state.dialog).toBeNull();
         expect(f.calls).toEqual(['stay:no']);
     });
 
-    it('a device that saw the step before, never asked: asked once too; the service on already counts as yes', async () => {
+    it('a new install with Google push: the step, not the question; push alone, nothing kept running', async () => {
         const { transport, store } = await storeWith();
-        const asked = freeEnv({ seen: true });
-        new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), asked.env).watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await answer(store, true);
-        const on = freeEnv({ seen: true, bg: { service: true } });
-        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), on.env);
-        expect(on.calls).toEqual(['stay:yes']);
+        const f = shellEnv({ google: { offered: true, chosen: true } });
+        const d = new Delivery(store, fakePush(pushState({}, { [ACC]: 'on' })), f.env);
         d.watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
+        await connect(transport);
         expect(store.ui.state.dialog).toBeNull();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['delivery']);
+        expect(d.assessment).toMatchObject({ path: 'push', warn: false });
+        expect(f.calls).toEqual([]);
     });
 
-    it('a push app picked turns the service off once push works through it; the push app gone turns it on again, unasked', async () => {
-        const { store } = await storeWith();
-        const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY, SUNUP], current: '', choose: true, suggested: '' } });
-        const push = fakePush(pushState({}, { [ACC]: 'on' }));
+    it('Google push only offered (an update from the build without Google): never taken nor asked about; staying connected goes on', async () => {
+        const { transport, store } = await storeWith();
+        const f = shellEnv({ seen: true, google: { offered: true, chosen: false }, bg: { exempt: true, service: true, stay: 'yes' } });
+        const push = fakePush(none);
         const d = new Delivery(store, push, f.env);
-        expect(brief(d.assessment)).toEqual(['background', 'choose', false]);
-        await d.chooseDistributor(NTFY.id);
-        expect(d.assessment.path).toBe('push');
-        expect(f.calls).toEqual([`choose:${NTFY.id}`, 'service:false']);
-        expect(f.bg()).toEqual({ exempt: true, service: false, stay: 'yes' });
-        // ntfy uninstalled: no push app left, staying connected again.
-        f.setDistributors(null);
-        push.set(pushState({}, { [ACC]: 'error' }));
-        expect(f.calls).toEqual([`choose:${NTFY.id}`, 'service:false', 'service:true']);
+        d.watchFirstRun();
+        await connect(transport);
+        expect(store.ui.state.dialog).toBeNull();
+        expect(store.ui.state.sheets).toEqual([]);
+        expect(f.calls).toEqual([]);
         expect(brief(d.assessment)).toEqual(['background', 'no-distributor', false]);
-        expect(store.ui.state.dialog).toBeNull();
+        // Turned on in Settings: that is taking it; staying connected as it was.
+        await d.setPush(true);
+        expect(f.calls).toEqual(['through:google']);
+        expect(push.turnedOn).toEqual([[ACC]]);
+        expect(f.bg().service).toBe(true);
     });
 
-    it('a pick whose registration fails keeps the service', async () => {
+    it('neither switch turns the other', async () => {
         const { store } = await storeWith();
-        const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY, SUNUP], current: '', choose: true, suggested: '' } });
-        const push = fakePush(pushState({}, { [ACC]: 'error' }));
+        const f = shellEnv({ bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY, SUNUP], current: '', choose: true } });
+        const push = fakePush(pushState({}, { [ACC]: 'on' }));
         const d = new Delivery(store, push, f.env);
-        await d.chooseDistributor(NTFY.id);
-        expect(d.assessment.pushProblem).toBe('error');
-        expect(f.calls).toEqual([`choose:${NTFY.id}`]);
-        // Working later is no pick any more: the service stays.
-        push.set(pushState({}, { [ACC]: 'on' }));
-        expect(f.calls).toEqual([`choose:${NTFY.id}`]);
+        await d.pushThrough(NTFY.id);
+        expect(d.assessment.path).toBe('push');
+        await d.setPush(false);
+        await d.setPush(true);
+        f.lose();
+        push.set(pushState({}, { [ACC]: 'error' }));
+        expect(f.calls).toEqual([`through:${NTFY.id}`]);
+        expect(f.bg()).toMatchObject({ service: true, stay: 'yes' });
+        expect(brief(d.assessment)).toEqual(['background', 'no-distributor', false]);
     });
 
-    it('the push app gone, never asked: asked then, once the first run is decided', async () => {
+    it('beside push the switch turned off answers nothing: the question comes should the push go', async () => {
         const { transport, store } = await storeWith();
-        const f = freeEnv({ seen: true, ds: { list: [NTFY], current: NTFY.id, choose: false, suggested: '' } });
+        const f = shellEnv({ seen: true, bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY], current: NTFY.id, choose: false } });
         const push = fakePush(pushState({}, { [ACC]: 'on' }));
         const d = new Delivery(store, push, f.env);
         d.watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
+        await connect(transport);
+        d.stopBackground();
+        expect(f.calls).toEqual(['stay:', 'service:false']);
         expect(store.ui.state.dialog).toBeNull();
-        f.setDistributors(null);
+        f.lose();
         push.set(pushState({}, { [ACC]: 'error' }));
         await answer(store, true);
-        expect(f.calls).toEqual(['stay:yes', 'service:true', 'exemption']);
+        expect(f.calls.slice(2)).toEqual(['stay:yes', 'service:true']);
         expect(d.assessment.path).toBe('background');
     });
 
-    it('the gms build is unchanged: the first-run step, nothing started, nothing asked', async () => {
-        const { transport, store } = await storeWith();
-        const f = freeEnv({ free: false });
-        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), f.env);
-        expect(d.stayDue).toBe(false);
-        d.watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
-        expect(store.ui.state.dialog).toBeNull();
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['delivery']);
-        await d.allowBackground();
-        d.stopBackground();
-        expect(f.calls).toEqual(['service:true', 'exemption', 'service:false']);
-    });
-
-    it('the switch turned off is kept as no; turned on from Settings asks again', async () => {
+    it('with no push the switch turned off is kept as no; asked twice at once is one question', async () => {
         const { store } = await storeWith();
-        const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' } });
-        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false }, {})), f.env);
+        const f = shellEnv({ bg: { exempt: true, service: true, stay: 'yes' } });
+        const d = new Delivery(store, fakePush(none), f.env);
         d.stopBackground();
         expect(f.calls).toEqual(['stay:no', 'service:false']);
         expect(d.assessment.warn).toBe(false);
         const asked = d.confirmStay();
-        // Asked twice at once: one question.
         expect(d.confirmStay()).toBe(asked);
         await answer(store, true);
         await expect(asked).resolves.toBe(true);
-        expect(f.calls).toEqual(['stay:no', 'service:false', 'stay:yes', 'service:true']);
     });
 
-    it('Push turned off: no fallback to staying connected, no question, no warning, also with the push app gone (the owner, 2026-12-07)', async () => {
+    it("push turned off: the reader's choice, no question and no warning, also with the way gone", async () => {
         const { transport, store } = await storeWith();
-        // Said yes once; the push app took over, so the service is off.
-        const f = freeEnv({ seen: true, bg: { exempt: true, service: false, stay: 'yes' }, ds: { list: [NTFY], current: NTFY.id, choose: false, suggested: '' } });
+        const f = shellEnv({ seen: true, ds: { list: [NTFY], current: NTFY.id, choose: false } });
         const push = fakePush(pushState({}, { [ACC]: 'on' }));
         const d = new Delivery(store, push, f.env);
         d.watchFirstRun();
@@ -1352,158 +1222,165 @@ describe('Android without Google: staying connected by default', () => {
         expect(push.disabled).toBe(1);
         expect(d.assessment).toMatchObject({ path: 'none', pushProblem: 'off', pushOff: true, warn: false });
         expect(deliveryLine(d.assessment)).toBe('Messages arrive only while another.im is open.');
-        // The push app uninstalled meanwhile: nothing turns the service on.
-        f.setDistributors(null);
+        f.lose();
         push.set({ ...push.state });
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
+        await connect(transport);
         expect(f.calls).toEqual([]);
         expect(store.ui.state.dialog).toBeNull();
         expect(d.stayDue).toBe(false);
-        // On again: the normal logic, the service back where the reader said yes.
-        await d.setPush(true);
-        expect(push.turnedOn).toEqual([[ACC]]);
-        expect(f.calls).toEqual(['service:true']);
-        expect(d.assessment.path).toBe('background');
     });
 
-    it('Push turned off and never asked about staying connected: still not asked, the step not shown either', async () => {
+    // A chat app's distributor from before 0.11 (PushMigration.kt): it goes on until staying connected is answered.
+    it("a chat app's old registration is withdrawn once the reader answered, never before", async () => {
+        for (const yes of [true, false]) {
+            const { transport, store } = await storeWith();
+            const f = shellEnv({ seen: true, left: true });
+            const push = fakePush(none);
+            const withdraw = vi.fn(async () => undefined);
+            push.withdraw = withdraw;
+            new Delivery(store, push, f.env).watchFirstRun();
+            await connect(transport);
+            expect(withdraw).not.toHaveBeenCalled();
+            await answer(store, yes);
+            expect(withdraw).toHaveBeenCalledTimes(1);
+        }
+        // Answered before the update: at the first connect.
         const { transport, store } = await storeWith();
-        const f = freeEnv();
-        const d = new Delivery(store, fakePush(pushState({ permission: 'unsupported', enabled: false, off: true }, {})), f.env);
-        expect(d.stayDue).toBe(false);
-        d.watchFirstRun();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await flush();
-        await flush();
+        const f = shellEnv({ seen: true, left: true, bg: { exempt: true, service: true, stay: 'yes' } });
+        const push = fakePush(none);
+        const withdraw = vi.fn(async () => undefined);
+        push.withdraw = withdraw;
+        new Delivery(store, push, f.env).watchFirstRun();
+        expect(withdraw).not.toHaveBeenCalled();
+        await connect(transport);
+        expect(withdraw).toHaveBeenCalledTimes(1);
         expect(store.ui.state.dialog).toBeNull();
-        expect(f.calls).toEqual([]);
-        expect(d.assessment.warn).toBe(false);
     });
 
-    it('the gms build: Push off drops Google too and keeps its pick; on again pushes through it', async () => {
-        const { store } = await storeWith();
-        const google = { offered: true, chosen: true };
-        const used: boolean[] = [];
-        const f = freeEnv({ free: false });
-        f.env.android!.google = () => google;
-        f.env.android!.useGoogle = (on) => void used.push(on);
-        f.env.pushSupported = () => true;
-        const push = fakePush(pushState({}, { [ACC]: 'on' }));
-        const d = new Delivery(store, push, f.env);
-        expect(d.assessment.path).toBe('push');
-        await d.setPush(false);
-        expect(push.disabled).toBe(1);
-        expect(d.assessment).toMatchObject({ pushOff: true, pushProblem: 'off', path: 'none', warn: false });
-        await d.setPush(true);
-        expect(push.turnedOn).toEqual([[ACC]]);
-        expect(used).toEqual([]);
-        expect(d.assessment.google).toEqual(google);
-        expect(d.assessment.pushOff).toBe(false);
-    });
-
-    describe('the shell', () => {
-        afterEach(() => delete androidCallbacks().__anotherBackgroundChanged);
-
-        it('is the build without Google by its buildKind, reads the answer and keeps it through setStayConnected', () => {
-            const kept: string[] = [];
-            const sh = fakeAndroidShell({
-                backgroundStatus: () => JSON.stringify({ exempt: false, service: false, stay: 'no' }),
-                setStayConnected: (a: string) => void kept.push(a),
-            });
-            const env = androidDeliveryEnv(sh, memorySeen());
-            expect(env.android!.free).toBe(true);
-            expect(env.android!.status()).toEqual({ exempt: false, service: false, stay: 'no' });
-            env.android!.setStay!('yes');
-            expect(kept).toEqual(['yes']);
-            expect(env.android!.status()!.stay).toBe('yes');
-            env.onChange!(() => undefined);
-            androidCallbacks().__anotherBackgroundChanged!({ exempt: true, service: true, stay: 'bogus' });
-            expect(env.android!.status()).toEqual({ exempt: true, service: true });
-            expect(androidDeliveryEnv(fakeAndroidShell({ buildKind: () => 'gms' }), memorySeen()).android!.free).toBe(false);
-            expect(androidDeliveryEnv(fakeAndroidShell({ buildKind: () => { throw new Error('old'); } }), memorySeen()).android!.free).toBe(false);
-        });
-    });
-
-    describe('Settings, Notifications', () => {
-        async function section(env: DeliveryEnv, push?: PushLike) {
+    describe('Settings, Notifications: a row per state', () => {
+        async function section(env: DeliveryEnv, push: PushLike = fakePush(pushState({}, { [ACCOUNT]: 'on' }))) {
             const { store, overlays, delivery } = await opened(env, push);
             store.ui.open('preferences', { section: 'notifications' });
             const prefs = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-            await prefs.updateComplete;
-            await flush();
             const settle = async () => {
                 await flush();
                 await prefs.updateComplete;
             };
-            return { store, delivery, root: prefs.shadowRoot!, settle };
+            await settle();
+            const card = () => prefs.shadowRoot!.querySelector('.card.delivery-section')!;
+            const sw = (cls: string) => card().querySelector<HTMLButtonElement>(`.${cls}`)!;
+            const row = (cls: string) => textOf(sw(cls).closest('.row')!);
+            const ways = () => [...card().querySelectorAll<HTMLButtonElement>('.push-way')];
+            return { store, delivery, card, sw, row, ways, settle };
         }
 
-        it('staying connected: its switch and a push app as the option, no word of a missing UnifiedPush app', async () => {
-            const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' } });
-            const { root } = await section(f.env);
-            const card = root.querySelector('.card.delivery-section')!;
-            expect(textOf(card)).toContain('another.im stays connected in the background.');
-            expect(card.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
-            expect(card.querySelector<HTMLAnchorElement>('a.get-distributor')!.textContent!.trim()).toBe('Install a push app');
-            expect(textOf(card)).not.toContain('UnifiedPush app');
-            expect(card.querySelector('.delivery--warn')).toBeNull();
+        it('Google push: Use push on, and what it goes through', async () => {
+            const v = await section(mockAndroidDeliveryEnv('google'));
+            expect(v.sw('push-switch').getAttribute('aria-checked')).toBe('true');
+            expect(v.row('push-switch')).toBe('Use push');
+            expect(textOf(v.card().querySelector('.push-through')!)).toBe('Push through Google push');
+            expect(v.card().querySelector('.push-moved, .get-distributor, .vendor-autostart')).toBeNull();
+            expect(v.sw('background-switch').getAttribute('aria-checked')).toBe('false');
         });
 
-        it('declined: the one line, no warning, and the switch, which turns it on without asking', async () => {
-            const f = freeEnv({ bg: { stay: 'no' } });
-            const { root, store, settle } = await section(f.env);
-            const card = root.querySelector('.card.delivery-section')!;
-            expect(textOf(card.querySelector('.delivery-status')!)).toBe('Messages arrive only while another.im is open.');
-            expect(card.querySelector('.delivery--warn')).toBeNull();
-            const sw = card.querySelector<HTMLElement>('.background-switch')!;
-            expect(sw.getAttribute('aria-checked')).toBe('false');
-            sw.click();
-            await settle();
-            expect(store.ui.state.dialog).toBeNull();
-            expect(f.calls).toEqual(['stay:yes', 'service:true', 'exemption']);
-            expect(root.querySelector('.card.delivery-section .background-switch')!.getAttribute('aria-checked')).toBe('true');
+        it("moved from a chat app's distributor, or the push app removed: one line that says so", async () => {
+            const moved = mockAndroidDeliveryEnv('moved');
+            const v = await section(moved);
+            expect(textOf(v.card().querySelector('.push-moved')!)).toBe('Push came through a chat app; Google push now.');
+            document.body.replaceChildren();
+            moved.android!.fallback = () => 'gone';
+            const gone = await section(moved);
+            expect(textOf(gone.card().querySelector('.push-moved')!)).toBe('The push app was removed; Google push now.');
         });
 
-        it('Push and Stay connected, two switches always there; both off: the one line, no warning, no question', async () => {
-            const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY], current: NTFY.id, choose: false, suggested: '' } });
-            const push = fakePush(pushState({}, { [ACC]: 'on' }));
-            const { root, store, settle, delivery } = await section(f.env, push);
-            const card = () => root.querySelector('.card.delivery-section')!;
-            const pushSw = () => card().querySelector<HTMLElement>('.push-switch')!;
-            expect(pushSw().getAttribute('aria-checked')).toBe('true');
-            expect(textOf(pushSw().closest('.row')!)).toBe('Push');
-            pushSw().click();
-            await settle();
+        it('both ways there: Push through opens the choice, the one in use not pickable, and a pick closes it', async () => {
+            const v = await section(mockAndroidDeliveryEnv('both'));
+            expect(v.ways()).toHaveLength(0);
+            expect(textOf(v.card().querySelector('.push-through')!)).toBe('Push through Google push Change');
+            v.card().querySelector<HTMLButtonElement>('.push-through')!.click();
+            await v.settle();
+            expect(v.ways().map((w) => [textOf(w), w.disabled])).toEqual([['Google push In use', true], ['ntfy', false]]);
+            v.ways()[1]!.click();
+            await v.settle();
+            expect(textOf(v.card().querySelector('.push-through')!)).toBe('Push through ntfy Change');
+            expect(v.ways()).toHaveLength(0);
+            v.card().querySelector<HTMLButtonElement>('.push-through')!.click();
+            await v.settle();
+            expect(textOf(v.ways()[0]!)).toBe('Google push Google sees timing, not content');
+        });
+
+        it('a push app alone: named, nothing to change', async () => {
+            const v = await section(mockAndroidDeliveryEnv('ntfy'));
+            expect(textOf(v.card().querySelector('.push-through')!)).toBe('Push through ntfy');
+            expect(v.card().querySelector('.push-through .btn')).toBeNull();
+        });
+
+        it('several push apps and none in use: the pick, asked for', async () => {
+            const v = await section(mockAndroidDeliveryEnv('choose'));
+            expect(textOf(v.card().querySelector('.choose-distributor')!)).toBe('Choose the app that brings push.');
+            expect(v.ways().map((w) => w.dataset.value)).toEqual([NTFY.id, SUNUP.id]);
+            v.ways()[1]!.click();
+            await v.settle();
+            expect(textOf(v.card().querySelector('.push-through')!)).toBe('Push through Sunup Change');
+        });
+
+        it('no push for this phone: the switch dead and says so, and where to get a push app; no warning after a no', async () => {
+            const v = await section(mockAndroidDeliveryEnv('none'), fakePush(none));
+            expect(v.sw('push-switch').disabled).toBe(true);
+            expect(v.sw('push-switch').getAttribute('aria-checked')).toBe('false');
+            expect(v.row('push-switch')).toBe('Use push No push service on this phone');
+            expect(textOf(v.card().querySelector('a.get-distributor')!)).toBe('Install a push app');
+            expect(textOf(v.card().querySelector('.delivery-status')!)).toBe('Messages arrive only while another.im is open.');
+            expect(v.card().querySelector('.delivery--warn')).toBeNull();
+            // Staying connected from its switch, without the question.
+            v.sw('background-switch').click();
+            await v.settle();
+            expect(v.store.ui.state.dialog).toBeNull();
+            expect(v.sw('background-switch').getAttribute('aria-checked')).toBe('true');
+        });
+
+        it('both off, both on: any combination, each switch its own', async () => {
+            const push = fakePush(pushState({}, { [ACCOUNT]: 'on' }));
+            const v = await section(mockAndroidDeliveryEnv('google'), push);
+            v.sw('push-switch').click();
+            await v.settle();
             expect(push.disabled).toBe(1);
-            expect(delivery.assessment.pushOff).toBe(true);
-            expect(pushSw().getAttribute('aria-checked')).toBe('false');
-            // Staying connected is left as it was: on.
-            expect(card().querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
-            expect(textOf(card().querySelector('.delivery-status')!)).toBe('another.im stays connected in the background.');
-            card().querySelector<HTMLElement>('.background-switch')!.click();
-            await settle();
-            expect(f.calls).toEqual(['stay:no', 'service:false']);
-            expect(textOf(card().querySelector('.delivery-status')!)).toBe('Messages arrive only while another.im is open.');
-            expect(card().querySelector('.delivery--warn')).toBeNull();
-            expect(card().querySelector('a.get-distributor, .distributor-option, .push-app')).toBeNull();
-            expect(store.ui.state.dialog).toBeNull();
-            // Push on again: the normal logic, push through ntfy.
-            pushSw().click();
-            await settle();
-            expect(push.turnedOn).toEqual([[ACC]]);
-            expect(delivery.assessment.path).toBe('push');
-            expect(store.ui.state.dialog).toBeNull();
+            expect(v.sw('push-switch').getAttribute('aria-checked')).toBe('false');
+            expect(v.card().querySelector('.push-through, .push-way, a.get-distributor')).toBeNull();
+            expect(textOf(v.card().querySelector('.delivery-status')!)).toBe('Messages arrive only while another.im is open.');
+            expect(v.card().querySelector('.delivery--warn')).toBeNull();
+            v.sw('background-switch').click();
+            await v.settle();
+            expect(v.sw('push-switch').getAttribute('aria-checked')).toBe('false');
+            v.sw('push-switch').click();
+            await v.settle();
+            expect(v.sw('push-switch').getAttribute('aria-checked')).toBe('true');
+            expect(v.sw('background-switch').getAttribute('aria-checked')).toBe('true');
+            expect(v.delivery.assessment.path).toBe('push');
         });
 
-        it('several push apps and none picked: staying connected and the pick under it', async () => {
-            const f = freeEnv({ bg: { exempt: true, service: true, stay: 'yes' }, ds: { list: [NTFY, SUNUP], current: '', choose: true, suggested: NTFY.id } });
-            const { root, delivery } = await section(f.env, fakePush(pushState({}, {})));
-            expect(delivery.assessment.pushProblem).toBe('choose');
-            const card = root.querySelector('.card.delivery-section')!;
-            expect(card.querySelector('.background-switch')).not.toBeNull();
-            expect(card.querySelectorAll('.distributor-option')).toHaveLength(2);
-            expect(textOf(card)).toContain('Choose the app that brings push.');
+        // Issue #277.
+        it("the vendor's autostart: only while messages rest on the connection, and gone with its button", async () => {
+            const vendor = mockAndroidDeliveryEnv('vendor');
+            const v = await section(vendor, fakePush(none));
+            expect(textOf(v.card().querySelector('.vendor-autostart')!)).toBe('Allow autostart, or the phone closes the connection Open settings');
+            expect(v.card().querySelector<HTMLAnchorElement>('a.vendor-help')!.href).toBe('https://dontkillmyapp.com/xiaomi');
+            v.card().querySelector<HTMLButtonElement>('.vendor-autostart')!.click();
+            await v.settle();
+            expect(v.card().querySelector('.vendor-autostart, .vendor-help')).toBeNull();
+            document.body.replaceChildren();
+            // Push carries: a closed connection is covered. Push turned off: it rests on the connection again.
+            const google = mockAndroidDeliveryEnv('google');
+            google.android!.status = () => ({ exempt: true, service: true, autostart: 'xiaomi' });
+            const g = await section(google);
+            expect(g.card().querySelector('.vendor-autostart')).toBeNull();
+            g.sw('push-switch').click();
+            await g.settle();
+            expect(g.card().querySelector('.vendor-autostart')).not.toBeNull();
+            document.body.replaceChildren();
+            // Not staying connected: nothing for the phone to close.
+            google.android!.status = () => ({ exempt: true, service: false, autostart: 'xiaomi' });
+            expect((await section(google, fakePush(pushState({ off: true, enabled: false }, {})))).card().querySelector('.vendor-autostart')).toBeNull();
         });
     });
 });

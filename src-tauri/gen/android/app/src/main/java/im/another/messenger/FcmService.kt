@@ -4,7 +4,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
 /**
- * The gms build's FCM service: apushd's high-priority data messages
+ * Google push's service: apushd's high-priority data messages
  * (push/fcm: `apushEncrypted`, `apushKind`) and Firebase's new tokens. A
  * push goes the UnifiedPush push's way from the body on
  * (PushServiceImpl.deliver: the summary opened with the same key, a call
@@ -13,6 +13,17 @@ import com.google.firebase.messaging.RemoteMessage
  * page registers again (PushServiceImpl.fcmToken).
  */
 class FcmService : FirebaseMessagingService() {
+  /**
+   * A push or a new token may start the process, with nothing of ours run
+   * before it: Firebase started here renews the token if it needs it. The
+   * push itself needs no Firebase, so one that comes when Google push is no
+   * longer the way is delivered all the same.
+   */
+  override fun onCreate() {
+    super.onCreate()
+    runCatching { Fcm.start(this) }.onFailure { PushLog.warn("fcm: Firebase did not start: $it") }
+  }
+
   override fun onMessageReceived(message: RemoteMessage) {
     // That one came, its kind and whether it is sealed: never what it says.
     val data = message.data

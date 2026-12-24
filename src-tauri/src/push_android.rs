@@ -19,7 +19,7 @@
 //! (the page then registers nothing), since new keys would silently end
 //! every push registered with the old ones (unifiedpush.rs `load_keys`).
 //!
-//! The gms build's FCM pushes come here too, sealed to the same key: the
+//! Google push's (FCM) come here too, sealed to the same key: the
 //! data message carries the envelope as it is (no RFC 8291 layer), and
 //! Kotlin hands it over in the Web Push body's shape (PushRoute.fcmBody).
 use std::path::{Path, PathBuf};

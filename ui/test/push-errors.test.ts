@@ -47,6 +47,20 @@ describe('push registration errors', () => {
         expect(pushError('').raw).toBe('');
     });
 
+    // Google push is a phone's first way since 0.11: its failures name no push app, there or anywhere.
+    it("Google push's own failures, on Android, are not blamed on a UnifiedPush app", () => {
+        const g = globalThis as { AndroidShell?: unknown };
+        g.AndroidShell = { pushStatus: () => '{}' };
+        try {
+            for (const raw of ['Google push gave no token', 'java.io.IOException: TIMEOUT', 'java.io.IOException: SERVICE_NOT_AVAILABLE']) {
+                expect(pushError(raw).text, raw).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
+            }
+            expect(pushError('the UnifiedPush distributor gave no endpoint').text).toContain('UnifiedPush app does not answer');
+        } finally {
+            delete g.AndroidShell;
+        }
+    });
+
     it('speaks every language the app ships, never the raw English', async () => {
         const raw = 'the UnifiedPush distributor gave no endpoint';
         for (const lang of ['ru', 'uk', 'et', 'es'] as const) {

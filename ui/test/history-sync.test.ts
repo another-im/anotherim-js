@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { render } from 'lit';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { HistorySync, historyDeviceName, shortFingerprint } from '../src/state/history-sync.js';
+import { forgetLocal } from '../src/state/local-keys.js';
+import { historyRows } from '../src/views/account-fields.js';
 import type { Store } from '../src/state/store.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
@@ -13,17 +16,7 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
  */
 
 const FP = 'ab12cd34'.repeat(8);
-const status = (over: Record<string, unknown> = {}) => ({ mode: 'auto', unreadable: 0, verified: 1, online: 1, pulling: false, waiting: [], ...over });
-const laptop = (over: Record<string, unknown> = {}) => ({
-    device: 4242,
-    label: 'Laptop',
-    fingerprint: FP,
-    jid: `${ACCOUNT}/laptop`,
-    waiting: false,
-    pull: 'done',
-    kept: 0,
-    ...over,
-});
+const status = (over: Record<string, unknown> = {}) => ({ mode: 'auto', unreadable: 0, verified: 1, online: 1, pulling: false, ...over });
 
 async function world() {
     const { transport, backend } = await fakeBackend();
@@ -38,15 +31,15 @@ async function world() {
     return { transport, store, sync, told: () => told };
 }
 
-/** Answer the status and devices reads out now. */
-async function answer(transport: FakeTransport, st: Record<string, unknown>, devices: unknown[] = [laptop()]) {
+/** Answer the status read out now. */
+async function answer(transport: FakeTransport, st: Record<string, unknown>) {
     transport.answer('history', 'status', st as never);
-    transport.answer('history', 'devices', devices as never);
     await flush();
 }
 
 afterEach(() => {
     document.body.replaceChildren();
+    localStorage.clear();
 });
 
 describe('HistorySync, the switch', () => {
@@ -114,24 +107,23 @@ describe('HistorySync, the line', () => {
         const { transport, sync } = await world();
         sync.set(ACCOUNT, true);
         sync.line(ACCOUNT);
-        await answer(transport, status({ verified: 0, online: 0, unreadable: 0 }), []);
+        await answer(transport, status({ verified: 0, online: 0, unreadable: 0 }));
         expect(sync.line(ACCOUNT)).toBeNull();
         sync.refresh(ACCOUNT);
-        await answer(transport, status({ verified: 0, online: 1 }), []);
+        await answer(transport, status({ verified: 0, online: 1 }));
         expect(sync.line(ACCOUNT)).toEqual({ kind: 'verify' });
         sync.refresh(ACCOUNT);
-        await answer(transport, status({ verified: 0, online: 0, unreadable: 12 }), []);
+        await answer(transport, status({ verified: 0, online: 0, unreadable: 12 }));
         expect(sync.line(ACCOUNT)).toEqual({ kind: 'verify' });
     });
 
-    it('names the device it waits for, counts the chats of a pull, and is up to date after', async () => {
+    it('counts the chats of a pull, and is up to date after', async () => {
         const { transport, sync } = await world();
         sync.set(ACCOUNT, true);
         sync.line(ACCOUNT);
-        await answer(transport, status({ waiting: [4242] }), [laptop({ waiting: true })]);
-        expect(sync.line(ACCOUNT)).toEqual({ kind: 'waiting', device: 4242, label: 'Laptop' });
+        await answer(transport, status());
+        expect(sync.line(ACCOUNT)).toEqual({ kind: 'current' });
 
-        // The other device said yes: its pull begins.
         transport.event('history', 'Received', { acc: ACCOUNT, count: 3, chats: [], device: 4242 });
         await answer(transport, status({ pulling: true }));
         expect(sync.line(ACCOUNT)).toEqual({ kind: 'fetching', done: 0, total: 0 });
@@ -189,5 +181,41 @@ describe('HistorySync, a chat with unreadable messages', () => {
         sync.set(ACCOUNT, false);
         sync.askChat(ACCOUNT, 'reed@example.net', 70_000);
         expect(transport.calls('history', 'ask')).toHaveLength(3);
+    });
+});
+
+describe('HistorySync, a device on an old version', () => {
+    const outdated = (transport: FakeTransport, device: number, label: string) =>
+        transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device, jid: `${ACCOUNT}/x`, label });
+
+    it('is said once in the app and stands as one line by its name or number, there after a restart and not said again, until put away or the account goes', async () => {
+        const { transport, store, sync } = await world();
+        const toast = vi.fn();
+        (store as unknown as { ui: unknown }).ui = { toast };
+        sync.set(ACCOUNT, true);
+        sync.line(ACCOUNT);
+        await answer(transport, status());
+        const draw = (s: Store) => {
+            const box = document.createElement('div');
+            render(historyRows(s, ACCOUNT), box);
+            return { lines: [...box.querySelectorAll('.history-outdated .title')].map((x) => x.textContent!.trim()), current: !!box.querySelector('.history-line.current'), box };
+        };
+        expect(draw(store)).toMatchObject({ lines: [], current: true });
+        outdated(transport, 4242, 'Laptop');
+        outdated(transport, 4242, 'Laptop');
+        outdated(transport, 77, '');
+        const said = ['Laptop runs an old version. Update it.', 'Device 77 runs an old version. Update it.'];
+        expect(draw(store)).toMatchObject({ lines: said, current: false });
+        expect(toast.mock.calls.map(([w]) => w)).toEqual(said);
+        const again = await world();
+        const later = vi.fn();
+        (again.store as unknown as { ui: unknown }).ui = { toast: later };
+        outdated(again.transport, 77, '');
+        expect(later).not.toHaveBeenCalled();
+        expect(again.sync.outdated(ACCOUNT).map((d) => d.device)).toEqual([4242, 77]);
+        draw(store).box.querySelector<HTMLButtonElement>('.history-outdated')!.click();
+        expect(draw(store).lines).toEqual([said[1]]);
+        forgetLocal(ACCOUNT);
+        expect(draw(store)).toMatchObject({ lines: [], current: true });
     });
 });

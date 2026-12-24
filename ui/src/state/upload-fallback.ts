@@ -15,8 +15,10 @@ type Args = Record<string, JsonValue | undefined>;
  * where it could, so a `1` comes only with it off: the page asks, and
  * Send directly is `message send_direct` on the same row. A `0` (a
  * contact with no device online that takes a file directly; nothing
- * waits for one to come online) is said once. No `direct` -- a room, a
- * gateway's user, a stranger, oneself -- leaves the row's own error.
+ * waits for one to come online) is said once, with `direct_reason`'s why
+ * (libtacky 1.5). No `direct` -- a room, a gateway's user, a stranger,
+ * oneself -- leaves the row's own error, and so does an upload the user
+ * stopped (fail_reason `cancelled`): nothing to ask.
  */
 export function onUploadStatus(store: Store, args: Args): void {
     if (String(args.server_status ?? '') !== 'failed' || String(args.fail_reason ?? '') !== 'upload') return;
@@ -29,7 +31,7 @@ export function onUploadStatus(store: Store, args: Args): void {
     const reason = String(args.error ?? '') || t('unknown error');
     const name = store.state.chats.find((c) => sameChat(c, acc, chat))?.name || chat;
     if (direct === '0') {
-        store.ui.toast(t('Upload failed: {reason}. {name} has no device online.', { reason, name }), 6000);
+        store.ui.toast(`${t('Upload failed: {reason}.', { reason })} ${directReasonText(String(args.direct_reason ?? '') || 'offline', name)}`, 6000);
         return;
     }
     void store.ui
@@ -41,7 +43,23 @@ export function onUploadStatus(store: Store, args: Args): void {
         .then((ok) => {
             if (!ok) return;
             store.api.messageSendDirect(acc, chat, key).catch((err: unknown) => {
-                store.ui.toast(t('Could not send directly: {reason}', { reason: err instanceof Error ? err.message : String(err) }), 6000);
+                const text = err instanceof Error ? err.message : String(err);
+                const word = /\bsend_direct: ([a-z-]+),/.exec(text)?.[1];
+                store.ui.toast(word ? directReasonText(word, name) : t('Could not send directly: {reason}', { reason: text }), 6000);
             });
         });
+}
+
+/** Why no device of the contact takes the file now: libtacky's `direct_reason`, a word not known here read as `unsupported`. */
+function directReasonText(word: string, name: string): string {
+    switch (word) {
+        case 'offline':
+            return t('{name} has no device online.', { name });
+        case 'unknown':
+            return t("{name}'s device has not answered yet. Try again soon.", { name });
+        case 'too-large':
+            return t('The file is too large to send directly.');
+        default:
+            return t("{name}'s device takes no direct files.", { name });
+    }
 }

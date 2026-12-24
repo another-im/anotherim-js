@@ -34,13 +34,14 @@ import { t } from '../i18n/index.js';
  * `background` the system may still stop, a triangle beside Notifications
  * in the settings' list meanwhile (docs/delivery.md).
  *
- * The Android build without Google (`free`, the owner's ruling of
- * 2026-12-07): with no push app carrying, staying connected is the way,
- * once the reader says yes to it (`confirmStay`: one question, then the
- * system's battery dialog), asked in the first-run step's place; a push
- * app picked turns the service off, and the push app gone brings it back.
- * Said no: no service, no warning, only the line that messages arrive
- * while the app is open and the switch to ask again.
+ * On Android push and staying connected are two choices apart, any
+ * combination of them allowed (the owner, 2026-12-24): "Use push", on where
+ * a way exists -- Google push, or a UnifiedPush distributor such as ntfy
+ * (PushRegistration.kt) -- and "Stay connected in the background". Where no
+ * push can reach the phone the reader is asked once whether to stay
+ * connected (`confirmStay`), in the first-run step's place. Said no: no
+ * service, no warning, only the line that messages arrive while the app is
+ * open and the switch.
  */
 
 export type Platform = 'android' | 'desktop' | 'browser';
@@ -60,26 +61,21 @@ export interface PushApp {
     id: string;
     /** Its name as the launcher shows it (ntfy, Sunup). */
     label: string;
-    /** A chat app carrying a distributor of its own (Conversations, Monocles): never picked for the reader. */
-    embedded: boolean;
 }
 
 /**
- * The Android shell's distributors (PushRegistration.pick): every one
- * installed, the one pushes come through (`current`, '' while none is
- * settled on), whether the reader is to pick (`choose`: several and no
- * default, or only chat apps' ones) and the one suggested then. The `choose`
- * pushProblem shows the pick; with more than one installed the one in use
- * can be changed, and a failing one names another to try.
+ * The distributors (PushRegistration.pick; the desktop connector's): every
+ * one installed, the one pushes come through (`current`, '' while none is
+ * settled on), and whether the reader is to pick (`choose`: several, and
+ * none in use).
  */
 export interface AndroidDistributors {
     list: PushApp[];
     current: string;
     choose: boolean;
-    suggested: string;
 }
 
-/** The reader's answer to staying connected (the build without Google): '' never asked. */
+/** The reader's answer to staying connected: '' never asked, or to be asked again. */
 export type StayAnswer = 'yes' | 'no' | '';
 
 /** The Android shell's word on the background path (`ShellBridge.backgroundStatus`). */
@@ -88,20 +84,23 @@ export interface AndroidBackground {
     exempt: boolean;
     /** The foreground "connected" service is wanted (and started while the app is up). */
     service: boolean;
-    /** The build without Google: the reader's answer to staying connected (Background.KEY_STAY); absent on an older shell. */
+    /** The reader's answer to staying connected (Background.KEY_STAY). */
     stay?: StayAnswer;
+    /** The vendor whose battery manager closes background apps, as dontkillmyapp.com names it, until its button was pressed (VendorAutostart.kt). */
+    autostart?: string;
 }
 
 /**
- * Google's push in the Android gms build (PushRoute.kt): `offered` where
- * Play services are there and no distributor is installed, `chosen` once
- * the reader picked it. Never picked silently: until then the delivery step offers it beside staying
- * connected and a UnifiedPush app.
+ * Google push on Android (PushRegistration.pick): `offered` where Play
+ * services are there, `chosen` while it is the way pushes come.
  */
 export interface GooglePush {
     offered: boolean;
     chosen: boolean;
 }
+
+/** Why Google push is the way without the reader's pick: the push app went (`gone`), or an update from a chat app's distributor (`moved`). */
+export type PushFallback = '' | 'gone' | 'moved';
 
 /** The desktop shell's word on the background path (`background_status`). */
 export interface DesktopBackground {
@@ -125,16 +124,16 @@ export interface DeliveryInput {
     platform: Platform;
     accounts: string[];
     push: PushState;
-    /** `PushEnv.supported()`: a distributor is installed, or the browser has a PushManager. */
+    /** `PushEnv.supported()`: a way of push there (a distributor, Google push), or the browser's PushManager. */
     pushSupported: boolean;
     /** Android only; null where the shell's background status could not be read. */
     android?: AndroidBackground | null;
     /** Desktop only; null until the shell has answered. */
     desktop?: DesktopBackground | null;
-    /** Android's gms build only. */
+    /** Android only. */
     google?: GooglePush | null;
-    /** Android only: the build without Google, where staying connected is the way with no push app. */
-    free?: boolean;
+    /** Android only. */
+    fallback?: PushFallback;
     /** Android and the Linux desktop: the distributors installed (on the session bus) and the one in use. */
     distributors?: AndroidDistributors | null;
     /**
@@ -163,12 +162,14 @@ export interface Assessment {
     warn: boolean;
     android: AndroidBackground | null;
     desktop: DesktopBackground | null;
-    /** Google's push where the gms build offers it, else null. */
+    /** Google push where Android offers it, else null. */
     google: GooglePush | null;
+    /** Android: Google push taken without the reader's pick, and why. */
+    fallback: PushFallback;
+    /** A way of push there now (`pushSupported`), whatever the switch says. */
+    way: boolean;
     /** Android's or the Linux desktop's distributors, null elsewhere or with none installed. */
     distributors: AndroidDistributors | null;
-    /** The Android build without Google (`free`): staying connected is the way while no push app carries ([noPushApp]). */
-    free: boolean;
     /**
      * Android and a desktop that can push: the reader turned push off
      * (Settings' Push switch, `PushState.off`). `pushProblem` says `off`;
@@ -182,14 +183,6 @@ export interface Assessment {
 }
 
 const NOT_ON: readonly PushStatus[] = ['off', 'no-service', 'error', 'denied', 'unsupported'];
-
-/**
- * No push app carries on this phone: none installed, or the reader is yet to
- * pick one. Where the build without Google stays connected instead.
- */
-export function noPushApp(a: Pick<Assessment, 'pushProblem'>): boolean {
-    return a.pushProblem === 'no-distributor' || a.pushProblem === 'choose';
-}
 
 /** The rule. Pure, so each platform's cases are tested as a table. */
 export function assess(input: DeliveryInput): Assessment {
@@ -218,10 +211,10 @@ export function assess(input: DeliveryInput): Assessment {
         pushProblem = 'denied';
     } else if (!push.enabled || push.permission !== 'granted') {
         pushProblem = 'off';
-    } else if (distributors?.choose && !google?.chosen) {
-        // Several push apps and no default, or only chat apps' ones: the
-        // reader picks (never the first installed, the owner's report of
-        // 2026-12-06), and nothing registers until then.
+    } else if (distributors?.choose) {
+        // Several push apps and none in use: the reader picks (never the
+        // first installed, the owner's report of 2026-12-06), and nothing
+        // registers until then.
         pushProblem = 'choose';
     } else if (!accounts.length) {
         pending = true;
@@ -252,14 +245,13 @@ export function assess(input: DeliveryInput): Assessment {
     else if (desktop?.hideOnClose && desktop.hideOnCloseAvailable) path = 'background';
     else path = 'none';
 
-    const free = platform === 'android' && !!input.free;
     const shaky = path === 'background' && platform === 'android' && !android!.exempt;
-    // The build without Google, staying connected declined: the reader's
-    // choice, said in the line, not warned about (no nagging).
-    // Push turned off and nothing else carrying: the reader's choice too.
-    const declined = (free && android?.stay === 'no' && noPushApp({ pushProblem })) || pushOff;
+    // No push can reach the phone and staying connected was declined, or
+    // push turned off and nothing else carrying: the reader's choice, said
+    // in the line, not warned about (no nagging).
+    const declined = (android?.stay === 'no' && pushProblem === 'no-distributor') || pushOff;
     const warn = (path === 'none' && !declined) || shaky || (path !== 'pending' && !notifications);
-    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, distributors, free, pushOff, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
+    return { platform, path, pushProblem, failing, detail, distributor: push.distributor ?? '', notifications, warn, android, desktop, google, fallback: google?.chosen ? (input.fallback ?? '') : '', way: input.pushSupported, distributors, pushOff, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
 }
 
 /** What a platform offers the controller; tests replace it. */
@@ -274,20 +266,22 @@ export interface DeliveryEnv {
         setService(on: boolean): void;
         notificationsAllowed(): boolean;
         requestNotifications(): Promise<boolean>;
-        /** Google's push in the gms build; absent or never offered elsewhere. */
+        /** Google push; null where the phone has none. */
         google?(): GooglePush | null;
-        /** Google's push picked or dropped (the shell's pushUseGoogle). */
-        useGoogle?(on: boolean): void;
-        /** The UnifiedPush distributors; absent on an older shell. */
+        /** Why Google push is the way without a pick. */
+        fallback?(): PushFallback;
+        /** The UnifiedPush distributors; null with none installed. */
         distributors?(): AndroidDistributors | null;
-        /** The reader's pick of a distributor (the shell's pushChooseDistributor). */
-        chooseDistributor?(id: string): void;
+        /** The reader's pick of the way: `google` or a distributor's id (the shell's pushThrough). */
+        pushThrough?(id: string): void;
+        /** A chat app's distributor is still registered from before 0.11, with no way of push now (PushServiceImpl.status `left`). */
+        left?(): boolean;
         /** Read the shell's push status again (a registration answered, failed or moved). */
         refresh?(): void;
-        /** The build without Google: staying connected is the way with no push app (`confirmStay`). */
-        free?: boolean;
-        /** Keep the reader's answer to staying connected (the shell's setStayConnected). */
-        setStay?(answer: 'yes' | 'no'): void;
+        /** Keep the reader's answer to staying connected ('': to be asked again). */
+        setStay?(answer: StayAnswer): void;
+        /** The vendor's autostart screen, or the app's page in the system's settings. */
+        openAutostart?(): void;
     };
     desktop?: {
         status(): Promise<DesktopBackground | null>;
@@ -333,17 +327,15 @@ export class Delivery extends Observable {
     #desktop: DesktopBackground | null = null;
     #assessment: Assessment;
     #warns: Map<string, boolean>;
-    /** The distributor in use at the last assessment, to see it change (uninstalled, another installed). */
+    /** The way in use at the last assessment, to see it change (uninstalled, another installed). */
     #using: string;
     /** A pick under way: it registers itself. */
     #picking = false;
-    /** A push app picked in the build without Google: the service goes once push works through it. */
-    #dropStay = false;
     /** The question on screen (`confirmStay`), so it is never asked twice at once. */
     #asking: Promise<boolean> | null = null;
     /** Asked once in this page already: the answer is kept, so never again unasked. */
     #asked = false;
-    /** The first-run gate decided (`watchFirstRun`): from then on a push app gone asks, where never asked. */
+    /** The first-run gate decided (`watchFirstRun`): from then on the way of push gone asks, where never asked. */
     #asks = false;
 
     constructor(store: Store, push: PushLike, env: DeliveryEnv) {
@@ -353,9 +345,8 @@ export class Delivery extends Observable {
         this.#env = env;
         this.#accounts = accountsState(store);
         this.#assessment = this.#assess();
-        if (this.#keepStay(this.#assessment)) this.#assessment = this.#assess();
         this.#warns = this.#assessEach();
-        this.#using = this.#assessment.distributors?.current ?? '';
+        this.#using = wayOf(this.#assessment);
         // A registration answered or failed: the shell's word on the distributors may be new too.
         push.subscribe(() => {
             this.#env.android?.refresh?.();
@@ -391,13 +382,10 @@ export class Delivery extends Observable {
         return !this.#env.seen.get();
     }
 
-    /**
-     * The build without Google with no push app carrying, the service off
-     * and the reader never asked: `confirmStay` is owed.
-     */
+    /** Android, no push can reach the phone, the service off and the reader never asked: `confirmStay` is owed. */
     get stayDue(): boolean {
         const a = this.#assessment;
-        return a.free && !a.pushOff && !!a.android && noPushApp(a) && !a.android.service && !a.android.stay;
+        return !!a.android && a.pushProblem === 'no-distributor' && !a.android.service && !a.android.stay;
     }
 
     markSeen(): void {
@@ -416,15 +404,17 @@ export class Delivery extends Observable {
             // A guest's anonymous session (state/guest.ts) is no first run: nothing reaches a guest when the tab is shut.
             if (isGuestAccount(acc)) return;
             off();
+            // Staying connected answered already: the old registration goes now.
+            if (this.#assessment.android?.service || this.#assessment.android?.stay) this.#dropLeft();
             if (!this.firstRunDue && !this.stayDue) {
                 this.#asks = true;
                 return;
             }
             void this.#settled().then(() => {
                 this.#asks = true;
-                // The build without Google and no push app: the one
-                // question in the step's place (asked once, also of a
-                // device that saw the step before).
+                // No push for this phone: the one question in the step's
+                // place (asked once, also of a device that saw the step
+                // before).
                 if (this.stayDue) {
                     if (this.firstRunDue) this.markSeen();
                     void this.confirmStay();
@@ -439,8 +429,8 @@ export class Delivery extends Observable {
     }
 
     /**
-     * The build without Google: "Stay connected in the background?", one
-     * short question. Yes: the service on and the system's battery dialog
+     * Android with no push: "Stay connected in the background?", one short
+     * question. Yes: the service on and the system's battery dialog
      * where the app is not exempt yet (`allowBackground`). No, Cancel or
      * Esc: kept as no -- nothing starts, nothing warns, and Settings' line
      * says that messages arrive only while the app is open, its switch
@@ -463,6 +453,7 @@ export class Delivery extends Observable {
                 a.setStay?.('no');
                 this.#update();
             }
+            this.#dropLeft();
             return yes;
         })();
         this.#asking = asking;
@@ -509,72 +500,35 @@ export class Delivery extends Observable {
     }
 
     /**
-     * Android and the desktop: Settings' Push switch. Off: every account's
+     * Android and the desktop: Settings' push switch. Off: every account's
      * registration withdrawn, the push app's (or Google's) registration
-     * dropped, kept so; staying connected is left as it is, never turned on
-     * for it. On: back to the way push goes here (a push app, Google's), the
-     * accounts registering again.
+     * dropped, kept so. On: back to the way push goes here, the accounts
+     * registering again; where Google push is only offered (the reader came
+     * from the build without Google, or turned it down), turning push on is
+     * taking the offer. Staying connected is left as it is either way.
      */
     async setPush(on: boolean): Promise<void> {
+        const android = this.#env.android;
+        if (on && !this.#env.pushSupported() && android?.google?.()?.offered) android.pushThrough?.('google');
         if (on) await this.#push.turnOn?.(this.#active());
         else await this.#push.disable?.();
         this.#update();
     }
 
     /**
-     * Android's gms build: Google's push picked, then turned on as any
-     * push is (the permission asked, every account registered); or
-     * dropped, every registration withdrawn first, the switch left on so a
-     * distributor installed later pushes without asking.
+     * The reader's pick of the way pushes come: `google` on Android, or a
+     * UnifiedPush distributor. The shell keeps it; then push is turned on
+     * as from its switch, every account registering the new way with the old
+     * registration withdrawn after it (Push `#register`), and the shell
+     * lets the old way go once no account uses it (PushServiceImpl.settle).
      */
-    async useGoogle(on: boolean): Promise<void> {
-        const a = this.#env.android;
-        if (!a?.useGoogle) return;
-        if (on) {
-            a.useGoogle(true);
-            await this.#push.enable(this.#active());
-        } else {
-            await this.#push.withdraw?.();
-            a.useGoogle(false);
-        }
-        this.#update();
-    }
-
-    /**
-     * Android: the reader's pick of a UnifiedPush distributor. Google's
-     * push, where it was picked, is dropped first (its registrations
-     * withdrawn); then push is turned on as from its switch, every account
-     * registering with the picked one, which the shell saves (the connector
-     * withdraws the registration from the one before).
-     */
-    async chooseDistributor(id: string): Promise<void> {
-        const desktop = this.#env.desktop;
-        if (desktop?.chooseDistributor) {
-            // Linux: the shell keeps the pick (and leaves the one before);
-            // then every account registers through it.
-            this.#picking = true;
-            try {
-                await desktop.chooseDistributor(id);
-                this.#update();
-                await this.#push.enable(this.#active());
-            } finally {
-                this.#picking = false;
-            }
-            this.#update();
-            return;
-        }
-        const a = this.#env.android;
-        if (!a?.chooseDistributor) return;
+    async pushThrough(id: string): Promise<void> {
+        const { android, desktop } = this.#env;
+        if (!android?.pushThrough && !desktop?.chooseDistributor) return;
         this.#picking = true;
         try {
-            if (a.google?.()?.chosen) {
-                await this.#push.withdraw?.();
-                a.useGoogle?.(false);
-            }
-            a.chooseDistributor(id);
-            // The build without Google: push through the pick replaces
-            // staying connected, once it works (#keepStay).
-            if (a.free) this.#dropStay = true;
+            if (desktop) await desktop.chooseDistributor!(id);
+            else android!.pushThrough!(id);
             this.#update();
             await this.#push.enable(this.#active());
         } finally {
@@ -601,18 +555,28 @@ export class Delivery extends Observable {
     async allowBackground(): Promise<void> {
         const a = this.#env.android;
         if (!a) return;
-        if (a.free) a.setStay?.('yes');
+        a.setStay?.('yes');
         if (!a.notificationsAllowed()) await a.requestNotifications();
         a.setService(true);
         this.#update();
         if (!a.status()?.exempt) a.requestExemption();
     }
 
-    /** Android: the "connected" service off again (the exemption is the system's to keep); the build without Google keeps it as no. */
+    /**
+     * Android: the "connected" service off again (the exemption is the
+     * system's to keep). With no push that is the answer "no"; beside push it
+     * answers nothing, so the question comes should the push go one day.
+     */
     stopBackground(): void {
         const a = this.#env.android;
-        if (a?.free) a.setStay?.('no');
+        a?.setStay?.(this.#env.pushSupported() ? '' : 'no');
         a?.setService(false);
+        this.#update();
+    }
+
+    /** Android: the vendor's autostart switch; its line goes with the press. */
+    openAutostart(): void {
+        this.#env.android?.openAutostart?.();
         this.#update();
     }
 
@@ -653,8 +617,8 @@ export class Delivery extends Observable {
             android: this.#env.android?.status() ?? null,
             desktop: this.#desktop,
             google: this.#env.android?.google?.() ?? null,
+            fallback: this.#env.android?.fallback?.() ?? '',
             distributors: this.#env.android?.distributors?.() ?? this.#env.desktop?.distributors?.() ?? null,
-            free: !!this.#env.android?.free,
             notifications: this.#env.android?.notificationsAllowed(),
             secure: this.#env.secure,
         });
@@ -673,66 +637,38 @@ export class Delivery extends Observable {
     }
 
     #update(): void {
-        let next = this.#assess();
-        if (this.#keepStay(next)) next = this.#assess();
+        const next = this.#assess();
         const warns = this.#assessEach();
         if (sameAssessment(next, this.#assessment) && sameWarns(warns, this.#warns)) return;
         this.#assessment = next;
         this.#warns = warns;
         this.#follow(next);
-        this.changed();
-    }
-
-    /**
-     * The build without Google: staying connected follows the push app.
-     * Push through a picked one works: the service off. No push app
-     * carrying: the service on again where the reader said yes (also
-     * where it was on before the answer was kept: taken as yes), the
-     * question where never asked once the first-run gate has decided.
-     * True where it changed the shell's state, to be assessed again.
-     */
-    #keepStay(a: Assessment): boolean {
-        const env = this.#env.android;
-        const bg = a.android;
-        if (!a.free || !env || !bg) return false;
-        // Push turned off by the reader: staying connected stays as the
-        // reader left it, never turned on or asked about for it.
-        if (a.pushOff) {
-            this.#dropStay = false;
-            return false;
-        }
-        if (this.#dropStay && a.path !== 'pending') {
-            this.#dropStay = false;
-            if (a.path === 'push' && bg.service) {
-                env.setService(false);
-                return true;
-            }
-        }
-        if (!noPushApp(a)) return false;
-        if (bg.service) {
-            if (bg.stay) return false;
-            env.setStay?.('yes');
-            return true;
-        }
-        if (bg.stay === 'yes') {
-            env.setService(true);
-            return true;
-        }
-        if (!bg.stay && this.#asks && !this.#asked) {
+        // The way of push went and the reader was never asked: asked now, once.
+        if (this.stayDue && this.#asks && !this.#asked) {
             this.#asked = true;
             void Promise.resolve().then(() => this.confirmStay());
         }
-        return false;
+        this.changed();
+    }
+
+    /** The registration a chat app's distributor still holds from before 0.11, once staying connected is answered in its place. */
+    #dropLeft(): void {
+        const a = this.#env.android;
+        if (!a?.left?.()) return;
+        void this.#push.withdraw?.().then(() => {
+            a.refresh?.();
+            this.#update();
+        });
     }
 
     /**
-     * The distributor in use changed under the page -- the one in use
-     * uninstalled and another settled on, or one installed while the
-     * reader was to pick -- and push is on: every account registers with
+     * The way in use changed under the page -- the distributor uninstalled
+     * and Google push taken, or one installed where there was no way -- and
+     * push is on: every account registers with
      * the new one. Not while a pick registers by itself.
      */
     #follow(a: Assessment): void {
-        const now = a.distributors?.current ?? '';
+        const now = wayOf(a);
         const was = this.#using;
         this.#using = now;
         if (this.#picking || !now || now === was) return;
@@ -740,6 +676,11 @@ export class Delivery extends Observable {
         if (!push.enabled || push.permission !== 'granted') return;
         void Promise.all(this.#active().map((acc) => this.#push.register(acc)));
     }
+}
+
+/** The way pushes come, as `pushThrough` names it: `google`, a distributor, '' none settled on. */
+export function wayOf(a: Pick<Assessment, 'google' | 'distributors'>): string {
+    return a.google?.chosen ? 'google' : (a.distributors?.current ?? '');
 }
 
 function sameWarns(a: Map<string, boolean>, b: Map<string, boolean>): boolean {
@@ -764,6 +705,7 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.android?.exempt === b.android?.exempt &&
         a.android?.service === b.android?.service &&
         (a.android?.stay ?? '') === (b.android?.stay ?? '') &&
+        (a.android?.autostart ?? '') === (b.android?.autostart ?? '') &&
         a.desktop?.hideOnClose === b.desktop?.hideOnClose &&
         a.desktop?.hideOnCloseAvailable === b.desktop?.hideOnCloseAvailable &&
         a.desktop?.hideOnCloseWhere === b.desktop?.hideOnCloseWhere &&
@@ -773,6 +715,8 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.pushOff === b.pushOff &&
         a.google?.offered === b.google?.offered &&
         a.google?.chosen === b.google?.chosen &&
+        a.fallback === b.fallback &&
+        a.way === b.way &&
         distributorsKey(a.distributors) === distributorsKey(b.distributors) &&
         !!a.desktop?.autostartStale === !!b.desktop?.autostartStale
     );
@@ -851,19 +795,13 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
             return null;
         }
     };
-    // The build without Google (MainActivity.buildKind): staying connected is its way without a push app.
-    const free = (() => {
-        try {
-            return shell.buildKind() === 'free';
-        } catch {
-            return false;
-        }
-    })();
     let background = readStatus();
-    // One pushStatus read for both answers.
+    // One pushStatus read for every answer.
     let pushAvailable = false;
     let google: GooglePush | null = null;
     let distributors: AndroidDistributors | null = null;
+    let fallback: PushFallback = '';
+    let left = false;
     const readPush = (answer: () => string) => {
         const said = (() => {
             try {
@@ -875,6 +813,7 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
         pushAvailable = androidPushAvailable({ pushStatus: () => said });
         google = androidGoogle(() => said);
         distributors = androidDistributors(() => said);
+        ({ fallback, left } = androidRemains(() => said));
     };
     readPush(() => shell.pushStatus());
     const permission = androidNotificationPermission(shell);
@@ -891,22 +830,23 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
             notificationsAllowed: () => permission.permission() === 'granted',
             requestNotifications: async () => (await permission.request()) === 'granted',
             google: () => google,
-            useGoogle: (on) => {
-                const answer = shell.pushUseGoogle?.(on);
-                if (answer !== undefined) readPush(() => answer);
-            },
+            fallback: () => fallback,
             distributors: () => distributors,
-            chooseDistributor: (id) => {
-                const answer = shell.pushChooseDistributor?.(id);
-                if (answer !== undefined) readPush(() => answer);
+            pushThrough: (id) => {
+                const answer = shell.pushThrough(id);
+                readPush(() => answer);
             },
+            left: () => left,
             // The shell keeps its list of distributors until something can
             // have changed it (PushRegistration.Cache): a cheap read.
             refresh: () => readPush(() => shell.pushStatus()),
-            free,
             setStay: (answer) => {
-                shell.setStayConnected?.(answer);
+                shell.setStayConnected(answer);
                 if (background) background = { ...background, stay: answer };
+            },
+            openAutostart: () => {
+                shell.openAutostart();
+                if (background) background = { ...background, autostart: '' };
             },
         },
         seen,
@@ -923,11 +863,16 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
 
 /** The shell's background status as the page keeps it: `stay` only where the shell says `yes` or `no`. */
 function backgroundOf(s: unknown): AndroidBackground {
-    const o = (s && typeof s === 'object' ? s : {}) as { exempt?: unknown; service?: unknown; stay?: unknown };
-    return { exempt: !!o.exempt, service: !!o.service, ...(o.stay === 'yes' || o.stay === 'no' ? { stay: o.stay } : {}) };
+    const o = (s && typeof s === 'object' ? s : {}) as { exempt?: unknown; service?: unknown; stay?: unknown; autostart?: unknown };
+    return {
+        exempt: !!o.exempt,
+        service: !!o.service,
+        ...(o.stay === 'yes' || o.stay === 'no' ? { stay: o.stay } : {}),
+        ...(typeof o.autostart === 'string' && o.autostart ? { autostart: o.autostart } : {}),
+    };
 }
 
-/** Whether a UnifiedPush distributor is installed, as the shell's `pushStatus` says. */
+/** Whether there is a way of push, as the shell's `pushStatus` says. */
 export function androidPushAvailable(shell: Pick<AndroidShell, 'pushStatus'>): boolean {
     try {
         return !!(JSON.parse(shell.pushStatus()) as { available?: boolean }).available;
@@ -936,7 +881,7 @@ export function androidPushAvailable(shell: Pick<AndroidShell, 'pushStatus'>): b
     }
 }
 
-/** Google's push as a pushStatus answer says (`google_offered`, `google`); null where it is not offered. */
+/** Google push as a pushStatus answer says (`google_offered`, `google`); null where the phone has none. */
 export function androidGoogle(status: () => string): GooglePush | null {
     try {
         const s = JSON.parse(status()) as { google_offered?: boolean; google?: boolean };
@@ -946,20 +891,25 @@ export function androidGoogle(status: () => string): GooglePush | null {
     }
 }
 
-/** The distributors as a pushStatus answer lists them; null where it lists none (an older shell, or none installed). */
+/** What a pushStatus answer says of the ways before: why Google push was taken (`fallback`), and a chat app's registration left (`left`). */
+export function androidRemains(status: () => string): { fallback: PushFallback; left: boolean } {
+    try {
+        const s = JSON.parse(status()) as { fallback?: unknown; left?: unknown };
+        return { fallback: s.fallback === 'gone' || s.fallback === 'moved' ? s.fallback : '', left: s.left === true };
+    } catch {
+        return { fallback: '', left: false };
+    }
+}
+
+/** The distributors as a pushStatus answer lists them; null where it lists none. */
 export function androidDistributors(status: () => string): AndroidDistributors | null {
     try {
-        const s = JSON.parse(status()) as {
-            distributors?: { id?: string; label?: string; embedded?: boolean }[];
-            distributor?: string;
-            choose?: boolean;
-            suggested?: string;
-        };
+        const s = JSON.parse(status()) as { distributors?: { id?: string; label?: string }[]; distributor?: string; choose?: boolean };
         const list = (Array.isArray(s.distributors) ? s.distributors : [])
             .filter((x) => x && typeof x.id === 'string' && x.id)
-            .map((x) => ({ id: x.id!, label: x.label || x.id!, embedded: !!x.embedded }));
+            .map((x) => ({ id: x.id!, label: x.label || x.id! }));
         if (!list.length) return null;
-        return { list, current: s.distributor ?? '', choose: !!s.choose, suggested: s.suggested ?? '' };
+        return { list, current: s.distributor ?? '', choose: !!s.choose };
     } catch {
         return null;
     }
@@ -977,9 +927,9 @@ export function desktopDistributors(status: unknown): AndroidDistributors | null
     const s = status as { distributors?: unknown; distributor?: unknown; choose?: unknown };
     const list = (Array.isArray(s.distributors) ? s.distributors : [])
         .filter((id): id is string => typeof id === 'string' && !!id)
-        .map((id) => ({ id, label: id.replace(/^org\.unifiedpush\.Distributor\./, '') || id, embedded: false }));
+        .map((id) => ({ id, label: id.replace(/^org\.unifiedpush\.Distributor\./, '') || id }));
     if (!list.length) return null;
-    return { list, current: typeof s.distributor === 'string' ? s.distributor : '', choose: s.choose === true, suggested: '' };
+    return { list, current: typeof s.distributor === 'string' ? s.distributor : '', choose: s.choose === true };
 }
 
 /** The desktop shell: the UnifiedPush connector's word, and the background settings behind two commands. */
@@ -1028,18 +978,35 @@ export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()
     };
 }
 
+/** The states `mockAndroidDeliveryEnv` can start in (`?android=`). */
+export type MockAndroid = 'google' | 'moved' | 'both' | 'ntfy' | 'choose' | 'offered' | 'none' | 'vendor';
+
 /**
- * The mock as the Android app's gms build with no distributor (`?gms`, or
- * `?gms=chosen` once Google's push is picked), for the delivery step's
- * choice outside a phone; the WebKit smoke's screens use it. Nothing is
- * asked of any shell: the picks change only this stand-in's answers.
+ * The mock as the Android app (`?android=<state>`), for the push and the
+ * background rows outside a phone; the WebKit smoke's screens use it.
+ * `google`: Google push the way; `moved`: since an update; `both`: ntfy
+ * beside it; `ntfy`: ntfy alone; `choose`: ntfy and Sunup, none in use, no
+ * Google push; `offered`: no way in use, Google push to take; `none`: no
+ * push for this phone; `vendor`: that, staying connected on a phone whose
+ * battery manager closes it. Nothing is asked of any shell: the switches
+ * change only this stand-in's answers.
  */
-export function mockGmsDeliveryEnv(chosen: boolean, seen = seenFlag()): DeliveryEnv {
-    let google: GooglePush = { offered: true, chosen };
-    let background: AndroidBackground = { exempt: false, service: false };
+export function mockAndroidDeliveryEnv(state: MockAndroid): DeliveryEnv {
+    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy' };
+    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup' };
+    let google: GooglePush = { offered: !['ntfy', 'choose', 'none', 'vendor'].includes(state), chosen: ['google', 'moved', 'both'].includes(state) };
+    let fallback: PushFallback = state === 'moved' ? 'moved' : '';
+    const list = state === 'choose' ? [NTFY, SUNUP] : state === 'both' || state === 'ntfy' ? [NTFY] : [];
+    let ds: AndroidDistributors | null = list.length ? { list, current: state === 'ntfy' ? NTFY.id : '', choose: state === 'choose' } : null;
+    let background: AndroidBackground = {
+        exempt: state === 'vendor',
+        service: state === 'vendor',
+        stay: state === 'vendor' ? 'yes' : 'no',
+        autostart: state === 'vendor' ? 'xiaomi' : '',
+    };
     return {
         platform: 'android',
-        pushSupported: () => google.chosen,
+        pushSupported: () => google.chosen || !!ds,
         android: {
             status: () => background,
             requestExemption: () => (background = { ...background, exempt: true }),
@@ -1047,42 +1014,15 @@ export function mockGmsDeliveryEnv(chosen: boolean, seen = seenFlag()): Delivery
             notificationsAllowed: () => true,
             requestNotifications: async () => true,
             google: () => google,
-            useGoogle: (on) => (google = { offered: true, chosen: on }),
-        },
-        seen,
-        secure: true,
-    };
-}
-
-/**
- * The mock as the Android app with several UnifiedPush distributors
- * (`?pushapps=ask`: Monocles, ntfy and Sunup, none settled on, the reader
- * asked; `?pushapps=error`: Monocles picked beside ntfy), for the push
- * app's pick and "Choose another push app" outside a phone; the WebKit
- * smoke's screens use it. A pick changes only this stand-in's answers.
- */
-export function mockPushAppsDeliveryEnv(mode: 'ask' | 'error'): DeliveryEnv {
-    const list: PushApp[] = [
-        { id: 'de.monocles.chat', label: 'monocles chat', embedded: true },
-        { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false },
-        ...(mode === 'ask' ? [{ id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false }] : []),
-    ];
-    let ds: AndroidDistributors =
-        mode === 'ask'
-            ? { list, current: '', choose: true, suggested: 'io.heckel.ntfy' }
-            : { list, current: 'de.monocles.chat', choose: false, suggested: '' };
-    let background: AndroidBackground = { exempt: false, service: false };
-    return {
-        platform: 'android',
-        pushSupported: () => true,
-        android: {
-            status: () => background,
-            requestExemption: () => (background = { ...background, exempt: true }),
-            setService: (on) => (background = { ...background, service: on }),
-            notificationsAllowed: () => true,
-            requestNotifications: async () => true,
+            fallback: () => fallback,
             distributors: () => ds,
-            chooseDistributor: (id) => (ds = { ...ds, current: id, choose: false }),
+            pushThrough: (id) => {
+                google = { ...google, chosen: id === 'google' };
+                if (ds) ds = { ...ds, current: id === 'google' ? '' : id, choose: false };
+                fallback = '';
+            },
+            setStay: (answer) => (background = { ...background, stay: answer }),
+            openAutostart: () => (background = { ...background, autostart: '' }),
         },
         seen: { get: () => true, set: () => undefined },
         secure: true,

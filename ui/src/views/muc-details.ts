@@ -1178,7 +1178,8 @@ export class AimMucDetails extends LitElement {
                   ? t('Not encrypted')
                   : roomOmemoImpossible(st) || t('Not end-to-end encrypted: this room cannot use OMEMO');
         const off = st.known && !st.enabled;
-        return this.#linkRow('encryption-info', off ? 'lockOpen' : 'lock', off, t('Encryption information'), word, () =>
+        // No padlock before the room's state is known.
+        return this.#linkRow('encryption-info', !st.known ? 'info' : off ? 'lockOpen' : 'lock', off, t('Encryption information'), word, () =>
             openRoomEncryptionInfo(this.store, this.acc, this.jid),
         );
     }
