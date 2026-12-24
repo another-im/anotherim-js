@@ -7,6 +7,7 @@ import { roomOf } from '../protocol/model.js';
 import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_HAT, shownLevel, withRule, type MuxDefaultRule, type MuxLevel } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
 import { requiresOf } from '../protocol/requires.js';
+import { CLEAR_NS } from '../state/requires.js';
 import { roomHats } from '../state/room-hats.js';
 import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
@@ -70,8 +71,9 @@ export function muxNotifyEntry(acc: string, chat: ChatEntry, store: Store): Menu
     const room = roomOf(chat.mux_room).toLowerCase();
     const m = mux(store);
     if (!m.member(acc, room)) return false;
-    // A channel with requirements is subscribed at all or none by its client, and the room's rules skip it.
-    if (requiresOf(m.channel(acc, room, roomOf(chat.jid))).length || requiresOf(chat).length) return false;
+    // A channel with requirements is subscribed at all or none by its client, and the room's rules skip it;
+    // the mark of one made without encryption is no such requirement (mux-0 §6.3).
+    if ([...requiresOf(m.channel(acc, room, roomOf(chat.jid))), ...requiresOf(chat)].some((ns) => ns !== CLEAR_NS)) return false;
     return {
         label: t('Channel notifications…'),
         icon: 'notifications',
