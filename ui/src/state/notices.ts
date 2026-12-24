@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { noSuchMessage } from '../protocol/api.js';
+import { conditionWords, reasonWords } from './reason.js';
 
 /** How long an advisory notice stands, as `BackendNotice.qml`'s timer. */
 export const NOTICE_MS = 6000;
@@ -28,7 +29,10 @@ export class BackendNotices extends Observable {
                 console.debug('anotherim: backend word about a row gone:', message);
                 return;
             }
-            if (message) this.report(message);
+            if (!message) return;
+            // The backend's own English is the log's; the reader is told in their words (issue #250).
+            console.warn('anotherim: the backend reported:', message);
+            this.report(conditionWords(/^[a-z-]+/.exec(message)?.[0] ?? '') ? reasonWords(message) : t('Something went wrong'));
         });
         // A backend that went away stays said until tapped away: nothing
         // will answer again until the page is reloaded.

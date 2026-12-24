@@ -604,6 +604,22 @@ describe('the search finds contacts never chatted with (#32)', () => {
         expect(root.querySelector('.empty')).toBeNull();
         el.remove();
     });
+
+    it('draws a room the user closed under a heading of its own, after the people (issue #261)', async () => {
+        const closed = chat({ jid: 'boats@muc.x?join', name: 'Boats', groupchat: true, source: 'bookmarks', last_activity: 7, closed: true });
+        const { el, store } = await list([...rows(), closed]);
+        const root = el.shadowRoot!;
+        const input = root.querySelector<HTMLInputElement>('#chat-filter')!;
+        input.value = 'bo';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.section')].map((s) => s.textContent)).toEqual(['Chats', 'Contacts', 'Closed rooms']);
+        expect([...root.querySelectorAll('ul.contacts .name')].map((n) => n.textContent?.trim())).toEqual(['Bo Closed', 'Bobby']);
+        expect([...root.querySelectorAll('ul.closed-rooms .name')].map((n) => n.textContent?.trim())).toEqual(['Boats']);
+        // Alt+N counts the rows as drawn: the room last.
+        expect(chatActions(store).visible(store.state.chats).at(-1)!.jid).toBe('boats@muc.x?join');
+        el.remove();
+    });
 });
 
 // -- the self chat: an ordinary chat, always first once pinned ----------------

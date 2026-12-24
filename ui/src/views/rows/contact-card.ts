@@ -76,7 +76,7 @@ export class AimContactCard extends LitElement {
                             </button>`
                           : nothing}
                       ${add && !this.known
-                          ? html`<button class="act add" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'add-contact', text: add })}>
+                          ? html`<button class="act add" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'add-contact', text: add, name: (c.name ?? '').trim() })}>
                                 ${icon('personAdd', 14)}${t('Add contact')}
                             </button>`
                           : nothing}

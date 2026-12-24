@@ -680,7 +680,7 @@ export class AimMucDetails extends LitElement {
 
     #title(muc: MucRoom): string {
         const chat = this.store.state.chats.find((c) => c.jid === this.jid);
-        return chat?.name || muc.room;
+        return chat?.name || muc.state.name || muc.room;
     }
 
     /**
@@ -727,6 +727,12 @@ export class AimMucDetails extends LitElement {
                 >
             </div>
             ${this.#joinFailed()} ${this.#youCard(muc, r)}`;
+    }
+
+    /** Off to a chat or its field: the people's sheet goes, and the room's under it (issue #261). */
+    #closeSheets() {
+        this.store.ui.closeKind('muc-people');
+        this.store.ui.closeKind('muc-details');
     }
 
     /** The room's people: the column's other page beside the chat, else their sheet over this one. */
@@ -965,7 +971,8 @@ export class AimMucDetails extends LitElement {
         return occupantRow({
             cls: `${ignored ? 'ignored' : ''} ${self ? 'self' : ''}`,
             data: { nick: o.nick },
-            avatar: { acc: this.acc, jid: muc.occupantJid(o.nick), via: real, nick: o.nick, name: o.nick, dot },
+            // Our own picture is the account's: a room need not hand ours back (issue #261).
+            avatar: { acc: this.acc, jid: self ? this.acc : muc.occupantJid(o.nick), via: real, nick: self ? '' : o.nick, name: o.nick, dot },
             name: o.nick,
             tint,
             after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing}${this.#rank(mark)}${o.also?.length
@@ -1085,7 +1092,7 @@ export class AimMucDetails extends LitElement {
                 ...(hidden ? { inactive: true, subtitle: t('No nickname to mention them by here') } : {}),
                 run: () => {
                     if (hidden) return;
-                    this.store.ui.closeKind('muc-people');
+                    this.#closeSheets();
                     mentionAsks(this.store).ask({
                         acc: this.acc,
                         room: muc.room,
@@ -1365,7 +1372,7 @@ export class AimMucDetails extends LitElement {
                 icon: 'chatBubble',
                 run: () => {
                     // Off to the chat, as a search hit is: the page goes.
-                    this.store.ui.closeKind('muc-people');
+                    this.#closeSheets();
                     void openPm(this.store, this.acc, muc.room, o.nick);
                 },
             },
@@ -1374,7 +1381,7 @@ export class AimMucDetails extends LitElement {
                 icon: 'atSign',
                 run: () => {
                     // The sheet goes so the room's field is there to take it.
-                    this.store.ui.closeKind('muc-people');
+                    this.#closeSheets();
                     mentionAsks(this.store).ask({
                         acc: this.acc,
                         room: muc.room,

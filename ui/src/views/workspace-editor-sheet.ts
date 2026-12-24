@@ -106,6 +106,9 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
             .symbols button.picture,
             .symbols button.more {
+                /* Wrapped words grow the button, not over the next row (issue #249). */
+                height: auto;
+                min-height: 36px;
                 font: inherit;
                 font-size: var(--font-size-small);
                 grid-column: span 2;

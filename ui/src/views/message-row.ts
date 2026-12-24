@@ -19,7 +19,7 @@ import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, read
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
-import { styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
+import { marksIn, styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
 import './rows/location-card.js';
 import './rows/contact-card.js';
 import './rows/poll-card.js';
@@ -2857,11 +2857,7 @@ export class AimMessageRow extends LitElement {
             ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
             ${this.seenAt && this.seenCount > 0 ? this.#seenCard(m, this.seenAt) : nothing}
             ${this.reactorsAt && reactions && !this.reactionsAt ? this.#reactorsCard(this.reactorsAt) : nothing}
-            ${this.selecting
-                ? html`<span class="pick ${this.selected ? 'on' : ''} ${this.selected && this.pickedFiles ? 'part' : ''}" role="checkbox" aria-checked=${this.selected ? (this.pickedFiles ? 'mixed' : 'true') : 'false'} aria-label=${t('Select')}>
-                      ${this.selected ? icon('check', 14) : nothing}
-                  </span>`
-                : nothing}
+            ${this.#pick()}
         </div>`;
     }
 
@@ -2981,9 +2977,8 @@ export class AimMessageRow extends LitElement {
     /**
      * The words. A row with `styled` (XEP-0393, parsed by tacky) draws the
      * tree, directives dimmed; without it, or with the reader's preference
-     * off, the plain body as sent. A search hit's marks index that body, so
-     * the marked row draws it with the wash, tree or no tree: the hit is what
-     * the reader jumped for.
+     * off, the plain body as sent. A search hit's marks index that body, and
+     * are washed over either (issue #261).
      */
     #body(m: Message, caption = false) {
         const whole = messageBody(m);
@@ -2998,17 +2993,18 @@ export class AimMessageRow extends LitElement {
         const spans = past(this.#spans(m, whole), cut);
         const lead = rest === null ? nothing : html`<span class="me-lead">* ${this.#meName(m)}</span> `;
         const cls = `${caption ? 'body body--caption' : 'body'}${rest === null ? '' : ' body--me'}`;
-        if (!this.plain && !this.marks.length && m.styled?.length) {
+        const shifted = this.#shifted(m, whole);
+        const marks = cut ? shifted.filter((r) => r.offset >= cut).map((r) => ({ ...r, offset: r.offset - cut })) : shifted;
+        if (!this.plain && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = quoteLeft(m) ? withoutQuoteBlocks(m.styled) : m.styled;
             // On one line: the body keeps its white space, so none may lie
             // around what is drawn in it.
             // A code block's Copy goes as a card's does (`card-action`), to the chat's or the thread's copy (issue #256).
-            const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)], this.#copyBlock);
+            const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)], this.#copyBlock, marks.length ? marksIn(blocks, text, marks) : undefined);
             return html`<div class="${cls} body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${lead}${drawn}</div>`;
         }
-        const marks = this.#shifted(m, whole);
-        const drawn = markup(text, cut ? marks.filter((r) => r.offset >= cut).map((r) => ({ ...r, offset: r.offset - cut })) : marks, mentions, spans);
+        const drawn = markup(text, marks, mentions, spans);
         return html`<div class=${cls} @click=${this.#onMention} @keydown=${this.#onMentionKey}>${lead}${drawn}</div>`;
     }
 
@@ -4255,6 +4251,19 @@ export class AimMessageRow extends LitElement {
         }
         // `idle` and `failed` read the same to a reader: nothing is here yet
         // and a tap will get it. Only the words differ.
+        // A picture drawn smaller than the words: the icon alone, as the badge below (issue #261).
+        if (narrowBox(ratio)) {
+            const failed = tr?.state === 'failed';
+            return html`<button
+                    class="shot--waiting"
+                    style=${ratio}
+                    title=${failed ? tr?.error || t('Could not fetch it') : [a.name || t('Image'), size(a.size)].filter(Boolean).join(' · ')}
+                    aria-label=${failed ? t('Try again') : t('Download')}
+                    @click=${() => this.#open(a, tr)}
+                >
+                    ${icon(failed ? 'refresh' : 'image', 18)}
+                </button>${this.#trustPill(tr, true)}`;
+        }
         return html`<button class="shot--waiting" style=${ratio} @click=${() => this.#open(a, tr)}>
             ${icon('image', 18)}
             <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
@@ -4289,7 +4298,7 @@ export class AimMessageRow extends LitElement {
     #fetchBadge(a: Attachment, tr: Transfer | undefined, box = '') {
         // A narrow picture (a phone screenshot) has room for the icon alone:
         // the words would run out of it and be cut.
-        const narrow = (parseFloat(/width: ([\d.]+)px/.exec(box)?.[1] ?? '') || THUMB_MAX) < NARROW_BADGE;
+        const narrow = narrowBox(box);
         if (tr?.state === 'active') {
             const words = percent(tr) || size(a.size);
             return words ? html`<span class="fetch-badge">${words}</span>` : nothing;
@@ -4990,6 +4999,14 @@ export class AimMessageRow extends LitElement {
         </button>`;
     }
 
+    /** While selecting, the row's tick. */
+    #pick() {
+        if (!this.selecting) return nothing;
+        return html`<span class="pick ${this.selected ? 'on' : ''} ${this.selected && this.pickedFiles ? 'part' : ''}" role="checkbox" aria-checked=${this.selected ? (this.pickedFiles ? 'mixed' : 'true') : 'false'} aria-label=${t('Select')}>
+            ${this.selected ? icon('check', 14) : nothing}
+        </span>`;
+    }
+
     /** A hidden sender's message, folded: the nick, "Hidden message" and the time; its menu has Show. */
     #veiledRow(m: Message, author: string, gutter: unknown) {
         return html`<div class="row" data-testid="message" data-direction="in">
@@ -5010,6 +5027,7 @@ export class AimMessageRow extends LitElement {
                 <div class="body retracted" data-testid="hidden-body">${t('Hidden message')}</div>
                 <div class="meta"><span>${clock(m.newtimestamp || m.timestamp)}</span></div>
             </div>
+            ${this.#pick()}
         </div>`;
     }
 
@@ -5495,6 +5513,11 @@ export function shotBox(width: number, height: number, min = SHOT_MIN): string {
 export const SHOT_MIN = 120;
 /** A picture's box narrower than this shows its download as the icon alone. */
 const NARROW_BADGE = 150;
+
+/** Whether a picture's box (`shotBox`) is too narrow for words. */
+function narrowBox(box: string): boolean {
+    return (parseFloat(/width: ([\d.]+)px/.exec(box)?.[1] ?? '') || THUMB_MAX) < NARROW_BADGE;
+}
 
 /** The flattest a picture's box is drawn (a 6:1 panorama is cropped to it). */
 export const SHOT_MIN_HEIGHT = 80;

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
+import { subscriptionRequests, withRequestRows } from '../src/state/requests.js';
 import { Store } from '../src/state/store.js';
 import { backAtRoot, dismissRootLayer, installShellBack, resetBackHandled } from '../src/state/shell.js';
 import { type AimChatList } from '../src/views/chat-list.js';
@@ -61,6 +62,8 @@ import { fakeBackend, flush } from './fake-transport.js';
  *    (Pin, Mute, Close) on the row's left as the design has them: so the
  *    reveal is rightward from the row's start zone (its avatar) now, and
  *    dragged on past the tiles it pins (the design's full swipe).
+ *    And 2026-12-24: the full swipe closes the chat, not pins it; Close is
+ *    the first tile now, then Mute and Pin.
  * 2) "When in chat list and search is active, the 'Swipe left' gesture
  *    should close the search, not the application."
  * 3) "When search is active, the search close button (cross) should be
@@ -337,8 +340,8 @@ const actionsOf = (root: ShadowRoot, jid: string) => [...liOf(root, jid).querySe
 const words = (root: ShadowRoot, jid: string) => actionsOf(root, jid).map((b) => b.textContent?.trim());
 const buttonOf = (root: ShadowRoot, jid: string, kind: string) => liOf(root, jid).querySelector<HTMLButtonElement>(`.row-actions button.row-${kind}`)!;
 
-describe("a chat row's Pin, Mute and Close, revealed by a swipe toward its start", () => {
-    it("a swipe from the row's start zone reveals its three tiles, Pin, Mute, Close inward, and they stay; nothing is closed and the tab stays", async () => {
+describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its start", () => {
+    it("a swipe from the row's start zone reveals its three tiles, Close, Mute, Pin inward, and they stay; nothing is closed and the tab stays", async () => {
         const { el, root, transport, store } = await list();
         const row = rowOf(root, 'pavel@another.im');
         const up = drag(row, START_X(), START_X() + OPEN + 30);
@@ -353,8 +356,8 @@ describe("a chat row's Pin, Mute and Close, revealed by a swipe toward its start
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
-        expect(words(root, 'pavel@another.im')).toEqual(['Pin', 'Mute', 'Close']);
-        expect(actionsOf(root, 'pavel@another.im').map((b) => b.getAttribute('aria-label'))).toEqual(['Pin chat', 'Mute…', 'Close chat']);
+        expect(words(root, 'pavel@another.im')).toEqual(['Close', 'Mute', 'Pin']);
+        expect(actionsOf(root, 'pavel@another.im').map((b) => b.getAttribute('aria-label'))).toEqual(['Close chat', 'Mute…', 'Pin chat']);
         expect(actionsOf(root, 'pavel@another.im').every((b) => b.tabIndex === 0)).toBe(true);
         expect(liOf(root, 'pavel@another.im').style.getPropertyValue('--reveal-w')).toBe(`${OPEN}px`);
         expect(liOf(root, 'pavel@another.im').style.getPropertyValue('--dx')).toBe('');
@@ -402,13 +405,13 @@ describe("a chat row's Pin, Mute and Close, revealed by a swipe toward its start
     });
 
     // In the main window the pin is the account's own (`chatlist pin`); another window keeps its own (workspace-pins.test.ts).
-    it("Pin pins, at the row's start; a pinned chat's says Unpin and unpins", async () => {
+    it("Pin pins, next to the row's content; a pinned chat's says Unpin and unpins", async () => {
         const { el, root, transport } = await list([
             chat({ jid: 'pavel@another.im', name: 'Pavel', last_activity: 5 }),
             chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 4, pinned: 1 }),
         ]);
         await revealRow(el, root, 'pavel@another.im');
-        expect(actionsOf(root, 'pavel@another.im')[0]!.classList.contains('row-pin')).toBe(true);
+        expect(actionsOf(root, 'pavel@another.im')[2]!.classList.contains('row-pin')).toBe(true);
         tap(buttonOf(root, 'pavel@another.im', 'pin'), 40);
         await flush();
         // Under the main record a pin is the account's own, synced by libtacky.
@@ -501,20 +504,60 @@ describe("a chat row's Pin, Mute and Close, revealed by a swipe toward its start
         expect(closes(transport)).toEqual([]);
     });
 
-    it('a long swipe past the tiles is a full swipe: Pin takes the strip and, let go, pins; no swipe closes anything', async () => {
+    it('a long swipe past the tiles is a full swipe: Close takes the strip and, let go, closes the chat; nothing is pinned', async () => {
         const { el, root, transport } = await list();
         const row = rowOf(root, 'pavel@another.im');
         const up = drag(row, START_X(), START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40);
         await el.updateComplete;
         expect(liOf(root, 'pavel@another.im').hasAttribute('data-full')).toBe(true);
+        expect(closes(transport)).toEqual([]);
         up();
         await settle();
         await flush();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         expect(liOf(root, 'pavel@another.im').hasAttribute('data-full')).toBe(false);
-        expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin' && ((f as unknown[])[2] as { jid: string }).jid === 'pavel@another.im')).toBe(true);
+        expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin' && ((f as unknown[])[2] as { jid: string }).jid === 'pavel@another.im')).toBe(false);
+        expect(closes(transport)).toHaveLength(1);
+        expect((closes(transport)[0] as unknown[])[2]).toMatchObject({ jid: 'pavel@another.im' });
+    });
+
+    it('a full swipe on a room we are in asks once the finger lifts; a No keeps it, the row back in its place', async () => {
+        const { el, root, transport, store } = await list();
+        const row = rowOf(root, 'room@muc.another.im');
+        const up = drag(row, START_X(), START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40);
+        expect(store.ui.state.dialog).toBeNull();
+        up();
+        await flush();
+        const d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', confirm: 'Leave and close' });
+        if (d?.type === 'confirm') d.resolve(false);
+        await settle();
+        await el.updateComplete;
         expect(closes(transport)).toEqual([]);
+        expect(row.style.transform).toBe('');
+        expect(liOf(root, 'room@muc.another.im').hasAttribute('data-full')).toBe(false);
+        expect(revealed(root)).toEqual([]);
+    });
+
+    it('a row with no Close (only a contact request) has no full swipe: it stops at its tiles, and nothing is pinned', async () => {
+        const LENA = 'lena@example.org';
+        const { el, root, transport, store } = await list();
+        const requests = subscriptionRequests(store);
+        transport.event('roster', 'Subscribe', { acc: ACC, jid: LENA, type: 'subscribe' });
+        await flush();
+        el.chats = withRequestRows(store.state.chats, ACC, requests.rows(ACC));
+        await el.updateComplete;
+        transport.sent = [];
+        const up = drag(rowOf(root, LENA), START_X(), START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40);
+        expect(liOf(root, LENA).hasAttribute('data-full')).toBe(false);
+        up();
+        await settle();
+        await flush();
+        await el.updateComplete;
+        expect(revealed(root)).toEqual([LENA]);
+        expect(words(root, LENA)).toEqual(['Mute', 'Pin']);
+        expect(transport.sent.filter((f) => (f as unknown[])[0] === 'chatlist')).toEqual([]);
     });
 
     it('a full swipe drawn back short of it before the finger lifts only reveals', async () => {
@@ -528,6 +571,7 @@ describe("a chat row's Pin, Mute and Close, revealed by a swipe toward its start
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
         expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin')).toBe(false);
+        expect(closes(transport)).toEqual([]);
     });
 
     it('a vertical drag is the scroll; a mouse drag switches no tab but opens a row from its start', async () => {

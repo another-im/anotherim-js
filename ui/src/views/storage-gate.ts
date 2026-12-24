@@ -590,7 +590,7 @@ export class AimStorageGate extends LitElement {
         const blurb = unlocking
             ? t('Enter your passphrase to open your messages.')
             : encrypting
-              ? t('Everything on this device is being encrypted. It can take a while.')
+              ? t('Everything on this device will be encrypted. It can take a while.')
               : t('Local storage will be written back out as plaintext.');
         // A failed migration is worth another try in place: nothing live was
         // touched, so retrying starts from scratch.

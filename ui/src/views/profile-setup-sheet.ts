@@ -138,7 +138,7 @@ export class AimProfileSetup extends LitElement {
                     @input=${(e: Event) => (p.displayName = (e.target as HTMLInputElement).value)}
                 />
             </label>
-            <p class="caption">${t("As the state's sign-in stated it. Your contacts see this name.")}</p>
+            ${p.nameStated ? html`<p class="caption">${t("As the state's sign-in stated it. Your contacts see this name.")}</p>` : nothing}
 
             <label class="tick">
                 <input

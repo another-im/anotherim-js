@@ -19,7 +19,7 @@ export type CardAction =
     | { action: 'close-poll' }
     | { action: 'poll-results' }
     | { action: 'open-chat'; jid: string; name?: string }
-    | { action: 'add-contact'; text: string }
+    | { action: 'add-contact'; text: string; name?: string }
     | { action: 'copy'; text: string }
     | { action: 'app-open' }
     | { action: 'app-describe' }
@@ -73,7 +73,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             await store.openChat(a.jid, acc);
             return;
         case 'add-contact':
-            store.ui.open('add-contact', { acc, text: a.text });
+            store.ui.open('add-contact', { acc, text: a.text, ...(a.name ? { name: a.name } : {}) });
             return;
         case 'copy':
             await store.ui.copy(a.text);

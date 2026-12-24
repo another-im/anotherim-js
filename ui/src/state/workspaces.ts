@@ -503,7 +503,8 @@ export class Workspaces extends Observable {
             loudest = Math.max(loudest, LOUDNESS[w.notify]);
         }
         if (loudest < 0 || loudest === LOUDNESS.all) return false;
-        return loudest === LOUDNESS.none || !mention;
+        // Mentions is a room's: a chat with a person has none, and is left alone (issue #302).
+        return loudest === LOUDNESS.none || (row.groupchat && !mention);
     }
 
     /** Set `w`'s own notifications ('' for the chats' own). */

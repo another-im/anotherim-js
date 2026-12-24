@@ -48,6 +48,7 @@ export class ProfileSetup extends Observable {
     #fit: FitPhoto;
     #acc = '';
     #displayName = '';
+    #nameStated = false;
     #given = '';
     #family = '';
     #photo = '';
@@ -88,6 +89,11 @@ export class ProfileSetup extends Observable {
 
     get familyName(): string {
         return this.#family;
+    }
+
+    /** Whether the sign-in gave a name (kept true once the user edits it). */
+    get nameStated(): boolean {
+        return this.#nameStated;
     }
 
     /** A data: URL of the picture that would be published, or "" for none. */
@@ -137,6 +143,7 @@ export class ProfileSetup extends Observable {
         this.#given = p.given_name ?? '';
         this.#family = p.family_name ?? '';
         this.#displayName = p.display_name || `${this.#given} ${this.#family}`.trim();
+        this.#nameStated = this.#displayName !== '';
         this.#photo = p.photo?.data ?? '';
         this.#photoType = this.#photo ? (p.photo?.type ?? '') : '';
         this.#photoOrigin = this.#photo ? 'broker' : '';
@@ -261,6 +268,7 @@ export class ProfileSetup extends Observable {
         this.#given = '';
         this.#family = '';
         this.#displayName = '';
+        this.#nameStated = false;
         this.#photo = '';
         this.#photoType = '';
         this.#photoOrigin = '';

@@ -46,7 +46,7 @@
 import { keyboardPops } from './soft-keyboard.js';
 
 /** Never made inert behind a layer: they are drawn above every layer. */
-const KEEP = 'aim-window-controls, aim-window-frame, aim-backend-notice, aim-captcha-notice, aim-connection-notice';
+const KEEP = 'aim-window-controls, aim-window-frame, aim-backend-notice:not([inrow]), aim-captcha-notice:not([inrow]), aim-connection-notice';
 
 interface Layer {
     el: HTMLElement;

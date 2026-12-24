@@ -1063,6 +1063,8 @@ describe('<aim-muc-details>', () => {
 
     it('offers a private message to anyone but oneself, and opens it as room/nick', async () => {
         const { store, el, root } = await mounted(true);
+        // The members over the room's own sheet, as a phone opens them: both go (issue #261).
+        store.ui.open('muc-details', { acc: ACC, jid: `${ROOM}?join` });
         store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
         // Bob: no moderation for us to do to him, and still a private message.
         root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
@@ -1070,7 +1072,7 @@ describe('<aim-muc-details>', () => {
         store.ui.state.menu!.items.find((i) => i.label === 'Private message')!.run();
         await flush();
         expect(store.state.openChat).toBe(`${ROOM}/Bob`);
-        expect(store.ui.state.sheets.some((s) => s.kind === 'muc-people')).toBe(false);
+        expect(store.ui.state.sheets).toEqual([]);
         // Our own row has no menu, so no private message to ourselves.
         store.ui.closeMenu();
         root.querySelector<HTMLElement>('[data-nick=ann]')!.click();

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
+import { chatLevel } from '../src/state/mute.js';
 import { Store } from '../src/state/store.js';
 import { autoId } from '../src/state/tag-filter.js';
 import { DEFAULT_ID, parseWorkspaces, tags, WORKSPACES_KEY } from '../src/state/tags.js';
@@ -162,21 +163,45 @@ describe("a workspace's notifications reach push as chat mutes", () => {
     it('Mentions on a room keeps its mentions; an unmute by the user while silenced is theirs ("user")', async () => {
         const { store } = await world();
         await tags(store).setEnabled(true);
-        const pavel = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message))!;
-        await tags(store).save({ name: 'Calm', filter: { chats: [pavel.jid], color: 'grey', notify: 'mentions' } });
+        const room = store.state.chats.find((c) => c.groupchat && c.room_state === 'joined' && chatLevel(c) === 'all')!;
+        const level = () => chatLevel(store.state.chats.find((c) => c.jid === room.jid)!);
+        await tags(store).save({ name: 'Calm', filter: { chats: [room.jid], color: 'grey', notify: 'mentions' } });
         const mutes = workspaceMutes(store);
         await vi.waitFor(() => {
             mutes.apply();
-            expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
+            expect(level()).toBe('mentions');
         });
-        // Seen in place, then lifted by the user.
+        // Seen in place, then set back to every message by the user.
         mutes.apply();
-        store.api.chatUnmute(ACC, pavel.jid);
-        await waitUntil(() => store.state.chats.find((c) => c.jid === pavel.jid)?.muted === 0);
+        store.api.chatNotifyAll(ACC, room.jid);
+        await waitUntil(() => level() === 'all');
         mutes.apply();
-        await waitUntil(() => syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)?.[pavel.jid] === 'user');
+        await waitUntil(() => syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)?.[room.jid] === 'user');
         mutes.apply();
-        expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(0);
+        expect(level()).toBe('all');
+    });
+
+    it('Mentions leaves chats with people alone: a mute it made there before is lifted by itself, the user\'s own stays (issue #302)', async () => {
+        const { store } = await world();
+        await tags(store).setEnabled(true);
+        const [pavel, nadia, reed] = store.state.chats.filter((c) => !c.groupchat && (c.last_activity > 0 || c.last_message) && !c.muted) as [ChatEntry, ChatEntry, ChatEntry];
+        const muted = (c: ChatEntry) => store.state.chats.find((x) => x.jid === c.jid)?.muted ?? 0;
+        // As the version before left them: Pavel muted by the window, Nadia by the user.
+        store.api.chatMute(ACC, pavel.jid, 'never');
+        store.api.chatMute(ACC, nadia.jid, 'never');
+        await waitUntil(() => muted(pavel) === 1 && muted(nadia) === 1);
+        syncStore(store).put(ACC, WORKSPACE_MUTES_KEY, { [pavel.jid]: 'mentions' });
+        const mute = vi.spyOn(store.api, 'chatMute');
+        await tags(store).save({ name: 'Calm', filter: { chats: [pavel.jid, nadia.jid, reed.jid], color: 'grey', notify: 'mentions' } });
+        const mutes = workspaceMutes(store);
+        await vi.waitFor(() => {
+            mutes.apply();
+            expect(muted(pavel)).toBe(0);
+        });
+        mutes.apply();
+        expect(muted(nadia)).toBe(1);
+        expect(mute).not.toHaveBeenCalled();
+        expect(syncStore(store).json(ACC, WORKSPACE_MUTES_KEY) ?? null).toBeNull();
     });
 });
 

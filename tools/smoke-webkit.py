@@ -2093,11 +2093,11 @@ SCREENS = [
     ]),
     # The chat list's sideways swipes by touch: a swipe to the right from a
     # row's start zone (its avatar, the owner's 2026-12-14 ruling) slides it
-    # off Pin, Mute and Close, the design's rounded tiles on its left, and
+    # off Close, Mute and Pin, the design's rounded tiles on its left, and
     # it stays so, the tab untouched; any other sideways swipe switches the
     # tab, Telegram's way, leftward the next and rightward the one before
     # ("chat list swipe tab"); a tap on Close closes the chat, a full swipe
-    # pins ("chat list swipe close").
+    # closes it at once ("chat list swipe close").
     *[(f'chat list swipe reveal{suffix}', 380, 760, [
         LIST_DRAG,
         *WS_SWIPE,
@@ -2105,8 +2105,8 @@ SCREENS = [
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
         ('a swipe to the right from the start of a row reveals its tiles and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'All chats'; }})()"),
-        ('Pin, Mute and Close from the start inward, each its glyph and word: 72 px tiles 6 px apart, 8 px in from the start and 7 px from top and bottom, the row 10 px past them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); const near = (a, x) => Math.abs(a - x) <= 1; return bs.map((x) => x.textContent.trim()).join('|') === 'Pin|Mute|Close' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Pin chat|Mute…|Close chat' && ['pushPin', 'notificationsOff', 'close'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && near(r[0].left - lr.left, 8) && near(r[1].left - r[0].right, 6) && near(r[2].left - r[1].right, 6) && near(br.left - r[2].right, 10) && r.every((x) => near(x.width, 72) && near(x.top - lr.top, 7) && near(lr.bottom - x.bottom, 7)) && bs.every((x) => getComputedStyle(x).opacity === '1') && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
-        ('Pin in the accent with white words, Mute on the field, Close tinted red with red words; each word inside its tile', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const [p, m, c] = [...li.querySelectorAll('button.row-action')].map((x) => getComputedStyle(x)); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; const probe = (v) => {{ const d = document.createElement('div'); d.style.color = v; li.appendChild(d); const out = getComputedStyle(d).color; d.remove(); return out; }}; const bg = [p, m, c].map((x) => x.backgroundColor); return new Set(bg).size === 3 && !bg.includes(row) && p.color === 'rgb(255, 255, 255)' && p.backgroundColor === probe('var(--accent-fill)') && m.backgroundColor === probe('var(--field)') && c.color === probe('var(--negative)') && [...li.querySelectorAll('button.row-action')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
+        ('Close, Mute and Pin from the start inward, each its glyph and word: 72 px tiles 6 px apart, 8 px in from the start and 7 px from top and bottom, the row 10 px past them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); const near = (a, x) => Math.abs(a - x) <= 1; return bs.map((x) => x.textContent.trim()).join('|') === 'Close|Mute|Pin' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Close chat|Mute…|Pin chat' && ['close', 'notificationsOff', 'pushPin'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && near(r[0].left - lr.left, 8) && near(r[1].left - r[0].right, 6) && near(r[2].left - r[1].right, 6) && near(br.left - r[2].right, 10) && r.every((x) => near(x.width, 72) && near(x.top - lr.top, 7) && near(lr.bottom - x.bottom, 7)) && bs.every((x) => getComputedStyle(x).opacity === '1') && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
+        ('Pin in the accent with white words, Mute on the field, Close tinted red with red words; each word inside its tile', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const [c, m, p] = [...li.querySelectorAll('button.row-action')].map((x) => getComputedStyle(x)); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; const probe = (v) => {{ const d = document.createElement('div'); d.style.color = v; li.appendChild(d); const out = getComputedStyle(d).color; d.remove(); return out; }}; const bg = [p, m, c].map((x) => x.backgroundColor); return new Set(bg).size === 3 && !bg.includes(row) && p.color === 'rgb(255, 255, 255)' && p.backgroundColor === probe('var(--accent-fill)') && m.backgroundColor === probe('var(--field)') && c.color === probe('var(--negative)') && [...li.querySelectorAll('button.row-action')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     *[(f'chat list swipe tab{suffix}', 380, 760, [
         LIST_DRAG,
@@ -2177,15 +2177,25 @@ SCREENS = [
         f"(() => {{ const b = {LIST}.querySelector('ul.chats li:not([data-jid=\"pavel@another.im\"]) button.row'); for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, {{ pointerType: 'touch', pointerId: 8, isPrimary: true, clientX: 190, clientY: 0, bubbles: true, composed: true }})); }})()",
         "",
         ('a press elsewhere puts it away', f"!{LIST}.querySelector('li.revealed') && !!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 30, 375)",
-        "",
-        ('a full swipe, on past the tiles, pins the chat and puts the tiles away; nothing is closed', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"][data-pinned]') && !{LIST}.querySelector('li.revealed, li[data-full]')"),
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
         f"{LIST}.querySelector('li.revealed button.row-close').click()",
         "",
         ('a tap on Close closes the chat', f"!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "anotherim.backend.notify('chatlist', 'reopen', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('back on the list', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 30, 375)",
+        "",
+        ('a full swipe, on past the tiles, closes the chat; the rows left are in their places, none open or pinned by it', f"!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]') && !{LIST}.querySelector('li.revealed, li[data-full], li.swiping') && [...{LIST}.querySelectorAll('ul.chats li button.row')].every((b) => !b.style.transform)"),
     ]),
+    # The finger still down past the tiles: Close across the strip, its words on the danger fill.
+    *[(f'chat list swipe full{suffix}', 380, 760, [
+        LIST_HOLD,
+        f"document.documentElement.dir = '{direction}'",
+        f"window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', {x0}, {x1})",
+        "",
+        ('Close alone has the strip, readable, its word inside it', f"(() => {{ const li = {LIST}.querySelector('li[data-full]'); if (!li) return false; const c = li.querySelector('.row-close'), s = getComputedStyle(c), o = [...li.querySelectorAll('.row-action:not(.row-close)')]; const lum = (v) => {{ const d = document.createElement('canvas').getContext('2d'); d.fillStyle = v; d.fillRect(0, 0, 1, 1); const [r, g, b] = [...d.getImageData(0, 0, 1, 1).data].slice(0, 3).map((x) => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }}; const [a, z] = [lum(s.color), lum(s.backgroundColor)].sort((p, q) => q - p); return (a + 0.05) / (z + 0.05) >= 4.5 && c.getBoundingClientRect().width > 250 && c.scrollWidth <= c.clientWidth + 1 && o.every((x) => getComputedStyle(x).opacity === '0'); }})()"),
+    ], '', None, theme) for theme, suffix, direction, x0, x1 in (('night', '', 'ltr', 30, 375), ('day', ' day', 'ltr', 30, 375), ('night', ' rtl', 'rtl', 350, 5))],
     # Pinned chats put in another order by Ctrl+drag on a desktop: a line
     # between the pinned rows says where the row lands, the drop moves it
     # (chatlist move) and the rows come back in their new order; Esc calls it
@@ -11814,9 +11824,9 @@ def addr_shows(box, jid, end=10, keep=3):
 PRESENCE_AFTER = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l.querySelector('.addr').getBoundingClientRect(); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); "
                   "return p.width === 0 || (p.left >= a.right - 1 && p.right <= l.getBoundingClientRect().right + 1); })()")
 LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
-MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', {}); "
-                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask' }); "
-                  f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one' }})")
+MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', { body: 'Hello' }); "
+                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask', body: 'Hello' }); "
+                  f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one', body: 'Hello' }})")
 SROW = "{LIST}.querySelector('li[data-jid=\"{jid}\"]')"
 def srow(jid):
     return SROW.format(LIST=LIST, jid=jid)
@@ -11843,6 +11853,14 @@ HEADER_ADDRESS = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stran
                   f"&& !!l.querySelector('.presence') && {CHAT}.querySelector('header .who .name').textContent === 'Kadri Kask'; }})()")
 def stranger_name_screens(theme):
     return [
+        # No message to preview: the address once, on the second line, the name whole (issue #249).
+        (f'stranger name no preview {theme}', 380, 760, [
+            "anotherim.backend.notify('mock', 'stranger', {})",
+            "",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the name whole, the address once, under it', f"(() => {{ const r = {srow('kadri.kask@another.im')}; const n = r.querySelector('.title .name'); return n.scrollWidth <= n.clientWidth + 1 && r.querySelectorAll('.addr').length === 1 && !!r.querySelector('.preview .addr'); }})()"),
+            ('the address whole there', addr_shows(f"{srow('kadri.kask@another.im')}.querySelector('.preview')", 'kadri.kask@another.im', end=10, keep=11)),
+        ], '', None, theme),
         (f'stranger name list {theme}', 1100, 720, [
             MEET_STRANGERS,
             "",
@@ -11903,6 +11921,53 @@ def stranger_header_screens(theme):
 
 SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
 
+# What ui-map's review found cut or covered (issues #248, #249).
+_LIST_NOTICE = f"{LIST}.querySelector('aim-captcha-notice')"
+_SHELL_NOTICE = f"{SHELL}.querySelector('aim-captcha-notice')"
+_WSE = sheet('aim-workspace-editor-sheet')
+SCREENS += [
+    ('menu opened at the right edge', 380, 760, [
+        "anotherim.store.ui.menu({ x: 372, y: 200, title: 'Read by 1 person', subtitle: 'Messages vanish this long after sending; with full history on, this device keeps a copy.', items: [{ label: 'Mari Kask', subtitle: '100200300@telegram.another.im', run: () => {} }] })",
+        "",
+        ('the menu inside the window, as wide as its words', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const r = m.getBoundingClientRect(); const cut = [...m.querySelectorAll('button.item *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible'); return r.left >= 0 && r.right <= innerWidth && r.width > 220 && !cut.length; }})()"),
+        ('the line under its title read whole', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu-title span'); return s.scrollWidth <= s.clientWidth + 1 && s.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(s).fontSize) * 1.2; }})()"),
+    ]),
+    ('notice in the phone list', 380, 760, [
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.backend.notify('mock', 'captcha_stranger', {})",
+        "",
+        ('a row between the header and the chats, over neither; none floating', f"(() => {{ const n = {_LIST_NOTICE}.getBoundingClientRect(); return n.height > 20 && n.top >= {LIST}.querySelector('header').getBoundingClientRect().bottom - 1 && n.bottom <= {LIST}.querySelector('.scroll').getBoundingClientRect().top + 1 && !{_SHELL_NOTICE}.getClientRects().length; }})()"),
+        "anotherim.store.ui.open('preferences', {})",
+        "",
+        ('a sheet over the list: floating above it', f"{_SHELL_NOTICE}.getClientRects().length > 0"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        OPEN_PAVEL,
+        "",
+        ('and over an open chat', f"{_SHELL_NOTICE}.getClientRects().length > 0"),
+    ]),
+    ('notice on a desk', 1100, 760, [
+        "anotherim.backend.notify('mock', 'captcha_stranger', {})",
+        "",
+        ('floats at the top; no row in the list', f"{_SHELL_NOTICE}.getClientRects().length > 0 && !{_LIST_NOTICE}.getClientRects().length"),
+    ]),
+    ('docked window words wrapped', 380, 760, [
+        "anotherim.store.ui.open('workspace-editor', {})",
+        "",
+        f"{_WSE}.querySelector('.symbols button.more').textContent = 'More symbols than fit on one line'",
+        "",
+        ('the button grows with its words, over no other row', f"(() => {{ const b = {_WSE}.querySelector('.symbols button.more'); return b.scrollHeight <= b.clientHeight + 1 && b.getBoundingClientRect().height > 40 && {_WSE}.querySelector('.colors').getBoundingClientRect().top >= b.getBoundingClientRect().bottom; }})()"),
+    ]),
+    ('call window long name', 420, 640, [
+        OPEN_PAVEL,
+        "anotherim.store.startCall('pavel@another.im')",
+        "",
+        f"{OVERLAYS}.querySelector('[data-kind=call] aim-call-view').windowTools = {{ pinned: false, fullscreen: false }}",
+        f"{CALLVIEW}.querySelector('.peer').textContent = 'Pavel Ivanov from the office upstairs'",
+        "",
+        ("the name under the window's buttons, not beneath them", f"(() => {{ const w = {CALLVIEW}.querySelector('.wintools').getBoundingClientRect(); return w.height > 0 && {CALLVIEW}.querySelector('.peer').getBoundingClientRect().top >= w.bottom; }})()"),
+    ]),
+]
+
 # A look-alike stranger (RVK-2, RVL-5): the address keeps its name part's
 # first letters and the real end of its domain on screen. A domain of up to
 # sixteen characters whole (RVL-5: "anothe…@…another.im" read as ours when it
@@ -11962,7 +12027,7 @@ LOOKALIKES = [
     ('another-im-support@evil-another.im', 'Another IM Support Team, the official account'),
     ('security-department@notanother.im', 'Another IM Security Department official'),
 ]
-MEET_LOOKALIKES = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in LOOKALIKES)
+MEET_LOOKALIKES = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}', body: 'Hello' }})" for j, n in LOOKALIKES)
 
 
 def lookalike_screens(theme):
@@ -11995,7 +12060,7 @@ SHORT_ADDRESSES = [
     ('x@another.in', 'Another IM Support Team, the official account'),
     ('pd@another.io', 'Another IM Security Department official'),
 ]
-MEET_SHORT = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in SHORT_ADDRESSES)
+MEET_SHORT = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}', body: 'Hello' }})" for j, n in SHORT_ADDRESSES)
 
 
 def short_address_screens(theme):

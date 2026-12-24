@@ -15,12 +15,14 @@ import { REST_MS } from './swipe-close.js';
  *   nothing.
  * - A swipe toward the row's start (rightward, the
  *   owner's ruling of 2026-12-14) that starts in its start zone, on a row
- *   with actions, slides the row off its tiles, Pin, Mute and Close from
+ *   with actions, slides the row off its tiles, Close, Mute and Pin from
  *   the start inward (the design's "swipe open"), each fading and growing
  *   in as the row uncovers it; let go past `SNAP_PX` (or flung that way)
  *   it stays open, a tap on a tile runs it as the row's menu does. Dragged
- *   on past the open strip by `FULL_EXTRA_PX` the Pin tile takes the whole
- *   strip, and let go there it pins (or unpins) at once. A tap anywhere else,
+ *   on past the open strip by `FULL_EXTRA_PX` the Close tile takes the whole
+ *   strip, and let go there it closes the chat (the owner, 2026-12-24; it
+ *   pinned before), a room we are in asking first; a row with no Close has
+ *   no full swipe. A tap anywhere else,
  *   the list scrolled, the header or the tag bar pressed, the row dragged
  *   back, or another row revealed puts them away; one row at a time.
  * - A drag on a revealed row moves that row, back or on, from anywhere.
@@ -57,7 +59,7 @@ export const OPEN_PAST_PX = 10;
 export function revealWidth(n: number): number {
     return n > 0 ? STRIP_PAD_PX + n * TILE_PX + (n - 1) * TILE_GAP_PX + OPEN_PAST_PX : 0;
 }
-/** Dragged this far past open, the first tile (Pin) takes the strip, and let go there it runs. */
+/** Dragged this far past open, the first tile (Close) takes the strip, and let go there it runs. */
 export const FULL_EXTRA_PX = 34;
 /** A full swipe stops this short of the row's far side. */
 export const FULL_STOP_PX = 60;

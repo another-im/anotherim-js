@@ -393,8 +393,14 @@ describe('<aim-trust-list>', () => {
         // The toggle row (settings-rows.ts), as the contact's modern-only switch is drawn.
         const box = root.querySelector<HTMLButtonElement>('.row.toggle .switch.blind-trust')!;
         expect(box.getAttribute('aria-checked')).toBe('false');
+        const row = () => root.querySelector('.row.toggle .switch.blind-trust')!.closest('.row')!.textContent;
+        expect(row()).toContain('Off: new devices may miss messages');
         box.click();
         expect(transport.calls('omemo', 'set_blind_trust').at(-1)![0]).toEqual({ acc: ACC, value: 1 });
+        // On, its line about off goes (issue #261).
+        await flush();
+        await el.updateComplete;
+        expect(row()).not.toContain('Off:');
         el.remove();
     });
 

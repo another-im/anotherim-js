@@ -251,7 +251,7 @@ mockHandler('nick.fetch', (args, ctx) => {
  * invitation link leaves, and what the gate stands in front of. The roster
  * mock's `add` asks and, two seconds later, is granted.
  */
-function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Kadri Kask'): ChatEntry {
+function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Kadri Kask', body = ''): ChatEntry {
     const had = ctx.chats.find((c) => c.jid === jid);
     if (had) return had;
     const chat: ChatEntry = {
@@ -270,6 +270,7 @@ function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Ka
         approved: false,
         groups: [],
     };
+    if (body) chat.last_message = { timestamp: chat.last_activity, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, from_jid: jid, content: { type: 'text', body } } as Message;
     ctx.chats.push(chat);
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     return chat;
@@ -278,12 +279,13 @@ function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Ka
 /**
  * For the smoke test and the console: `anotherim.backend.notify('mock',
  * 'stranger', {})`; `{ jid, name }` brings another one, e.g. a Telegram user
- * calling themselves after a contact.
+ * calling themselves after a contact, and `body` a message of theirs in the
+ * row's preview.
  */
 mockHandler('mock.stranger', (args, ctx) => {
     const jid = typeof args.jid === 'string' && args.jid ? args.jid : undefined;
     const name = typeof args.name === 'string' && args.name ? args.name : undefined;
-    addStranger(ctx, jid, name);
+    addStranger(ctx, jid, name, String(args.body ?? ''));
     return null;
 });
 

@@ -436,6 +436,23 @@ describe('the members pane, MM2', () => {
         expect(root.querySelectorAll('.occupant')).toHaveLength(3);
     });
 
+    it("titles the page by the room's own name when the list has no row for it, and draws our row with our own picture (issues #250, #261)", async () => {
+        const { transport, store, el } = await mounted(PEOPLE, { page: true });
+        expect(store.state.chats.some((c) => c.jid === ROOM)).toBe(false);
+        const face = (nick: string) => el.shadowRoot!.querySelector<HTMLElement & { jid: string }>(`[data-nick=${nick}] aim-avatar`)!.jid;
+        expect(face('ann')).toBe(ACC);
+        expect(face('reed')).toBe(`${ROOM}/reed`);
+        el.people = false;
+        transport.answer('muc', 'room_info', { fetched: true, features: [], name: 'Ducks' });
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.room-name')!.textContent).toBe('Ducks');
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { fetched: true, name: 'Geese' } });
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.room-name')!.textContent).toBe('Geese');
+    });
+
     it("keeps Hats… on an owner's room menu where the room has no hats, inactive and saying so; none for someone who is no owner or admin", async () => {
         const owner = [occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC })];
         const { transport, store, roomMenu } = await mounted(owner);

@@ -516,6 +516,26 @@ describe('the storage gate', () => {
         await backend.stop();
     });
 
+    it("a sheet over the panes makes their divider inert, which the phone's floating notices follow (issue #248)", async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await shell.updateComplete;
+        const root = shell.shadowRoot!;
+        const over = () => !!root.querySelector('.panes.in-front > aim-pane-divider[inert]');
+        await vi.waitFor(() => expect(root.querySelector('.panes.in-front')).not.toBeNull());
+        expect(over()).toBe(false);
+        store.ui.open('preferences', {});
+        await vi.waitFor(() => expect(over()).toBe(true));
+        store.ui.closeAll();
+        await vi.waitFor(() => expect(over()).toBe(false));
+        await backend.stop();
+    });
+
     it('sets a passphrase for a pending encrypt, warning there is no recovery', async () => {
         const backend = new Backend(
             new MockTransport({ autoScript: false, storageStatus: 'pending-encrypt' }),
@@ -532,6 +552,8 @@ describe('the storage gate', () => {
         const el = shell.shadowRoot!.querySelector('aim-storage-gate')!;
         await el.updateComplete;
         expect(el.shadowRoot!.textContent).toContain('no way to recover');
+        // Not started until Encrypt is pressed (issue #261).
+        expect(el.shadowRoot!.querySelector('.blurb')!.textContent).toBe('Everything on this device will be encrypted. It can take a while.');
         const go = el.shadowRoot!.querySelector<HTMLButtonElement>('.go')!;
         expect(go.disabled).toBe(true);
         const input = el.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
