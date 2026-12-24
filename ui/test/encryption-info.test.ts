@@ -236,7 +236,10 @@ describe('a device with a new key', () => {
         done();
     });
 
-    it('says so when the device has claimed yet another key since', async () => {
+    it.each([
+        [`${PEER}/11 now claims another key than the one shown`, undefined],
+        ['ключ уже другой', { code: 'OMEMO FINGERPRINT_MISMATCH' }],
+    ] as const)('says so when the device has claimed yet another key since (%s)', async (words, detail) => {
         const { transport, store, overlays, lists, done } = await opened(state({}), CHANGED);
         const toasts: string[] = [];
         store.ui.toast = (text: string) => void toasts.push(text);
@@ -244,7 +247,7 @@ describe('a device with a new key', () => {
         theirs.querySelector<HTMLButtonElement>('.device[data-device="11"] .accept-key')!.click();
         (await dialog(overlays))!.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
         await flush();
-        transport.fail('omemo', 'accept_identity', `${PEER}/11 now claims another key than the one shown`);
+        transport.fail('omemo', 'accept_identity', words, detail && { ...detail });
         await flush();
         expect(toasts).toEqual(['The device changed its key again. Check the new one.']);
         done();

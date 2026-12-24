@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
+import { rawReason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import { DIRECT, routeOf, sameRoute, type Route } from './route.js';
@@ -255,7 +256,7 @@ export class AccountSettings extends Observable {
             // libtacky's words when the server turned the current password
             // down (the change's own stream signs in with it).
             const text = errorText(err);
-            this.#setPasswordStatus(/^The current password is not correct\.?$/.test(text) ? t('The current password is not right.') : text, true);
+            this.#setPasswordStatus(/^The current password is not correct\.?$/.test(rawReason(err)) ? t('The current password is not right.') : text, true);
             return false;
         }
         this.#pwBusy = false;

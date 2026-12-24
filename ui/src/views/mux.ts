@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
-import { rawReason, reasonWords } from '../state/reason.js';
+import { errorCondition, rawReason, reason } from '../state/reason.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
@@ -942,10 +942,11 @@ export class AimMuxChannelNew extends LitElement {
                 return;
             }
             const why = rawReason(err);
-            const kind = addressRefusal(why);
-            if (clearRefusal(why)) this.error = t('This server has no unencrypted channels');
+            const kind = addressRefusal(why, errorCondition(err));
+            // A service without such channels refuses one as bad-request (libtacky's ClearRefused).
+            if (clearRefusal(why) || (!this.encrypted && errorCondition(err) === 'bad-request')) this.error = t('This server has no unencrypted channels');
             else if (kind) this.slugError = refusalText(kind);
-            else this.error = reasonWords(why);
+            else this.error = reason(err);
         } finally {
             this.saving = false;
         }

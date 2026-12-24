@@ -204,7 +204,10 @@ describe('RoomCreator', () => {
         expect(phases[0]).toBe('working');
     });
 
-    it("joins under the profile nick without the characters the server refused, and says so", async () => {
+    it.each([
+        ["Bad value of attribute 'to' in tag <presence/> qualified by namespace 'jabber:client'", undefined],
+        ['Недопустимый адрес', { condition: 'jid-malformed', type: 'modify' }],
+    ] as const)("joins under the profile nick without the characters the server refused, and says so (%s)", async (words, detail) => {
         const { transport, backend } = await fakeBackend();
         const c = new RoomCreator(backend, { omemoStepMs: 1 });
         const done = c.create({ acc: ACC, kind: 'channel', name: 'Tcl 9', local: 'tcl9' });
@@ -214,7 +217,7 @@ describe('RoomCreator', () => {
         await step(transport, 'bookmarks', 'default_nick', '🍄 ann');
         const room = `tcl9@${SERVICE}`;
         expect(transport.calls('muc', 'join').at(-1)![0]).toEqual({ acc: ACC, jid: room, nick: '🍄 ann' });
-        transport.fail('muc', 'join', "Bad value of attribute 'to' in tag <presence/> qualified by namespace 'jabber:client'");
+        transport.fail('muc', 'join', words, detail && { ...detail });
         await flush();
         expect(transport.calls('muc', 'join').at(-1)![0]).toEqual({ acc: ACC, jid: room, nick: 'ann' });
         transport.answer('muc', 'join', { jid: room, nick: 'ann' });

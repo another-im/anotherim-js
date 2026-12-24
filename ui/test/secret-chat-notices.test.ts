@@ -79,3 +79,37 @@ describe('a Telegram secret chat live notice', () => {
         expect(n.withdrawn).toEqual([keyFor(ANN, SECRET)]);
     });
 });
+
+describe("a file's kind where a notice hides what a message says", () => {
+    const kind = { file_kind: 'voice', file_duration: 12_000 };
+
+    it('is told in an ordinary chat, and in neither secret chat', async () => {
+        const { n, transport } = await wired();
+        transport.event('notify', 'Notify', { acc: ANN, jid: PEER, nick: 'Bob', body: '', unread: 1, ...kind });
+        transport.event('notify', 'Notify', { acc: ANN, jid: SECRET, nick: 'Bob', body: 'Secret message', unread: 1, ...kind });
+        transport.event('notify', 'Notify', { acc: ANN, jid: 'carol@example.org/phone', nick: 'Carol', body: 'Secret message', unread: 1, ...kind });
+        await flush();
+        const [ordinary, telegram, otr] = n.shown.map(([, a]) => a);
+        expect(ordinary!.body).toBe('Voice message, 0:12');
+        expect(telegram!.body).toBe('New message in your Telegram secret chat with Bob');
+        expect(otr!.body).toBe('Secret message');
+        for (const a of [telegram!, otr!]) expect(JSON.stringify(a)).not.toMatch(/Voice|0:12/);
+    });
+
+    it('is not told of a spoiler, nor of a message this device cannot read', async () => {
+        const { n, transport } = await wired();
+        transport.event('notify', 'Notify', { acc: ANN, jid: PEER, nick: 'Bob', body: 'Spoiler', spoiler: 1, unread: 1, ...kind });
+        transport.event('notify', 'Notify', { acc: ANN, jid: PEER, nick: 'Bob', body: '', unreadable: 'crypto', unread: 2, ...kind });
+        await flush();
+        expect(n.shown).toHaveLength(2);
+        for (const [, a] of n.shown) expect(JSON.stringify(a)).not.toMatch(/Voice|0:12/);
+    });
+
+    it('is not told while the messages are locked', async () => {
+        const { n, transport } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: PEER, kind: 'chat', id: 'm1', encrypted: false, ...kind });
+        await flush();
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['1 new message']);
+        expect(JSON.stringify(n.shown)).not.toMatch(/Voice|voice|0:12/);
+    });
+});

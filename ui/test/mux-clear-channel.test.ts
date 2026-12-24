@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { clearRefusal, modeMismatch } from '../src/protocol/mux.js';
@@ -138,6 +138,24 @@ describe('a new channel without encryption', () => {
         await waitUntil(() => s.closed() === 1);
         expect(sent[0]).toMatchObject({ requires: [MEGOLM_NS] });
         expect(sent[0]).not.toHaveProperty('encryption');
+    });
+
+    it.each([
+        ['bad-request', 'This server has no unencrypted channels', ''],
+        ['conflict', '', 'This address is taken'],
+        ['forbidden', 'Not allowed (Нельзя)', ''],
+    ])("reads a refusal by its condition, in whatever language the service words it: %s", async (condition, error, slug) => {
+        const { backend, store } = await world();
+        const s = await sheet(store);
+        await s.press(SWITCH);
+        const real = backend.request.bind(backend);
+        vi.spyOn(backend, 'request').mockImplementation(((m: string, n: string, a?: never) =>
+            n === 'create_channel' ? Promise.reject(new BackendError(m, n, 'Нельзя', '', condition, 'cancel')) : real(m, n, a)) as typeof backend.request);
+        s.create();
+        await waitUntil(() => !!s.root.querySelector('p.error, .field-error'));
+        expect(s.root.querySelector('p.error')?.textContent ?? '').toBe(error);
+        expect(s.root.querySelector('.field-error')?.textContent ?? '').toBe(slug);
+        expect(s.closed()).toBe(0);
     });
 
     it("says a service's refusal in our words, makes nothing instead and keeps the choice", async () => {

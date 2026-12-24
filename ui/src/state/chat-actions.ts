@@ -1,5 +1,5 @@
 import { refusalRequires } from '../protocol/requires.js';
-import { rawReason, reasonWords } from './reason.js';
+import { rawReason, reason } from './reason.js';
 import { needsAppText } from './requires.js';
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, isClosedChat, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
@@ -835,7 +835,7 @@ function nickNotAcceptedText(): string {
  */
 export function joinErrorText(err: unknown): string {
     const text = rawReason(err);
-    return text.split('\n')[0]!.trim() === 'nick_not_accepted' ? nickNotAcceptedText() : reasonWords(text);
+    return text.split('\n')[0]!.trim() === 'nick_not_accepted' ? nickNotAcceptedText() : reason(err);
 }
 
 /**

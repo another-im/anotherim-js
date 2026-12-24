@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { rawReason, reasonWords } from './reason.js';
+import { rawReason, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, Message } from '../protocol/model.js';
 import { writeFile } from '../protocol/transport.js';
@@ -108,11 +108,9 @@ export class Bucket {
 
 /** libtacky's refusal of an update in a chat it cannot seal it in, in the reader's words; else the backend's. */
 export function refusalText(err: unknown): string {
-    const text = rawReason(err);
-    // {WEBXDC ENCRYPTED}, by its words: the wire carries no error code.
-    if (/WEBXDC ENCRYPTED|would go in the clear/.test(text)) return t('Apps cannot run in this encrypted chat.');
-    if (/SECRET|OTR|MTPROTO/.test(text)) return t('A secret chat carries text only.');
-    return reasonWords(text);
+    if (refusedAs(err, { code: /^WEBXDC ENCRYPTED$/, text: /WEBXDC ENCRYPTED|would go in the clear/ })) return t('Apps cannot run in this encrypted chat.');
+    if (refusedAs(err, { code: /^(OTR|MTPROTO) REFUSED\b/, text: /SECRET|OTR|MTPROTO/ })) return t('A secret chat carries text only.');
+    return reason(err);
 }
 
 /** The main page's colours, for a chrome in a window of its own. */
@@ -316,7 +314,7 @@ export class WebxdcHost {
         try {
             return { app: await this.#describe(acc, chat, appId, {}, id), src: {} };
         } catch (err) {
-            if (!/NOT_DOWNLOADED|not downloaded/.test(rawReason(err))) throw err;
+            if (!refusedAs(err, { code: /^WEBXDC NOT_DOWNLOADED$/, text: /NOT_DOWNLOADED|not downloaded/ })) throw err;
         }
         const src = await this.#source(cardKey(acc, chat, appId, keyOf(m)), a);
         return { app: await this.#describe(acc, chat, appId, src, id), src };
@@ -332,7 +330,7 @@ export class WebxdcHost {
         try {
             return await ask();
         } catch (err) {
-            if (!/not loaded|NOT_LOADED/.test(rawReason(err))) throw err;
+            if (!refusedAs(err, { code: /^WEBXDC NOT_LOADED$/, text: /not loaded|NOT_LOADED/ })) throw err;
             await this.#describe(acc, chat, appId, src, id);
             return ask();
         }
@@ -868,7 +866,7 @@ export class WebxdcHost {
 
 /** libtacky's `no app`: the message is no app of its instance (another widget is, or none). */
 export function isNoApp(err: unknown): boolean {
-    return /WEBXDC NO_APP|no app/.test(rawReason(err));
+    return refusedAs(err, { code: /^WEBXDC NO_APP$/, text: /WEBXDC NO_APP|no app/ });
 }
 
 /** What a card that is no app shows: nothing of any app, not openable. */

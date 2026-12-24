@@ -93,6 +93,10 @@ describe("a room's address from its name", () => {
     it("reads a refusal's words as the address taken or not an address, whoever said them", () => {
         // The mock, libtacky's own words, the mux service's text.
         expect(addressRefusal('conflict: that address is taken')).toBe('taken');
+        // By the condition first (libtacky 1.5.0), whatever language the service speaks.
+        expect(addressRefusal('Этот адрес занят', 'conflict')).toBe('taken');
+        expect(addressRefusal('Неверный адрес', 'jid-malformed')).toBe('malformed');
+        expect(addressRefusal('Нельзя', 'forbidden')).toBe('');
         expect(addressRefusal('That address is taken or was used before')).toBe('taken');
         expect(addressRefusal('The address lovesyou is taken or was used before')).toBe('taken');
         expect(addressRefusal('jid-malformed: not a slug')).toBe('malformed');

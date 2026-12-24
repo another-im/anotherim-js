@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -17,12 +17,16 @@ import {
     cacheKey,
     cutParts,
     memoryShelfCache,
+    noRoom,
     partItems,
     pepTransfer,
     sha256Hex,
+    sharedUnsupported,
+    syncFull,
     type ShelfCache,
     type ShelfTransfer,
 } from '../src/state/synced-shelf.js';
+import { tooLarge } from '../src/state/style-picture.js';
 import { fakeTransfer } from './shelf-fakes.js';
 import { waitUntil } from './timing.js';
 
@@ -234,6 +238,20 @@ describe('the synced shelf', () => {
         await expect(s.save(ACC, gif('GIF89a full'), FIELDS)).rejects.toBeInstanceOf(ShelfFull);
         expect(await savedKeys(backend)).toEqual([]);
         await backend.stop();
+    });
+
+    it('tells its refusals by their codes and conditions (libtacky 1.5.0), whatever the words', () => {
+        const err = (code: string, condition = '') => new BackendError('shared', 'put_blob', 'не сохранено', code, condition, condition ? 'cancel' : '');
+        expect([syncFull(err('TACKY SYNC FULL')), noRoom(err('TACKY SYNC FULL'))]).toEqual([true, true]);
+        expect([syncFull(err('TACKY SHARED NODE_FULL')), noRoom(err('TACKY SHARED NODE_FULL'))]).toEqual([true, true]);
+        expect([syncFull(err('TACKY SHARED TOO_LARGE')), noRoom(err('TACKY SHARED TOO_LARGE'))]).toEqual([true, false]);
+        expect([syncFull(err('', 'resource-constraint')), noRoom(err('', 'resource-constraint'))]).toEqual([true, true]);
+        expect([syncFull(err('', 'forbidden')), noRoom(err('', 'forbidden')), sharedUnsupported(err('', 'forbidden'))]).toEqual([false, false, false]);
+        expect([sharedUnsupported(err('TACKY SHARED UNSUPPORTED')), sharedUnsupported(err('', 'feature-not-implemented'))]).toEqual([true, true]);
+        expect([tooLarge(err('TACKY SHARED TOO_LARGE')), tooLarge(err('TACKY AVATAR TOO_LARGE')), tooLarge(err('TACKY SHARED EMPTY'))]).toEqual([true, true, false]);
+        // The words alone, as before 1.5.0.
+        const old = (words: string) => new BackendError('shared', 'put_blob', words);
+        expect([syncFull(old('shared put_blob: storage full: over quota')), sharedUnsupported(old('TACKY SHARED UNSUPPORTED')), tooLarge(old('file exceeds server limit (2 > 1)'))]).toEqual([true, true, true]);
     });
 
     it("the server's late refusal of the store's publish (sync <Failed> resource-constraint) undoes the save in flight", async () => {

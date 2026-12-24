@@ -35,6 +35,17 @@
     <string name="notice_you">Sina</string>
     <string name="notice_new_message">Uus sõnum</string>
     <string name="notice_unreadable">Krüpteeritud sõnum, mida selles seadmes ei saa lugeda</string>
+    <string name="notice_picture">Pilt</string>
+    <string name="notice_video">Video</string>
+    <string name="notice_video_message">Videosõnum</string>
+    <string name="notice_voice_message">Häälsõnum</string>
+    <string name="notice_audio">Heli</string>
+    <string name="notice_file">Fail</string>
+    <string name="notice_sticker">Kleeps</string>
+    <plurals name="notice_attachments">
+        <item quantity="one">%d manus</item>
+        <item quantity="other">%d manust</item>
+    </plurals>
     <string name="notice_mentioned">Mainis sind</string>
     <string name="notice_mentioned_count">Mainis sind · %1$s</string>
     <string name="notice_messages_from">%2$s: %1$s</string>

@@ -368,6 +368,19 @@ describe('<aim-room-sheet> Join', () => {
         el.remove();
     });
 
+    it('says the characters of a nick a server refused, by the condition', async () => {
+        const { transport, store, el, type, submit, settle } = await mounted();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await settle();
+        await type('#join-room-nick', 'ann 🦆');
+        await type('#join-room-jid', 'xmpp:club@conference.example.org?join;password=old');
+        await submit();
+        transport.fail('muc', 'join_by_link', 'Неверный адрес', { condition: 'jid-malformed', type: 'modify' });
+        await settle();
+        expect(store.ui.state.toast).toContain('🦆');
+        el.remove();
+    });
+
     it('says an expired invite link and keeps no bookmark', async () => {
         const { transport, store, el, type, submit, settle } = await mounted();
         await type('#join-room-jid', 'xmpp:club@conference.example.org?join;password=old');

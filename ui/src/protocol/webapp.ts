@@ -197,10 +197,33 @@ export function utf8Bytes(s: string): number {
 export const MAX_WEB_DATA = 4096;
 
 /** libtacky's refusal words, as the reader sees them; '' when the words are none of these. */
-export function webAppError(text: string): 'gone' | 'unsupported' | 'refused' | 'timeout' | 'other' {
+export function webAppError(text: string, condition = ''): 'gone' | 'unsupported' | 'refused' | 'timeout' | 'other' {
+    // libtacky refuses anyone but a bot of a registered gateway that speaks mtproto/1, after the gateway's own answer, whose condition is not the app's.
+    if (text.includes('not a web app gateway')) return 'unsupported';
+    // The condition the contact refused with, where the error named it (1.5.0): libtacky words each of them so (mtprotoapps.tcl).
+    switch (condition) {
+        case '':
+            break;
+        case 'gone':
+        case 'item-not-found':
+            return 'gone';
+        case 'not-acceptable':
+        case 'bad-request':
+        case 'feature-not-implemented':
+        case 'service-unavailable':
+            return 'unsupported';
+        case 'forbidden':
+        case 'not-authorized':
+        case 'registration-required':
+        case 'not-allowed':
+            return 'refused';
+        case 'remote-server-timeout':
+            return 'timeout';
+        default:
+            return 'other';
+    }
     if (/\bgone\b/.test(text)) return 'gone';
-    // libtacky refuses anyone but a bot of a registered gateway that speaks mtproto/1: `not a web app gateway: …`.
-    if (/\bunsupported\b|not acceptable|not a web app gateway/.test(text)) return 'unsupported';
+    if (/\bunsupported\b|not acceptable/.test(text)) return 'unsupported';
     if (/\brefused\b/.test(text)) return 'refused';
     if (/timed out/.test(text)) return 'timeout';
     return 'other';

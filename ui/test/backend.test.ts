@@ -160,6 +160,21 @@ describe('Backend', () => {
         await expect(promise).rejects.toThrow('muc.join: not implemented');
     });
 
+    it("gives the refusal a stanza error's condition and type (libtacky 1.5.0)", async () => {
+        const { transport, backend } = await started();
+        const promise = backend.request('muc', 'invite', {});
+        transport.deliver(['error', transport.token(), 'Здесь нельзя', { condition: 'forbidden', type: 'auth' }]);
+        await expect(promise).rejects.toMatchObject({ code: '', condition: 'forbidden', type: 'auth' });
+    });
+
+    it('takes a client built without the module for no closed tier: no opening would bring it', async () => {
+        const { transport, backend } = await started();
+        const promise = backend.request('ox', 'status', { acc: 'a@x' });
+        transport.deliver(['error', transport.token(), "ox status: this account's client is built without the ox module", { code: 'TACKY TIER full ox' }]);
+        await expect(promise).rejects.toMatchObject({ code: 'TACKY TIER full ox' });
+        expect(backend.mainTier).toBe('open');
+    });
+
     it("gives the refusal libtacky's own code", async () => {
         const { transport, backend } = await started();
         const promise = backend.request('ox', 'restore', {});
@@ -471,13 +486,16 @@ describe('Backend and the main tier', () => {
     // Retry, "No messages here yet." over a chat with messages. A request
     // libtacky refused for want of its main tier is not an error to show:
     // it waits for the tier and goes again once it is open.
-    it('says a request libtacky refused as closed again once the tier opens, and tells who listens', async () => {
+    it.each([
+        ['by its words', "message history: the main tier is closed (storage `call`): this account's client has no message module until it opens", undefined],
+        ['by its code', 'основной уровень закрыт', { code: 'TACKY TIER call message' }],
+    ] as const)('says a request libtacky refused as closed again once the tier opens, and tells who listens (%s)', async (_how, words, detail) => {
         const { transport, backend } = await started();
         let told = 0;
         backend.onTierRefused(() => told++);
         const history = backend.request('message', 'history', { ...ACC, jid: 'a@x' });
         expect(sentWords(transport)).toEqual(['message history']);
-        transport.deliver(['error', transport.token(0), "message history: the main tier is closed (storage `call`): this account's client has no message module until it opens"]);
+        transport.deliver(detail ? ['error', transport.token(0), words, { ...detail }] : ['error', transport.token(0), words]);
         await Promise.resolve();
         expect(told).toBe(1);
         expect(backend.mainTier).toBe('unsure');

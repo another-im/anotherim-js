@@ -1,5 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
-import { rawReason } from './reason.js';
+import { rawReason, refusedAs } from './reason.js';
 import type { WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { heldOf, type HeldFile } from './held-file.js';
@@ -178,8 +178,7 @@ const HASH_MAX = 64 * 1024 * 1024;
 
 /** A refusal of `upload_file` for the chat's route, or a backend that has none. */
 function refusedRoute(err: unknown): boolean {
-    const text = rawReason(err);
-    return /UPLOAD_FILE ROUTE|upload_file: the file goes as|unknown method|no such method|not a method/i.test(text);
+    return refusedAs(err, { code: /^MESSAGE UPLOAD_FILE ROUTE$/, text: /UPLOAD_FILE ROUTE|upload_file: the file goes as|unknown method|no such method|not a method/i });
 }
 
 function cancelled(err: unknown): boolean {
@@ -333,7 +332,7 @@ export class Staging {
             if (e.dropped || cancelled(err)) return null;
             // UPLOAD_CLEAR: libtacky's own refusal of an early upload whose chat turned to the clear
             // between our question and its upload (issue #259).
-            if (refusedRoute(err) || err instanceof ClearBeforeSend || /UPLOAD_CLEAR/.test(rawReason(err))) {
+            if (refusedRoute(err) || err instanceof ClearBeforeSend || refusedAs(err, { code: /^TACKY MESSAGE UPLOAD_CLEAR$/, text: /UPLOAD_CLEAR/ })) {
                 e.off = true;
                 this.#forgetView(e);
                 this.#cleanup(e);

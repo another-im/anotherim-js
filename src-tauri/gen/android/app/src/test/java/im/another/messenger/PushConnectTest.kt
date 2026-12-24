@@ -262,6 +262,39 @@ class PushConnectTest {
     assertEquals("Encrypted message you can't read on this device", PushConnect.notice(sealed, chats, emptyMap(), t0)!!.body)
   }
 
+  @Test fun aFileIsNamedByTheEventItselfWithItsLength() {
+    // libtacky 1.5.0's file_kind and file_duration (ms): no row was seen, or the row's word is the more exact one
+    fun said(kind: String, ms: Long = 0, body: String = "", word: String? = null): String {
+      val o = JSONObject().put("acc", "a").put("jid", "bob@example.org").put("nick", "bob").put("body", body)
+      if (kind.isNotEmpty()) o.put("file_kind", kind)
+      if (ms > 0) o.put("file_duration", ms)
+      return PushConnect.notice(o, chats, emptyMap(), t0, word)!!.text
+    }
+    assertEquals("Voice message, 0:12", said("voice", 12_000))
+    assertEquals("Video, 1:02:05", said("video", 3_725_400))
+    assertEquals("Voice message", said("voice"))
+    assertEquals("Picture", said("picture"))
+    assertEquals("Audio", said("audio", 12_000))
+    assertEquals("File", said("file"))
+    assertEquals("Video message, 0:07", said("video", 7_000, word = "Video message"))
+    assertEquals("plan.pdf", said("file", word = "plan.pdf"))
+    assertEquals("2 attachments", said("video", 7_000, word = "2 attachments"))
+    // a caption is said in its place; a kind not known, and none, are a message as before
+    assertEquals("look", said("voice", 12_000, body = "look"))
+    assertEquals("New message", said("hologram"))
+    assertEquals("New message", said(""))
+  }
+
+  @Test fun aNoticeThatHidesItsWordsHidesTheFilesKindToo() {
+    val list = PushConnect.chats(JSONArray("""[{"jid":"bob@x/phone","kind":"secret"},{"jid":"1+e2e-2@tg.x","name":"Bob","kind":"mtproto","peer":"1@tg.x"}]"""))
+    for (jid in listOf("bob@x/phone", "1+e2e-2@tg.x", "carol@x/phone")) {
+      val n = PushConnect.notice(notify("""{"acc":"a","jid":"$jid","nick":"bob","body":"","file_kind":"voice","file_duration":12000}"""), list, emptyMap(), t0, "Voice message")!!
+      assertFalse(jid, listOf(n.title, n.body, n.text).any { it.contains("Voice") || it.contains("0:12") })
+    }
+    val dark = PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","nick":"bob","body":"","unreadable":"crypto","file_kind":"voice","file_duration":12000}"""), chats, emptyMap(), t0)!!
+    assertEquals("Encrypted message you can't read on this device", dark.body)
+  }
+
   @Test fun ourMuteListKeepsANoticeQuietAsThePageDoes() {
     val rules = PushMutes.parse(
       """[{"jid":"team@rooms.example.org","until":"","mentions":true},

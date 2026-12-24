@@ -5,7 +5,7 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
-import { rawReason } from '../state/reason.js';
+import { refusedAs } from '../state/reason.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatOf, confirmSharedUnpin, mayUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, unpinEntry, unpinLabel, type PinEntry } from './pin-entries.js';
 import { t } from '../i18n/index.js';
@@ -323,8 +323,7 @@ export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Messag
             icon: 'pushPin',
             run: () =>
                 void sp.pin(acc, chat.jid, k).catch((err: unknown) =>
-                    // {CHATS ENCRYPT}, by its words: the wire carries no error code.
-                    /not sent without encryption/.test(rawReason(err)) ? store.ui.toast(t('Not pinned: it could not be encrypted.')) : fail(),
+                    refusedAs(err, { code: /^CHATS ENCRYPT$/, text: /not sent without encryption/ }) ? store.ui.toast(t('Not pinned: it could not be encrypted.')) : fail(),
                 ),
         },
     ];
