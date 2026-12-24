@@ -2271,8 +2271,8 @@ export class AimMessageRow extends LitElement {
     /** The finger let go: the row eases back, and the transform goes once it is home. */
     @property({ type: Boolean, reflect: true }) settling = false;
 
-    /** Ours, not yet with the server, and the account not connected: it goes when the network is back. */
-    @property({ type: Boolean }) queued = false;
+    /** Ours, not yet with the server: what it waits for, in words (the network, its room: state/room-away.ts); '' while it is on its way. */
+    @property() queued = '';
 
     #settle: ReturnType<typeof setTimeout> | undefined;
 
@@ -5290,7 +5290,7 @@ export class AimMessageRow extends LitElement {
             return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if (server === 'pending' && this.queued) {
-            const words = t('Waiting for network');
+            const words = this.queued;
             return html`<span class="queued" role="img" aria-label=${words} title=${words}>${icon('schedule', 12)}</span>`;
         }
         if (server !== '') {

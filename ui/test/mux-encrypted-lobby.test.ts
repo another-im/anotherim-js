@@ -118,10 +118,20 @@ describe("the encryption of a room's own chat", () => {
         expect(isClearRoom(store, ACC, lobby())).toBe(false);
     });
 
-    for (const [says, line] of [
-        ['unknown', 'Waiting for the room to answer…'],
-        ['unsupported', "This room's encryption needs a newer app."],
-    ] as const) {
+    it('unknown: one line says so and what is written waits for the answer, no padlock meanwhile', async () => {
+        const w = await world('unknown');
+        const v = await view(w.store, w.lobby().jid);
+        const line = () => v.el.shadowRoot!.querySelector('.plain-notice')?.textContent!.trim() ?? '';
+        await waitUntil(() => line() === 'Waiting for the room to answer…');
+        expect(v.gate()).toBe('');
+        expect((v.composer() as unknown as { disabled: boolean }).disabled).toBe(false);
+        expect(v.lock()).toBeNull();
+        await w.says('omemo');
+        await waitUntil(() => line() === '');
+        expect(v.composer()).not.toBeNull();
+    });
+
+    for (const [says, line] of [['unsupported', "This room's encryption needs a newer app."]] as const) {
         it(`${says}: no field to write in and no padlock, one line instead; the draft is back once the room says what it is`, async () => {
             const w = await world(says);
             const v = await view(w.store, w.lobby().jid);

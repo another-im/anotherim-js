@@ -6,6 +6,7 @@ import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { clearFiles } from '../state/clear-files.js';
 import { onlyPlain } from './chat-actions.js';
+import { waitingWords } from '../state/room-away.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
 import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
@@ -190,7 +191,7 @@ export function messageRow(
         .marks=${!!f.marks.key && f.marks.key === mk ? f.marks.ranges : NO_MARKS}
         .pressed=${o.pressed ?? ''}
         ?liveResponses=${o.liveResponses ?? false}
-        ?queued=${!!store && m.is_outgoing && m.server_status === 'pending' && store.state.connState[acc] !== 'connected'}
+        .queued=${store && m.is_outgoing && m.server_status === 'pending' ? waitingWords(store, acc, jid) : ''}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
         .pendingAction=${store && !m.is_outgoing && m.actions?.length ? quickPending(store).pending(acc, jid, mk) : ''}
     ></aim-message-row>`;
