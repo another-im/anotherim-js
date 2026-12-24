@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /*
- * The gms build's FCM half (src/gms): whether Play services are there, the
+ * Google push's half (Fcm.kt, FcmService.kt): whether Play services are there, the
  * token asked of Firebase and handed to PushServiceImpl, and FcmService's
  * data messages ending as a UnifiedPush push does. Robolectric has no Play
  * services, which is the "not available" side; Firebase is initialised with

@@ -279,7 +279,7 @@ class ConnectedService : Service() {
 
     /** The build without Google (the `free` flavor), where staying connected is the way without a push app; a test sets it. */
     @Volatile
-    var free: Boolean = BuildConfig.FLAVOR_push == "free"
+    var free: Boolean = false
 
     /** The reader's answer to staying connected (Background.KEY_STAY): `yes`, `no`, '' never asked. */
     fun stay(context: Context): String = Background.stayWord(prefs(context).getString(Background.KEY_STAY, null))

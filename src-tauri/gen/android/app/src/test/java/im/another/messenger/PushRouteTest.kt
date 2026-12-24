@@ -123,12 +123,6 @@ class PushRouteTest {
     assertFalse(body.has("enc"))
   }
 
-  @Test fun fcmIsThereOnlyInTheGmsBuild() {
-    // Fcm.available asks Play services in the gms build, which a JVM has
-    // not; the free build has no Google code to ask.
-    if (BuildConfig.FLAVOR_push == "free") assertFalse(Fcm.available(FakeContext()))
-  }
-
   // Forge #267: the gms build, its push app uninstalled, stayed with no background delivery until the reader acted.
   @Test fun thePushAppGoneFallsBackToGooglesPushOnlyWhereNothingElseIsLeftAndTheReaderNeverChoseOtherwise() {
     val none = PushRegistration.Pick.None

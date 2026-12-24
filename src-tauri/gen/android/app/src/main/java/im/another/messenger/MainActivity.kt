@@ -949,7 +949,7 @@ class MainActivity : TauriActivity() {
 
     /** Which build this is, `free` or `gms` (app/build.gradle.kts), for the settings' version line. */
     @JavascriptInterface
-    fun buildKind(): String = BuildConfig.FLAVOR_push
+    fun buildKind(): String = "gms"
 
     /**
      * The system's clock, `h23` or `h12` (Settings' "Use 24-hour format",

@@ -49,7 +49,7 @@ DELEGATE      := $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),,$(filter-out $(HOST_GOAL
 
 # The android image with the release keystore, when one is named, mounted
 # read-only at /keystore, as the workspace's docker/android.sh mounts it for
-# the Qt apk; the variable is renamed to it. The gms apk's Firebase client
+# the Qt apk; the variable is renamed to it. The Firebase client
 # file (ANOTHER_IM_GOOGLE_SERVICES) the same way, at /google-services.json.
 ANDROID_RUN = if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
 	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \
@@ -561,8 +561,8 @@ coverage-shell:
 	    $(foreach m,$(SHELL_TEST_MODULES),$(if $(filter $(firstword $(SHELL_TEST_MODULES)),$(m)),,-object) $(COV_DIR)/shell/$(m)-test) \
 	    --ignore-filename-regex='/rustc/|/\.cargo/|/rustlib/' | tee $(COV_DIR)/shell/report.txt
 
-## coverage-android: the Kotlin's JVM tests (plain JUnit and Robolectric) under JaCoCo, both push
-##   flavors, in the android image: $(COV_DIR)/android/report.txt. Needs what `make apk` left in
+## coverage-android: the Kotlin's JVM tests (plain JUnit and Robolectric) under JaCoCo,
+##   in the android image: $(COV_DIR)/android/report.txt. Needs what `make apk` left in
 ##   gen/android (Tauri's generated activity, tauri.build.gradle.kts, libs/webrtc.jar)
 ANDROID_PROJECT := $(TAURI)/gen/android
 ANDROID_APP     := $(ANDROID_PROJECT)/app
@@ -570,13 +570,10 @@ coverage-android:
 	@for f in $(ANDROID_APP)/tauri.build.gradle.kts $(ANDROID_PROJECT)/tauri.settings.gradle $(ANDROID_APP)/libs/webrtc.jar \
 	    $(ANDROID_APP)/src/main/java/im/another/messenger/generated/WryActivity.kt; do \
 	    test -e $$f || { echo "coverage-android: $$f is missing; it is what \`make apk\` generates and stages" >&2; exit 1; }; done
-	cd $(ANDROID_PROJECT) && ./gradlew --no-daemon -q \
-	    :app:createUniversalFreeDebugUnitTestCoverageReport :app:createUniversalGmsDebugUnitTestCoverageReport
-	rm -rf $(COV_DIR)/android && mkdir -p $(COV_DIR)/android
-	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalFree/debug $(COV_DIR)/android/free
-	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalGms/debug $(COV_DIR)/android/gms
-	$(PYTHON) tools/jacoco-summary.py $(COV_DIR)/android/free/report.xml:$(ANDROID_APP)/src/main:$(ANDROID_APP)/src/free \
-	    $(COV_DIR)/android/gms/report.xml:$(ANDROID_APP)/src/gms | tee $(COV_DIR)/android/report.txt
+	cd $(ANDROID_PROJECT) && ./gradlew --no-daemon -q :app:createUniversalDebugUnitTestCoverageReport
+	rm -rf $(COV_DIR)/android && mkdir -p $(COV_DIR)
+	cp -r $(ANDROID_APP)/build/reports/coverage/test/universal/debug $(COV_DIR)/android
+	$(PYTHON) tools/jacoco-summary.py $(COV_DIR)/android/report.xml:$(ANDROID_APP)/src/main | tee $(COV_DIR)/android/report.txt
 
 ## coverage-shell-all: every module of src-tauri/src, the libtacky binding
 ##   and the Tauri glue too, its library tests against a fake backend
@@ -1069,18 +1066,16 @@ webrtc-android: tacky-checkout
 
 ## apk: the Tauri shell as dist/another-im-tauri-<version>[-unsigned].apk over
 ##   this clone's Android backend (in the android image: docker/apk.sh), the
-##   free build: UnifiedPush, no Google code. Signed
+##   one build. ANOTHER_IM_GOOGLE_SERVICES, the Firebase project's
+##   google-services.json, puts Google push in it (a release needs it). Signed
 ##   when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS / _KEYSTORE_PASS are set
 ##   (anotherim-desktop's release.env has them), unsigned otherwise;
 ##   ANOTHER_IM_ANDROID_DEBUG=1 is gradle's debug apk (its debug key) instead
 apk: check-pins libtacky-android webrtc-android
-	ANOTHER_IM_ANDROID_PUSH=free TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
+	TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
-## apk-gms: the same as dist/another-im-tauri-<version>-gms[-unsigned].apk,
-##   the gms build: FCM where no UnifiedPush distributor is installed; needs
-##   ANOTHER_IM_GOOGLE_SERVICES, the Firebase project's google-services.json
-apk-gms: check-pins libtacky-android webrtc-android
-	ANOTHER_IM_ANDROID_PUSH=gms TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
+## apk-gms: apk, its name before 0.11 (gone in 0.12)
+apk-gms: apk
 
 # ANDROID_RUN, the android image with the keystore: "Where make runs" above.
 
@@ -1089,17 +1084,16 @@ apk-gms: check-pins libtacky-android webrtc-android
 docker-android: check-pins
 	@$(ANDROID_RUN) docker/in-image-android.sh
 
-## bundle-android: the same, from outside: `make apk` in the android image
+## bundle-android: the same, from outside: `make apk` in the android image,
+##   with the file ANOTHER_IM_GOOGLE_SERVICES names mounted there
 bundle-android: check-pins
 	@$(ANDROID_RUN) make apk
 
-## bundle-android-gms: `make apk-gms` in the android image, with the file
-##   ANOTHER_IM_GOOGLE_SERVICES names mounted there
-bundle-android-gms: check-pins
-	@$(ANDROID_RUN) make apk-gms
+## bundle-android-gms: bundle-android, its name before 0.11 (gone in 0.12)
+bundle-android-gms: bundle-android
 
 ## test-android-device: the device lane (docker/android-emulator.sh,
-##   docs/android.md): the free debug apk on a headless
+##   docs/android.md): the debug apk on a headless
 ##   Android 15 emulator in the emulator image (KVM; skipped where the host
 ##   has no /dev/kvm) -- cold start and the page's bridge, Reply from the
 ##   shade, a push through a fake distributor under deep Doze, "Stay

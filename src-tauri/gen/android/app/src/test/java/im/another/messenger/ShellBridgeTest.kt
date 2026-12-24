@@ -131,9 +131,6 @@ class ShellBridgeTest {
   // -- push -----------------------------------------------------------------------
 
   @Test fun pushWithNoDistributorSaysSoAndTheKeysMapAndMutesReachTheirPlaces() {
-    // `free` or `gms`: the flavor these tests were built in.
-    assertEquals(BuildConfig.FLAVOR_push, bridge.buildKind())
-    assertTrue(bridge.buildKind() in setOf("free", "gms"))
     val status = JSONObject(bridge.pushStatus())
     assertFalse(status.getBoolean("available"))
     assertEquals("ENVELOPE", status.getString("envelope_key"))
