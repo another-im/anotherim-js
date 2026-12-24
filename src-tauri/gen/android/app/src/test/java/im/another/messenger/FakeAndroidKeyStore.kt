@@ -217,12 +217,16 @@ object FakeAndroidKeyStore {
     }
     override fun engineUpdate(input: Byte) = inner.update(input)
     override fun engineUpdate(input: ByteArray, offset: Int, len: Int) = inner.update(input, offset, len)
-    override fun engineDoFinal(): ByteArray = inner.doFinal()
+    override fun engineDoFinal(): ByteArray {
+      finals++
+      return inner.doFinal()
+    }
     override fun engineReset() = inner.reset()
   }
 
-  /** How many HMACs the store was asked for. */
+  /** How many times an HMAC key was taken into use ([macs]) and how many HMACs were made ([finals]). */
   @Volatile var macs = 0
+  @Volatile var finals = 0
 
   /** AES-GCM by the JDK's own, over an [Entry]'s bytes; an invalidated entry refuses as the Keystore does. */
   class Gcm : CipherSpi() {

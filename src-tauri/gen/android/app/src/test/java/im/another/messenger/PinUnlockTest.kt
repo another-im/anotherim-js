@@ -33,16 +33,33 @@ class SoftPinHardware : PinUnlock.Hardware {
     keys[alias] = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
   }
 
-  override fun mac(alias: String, data: ByteArray): ByteArray {
-    calls++
-    if (die) throw Killed()
-    passing?.let {
-      passing = null
-      throw it
+  /** Loads of a key ([open]) and operations under one ([calls]). */
+  var opens = 0
+  /** Each operation moves this clock on by [costNanos] (PinUnlock.nanos in the tests of the measure). */
+  var clock = 0L
+  var costNanos = 0L
+  /** Fails the operation with this number (counted from 1 over the object's life), once. */
+  var failAt = 0
+
+  override fun open(alias: String): (ByteArray) -> ByteArray {
+    opens++
+    if (gone || keys[alias] == null) throw PresenceUnlock.KeyGone("no Keystore key for the PIN")
+    return { data ->
+      calls++
+      clock += costNanos
+      if (die) throw Killed()
+      if (failAt == calls) {
+        failAt = 0
+        throw IllegalStateException("busy")
+      }
+      passing?.let {
+        passing = null
+        throw it
+      }
+      val k = keys[alias]
+      if (gone || k == null) throw PresenceUnlock.KeyGone("no Keystore key for the PIN")
+      Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(k, "HmacSHA256")) }.doFinal(data)
     }
-    val k = keys[alias]
-    if (gone || k == null) throw PresenceUnlock.KeyGone("no Keystore key for the PIN")
-    return Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(k, "HmacSHA256")) }.doFinal(data)
   }
 
   override fun forget(alias: String) {
@@ -76,12 +93,15 @@ class PinUnlockTest {
     PinUnlock.hardware = hw
     PinUnlock.now = now
     PinUnlock.iterations = 50
+    // A fake Keystore answers in no time: the fewest rounds, not 65 535 of them a try.
+    PinUnlock.targetMs = 0
   }
 
   @After fun back() {
     PinUnlock.hardware = hwBefore
     PinUnlock.now = nowBefore
     PinUnlock.iterations = itBefore
+    PinUnlock.targetMs = 1_000
     ctx.dir.listFiles()?.forEach { it.delete() }
   }
 
@@ -139,7 +159,7 @@ class PinUnlockTest {
     assertEquals("", PinUnlock.set(ctx, "123456", k2))
     val blob = File(ctx.dir, PinUnlock.FILE).readBytes()
     val rounds = ((blob[1].toInt() and 0xff) shl 8) or (blob[2].toInt() and 0xff)
-    assertTrue("rounds $rounds", rounds in 4..1024)
+    assertTrue("rounds $rounds", rounds in 4..65_535)
     hw.calls = 0
     open("654321")
     assertEquals(rounds, hw.calls)
@@ -148,6 +168,73 @@ class PinUnlockTest {
     File(ctx.dir, PinUnlock.FILE).writeBytes(blob)
     PinUnlock.proved(ctx)
     assertEquals(PinUnlock.WRONG, open("123456").first)
+  }
+
+  @Test fun theRoundsAreChosenByTheFastestOperationOnALoadedKey() {
+    val nanosBefore = PinUnlock.nanos
+    PinUnlock.nanos = { hw.clock }
+    PinUnlock.targetMs = 1_000
+    try {
+      // 0.1, 1, 10 and 100 ms an operation: about one second of them each time
+      for ((cost, rounds) in listOf(100_000L to 10_000, 1_000_000L to 1_000, 10_000_000L to 100, 100_000_000L to 10)) {
+        hw.costNanos = cost
+        assertEquals("", PinUnlock.set(ctx, "123456", k2))
+        val blob = File(ctx.dir, PinUnlock.FILE).readBytes()
+        assertEquals("at ${cost / 1000} us", rounds, ((blob[1].toInt() and 0xff) shl 8) or (blob[2].toInt() and 0xff))
+        // a try loads the key once and pays exactly the rounds
+        hw.opens = 0
+        hw.calls = 0
+        open("000000")
+        assertEquals(1, hw.opens)
+        assertEquals(rounds, hw.calls)
+        PinUnlock.proved(ctx)
+      }
+      // the ends: never fewer than 4 rounds, never more than the header's 16 bits
+      assertEquals(4, PinUnlock.roundsFor(10_000_000_000))
+      assertEquals(65_535, PinUnlock.roundsFor(1))
+      // one slow sample among fast ones does not lower the count: the fastest decides
+      assertEquals(1_000, PinUnlock.roundsFor(minOf(1_000_000L, 40_000_000L)))
+    } finally {
+      PinUnlock.nanos = nanosBefore
+    }
+  }
+
+  @Test fun aTryStaysCountedOnceItWasAnsweredAndIsGivenBackOnlyWhenTheKeystoreFailedBeforeAnyAnswer() {
+    assertEquals("", PinUnlock.set(ctx, "123456", k2))
+    val blob = File(ctx.dir, PinUnlock.FILE).readBytes()
+    val rounds = ((blob[1].toInt() and 0xff) shl 8) or (blob[2].toInt() and 0xff)
+    // the Keystore fails at the first, a middle and the very last round: no tag was checked, nothing learned, nothing counted
+    for (at in listOf(1, rounds / 2, rounds)) {
+      hw.calls = 0
+      hw.failAt = at
+      assertEquals("failing at round $at", UnlockFailure.KEYSTORE, open("000000").first)
+      assertEquals(0, PinUnlock.fails(ctx))
+    }
+    // every round answered: the tag is the answer, and it is counted whatever comes after
+    hw.calls = 0
+    assertEquals(PinUnlock.WRONG, open("000000").first)
+    assertEquals(1, PinUnlock.fails(ctx))
+    // ... a key revoked or a Keystore failing right after the answer changes nothing of the count
+    hw.gone = true
+    assertEquals(PinUnlock.GONE, open("111111").first)
+    hw.gone = false
+    hw.passing = IllegalStateException("busy")
+    assertEquals(UnlockFailure.KEYSTORE, open("111111").first)
+    assertEquals(1, PinUnlock.fails(ctx))
+    // ... and a kill in the middle of a try is a try
+    hw.die = true
+    assertTrue(runCatching { open("222222") }.isFailure)
+    hw.die = false
+    assertEquals(2, PinUnlock.fails(ctx))
+    // the count that cannot be written stops the try before the Keystore is asked
+    val tries = File(ctx.dir, PinUnlock.TRIES + ".new")
+    tries.delete()
+    tries.mkdir()
+    hw.calls = 0
+    assertEquals(UnlockFailure.KEYSTORE, open("123456").first)
+    assertEquals(0, hw.calls)
+    tries.delete()
+    assertArrayEquals(k2, open("123456").second)
   }
 
   @Test fun fourWrongEntriesAreFreeThenTheWaitsGrowToAnHourAndNothingIsDestroyed() {

@@ -38,8 +38,12 @@ import javax.crypto.spec.SecretKeySpec
  * A wrong PIN is a GCM tag that does not match; no hash of the PIN is
  * kept. The files alone give nothing to guess against, because Kp (256
  * bits, StrongBox where the phone has one, else the TEE) is not in them.
- * On the phone every guess pays [rounds] Keystore calls, measured at
- * creation to take about [targetMs]: the one cost root cannot remove.
+ * On the phone every guess pays [rounds] Keystore operations. The count
+ * is chosen at creation from the FASTEST of several single operations on
+ * an already loaded key ([measure]): what even an attacker running as the
+ * app must pay per round, not what a busy phone happened to take. Root
+ * cannot remove that cost; it may run guesses side by side where the
+ * secure hardware serves several operations at once (docs/android-pin.md).
  * Kp asks for no fingerprint and is not bound to the screen lock, so
  * removing the lock or a stuck biometric service does not cost the PIN.
  *
@@ -54,7 +58,9 @@ import javax.crypto.spec.SecretKeySpec
  * that opens.
  *
  * Plain JVM apart from [KeystoreHardware] and [SystemClockNow]; src/test
- * swaps both. The PIN and every derived secret are zeroed after use.
+ * swaps both. Every key derived here and K2 are zeroed after use. The PIN
+ * itself is not: it arrives as a String from the page's bridge, which the
+ * JVM keeps until it collects it; only the char copy made here is wiped.
  */
 object PinUnlock {
   const val TAG = "anotherim-pinunlock"
@@ -74,7 +80,8 @@ object PinUnlock {
   private const val IV_BYTES = 12
   private const val HEADER = 1 + 2 + 4 + SALT_BYTES
   private const val MIN_ROUNDS = 4
-  private const val MAX_ROUNDS = 1024
+  /** The header keeps the count in 16 bits. */
+  private const val MAX_ROUNDS = 65_535
 
   /** The words the page reads. */
   const val WRONG = "pin:wrong"
@@ -91,8 +98,13 @@ object PinUnlock {
     /** A new key under `alias`, any old one dropped first. */
     fun make(context: Context, alias: String)
 
-    /** HMAC under `alias`; [PresenceUnlock.KeyGone] when the key is gone for good. */
-    fun mac(alias: String, data: ByteArray): ByteArray
+    /**
+     * The key `alias`, loaded once, as a function that HMACs under it: the
+     * cheapest way anyone on this phone can use it, so what is timed and
+     * what a try pays are the same thing. [PresenceUnlock.KeyGone], at the
+     * load or at a use, when the key is gone for good.
+     */
+    fun open(alias: String): (ByteArray) -> ByteArray
 
     fun forget(alias: String)
   }
@@ -108,6 +120,12 @@ object PinUnlock {
 
   /** How long the Keystore rounds of one try should take on this phone. */
   @Volatile var targetMs = 1_000L
+
+  /** The clock [measure] reads, in nanoseconds (src/test's own). */
+  @Volatile var nanos: () -> Long = System::nanoTime
+
+  /** The count and the wait: short reads and writes, never held across a try (the page asks [waitLeft] while one runs). */
+  private val triesLock = Any()
 
   /** PBKDF2's iterations for a new wrap (src/test lowers it; a kept wrap reads its own). */
   @Volatile var iterations = ITERATIONS
@@ -176,13 +194,13 @@ object PinUnlock {
   }
 
   /** Milliseconds until a PIN may be tried; 0 is now. */
-  fun waitLeft(context: Context): Long = synchronized(lock) { current(context).left }
+  fun waitLeft(context: Context): Long = synchronized(triesLock) { current(context).left }
 
   /** Wrong entries in a row so far. */
-  fun fails(context: Context): Int = synchronized(lock) { readTries(context).fails }
+  fun fails(context: Context): Int = synchronized(triesLock) { readTries(context).fails }
 
   /** The person proved themselves (a right PIN, a fingerprint): the count starts again. */
-  fun proved(context: Context) = synchronized(lock) {
+  fun proved(context: Context) = synchronized(triesLock) {
     val f = triesFile(context)
     if (f.exists() && !f.delete()) runCatching { writeTries(context, Tries(0, 0, 0, 0)) }
     Unit
@@ -222,8 +240,10 @@ object PinUnlock {
     try {
       s = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
       x = s.copyOf()
+      // The key is loaded once for the try, as an attacker would.
+      val mac = hardware.open(h.alias)
       repeat(h.rounds) {
-        val next = hardware.mac(h.alias, x)
+        val next = mac(x)
         x.fill(0)
         x = next
       }
@@ -254,16 +274,30 @@ object PinUnlock {
     }
   }
 
-  /** How many Keystore rounds take about [targetMs] on this phone, under the new key `alias`. */
+  /**
+   * How many Keystore rounds take about [targetMs] on this phone under
+   * the new key `alias`: by the fastest of [SAMPLES] single operations on
+   * the loaded key, after a few to warm it. The fastest, because a guess
+   * is made when the phone is idle, not while it is busy making keys.
+   */
   private fun measure(alias: String): Int {
+    val mac = hardware.open(alias)
     val probe = ByteArray(32)
-    hardware.mac(alias, probe) // the first call pays for the key's loading
-    val n = 4
-    val t0 = System.nanoTime()
-    repeat(n) { hardware.mac(alias, probe) }
-    val perMs = ((System.nanoTime() - t0) / n / 1_000_000.0).coerceAtLeast(0.001)
-    return (targetMs / perMs).toInt().coerceIn(MIN_ROUNDS, MAX_ROUNDS)
+    repeat(3) { mac(probe) }
+    var best = Long.MAX_VALUE
+    repeat(SAMPLES) {
+      val t0 = nanos()
+      mac(probe)
+      best = minOf(best, nanos() - t0)
+    }
+    return roundsFor(best)
   }
+
+  private const val SAMPLES = 16
+
+  /** The rounds for an operation that takes `perNanos` at its fastest: [targetMs] worth, within what the header holds. */
+  fun roundsFor(perNanos: Long): Int =
+    (targetMs * 1_000_000 / perNanos.coerceAtLeast(1_000)).coerceIn(MIN_ROUNDS.toLong(), MAX_ROUNDS.toLong()).toInt()
 
   /** The Keystore entry of the kept wrap, or null when there is none that reads. */
   private fun keptAlias(context: Context): String? =
@@ -439,23 +473,28 @@ object PinUnlock {
         return UnlockFailure.KEYSTORE
       }
       val h = header(blob) ?: return GONE
-      val before = current(context)
-      if (before.left > 0) return WAIT
       // Counted first: a process killed during the check has used its try.
-      val fails = before.fails + 1
-      try {
-        writeTries(context, Tries(fails, delayAfter(fails), now.elapsed(), now.boot(context)))
-      } catch (e: Exception) {
-        Log.w(TAG, "the PIN's try could not be counted, so it is not made: $e")
-        return UnlockFailure.KEYSTORE
+      val before = synchronized(triesLock) {
+        val was = current(context)
+        if (was.left > 0) return WAIT
+        val fails = was.fails + 1
+        try {
+          writeTries(context, Tries(fails, delayAfter(fails), now.elapsed(), now.boot(context)))
+        } catch (e: Exception) {
+          Log.w(TAG, "the PIN's try could not be counted, so it is not made: $e")
+          return UnlockFailure.KEYSTORE
+        }
+        was
       }
       try {
         unwrap(blob, h, pin).also { proved(context) }
       } catch (e: AEADBadTagException) {
         return WRONG
       } catch (e: Exception) {
-        // Not a guess answered: the count goes back to what it was.
-        runCatching { writeTries(context, before) }
+        // The Keystore failed before the wrap was tried at all: no guess
+        // was answered (the answer is the tag, checked last, in this
+        // process), so the count goes back to what it was.
+        synchronized(triesLock) { runCatching { writeTries(context, before) } }
         Log.w(TAG, "the PIN could not be tried: $e")
         return when (val w = UnlockFailure.fromKeystore(e)) {
           UnlockFailure.GONE -> GONE
@@ -528,7 +567,7 @@ object PinUnlock {
       }
     }
 
-    override fun mac(alias: String, data: ByteArray): ByteArray {
+    override fun open(alias: String): (ByteArray) -> ByteArray {
       val key = keyStore().getKey(alias, null) as? SecretKey ?: throw PresenceUnlock.KeyGone("no Keystore key for the PIN")
       val m = Mac.getInstance("HmacSHA256")
       try {
@@ -536,7 +575,8 @@ object PinUnlock {
       } catch (e: KeyPermanentlyInvalidatedException) {
         throw PresenceUnlock.KeyGone("the PIN's Keystore entry was invalidated")
       }
-      return m.doFinal(data)
+      // One Mac for the try: after doFinal it is ready for the next message under the same key.
+      return { data -> m.doFinal(data) }
     }
 
     override fun forget(alias: String) {

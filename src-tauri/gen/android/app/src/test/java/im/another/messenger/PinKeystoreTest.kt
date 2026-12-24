@@ -38,6 +38,8 @@ class PinKeystoreTest {
     PinUnlock.hardware = PinUnlock.KeystoreHardware
     PinUnlock.now = PinUnlock.SystemClockNow
     PinUnlock.iterations = 50
+    // A fake Keystore answers in no time: the fewest rounds, not 65 535 of them a try.
+    PinUnlock.targetMs = 0
     PresenceUnlock.sealer = PresenceUnlock.KeystoreSealer
   }
 
@@ -45,6 +47,7 @@ class PinKeystoreTest {
     PinUnlock.forget(app)
     PresenceUnlock.forget(app)
     PinUnlock.iterations = itBefore
+    PinUnlock.targetMs = 1_000
     FakeAndroidKeyStore.uninstall()
   }
 
@@ -78,8 +81,11 @@ class PinKeystoreTest {
     val blob = File(app.noBackupFilesDir, PinUnlock.FILE).readBytes()
     val rounds = ((blob[1].toInt() and 0xff) shl 8) or (blob[2].toInt() and 0xff)
     FakeAndroidKeyStore.macs = 0
+    FakeAndroidKeyStore.finals = 0
     open("111111")
-    assertEquals(rounds, FakeAndroidKeyStore.macs)
+    // the key is loaded once for the try; each round is one operation under it
+    assertEquals(1, FakeAndroidKeyStore.macs)
+    assertEquals(rounds, FakeAndroidKeyStore.finals)
   }
 
   @Test fun aKeystoreThatLostThePinsKeyIsSaidAsGoneAndCostsNoTry() {
