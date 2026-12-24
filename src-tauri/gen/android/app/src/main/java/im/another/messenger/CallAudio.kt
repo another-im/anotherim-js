@@ -61,6 +61,8 @@ class CallAudio(private val context: Context) {
   private var proximity: PowerManager.WakeLock? = null
   private var video = false
   private var lostFocus = false
+  /** The communication mode is ours to give back: Telecom that took the call since does not reset it at the end. */
+  private var moded = false
   private var watching: AudioDeviceCallback? = null
   private var following: AudioManager.OnCommunicationDeviceChangedListener? = null
   private var up = false
@@ -106,6 +108,7 @@ class CallAudio(private val context: Context) {
     focus = request
     lostFocus = false
     am.mode = AudioManager.MODE_IN_COMMUNICATION
+    moded = true
   }
 
   /** What [take] asked given back: the system took the call, or it is over. */
@@ -115,13 +118,14 @@ class CallAudio(private val context: Context) {
     focus = null
     lostFocus = false
     route("")
-    am.mode = AudioManager.MODE_NORMAL
   }
 
   fun end() {
     if (!up) return
     up = false
     release()
+    if (moded) am.mode = AudioManager.MODE_NORMAL
+    moded = false
     watching?.let { runCatching { am.unregisterAudioDeviceCallback(it) } }
     watching = null
     if (Build.VERSION.SDK_INT >= 31) following?.let { runCatching { am.removeOnCommunicationDeviceChangedListener(it) } }
