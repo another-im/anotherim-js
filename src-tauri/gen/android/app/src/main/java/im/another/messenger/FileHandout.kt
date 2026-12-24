@@ -146,17 +146,16 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
       if (first > 0) out.write("==> $first earlier file${if (first == 1) "" else "s"} left out <==\n".toByteArray())
       for (f in files.subList(first, files.size)) {
         out.write("==> ${f.name} <==\n".toByteArray())
-        val n = f.inputStream().use { it.copyTo(out) }
+        // A few MiB each; a backup code in one masked, whichever build wrote it.
+        val bytes = LogMask.mask(f.readBytes())
+        out.write(bytes)
         // A file being written may end mid-line: the next heading on a line of its own.
-        if (n > 0 && lastByte(f) != '\n'.code) out.write('\n'.code)
+        if (bytes.isNotEmpty() && bytes.last() != '\n'.code.toByte()) out.write('\n'.code)
       }
     }
     open[id] = Staged(file, cleanName(name), "text/plain").also { it.size = file.length() }
     return id
   }
-
-  private fun lastByte(f: File): Int =
-    java.io.RandomAccessFile(f, "r").use { r -> if (r.length() == 0L) -1 else r.run { seek(length() - 1); read() } }
 
   /** The hand-out `id` is a file of a chat of `acc`'s: its shared copy goes with the account ([forgetAccount]). */
   @Synchronized

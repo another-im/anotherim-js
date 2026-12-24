@@ -88,6 +88,7 @@ pub fn at_start() {
     let name = log_file::file_name(crate::profile::current().as_deref());
     let Ok(mut log) = Rotating::open(&dir, &name, MAX_BYTES, KEEP) else { return };
     let path = log.path();
+    let path_read = path.clone();
     let _ = DIR.set(dir);
     // The console's handle, where there is one (a debug build, a start
     // from a terminal); none under the GUI subsystem.
@@ -106,11 +107,19 @@ pub fn at_start() {
         // SAFETY: a handle Windows gave this process, alive as long as it.
         let mut out = console.map(|raw| ManuallyDrop::new(unsafe { File::from_raw_handle(raw as RawHandle) }));
         let mut buf = [0u8; 8192];
+        // A backup code masked (log_mask.rs): in what older builds wrote, in
+        // each piece as it comes, and where two pieces share one.
+        if let Some(dir) = path_read.parent() {
+            crate::log_mask::sweep(dir);
+        }
+        let mut seen = 0;
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
+                    crate::log_mask::cover_in(&mut buf[..n]);
                     let _ = log.write(&buf[..n], &now());
+                    seen = crate::log_mask::scrub(&path_read, seen).unwrap_or(0);
                     if let Some(out) = out.as_mut() {
                         let _ = out.write_all(&buf[..n]);
                     }
@@ -127,7 +136,7 @@ pub fn at_start() {
         let thread = std::thread::current();
         let at = info.location().map(|l| l.to_string());
         let record = log_file::panic_record(&now(), thread.name(), &log_file::panic_message(info.payload()), at.as_deref());
-        let _ = log_file::append(&path, &record);
+        let _ = log_file::append(&path, &crate::log_mask::mask(&record));
         // Rust's own report too where someone watches a console (it
         // reaches the log a second time, through the pipe).
         if had_console {

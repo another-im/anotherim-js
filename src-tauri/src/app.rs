@@ -163,6 +163,11 @@ pub(crate) fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
 }
 
+/// A frame as the trace writes it: without a backup code either (log_mask.rs).
+fn traced(frame: &str) -> String {
+    crate::log_mask::mask(&crate::shell_frames::redacted(frame))
+}
+
 /// The running backend, once the app has one.
 struct Backend(Mutex<Option<Tacky>>);
 
@@ -242,7 +247,7 @@ fn tacky_send(frame: String, backend: State<'_, Backend>) -> Result<(), String> 
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
     if tracing() {
-        eprintln!("-> {}", crate::shell_frames::redacted(&frame));
+        eprintln!("-> {}", traced(&frame));
     }
     if tacky.send(&frame) {
         Ok(())
@@ -302,7 +307,7 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
     if crate::shell_frames::not_answered(module, method) {
         let frame = format!("[{},{},{args}]", serde_json::Value::from(module), serde_json::Value::from(method));
         if tracing() {
-            eprintln!("-> {} (the shell's own, unanswered)", crate::shell_frames::redacted(&frame));
+            eprintln!("-> {} (the shell's own, unanswered)", traced(&frame));
         }
         return backend_send(&frame).map(|()| serde_json::Value::Null);
     }
@@ -314,7 +319,7 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
         serde_json::Value::from(token.as_str())
     );
     if tracing() {
-        eprintln!("-> {} (the shell's own request)", crate::shell_frames::redacted(&frame));
+        eprintln!("-> {} (the shell's own request)", traced(&frame));
     }
     if let Err(err) = backend_send(&frame) {
         SHELL_REQUESTS.cancel(&token);
@@ -339,12 +344,12 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
 pub(crate) fn shell_takes(frame: &str) -> bool {
     if SHELL_REQUESTS.deliver(frame) {
         if tracing() {
-            eprintln!("<- {} (a reply to the shell's own request)", crate::shell_frames::redacted(frame));
+            eprintln!("<- {} (a reply to the shell's own request)", traced(frame));
         }
         return true;
     }
     if tracing() {
-        eprintln!("<- {}", crate::shell_frames::redacted(frame));
+        eprintln!("<- {}", traced(frame));
     }
     note_storage_event(frame);
     #[cfg(target_os = "android")]
@@ -1292,7 +1297,8 @@ fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mu
         let name = crate::log_days::day_name(y, m, d);
         let _ = crate::log_days::prune(&cache.join(&name).to_string_lossy(), crate::log_days::KEEP_DAYS);
         args.extend(crate::log_days::start_args(&cache, &level, &name));
-        crate::log_days::keep(cache);
+        // The days kept are the page's to have read (`log_prune`): a push's start waits for none.
+        crate::log_days::keep(cache, crate::log_mask::follow);
     }
     Ok(())
 }
@@ -1844,11 +1850,18 @@ fn stderr_to_log() {
     // SAFETY: both descriptors are open; fd 2 becomes a copy of the file's,
     // which stays open after `file` is dropped.
     unsafe { dup2(file.as_raw_fd(), 2) };
-    const TRIM_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+    // A backup code masked (log_mask.rs).
+    const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+    const TRIM_EACH: u32 = 10;
     let _ = std::thread::Builder::new().name("shell-log".into()).spawn(move || {
-        loop {
-            std::thread::sleep(TRIM_EVERY);
-            let _ = crate::lock_log::open_trimmed(&path, crate::lock_log::SHELL_MAX_BYTES);
+        for n in (0..TRIM_EACH).cycle() {
+            if let Some(dir) = path.parent() {
+                crate::log_mask::sweep(dir);
+            }
+            std::thread::sleep(LOOK_EVERY);
+            if n == TRIM_EACH - 1 {
+                let _ = crate::lock_log::open_trimmed(&path, crate::lock_log::SHELL_MAX_BYTES);
+            }
         }
     });
 }

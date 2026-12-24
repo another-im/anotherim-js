@@ -1,5 +1,6 @@
 import type { Backend } from './backend.js';
 import type { Args } from './frames.js';
+import { maskCodes } from '../log-mask.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire, type MessageSendFileArgs } from './generated/api.js';
 import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
@@ -1856,10 +1857,12 @@ export class TackyApi {
     /**
      * The end of the log file, newest last: the last `lines` lines (the
      * backend's default, 2000, when left out) of at most its last 2 MiB.
-     * `path` is "" where there is no log file, as in a browser.
+     * `path` is "" where there is no log file, as in a browser. A backup
+     * code in it is masked: every view, copy and file of the log is this one's.
      */
-    logRead(lines?: number): Promise<LogTail> {
-        return this.wire.log.read<LogTail>(lines ? { lines } : {});
+    async logRead(lines?: number): Promise<LogTail> {
+        const tail = await this.wire.log.read<LogTail>(lines ? { lines } : {});
+        return tail?.text ? { ...tail, text: maskCodes(tail.text) } : tail;
     }
 
     /** The native (WebRTC) loggers: `debug` or `none`. */
@@ -1877,9 +1880,9 @@ export class TackyApi {
         return this.wire.log.get_native_level<string>({ source });
     }
 
-    /** Put a line of the frontend's own into the backend's log. */
+    /** Put a line of the frontend's own into the backend's log, a backup code in it masked. */
     logWrite(level: string, text: string, obj = 'frontend'): void {
-        this.wire.tell.log.write({ level, text, obj });
+        this.wire.tell.log.write({ level, text: maskCodes(text), obj });
     }
 
     // -- settings ------------------------------------------------------

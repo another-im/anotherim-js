@@ -19,7 +19,8 @@ import java.util.concurrent.Executors
  * logcat tag and carry the shell's own time: the backend writes a line
  * when it takes it, and one handed over while it was held (a process
  * frozen in the background, woken only for a push) lands later, so the
- * file's stamp is not when it happened.
+ * file's stamp is not when it happened. A backup code in a line is masked
+ * (LogMask), in logcat as in the log.
  */
 object ShellLog {
   private const val TAG = "anotherim-shell"
@@ -27,9 +28,9 @@ object ShellLog {
 
   private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-shell-log").apply { isDaemon = true } }
 
-  /** The `log write` arguments for one line. Pure. */
+  /** The `log write` arguments for one line, masked. Pure. */
   fun args(level: String, text: String): String =
-    JSONObject().put("level", level).put("text", text).put("obj", OBJ).toString()
+    JSONObject().put("level", level).put("text", LogMask.mask(text)).put("obj", OBJ).toString()
 
   fun warn(text: String) = write("warning", text)
 
@@ -41,7 +42,9 @@ object ShellLog {
    * left nothing in either).
    */
   fun warn(text: String, e: Throwable) {
-    Log.w(TAG, text, e)
+    val whole = "$text\n${Log.getStackTraceString(e)}"
+    val said = LogMask.mask(whole)
+    if (said == whole) Log.w(TAG, text, e) else Log.w(TAG, said)
     val frames = e.stackTrace.take(STACK_FRAMES).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
     val line = "$text: ${e.javaClass.name}: ${e.message}" + if (frames.isEmpty()) "" else " at $frames"
     send("warning", line)
@@ -54,7 +57,8 @@ object ShellLog {
    * the time this one's ([clock]), local as the log's.
    */
   fun line(tag: String, text: String, warn: Boolean = false) {
-    if (warn) Log.w(tag, text) else Log.i(tag, text)
+    val said = LogMask.mask(text)
+    if (warn) Log.w(tag, said) else Log.i(tag, said)
     send(if (warn) "warning" else "info", stamped(tag, text, clock()))
   }
 
@@ -67,7 +71,8 @@ object ShellLog {
   var clock: () -> Long = { System.currentTimeMillis() }
 
   private fun write(level: String, text: String) {
-    if (level == "warning") Log.w(TAG, text) else Log.i(TAG, text)
+    val said = LogMask.mask(text)
+    if (level == "warning") Log.w(TAG, said) else Log.i(TAG, said)
     send(level, text)
   }
 

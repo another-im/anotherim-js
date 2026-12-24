@@ -1,5 +1,6 @@
 import { Coalesced, steadySchedule } from './batch.js';
 import { rawReason } from './reason.js';
+import { maskCodes } from '../log-mask.js';
 import { Observable, errorText } from './observable.js';
 import { fileStamp } from '../views/format.js';
 import { t } from '../i18n/index.js';
@@ -333,7 +334,8 @@ export class XmlConsole extends Observable {
 
     /** An event or a backlog element as the console keeps it (without its id). */
     #entry(e: XmlConsoleBacklogEntry): Omit<ConsoleEntry, 'id'> {
-        const xml = String(e.xml ?? '');
+        // The console is copied and saved: a backup code in an element is masked.
+        const xml = maskCodes(String(e.xml ?? ''));
         return {
             dir: e.dir === 'out' ? 'out' : 'in',
             xml,

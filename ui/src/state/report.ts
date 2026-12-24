@@ -27,6 +27,7 @@
  * writes ("the connection was closed"), where a label in its stead would
  * tell what the name is.
  */
+import { maskCodes } from '../log-mask.js';
 import { ELEMENTS, IDENTS, NAMESPACES, PHRASES } from './report-words.js';
 
 /** What the app knows the names of. */
@@ -244,6 +245,7 @@ export class Anonymiser {
     /** One record of the log (a line, with the lines of its stanza or trace under it), anonymous. */
     record(text: string): string {
         this.#kept = [];
+        text = maskCodes(text);
         const clean = (text.length > RECORD_MAX ? `${text.slice(0, RECORD_MAX)} ${CUT}` : text)
             .normalize('NFKC')
             // A run this long is a key or a picture, and slow to search.

@@ -761,7 +761,7 @@ pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Resul
 pub fn log_prune(path: String, keep: usize) -> Result<(), String> {
     crate::log_days::prune(&path, keep)?;
     if let Some(dir) = Path::new(&path).parent() {
-        crate::log_days::keep(dir.to_owned());
+        crate::log_days::keep(dir.to_owned(), crate::log_mask::sweep);
     }
     Ok(())
 }
@@ -776,7 +776,7 @@ pub fn log_files(path: String) -> Result<Vec<String>, String> {
 /// One of them, `name`, as text: only a day's log, only in that folder.
 #[tauri::command(async)]
 pub fn log_file_read(path: String, name: String) -> Result<String, String> {
-    crate::log_days::read_beside(&path, &name)
+    crate::log_days::read_beside(&path, &name).map(|text| crate::log_mask::mask(&text))
 }
 
 /// The page's log choice, kept on Android beside the logs
@@ -807,6 +807,8 @@ pub fn log_open(path: String) -> Result<(), String> {
     if !file.is_file() {
         return Err("no log file yet".into());
     }
+    // What the keeper has not come to yet: a file that cannot be masked is not opened.
+    crate::log_mask::scrub(&file, 0).map_err(|e| e.to_string())?;
     crate::opener::open(crate::opener::Target::File(&file), crate::activation::launch_token())
 }
 
