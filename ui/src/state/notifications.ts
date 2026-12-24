@@ -696,7 +696,9 @@ export class Notifications {
                 acc,
                 jid: opens,
                 title,
-                body: tn('{n} new message', '{n} new messages', n),
+                // One this device cannot read (libtacky 1.5's `unreadable`) is said so while it is the
+                // only one waiting; beside others it is counted, as the shell's notice has it (SealedNotices.kt).
+                body: n === 1 && wireStr(args.unreadable) ? unreadableWords() : tn('{n} new message', '{n} new messages', n),
                 unread: n,
                 mention,
                 sealed: true,

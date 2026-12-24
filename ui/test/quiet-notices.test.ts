@@ -88,6 +88,21 @@ describe('a message sent quietly', () => {
         expect(sounds()).toBe(0);
     });
 
+    it('locked away and unreadable here (`unreadable`, issue #271), is said so while alone, and counted beside others whichever came first', async () => {
+        const { n, transport } = await wired();
+        const words = "Encrypted message you can't read on this device";
+        const sealed = (id: string, over: Record<string, unknown> = {}) => {
+            transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id, ...over });
+            const a = n.shown.at(-1)![1];
+            return [a.body, a.unread];
+        };
+        expect(sealed('m1', { unreadable: 'not_for_us' })).toEqual([words, 1]);
+        expect(sealed('m2')).toEqual(['2 new messages', 2]);
+        transport.event('notify', 'SealedRead', { acc: ANN, chat: MIRA });
+        expect(sealed('m3')).toEqual(['1 new message', 1]);
+        expect(sealed('m4', { unreadable: 'not_for_us' })).toEqual(['2 new messages', 2]);
+    });
+
     it('does not pop into the chat on screen', async () => {
         const { store, transport, pops } = await wired({ focused: () => true });
         void store.openChat(MIRA, ANN);
