@@ -26,6 +26,7 @@ import { mux } from '../state/mux.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
 import { MEGOLM_NS, megolmMode } from '../protocol/megolm.js';
 import { megolmGlyph } from './megolm-glyph.js';
+import { clearMark } from './clear-mark.js';
 import { megolmChannels, megolmRotationText } from '../state/megolm-channels.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
@@ -446,7 +447,7 @@ export class AimMuxRoom extends LitElement {
                             ...(text ? {} : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
                             disabled: !text,
                             onOpen: () => this.#open(c),
-                            end: html`${manage && text
+                            end: html`${clearMark(text && c.encryption === 'none' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase())}${manage && text
                                 ? html`<button
                                       type="button"
                                       class="head-button access"

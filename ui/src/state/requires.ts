@@ -21,11 +21,11 @@ export function missingFeatures(store: Store, acc: string, c: ChatEntry | { jid:
     if (!c) return [];
     let req = requiresOf(c);
     let mode = (c as ChatEntry).mux_encryption ?? (c as { encryption?: string }).encryption;
-    // A row, or a ghost of the room's list: the listed channel.
+    // A row, or a ghost of the room's list, which does not say its encryption: the listed channel.
     const room = (c as ChatEntry).mux_room ?? (c as { room?: string }).room;
-    if (!req.length && room) {
+    if (room && (!req.length || (mode === undefined && req.includes(CLEAR_NS)))) {
         const listed = mux(store).channel(acc, room, channelOfRow(c));
-        req = requiresOf(listed);
+        if (!req.length) req = requiresOf(listed);
         mode ??= listed?.encryption;
     }
     return req.filter((ns) => (ns === MEGOLM_NS ? megolmChannels(store).device(acc) === false : ns !== CLEAR_NS || mode !== 'none'));
