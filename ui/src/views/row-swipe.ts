@@ -414,7 +414,8 @@ export class ListSwipe {
         if (!d.row || !d.target) return;
         const key = d.target.key;
         const cancelled = e.type === 'pointercancel';
-        const full = !cancelled && !!d.target.full && revealFull(d.offset, d.full);
+        // Flung back it is a change of mind, however far out the row still is.
+        const full = !cancelled && !!d.target.full && revealFull(d.offset, d.full) && toStart(velocity, d.rtl) > -REVEAL_FLING_PX_PER_MS;
         const stays = !full && (cancelled ? d.base > 0 : revealStays(d.base + toStart(dx, d.rtl), toStart(velocity, d.rtl), d.full));
         // The row goes from where the finger left it to its place by the list's own transition.
         d.row.style.transition = '';

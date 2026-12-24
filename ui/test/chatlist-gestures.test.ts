@@ -574,6 +574,22 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its start
         expect(closes(transport)).toEqual([]);
     });
 
+    it('a full swipe flung back as the finger lifts closes nothing', async () => {
+        const { el, root, transport } = await list();
+        const row = rowOf(root, 'pavel@another.im');
+        // A wide list: still past the tiles when let go.
+        const far = START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 240;
+        drag(row, START_X(), far);
+        for (let x = far - 30; x >= far - 150; x -= 30) pointer('pointermove', row, x);
+        expect(liOf(root, 'pavel@another.im').hasAttribute('data-full')).toBe(true);
+        pointer('pointerup', row, far - 150);
+        await settle();
+        await flush();
+        await el.updateComplete;
+        expect(closes(transport)).toEqual([]);
+        expect(revealed(root)).toEqual([]);
+    });
+
     it('a vertical drag is the scroll; a mouse drag switches no tab but opens a row from its start', async () => {
         const { el, root, transport, store } = await list();
         const row = rowOf(root, 'pavel@another.im');

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChatEntry } from '../src/protocol/model.js';
+import { chatKey, type ChatEntry } from '../src/protocol/model.js';
 import { isLiveOccupant, isLiveVoice, roomRows, roomWorkspaceRows, type MuxLiveCall } from '../src/protocol/mux.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -133,6 +133,24 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         expect(lobby()!.querySelector('.name')!.textContent).toBe('Lobby');
         lobby()!.querySelector('button.row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
         expect(store.ui.state.menu!.title).toBe('Lobby');
+        off();
+    });
+
+    it("the space's row swiped open: its Close is its menu's Leave room, of the room and all its channels, not of the Lobby alone", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const { el, root, off } = await list(store);
+        const head = () => root.querySelector<HTMLElement>(`li.mux-head[data-jid="${MUX_ROOM}"]`)!;
+        await waitUntil(() => !!head());
+        (el as unknown as { revealKey: string }).revealKey = chatKey(ACC, MUX_ROOM);
+        await el.updateComplete;
+        head().querySelector('button.row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        const menu = store.ui.state.menu!.items.map((i) => i.label);
+        const close = head().querySelector('.row-action.row-close')!;
+        expect(menu).toContain(close.getAttribute('aria-label'));
+        expect(close.getAttribute('aria-label')).toBe('Leave room…');
         off();
     });
 

@@ -26,7 +26,7 @@ import { muteEntry, notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON, type IconName } from './icon.js';
 import { below, menuItems, openMenu } from './menus.js';
 import { chatSelection } from '../state/chat-selection.js';
-import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
+import { batchItems, deleteBatch, exitEntry, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
 import { accountLine, onlineCount, onlineLine, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import './backend-notice.js';
@@ -3603,7 +3603,7 @@ export class AimChatList extends LitElement {
         const store = this.store;
         if (!store) return null;
         const self = isSelfChat(c, acc);
-        const close = chatActions(store).closeEntry(acc, c);
+        const close = exitEntry(acc, c, store);
         // No mute for the chat with ourselves either, as its menus have none.
         const mute = self ? null : muteEntry(acc, c, store);
         const pin = self ? null : pinEntry(acc, c, store);
