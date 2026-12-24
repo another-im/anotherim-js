@@ -721,6 +721,26 @@ describe('the controller', () => {
         expect(f.sent.join('\n')).not.toContain('tgWebAppData');
     });
 
+    it('a link refused is not asked about again at once', async () => {
+        const { store, confirm } = await onMock();
+        const f = fakeLink();
+        const host = new WebAppsHost(store, f.link);
+        await host.open(target);
+        confirm.mockClear().mockResolvedValue(false);
+        const link = async () => {
+            f.chrome('app-1', { t: 'link', url: 'https://example.org/again' });
+            await new Promise((r) => setTimeout(r, 0));
+        };
+        await link();
+        await link();
+        await link();
+        expect(confirm).toHaveBeenCalledTimes(1);
+        const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6000);
+        await link();
+        expect(confirm).toHaveBeenCalledTimes(2);
+        later.mockRestore();
+    });
+
     it('the same app again comes to the front; another of the contact replaces it', async () => {
         const { store } = await onMock();
         const f = fakeLink();
