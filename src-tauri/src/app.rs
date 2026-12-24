@@ -1800,6 +1800,7 @@ pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
             #[cfg(target_os = "windows")]
             window_frame::win_place::save(app);
             notify::clear_all();
+            call_notice::clear_all(app);
             #[cfg(feature = "xml-log")]
             crate::xml_log::restore();
             stop_backend(app, QUIT_WAIT_MS);
