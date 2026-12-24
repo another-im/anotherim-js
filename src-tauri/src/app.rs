@@ -2050,13 +2050,14 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri::plugin::Builder::<tauri::Wry>::new("no-lookups").on_webview_ready(|webview| crate::no_lookups::apply(&webview)).build())
         // The profile's name for every page (profile.rs), which the unread
         // count's window title keeps after the app's name
+        // (in the top frame alone: WebView2 runs it in a hosted app's too)
         // (ui/src/state/unread.ts); nothing under the default one.
         // And the system's 12- or 24-hour clock (clock.rs), which every
         // time the page writes follows (ui/src/views/format.ts).
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("profile")
                 .js_init_script(match crate::profile::current() {
-                    Some(name) => format!("window.__ANOTHERIM_PROFILE__ = {};", serde_json::Value::String(name)),
+                    Some(name) => format!("if (window.top === window) window.__ANOTHERIM_PROFILE__ = {};", serde_json::Value::String(name)),
                     None => String::new(),
                 } + &crate::start_trace::init_script()
                     + &crate::clock::init_script())

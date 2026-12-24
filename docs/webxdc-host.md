@@ -28,7 +28,10 @@ under the `app-*` capability there. On Windows it is not: Tauri strips
 `.localhost` and looks up `webxdc.<instance>`, which is not a registered
 protocol. The frame cannot read the chrome's URL: it is another origin, and
 the iframe carries `referrerpolicy="no-referrer"`. Tauri's invoke key is
-injected into the top frame alone.
+injected into the top frame alone, but on Windows, where WebView2 gives every
+frame the initialization scripts (wry says so): there the key is no layer, and
+the frame is held off by its remote origin, which no capability names, and by
+the token.
 
 When the window goes, the opener gets `apphost://closed {label}`. App windows
 also close with their opener, and when the main window closes, hides or
@@ -67,8 +70,9 @@ What seals an xdc window:
 - The chrome's own CSP gets `frame-src` and `child-src` set to the
   instance's origin, per window (`on_web_resource_request`). The global CSP
   is unchanged, so the main window can frame nothing.
-- The `profile` plugin's script (profile name, clock) runs in the main frame
-  only (`js_init_script`), so the app's frame never gets it. `no-lookups`
+- The `profile` plugin's script runs in the main frame only
+  (`js_init_script`); on Windows it runs in the app's frame too, where it
+  leaves the profile's name out. `no-lookups`
   injects nothing.
 
 ### An app's own storage
