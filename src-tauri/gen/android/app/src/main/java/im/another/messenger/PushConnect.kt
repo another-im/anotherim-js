@@ -359,11 +359,11 @@ object PushConnect {
     val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
     // The body is the message's words or a file's caption: a file sent
     // without one says what it is (`words`, [mediaWord] of the row), as the
-    // page's notices do, and nothing known says "Message", never a blank line.
+    // page's notices do, and nothing known says "New message", never a blank line.
     // One this device cannot read (`unreadable`) is told as that, never by
     // libtacky's "[OMEMO] ..." placeholder.
     val body = if (args.optString("unreadable").isNotEmpty()) NoticeWords.current.unreadable()
-    else args.optString("body").ifBlank { words ?: "Message" }
+    else args.optString("body").ifBlank { words ?: NoticeWords.current.newMessage() }
     val sender = if (room) nick else ""
     return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, message)
   }

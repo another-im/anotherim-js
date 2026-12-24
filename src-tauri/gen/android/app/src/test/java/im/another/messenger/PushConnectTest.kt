@@ -251,11 +251,11 @@ class PushConnectTest {
     assertNull(PushConnect.mediaWord(row("""{"content":{"type":"text","body":"hi"}}""")))
     assertNull(PushConnect.mediaWord(row("""{"retracted":true,"content":{"type":"media","attachments":[{"type":"image"}]}}""")))
     assertNull(PushConnect.mediaWord(null))
-    // The notice: its caption when tacky gave one, else the row's word, else "Message".
+    // The notice: its caption when tacky gave one, else the row's word, else "New message".
     val blank = notify("""{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":""}""")
     assertEquals("mira: Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.body)
     assertEquals("Picture", PushConnect.notice(blank, chats, emptyMap(), t0, "Picture")!!.text)
-    assertEquals("mira: Message", PushConnect.notice(blank, chats, emptyMap(), t0)!!.body)
+    assertEquals("mira: New message", PushConnect.notice(blank, chats, emptyMap(), t0)!!.body)
     assertEquals("the pond", PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"the pond"}"""), chats, emptyMap(), t0, "Picture")!!.body)
     // One this device cannot read (issue #271): said in the notice's own words, not libtacky's placeholder.
     val sealed = notify("""{"acc":"a","jid":"bob@example.org","nick":"bob","body":"[OMEMO] Message not encrypted for this device","unreadable":"not_for_us"}""")

@@ -218,6 +218,7 @@ object LiveNotices {
     context: Context, args: JSONObject, chats: Map<String, PushConnect.Chat>, now: Long, words: String? = null,
     quieter: (PushConnect.Notice) -> Boolean = { false },
   ): PushConnect.Notice? {
+    NoticeWords.install(context)
     val n = PushConnect.notice(args, chats, PushMutes.rules(context, args.optString("acc")), now, words) ?: return null
     // A catch-up can alert several times for one chat: the first rings,
     // the rest within the window only update it (PushNotices.alerts).

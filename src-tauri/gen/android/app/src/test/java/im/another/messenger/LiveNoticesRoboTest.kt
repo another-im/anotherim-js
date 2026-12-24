@@ -182,4 +182,9 @@ class LiveNoticesRoboTest {
     tell(notify("bob@x", "hi"))
     assertTrue(Robo.notices().isEmpty())
   }
+
+  @Test fun aFileWithoutACaptionIsToldInThePersonsWords() {
+    tell(notify("bob@x", ""))
+    assertEquals(listOf(app.getString(R.string.notice_new_message)), texts(chat(bob)!!))
+  }
 }

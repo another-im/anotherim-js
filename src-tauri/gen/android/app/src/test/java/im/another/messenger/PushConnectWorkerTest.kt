@@ -171,7 +171,7 @@ class PushConnectWorkerTest {
     assertEquals(ListenableWorker.Result.success(), run())
     assertEquals(listOf("Picture"), lines(chat("ann@x", "bob@x")!!))
     // Nothing known of the row: still words, never a blank line.
-    assertEquals(listOf("Message"), lines(chat("ann@x", "cid@x")!!))
+    assertEquals(listOf("New message"), lines(chat("ann@x", "cid@x")!!))
   }
 
   /** A push for `jid` as PushServiceImpl handles it now: its summary shown at once, kept as shown. */
