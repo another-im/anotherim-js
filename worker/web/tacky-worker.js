@@ -363,9 +363,12 @@ async function main() {
      * -transfer-sealed 1: so does a Megolm chat's file, which only Tacky
      * can encrypt and open -- its ciphertext, by its path here, which the
      * page reads (`read`) to PUT or fills (`write`) from its GET.
+     * -error-detail 1: a refused call brings its code as a fourth element
+     * (ui/src/protocol/frames.ts); libtacky before 1.5.0-rc1 does not start
+     * with it.
      */
     const frameE2ee = FRAME_E2EE ? ' -media-frame-e2ee transform' : '';
-    const args = `${dirs} -media remote${frameE2ee} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web`;
+    const args = `${dirs} -media remote${frameE2ee} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web -error-detail 1`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }
