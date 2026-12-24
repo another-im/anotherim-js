@@ -10,6 +10,7 @@
  * that owns it (`views/sheets/registry.ts`), so adding one touches no file
  * here.
  */
+import { androidShell } from './android-shell.js';
 import { t } from '../i18n/index.js';
 import { copyText } from './clipboard.js';
 import type { IconName } from '../views/icon.js';
@@ -799,6 +800,15 @@ export class Ui {
     /** Copy to the clipboard and say so, as `CopiedNotice.qml` does. */
     async copy(text: string, what = t('Copied')): Promise<void> {
         this.toast((await copyText(text)) ? what : t('Could not copy'));
+    }
+
+    /** A secret copied: marked as one where the system has a mark for it (Android: not shown in its clipboard overlay). */
+    async copySecret(text: string): Promise<void> {
+        const shell = androidShell();
+        if (shell?.copySensitive) {
+            shell.copySensitive(text);
+            this.toast(t('Copied'));
+        } else await this.copy(text);
     }
 
     /** The dialog answered as cancelled and taken down, as its Cancel button would; false when there is none. */

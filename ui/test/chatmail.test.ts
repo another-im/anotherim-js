@@ -4,9 +4,10 @@ import { MAIL_BOB, MAIL_DORA, MAIL_ERIN, MAIL_ERIN_CODE, MAIL_ERIN_FPR, MAIL_GAT
 import { BackendError } from '../src/protocol/backend.js';
 import { noticeWords, type ChatEntry } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
-import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite } from '../src/state/chatmail.js';
+import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite, settleForTest } from '../src/state/chatmail.js';
 import { classify } from '../src/state/deep-link.js';
 import { authorOf } from '../src/state/authors.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { drafts } from '../src/state/drafts.js';
 import { decide } from '../src/state/links.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
@@ -18,6 +19,8 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/encryption-info.js';
 import '../src/views/muc-details.js';
+import type { AimAppShell } from '../src/views/app-shell.js';
+import '../src/views/app-shell.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { menuItems } from '../src/views/menus.js';
 import { pollsAllowed } from '../src/views/sheets/poll-sheet.js';
@@ -79,6 +82,76 @@ describe('whose a chat is', () => {
         expect(omemoChats(store).get(ANN, MAIL_BOB)).toMatchObject({ known: true, enabled: true, reason: 'chatmail' });
         expect(omemoRooms(store).get(ANN, ROOM)).toMatchObject({ known: true, enabled: true, reasons: ['chatmail'] });
         expect(omemoRooms(store).gatewayOf(ANN, ROOM)).toBeNull();
+    });
+});
+
+describe('a contact nothing has said to be Delta Chat’s yet', () => {
+    const KIM = `kim\\40example.org@${MAIL_GATEWAY_2}`;
+    beforeEach(() => settleForTest(60));
+    afterEach(() => settleForTest());
+    const note = () => new File(['for Kim alone'], 'kim.txt', { type: 'text/plain' });
+
+    async function early() {
+        const w = await world();
+        // The gateway is not found yet, as in a new browser profile's first seconds.
+        w.backend.notify('mock', 'mailSettling', { on: true });
+        w.turn('chatmail_enabled', true);
+        await w.store.api.wire.ox.ensure({ acc: ANN });
+        await until(() => mailChats(w.store).on(ANN));
+        await w.store.openChat(KIM);
+        w.transport.sent = [];
+        return { ...w, m: mailChats(w.store) };
+    }
+
+    it('its file waits, nothing goes up in the clear, and it leaves by libtacky once the gateway is known', async () => {
+        const { store, transport, backend, m } = await early();
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        store.sendFile([note()]);
+        await settle(90);
+        expect([transport.calls('message', 'upload_slot'), transport.calls('message', 'send_file')]).toEqual([[], []]);
+        backend.notify('mock', 'mailSettling', { on: false });
+        await until(() => transport.calls('message', 'send_file').length);
+        expect(transport.calls('message', 'send_file')[0]).toMatchObject({ chat: KIM, name: 'kim.txt' });
+        expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
+    it('a contact that is no gateway’s after all gets the file as anybody does; an ordinary address waits for nothing', async () => {
+        const { store, transport, backend, m } = await early();
+        backend.notify('mock', 'mailSettling', { on: false });
+        const other = 'lee\\40example.org@sms.another.im';
+        expect(m.undecided(ANN, 'pavel@another.im')).toBe(false);
+        expect(await m.decided(ANN, other)).toBe('none');
+        expect(m.undecided(ANN, other)).toBe(false);
+        await store.openChat(other);
+        store.sendFile([note()]);
+        await until(() => transport.calls('message', 'upload_slot').length);
+    });
+
+    it('"Your server can\'t reach Delta Chat" is said once it was asked long enough, never while it is only not found yet', async () => {
+        const { store, backend, m, transport } = await early();
+        const el = await mount('aim-openpgp-own', { store, acc: ANN });
+        const said = () => !!el.shadowRoot!.querySelector('.no-gateway');
+        await until(() => transport.calls('chatmail', 'status').length >= 2);
+        expect(said()).toBe(false);
+        await until(() => said());
+        expect(transport.calls('chatmail', 'status').length).toBeGreaterThanOrEqual(6);
+        // Opened again, it is asked again: the server may have one by now.
+        backend.notify('mock', 'mailSettling', { on: false });
+        el.remove();
+        const again = await mount('aim-openpgp-own', { store, acc: ANN });
+        await until(() => m.gateway(ANN));
+        await settle();
+        expect(again.shadowRoot!.querySelector('.no-gateway')).toBeNull();
+    });
+
+    it('every gateway is kept on this device: the next start knows a contact of the second one at once, off or on', async () => {
+        const first = await mail();
+        await until(() => first.m.carries(ANN, KIM));
+        await first.backend.stop();
+        const next = await world();
+        expect(mailChats(next.store).carries(ANN, KIM)).toBe(true);
+        expect(mailChats(next.store).carries(ANN, MAIL_DORA)).toBe(true);
     });
 });
 
@@ -204,6 +277,27 @@ describe('the chat', () => {
         expect(tries).toBe(3);
         expect(toast).not.toHaveBeenCalled();
         expect(transport.calls('message', 'send')).toHaveLength(1);
+    });
+
+    it('a refused text comes back before what was typed meanwhile, with the message it answered; two lines keep their order', async () => {
+        const { store, transport } = await mail();
+        await store.openChat(MAIL_BOB);
+        await until(() => store.state.messages.length);
+        const d = drafts(store);
+        const m = store.state.messages.find((x) => !x.is_outgoing)!;
+        let refuse!: (e: unknown) => void;
+        vi.spyOn(store.api, 'messageSend').mockImplementationOnce(() => new Promise((_, no) => (refuse = no)) as never);
+        store.send('The first words', keyOf(m));
+        store.send('The second line');
+        await settle();
+        expect(transport.calls('message', 'send')).toEqual([]);
+        d.setText(ANN, MAIL_BOB, 'typed meanwhile');
+        refuse(new BackendError('message', 'send', 'x', 'CHATMAIL NO_KEY bob@example.org'));
+        await until(() => d.get(ANN, MAIL_BOB).text.startsWith('The first words'));
+        expect(d.get(ANN, MAIL_BOB).text).toBe('The first words\ntyped meanwhile');
+        expect(d.get(ANN, MAIL_BOB).reply?.key).toBe(keyOf(m));
+        await until(() => transport.calls('message', 'send').length);
+        expect(transport.calls('message', 'send')[0]).toMatchObject({ body: 'The second line' });
     });
 
     it('turned off, the chat stays, readable, and says in one line why nothing can be sent', async () => {
@@ -405,6 +499,54 @@ describe('the invite', () => {
         expect(transport.calls('chatmail', 'join')).toHaveLength(1);
     });
 
+    it('one scanned says whose it is and waits for Accept, a Delta Chat code and an XMPP one alike', async () => {
+        for (const code of [MAIL_ERIN_CODE, 'xmpp:nadia@example.org?roster;preauth=abc']) {
+            const { store, transport } = await mail();
+            vi.stubGlobal('BarcodeDetector', class { detect = async () => [{ rawValue: code }]; });
+            Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => Object.assign(new MediaStream(), { getTracks: () => [{ stop() {} }] }) } });
+            vi.spyOn(HTMLVideoElement.prototype, 'readyState', 'get').mockReturnValue(4);
+            const el = await mount('aim-invite-sheet', { store, acc: ANN, network: 'chatmail' });
+            await until(() => el.shadowRoot!.querySelector('.scan'));
+            transport.sent = [];
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.scan')!.click();
+            await until(() => el.shadowRoot!.querySelector<HTMLInputElement>('#invite-paste')!.value === code);
+            await settle(60);
+            expect(transport.sent.filter((f) => f[1] === 'join' || f[0] === 'roster' || f[0] === 'invite')).toEqual([]);
+            if (code === MAIL_ERIN_CODE) {
+                expect(el.shadowRoot!.querySelector('.from')!.textContent).toContain('erin@example.org');
+                el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
+                await until(() => transport.calls('chatmail', 'join').length);
+            }
+            el.remove();
+        }
+        vi.unstubAllGlobals();
+    });
+
+    it('one tapped in a chat is for that chat’s account alone; a build without Delta Chat does not speak of it', async () => {
+        const follow = async (w: { store: Store }, on = '') => {
+            const toast = vi.spyOn(w.store.ui, 'toast');
+            const shell = await mount<AimAppShell>('aim-app-shell', { store: w.store });
+            shell.followUri(MAIL_INVITE.link, on);
+            await until(() => toast.mock.calls.length || w.store.ui.state.sheets.length);
+            const said = [toast.mock.calls.map(([x]) => String(x).slice(0, 40)), w.store.ui.state.sheets.map((x) => [x.kind, x.props.acc])];
+            shell.remove();
+            toast.mockRestore();
+            return said;
+        };
+        const off = await world();
+        const other = 'ann.work@another.im';
+        off.store.api.wire.account.add({ acc: other, password: 'x' } as never);
+        off.backend.notify('account', 'enable', { acc: other });
+        await until(() => off.store.state.accounts.includes(other));
+        expect(await follow(off, ANN)).toEqual([['Turn on Delta Chat in My keys first.'], []]);
+        off.store.api.wire.setting.set({ acc: other, key: 'chatmail_enabled', value: '1' });
+        await until(() => mailChats(off.store).on(other));
+        expect(await follow(off, ANN)).toEqual([['Turn on Delta Chat in My keys first.'], []]);
+        expect(await follow(off)).toEqual([[], [['invite', other]]]);
+        const bare = await world({ without: ['openpgp', 'chatmail'] });
+        expect(await follow(bare, ANN)).toEqual([['The link is not one this app can open: h'], []]);
+    });
+
     it('one pasted into Add contact leads there', async () => {
         const { store } = await mail();
         const el = await mount('aim-add-contact-sheet', { store, acc: ANN });
@@ -414,6 +556,21 @@ describe('the invite', () => {
         await until(() => el.shadowRoot!.querySelector('.mail-invite .add'));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.mail-invite .add')!.click();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props.uri])).toEqual([['invite', MAIL_ERIN_CODE]]);
+    });
+
+    it('one with another key asks with both keys to compare, the safe answer in front', async () => {
+        const { store, transport } = await mail();
+        const real = store.api.wire.chatmail.contact.bind(store.api.wire.chatmail);
+        vi.spyOn(store.api.wire.chatmail, 'contact').mockImplementation(async (a) => (a.jid === MAIL_ERIN ? { ...((await real(a)) as object), fpr: 'AB'.repeat(20) } : await real(a)) as never);
+        vi.spyOn(store.api.wire.chatmail, 'join').mockRejectedValueOnce(new BackendError('chatmail', 'join', 'x', `CHATMAIL KEY_DIFFERS ${MAIL_ERIN_FPR}`));
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        const el = await mount('aim-invite-sheet', { store, acc: ANN, uri: MAIL_ERIN_CODE, network: 'chatmail' });
+        await until(() => mailChats(store).gateway(ANN) && el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')?.disabled === false);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
+        await until(() => ask.mock.calls.length);
+        const spaced = (f: string) => f.match(/.{1,8}/g)!.join(' ');
+        expect(ask.mock.calls[0]![0]).toMatchObject({ danger: true, safeFocus: true, list: [`In the invite: ${spaced(MAIL_ERIN_FPR)}`, `Known so far: ${spaced('AB'.repeat(20))}`] });
+        expect(transport.calls('chatmail', 'join')).toEqual([]);
     });
 
     it('words every refusal, by its code or by its text', () => {
@@ -503,6 +660,11 @@ describe('groups', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.tile.more')!.click();
         const items = store.ui.state.menu!.items;
         expect(items.map((i) => i.label)).toEqual(['Invite…', expect.any(String), 'Leave room']);
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValue(true);
+        items.at(-1)!.run();
+        await settle();
+        expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Leave room', danger: true });
+        expect(transport.calls('chatmail', 'remove_member')).toEqual([]);
         items.at(-1)!.run();
         await until(() => transport.calls('chatmail', 'remove_member').length);
         expect(transport.calls('chatmail', 'remove_member')).toEqual([{ acc: ANN, room: MAIL_GROUP, jid: ANN }]);

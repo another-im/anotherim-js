@@ -5,7 +5,7 @@ import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
-import { eventKey, type MsgKey } from '../protocol/message-key.js';
+import { keyOf, eventKey, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
@@ -949,9 +949,9 @@ export class Store {
                 ...opts,
                 ...threadArgs({ thread, threadParent }),
             });
-        const mail = this.#mailChat(acc, chat) ? this.peekFeature<MailChats>('chatmail') : undefined;
+        const mail = this.#mailChat(acc, chat) || this.#mayBeMail(acc, chat) ? this.peekFeature<MailChats>('chatmail') : undefined;
         // Delta Chat refuses before a row is written: tried again, or said with the words put back.
-        const go = () => detach(mail ? mail.send(acc, chat, body, send) : send(), 'message.send');
+        const go = () => detach(mail ? mail.send(acc, chat, body, send, replyTo ? this.#state.messages.find((m) => keyOf(m) === replyTo) : undefined) : send(), 'message.send');
         // A contact written to for the first time, whose chat is not known for what it is yet: in a moment (state/omemo-chat.ts).
         const first = !mail && !this.#isRoom(acc, chat) && !this.#wroteTo(acc, chat);
         if (!first || !this.peekFeature<OmemoChats>('omemo-chat')?.holdFirst(acc, chat, go)) go();
@@ -1514,13 +1514,30 @@ export class Store {
         return !!this.peekFeature<MailChats>('chatmail')?.carries(acc, chat);
     }
 
+    /** A chat that may be Delta Chat's, which nothing has said yet: no file of it goes up before that is known. */
+    #mayBeMail(acc: string, chat: string): boolean {
+        return !!this.peekFeature<MailChats>('chatmail')?.undecided(acc, chat);
+    }
+
+    /** Row `id` waits until its chat is known for Delta Chat's or not, then `go`; false when there is nothing to wait for. */
+    #mailFirst(id: string, acc: string, chat: string, go: () => void): boolean {
+        if (this.backend.hostUploads || !this.#mayBeMail(acc, chat)) return false;
+        this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
+        void this.peekFeature<MailChats>('chatmail')!.decided(acc, chat).then(() => {
+            if (!this.#state.uploads.some((u) => u.id === id)) return; // cancelled meanwhile
+            this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
+            go();
+        });
+        return true;
+    }
+
     #isRoom(acc: string, chat: string): boolean {
         return !!this.#state.chats.find((c) => sameChat(c, acc, chat))?.groupchat || /\?join$/.test(chat);
     }
 
-    /** `UploadHooks.mayClear`: a room's word, asked right before a PUT in the clear. */
+    /** `UploadHooks.mayClear`: a room's word, or that a contact is not Delta Chat's, asked right before a PUT in the clear. */
     #mayClear(acc: string, chat: string): (() => Promise<boolean>) | undefined {
-        if (!this.#isRoom(acc, chat)) return undefined;
+        if (!this.#isRoom(acc, chat)) return this.#mayBeMail(acc, chat) ? async () => (await this.peekFeature<MailChats>('chatmail')!.decided(acc, chat)) === 'none' : undefined;
         return async () => (await roomWord(this.api, acc, chat).catch(() => 'unknown')) === 'clear';
     }
 
@@ -1556,7 +1573,11 @@ export class Store {
      * libtacky's to keep, and to hold until the room has answered.
      */
     async #roomFirst(id: string, acc: string, chat: string, file: File): Promise<void> {
-        if (!this.#isRoom(acc, chat)) return;
+        if (!this.#isRoom(acc, chat)) {
+            // An album's picture: by path or up from here, once the contact is known for Delta Chat's or not.
+            if (!this.backend.hostUploads && this.#mayBeMail(acc, chat)) await this.peekFeature<MailChats>('chatmail')!.decided(acc, chat);
+            return;
+        }
         const abort = this.#uploadAborts.get(id) ?? new AbortController();
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
@@ -1617,7 +1638,8 @@ export class Store {
     }
 
     /** How the file behind a page row travels: see `#send`. */
-    #route(id: string, acc: string, chat: string, file: File): void {
+    #route(id: string, acc: string, chat: string, file: File, waited = false): void {
+        if (!waited && this.#mailFirst(id, acc, chat, () => this.#route(id, acc, chat, file, true))) return;
         // Put up from the tray already, or going up now (state/staging.ts).
         const staged = this.#staging.take(file);
         // Over the server's advertised limit: direct, asked, or said on the
@@ -2541,8 +2563,8 @@ export class Store {
             return;
         }
         if (this.#overLimitWay(id, acc, chat, file)) return;
-        if (this.#byPath(acc, chat, file)) this.#sendByPath(id, acc, chat, file);
-        else this.#upload(id, acc, chat, file);
+        const go = () => (this.#byPath(acc, chat, file) ? this.#sendByPath(id, acc, chat, file) : this.#upload(id, acc, chat, file));
+        if (!this.#mailFirst(id, acc, chat, go)) go();
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */

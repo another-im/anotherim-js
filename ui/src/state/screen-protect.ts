@@ -40,9 +40,13 @@ let holds = 0;
 /** Tell the window: the shell's flag on Android, the windows' protection on macOS. */
 export function applyScreenProtect(on: boolean): void {
     asked = on;
+    tell(on || holds > 0);
+}
+
+function tell(on: boolean): void {
     const shell = androidShell();
     if (shell?.setSecure) {
-        shell.setSecure(on || holds > 0);
+        shell.setSecure(on);
         return;
     }
     if (screenProtectKind() === 'macos') {
@@ -51,17 +55,18 @@ export function applyScreenProtect(on: boolean): void {
 }
 
 /**
- * While the PIN's keypad is on screen (views/pin-pad.ts) the Android window
- * is FLAG_SECURE whatever the switch says. The returned release puts the
+ * While the PIN's keypad (views/pin-pad.ts) or OpenPGP's backup code
+ * (views/openpgp-own.ts) is on screen the window is protected whatever the
+ * switch says, or is set to meanwhile. The returned release puts the
  * switch's word back; before the store has told it, the flag stays until
  * the store opens and tells it.
  */
 export function holdSecure(): () => void {
-    if (++holds === 1) androidShell()?.setSecure?.(true);
+    if (++holds === 1) tell(true);
     let held = true;
     return () => {
         if (!held) return;
         held = false;
-        if (--holds === 0 && asked !== null) androidShell()?.setSecure?.(asked);
+        if (--holds === 0 && asked !== null) tell(asked);
     };
 }

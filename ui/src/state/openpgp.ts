@@ -177,6 +177,11 @@ export class OpenPgp extends Observable {
         );
     }
 
+    /** Whether the library has said what it carries: until then a module may be there. */
+    get told(): boolean {
+        return this.#built !== null;
+    }
+
     /** Whether the library carries the module at all; false until it has said. */
     built(module: KeyedModule): boolean {
         this.#askBuild();
@@ -196,6 +201,17 @@ export class OpenPgp extends Observable {
         return this.#on.has(acc);
     }
 
+    /** Once the build and the account's switches have been read, or `ms` later: a link followed at the start is not judged before. */
+    whenKnown(acc: string, ms = 5000): Promise<void> {
+        const known = () => this.told && (!(this.built('openpgp') || this.built('chatmail')) || this.switchesKnown(acc));
+        if (known()) return Promise.resolve();
+        return new Promise((resolve) => {
+            const done = () => (clearTimeout(timer), off(), resolve());
+            const timer = setTimeout(done, ms);
+            const off = this.subscribe(() => known() && done());
+        });
+    }
+
     /** The account has an OpenPGP key in use: either module needs it. */
     keyed(acc: string): boolean {
         return this.on(acc, 'openpgp') || this.on(acc, 'chatmail');
@@ -204,6 +220,14 @@ export class OpenPgp extends Observable {
     setOn(acc: string, module: KeyedModule, on: boolean): void {
         this.#store.api.wire.setting.set({ acc, key: SWITCH[module], value: on ? '1' : '0' });
         this.#switched(acc, module, on);
+        // A setting is told, not asked: what libtacky holds after it is read, and the switch says that.
+        this.#store.api.wire.setting.get({ acc, key: SWITCH[module] }).then(
+            (v) => {
+                const held = wireStr(v) === '1';
+                if (this.#on.get(acc)?.[module] === on && held !== on) this.#switched(acc, module, held);
+            },
+            () => undefined,
+        );
     }
 
     #readSwitches(acc: string): void {
@@ -242,6 +266,7 @@ export class OpenPgp extends Observable {
             this.#store.api.wire.ox.status({ acc }).then(
                 (s) => {
                     this.#status.set(acc, statusFrom(s));
+                    this.#judgeOwn(acc);
                     this.changed();
                 },
                 () => undefined,
@@ -280,7 +305,9 @@ export class OpenPgp extends Observable {
     /** The chat's OpenPGP, asked on first use; a contact's bare JID only. */
     chat(acc: string, jid: string): PgpChat {
         if (!acc || !jid.includes('@') || jid.includes('/') || jid.endsWith('?join') || jid === acc) return NO_CHAT;
-        if (!this.built('openpgp') || !this.switchesKnown(acc) || this.#never.has(acc)) return NO_CHAT;
+        // In a build without OpenPGP too: a chat set to it by another build must have its way out.
+        this.#askBuild();
+        if (!this.told || !this.switchesKnown(acc) || this.#never.has(acc)) return NO_CHAT;
         const k = accChatKey(acc, jid);
         if (!this.#askedChats.has(k)) {
             this.#askedChats.add(k);
@@ -378,15 +405,33 @@ export class OpenPgp extends Observable {
         return s ? this.keys(acc, acc).filter((k) => k.active && (s.state === 'elsewhere' || s.fpr !== k.fingerprint)) : [];
     }
 
+    /**
+     * Those of them nobody has said a word about: the review card's, on every
+     * chat OpenPGP seals, until each is accepted or blocked. libtacky seals
+     * our own messages for the accepted ones alone (ox.tcl Seal), so one
+     * that waits reads nothing. On a device without the key there is
+     * nothing to decide yet: its code is asked for.
+     */
+    toReview(acc: string): OxTrust[] {
+        const s = this.status(acc);
+        return s?.state === 'ready' || s?.state === 'unpublished' ? this.others(acc).filter((k) => k.trust === 'undecided' && !keyFault(k)) : [];
+    }
+
     #setKeys(acc: string, jid: string, raw: unknown): void {
         const list = Array.isArray(raw) ? raw.map(keyFrom).filter((k) => k.fingerprint) : [];
         this.#keys.set(accChatKey(acc, jid), list);
-        if (jid !== acc) return;
+        // Which of our own is this device's may not be known yet: judged once it is.
+        if (jid === acc && this.status(acc)) this.#judgeOwn(acc);
+    }
+
+    /** Our own list as it stands: a key that was not there before is told, once. */
+    #judgeOwn(acc: string): void {
+        const list = this.#keys.get(accChatKey(acc, acc));
+        if (!list) return;
         const now = list.filter((k) => k.active).map((k) => k.fingerprint);
         const held = (localJson(SEEN_KEYS) ?? {}) as Record<string, unknown>;
         const seen = Array.isArray(held[acc]) ? (held[acc] as unknown[]).map(String) : null;
         const own = this.#status.get(acc)?.fpr ?? '';
-        // Which of them is ours is not known yet: judged with the next list.
         if (!own) return;
         const added = now.filter((f) => f !== own && !seen?.includes(f));
         // The first list seen is no news: it is how things stood when OpenPGP was turned on.

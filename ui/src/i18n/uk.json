@@ -3994,7 +3994,7 @@
   "A new OpenPGP key was added to your account": "До вашого облікового запису додано новий ключ OpenPGP",
   "An older app of yours may still write to them unencrypted.": "Ваш старий застосунок може писати їм без шифрування.",
   "An older code stops working.": "Попередній код перестане діяти.",
-  "Another app or gateway": "Застосунок або шлюз",
+  "Another app or gateway": "Інший застосунок або шлюз",
   "Backup code": "Резервний код",
   "Backup code…": "Резервний код…",
   "Checking the keys…": "Перевіряємо ключі…",
@@ -4008,7 +4008,7 @@
   "Exchange invites with them first.": "Спершу обміняйтеся запрошеннями.",
   "Exchange invites with {name} to write here.": "Щоб писати сюди, обміняйтеся запрошеннями ({name}).",
   "Expired": "Термін минув",
-  "For contacts whose app has it": "Для контактів, у яких воно є",
+  "For contacts whose app has it": "Для контактів, чий застосунок його підтримує",
   "I have saved it": "Код збережено",
   "Make a code": "Створити код",
   "Make a key": "Створити ключ",
@@ -4067,5 +4067,16 @@
   "This invite has another key than the one known so far. Compare it with them first.": "Ключ у запрошенні не той, що відомий досі. Спершу звірте його зі співрозмовником.",
   "Turn on Delta Chat in My keys first.": "Спершу увімкніть Delta Chat у «Моїх ключах».",
   "The invite has expired. Ask {name} for a new one.": "Запрошення прострочене. Попросіть у {name} нове.",
-  "This device already has another OpenPGP key.": "На цьому пристрої вже є інший ключ OpenPGP."
+  "This device already has another OpenPGP key.": "На цьому пристрої вже є інший ключ OpenPGP.",
+  "{n} key of yours to review": {
+    "one": "{n} ваш ключ до перегляду",
+    "few": "{n} ваші ключі до перегляду",
+    "many": "{n} ваших ключів до перегляду",
+    "other": "{n} вашого ключа до перегляду"
+  },
+  "In the invite: {key}": "У запрошенні: {key}",
+  "Known so far: {key}": "Відомий досі: {key}",
+  "Leave {room}? Only a new invite brings you back.": "Покинути {room}? Повернутися можна лише за новим запрошенням.",
+  "Remove {name} from the group? Everyone in it is told.": "Вилучити {name} з групи? Про це дізнаються всі учасники.",
+  "Your new backup code was not shown. Make another in My keys.": "Новий резервний код не було показано. Створіть інший у «Моїх ключах»."
 }

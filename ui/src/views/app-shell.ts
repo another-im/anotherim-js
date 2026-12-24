@@ -24,6 +24,7 @@ import { withCardRow } from '../state/content.js';
 import { withOpenRow } from '../state/open-row.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { mailChats } from '../state/chatmail.js';
+import { openPgp } from '../state/openpgp.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
@@ -795,6 +796,19 @@ export class AimAppShell extends LitElement {
         this.#followDeepLink(s.connState[acc] === 'connected' ? acc : null);
     }
 
+    /** A Delta Chat invite followed: on the chat's own account when it was tapped in one, else on the one in front, or another that has Delta Chat on. */
+    async #mailInvite(uri: string, here: string): Promise<void> {
+        const { activeAccount } = this.store.state;
+        const pgp = openPgp(this.store);
+        await pgp.whenKnown(here || activeAccount);
+        // Nothing to turn on in a build without it: the link is one it cannot open.
+        if (!pgp.built('chatmail')) return this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri }), 5000);
+        const mail = mailChats(this.store);
+        const on = here ? (mail.on(here) ? here : '') : mail.account();
+        if (on) this.store.ui.open('invite', { acc: on, uri });
+        else this.store.ui.toast(t('Turn on Delta Chat in My keys first.'), 5000);
+    }
+
     /**
      * The deep link, once there is something to act on it with. With no
      * account yet, a sign-in code signs in and an invitation is kept for
@@ -818,12 +832,10 @@ export class AimAppShell extends LitElement {
             this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);
             return;
         }
-        // A Delta Chat invite: on the chat's own account, or one that has Delta Chat on; its sheet asks.
+        // A Delta Chat invite: its sheet asks. A chat's own link acts on that chat's account alone.
         if (link.kind === 'mail-invite') {
             this.#deepLink = null;
-            const on = mailChats(this.store).account(here);
-            if (on) this.store.ui.open('invite', { acc: on, uri: link.uri });
-            else this.store.ui.toast(t('Turn on Delta Chat in My keys first.'), 5000);
+            void this.#mailInvite(link.uri, here);
             return;
         }
         // A sign-up needs no account: the form opens on the link's server.
