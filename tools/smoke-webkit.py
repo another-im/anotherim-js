@@ -14133,8 +14133,97 @@ def call_079_screens(layout, w, theme):
     ]
 
 
+# The peer's shared screen beside its camera (libtacky 1.5.0, `mock twoVideos`):
+# the screen large and whole, the camera small in the corner across from ours,
+# a tap swaps them, and when one ends the other has the stage. On the native
+# engine's canvases, as the desktop and Android apps draw it.
+def TWO_VIDEOS(screen):
+    return f"anotherim.backend.notify('mock', 'twoVideos', {{ sid: {SID}, screen: {screen} }})"
+
+
+SHARED = f"{CALLVIEW}.querySelector('aim-call-tile.shared')"
+SHARED_PIC = f"{SHARED}.shadowRoot.querySelector('canvas.pic')"
+PEER_CAM = f"{CALLVIEW}.querySelector('canvas.remote')"
+TWO_JS = (f"const box = (e) => e.getBoundingClientRect(); const cam = box({PEER_CAM}), scr = box({SHARED}), st = box({STAGE}), own = box({CALLVIEW}.querySelector('canvas.self')); "
+          "const fills = (r) => Math.abs(r.width - st.width) < 1 && Math.abs(r.height - st.height) < 1; "
+          "const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top; ")
+# Awake: the controls faded, the small pictures come down where the row was.
+WAKE = f"{STAGE}.dispatchEvent(new PointerEvent('pointermove', {{ bubbles: true, composed: true }}))"
+
+
+def SMALL_CLEAR(which):
+    """The small picture (`cam` or `scr`) in the stage, over none of the buttons, the name or our own."""
+    return (f"(() => {{ {TWO_JS} if ({STAGE}.classList.contains('idle')) {{ {WAKE}; throw new Error('the buttons are faded'); }} const t = {which}; "
+            f"const row = [...{CALLVIEW}.querySelectorAll('.controls .cbtn, .corner, .band .who, .band .statusline')].map(box); "
+            "return t.width > 80 && t.left >= st.left && t.right <= st.right && t.top >= st.top && apart(t, own) && row.every((b) => apart(t, b) && apart(own, b)); })()")
+
+
+TAP = "(() => {{ const e = {0}; const r = e.getBoundingClientRect(); for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, {{ pointerId: 7, clientX: r.x + 20, clientY: r.y + 20, bubbles: true, composed: true }})); }})()"
+CALL_BOTH = [
+    *CALL_CONNECTED,
+    f"anotherim.backend.notify('mock', 'nativeVideo', {{ sid: {SID} }})",
+    TWO_VIDEOS(1),
+    '',
+]
+CALL_BOTH_SEEN = [
+    ("the peer's screen has the stage, whole, its frames drawn", f"(() => {{ {TWO_JS} const p = {SHARED_PIC}; return fills(scr) && getComputedStyle(p).objectFit === 'contain' && Number(p.dataset.frames) > 3 && p.width === 640 && p.height === 360; }})()"),
+    ("the peer's camera small, at its own shape", f"(() => {{ {TWO_JS} const c = {PEER_CAM}; return !c.hidden && Number(c.dataset.frames) > 3 && cam.width < st.width / 2 && Math.abs(cam.width / cam.height - 4 / 3) < 0.05; }})()"),
+    ('clear of the buttons, the name and our own picture', SMALL_CLEAR('cam')),
+]
+
+
+def call_two_videos_screens(theme):
+    out = []
+    for layout, w in (('desktop', 1100), ('phone', 360)):
+        sfx = f'{layout} {theme}'
+        out.append((f'call two videos {sfx}', w, 720, [
+            *CALL_BOTH,
+            *CALL_BOTH_SEEN,
+            ('"Sharing their screen" under the name', f"{CALLVIEW}.querySelector('.band .sharing').textContent.trim() === 'Sharing their screen' && {inside(STAGE, '.band .sharing')}"),
+        ], '', 100, theme))
+        out.append((f'call two videos swap {sfx}', w, 720, [
+            *CALL_BOTH,
+            f"window.__two = [{PEER_CAM}, {SHARED}]; {TAP.format(PEER_CAM)}",
+            ('a tap on the small one: the camera has the stage, the screen is small and whole', f"(() => {{ {TWO_JS} return fills(cam) && scr.width < st.width / 2 && Math.abs(scr.width / scr.height - 16 / 9) < 0.05 && getComputedStyle({SHARED_PIC}).objectFit === 'contain'; }})()"),
+            ('clear of the buttons, the name and our own picture', SMALL_CLEAR('scr')),
+            ('the same two pictures, never made again', f"window.__two[0] === {PEER_CAM} && window.__two[1] === {SHARED}"),
+        ], '', 100, theme))
+    return out
+
+
+# When one of the two stops, the other takes the stage at once: no frame in
+# between has the avatar or an empty stage.
+SCREENS.append(('call two videos ends phone', 360, 720, [
+    *CALL_BOTH,
+    (f"(() => {{ window.__holes = 0; const look = () => {{ const v = {CALLVIEW}; const big = [v.querySelector('canvas.remote'), v.querySelector('aim-call-tile.shared')].some((e) => e && !e.hidden && Math.abs(e.getBoundingClientRect().height - {STAGE}.getBoundingClientRect().height) < 1); if (!big || v.querySelector('.center')) window.__holes++; window.__looking = requestAnimationFrame(look); }}; look(); }})()"),
+    TWO_VIDEOS(0),
+    '',
+    ('the screen over: the camera has the stage, and the words go', f"(() => {{ const c = {PEER_CAM}.getBoundingClientRect(), st = {STAGE}.getBoundingClientRect(); return !{SHARED} && Math.abs(c.height - st.height) < 1 && !{CALLVIEW}.querySelector('.sharing'); }})()"),
+    TWO_VIDEOS(1),
+    '',
+    CALL_EVENT.format(name='PeerState', extra=', video_muted: 1'),
+    '',
+    ('the camera off: the screen keeps the stage', f"(() => {{ const c = {SHARED}.getBoundingClientRect(), st = {STAGE}.getBoundingClientRect(); return {PEER_CAM}.hidden && Math.abs(c.height - st.height) < 1; }})()"),
+    ('no frame in between without a picture on the stage', "(() => { cancelAnimationFrame(window.__looking); if (window.__holes) throw new Error(window.__holes + ' frames'); return true; })()"),
+], '', 100, 'night'))
+
+# Ours: Share screen adds the screen, the Camera stays on and keeps the self-view (an engine that shares, `nativecalls`).
+SCREENS.append(('call share beside camera desktop', 1100, 720, [
+    *CALL_CONNECTED,
+    f"anotherim.backend.notify('mock', 'nativeVideo', {{ sid: {SID} }})",
+    f"anotherim.backend.notify('mock', 'twoVideos', {{ sid: {SID} }})",
+    '',
+    f"{CALLVIEW}.querySelector('[data-action=screen]').click()",
+    '',
+    ('Camera and Share screen both on, the self-view the camera', f"['camera', 'screen'].every((a) => {CALLVIEW}.querySelector(`[data-action=${{a}}]`).getAttribute('aria-pressed') === 'true') && !{CALLVIEW}.querySelector('canvas.self').classList.contains('screen')"),
+    f"{CALLVIEW}.querySelector('[data-action=camera]').click()",
+    '',
+    ('the Camera off alone: the screen is shared on and is the self-view', f"{CALLVIEW}.querySelector('[data-action=screen]').getAttribute('aria-pressed') === 'true' && {CALLVIEW}.querySelector('canvas.self').classList.contains('screen') && {CALLVIEW}.querySelector('canvas.self').width === 640"),
+], '&nativecalls', 100, 'day'))
+
 for _theme in ('night', 'day'):
     SCREENS += call_screens(_theme)
+    SCREENS += call_two_videos_screens(_theme)
 
 
 failures = 0
@@ -19006,6 +19095,7 @@ NARROW_RU = {
     'video call': (["(() => { const n = anotherim.store.feature('native-calls', () => null); Object.defineProperty(n, 'available', { get: () => true }); Object.defineProperty(n, 'routes', { get: () => ['earpiece', 'speaker'] }); Object.defineProperty(n, 'route', { get: () => 'earpiece' }); })()",
                     *CALL_CONNECTED, FAKE_VIDEO, ''],
                    [('our picture stands clear of the buttons', f"(() => {{ const stage = {CALLVIEW}.querySelector('.stage'); if (stage.classList.contains('idle')) {{ stage.dispatchEvent(new PointerEvent('pointermove', {{ bubbles: true, composed: true }})); throw new Error('the buttons are faded'); }} const a = [...{CALLVIEW}.querySelectorAll('video.self, canvas.self')].find((v) => !v.hidden).getBoundingClientRect(); const b = Math.min(...[...{CALLVIEW}.querySelectorAll('.controls .cbtn')].map((x) => x.getBoundingClientRect().top)); if (a.bottom > b) throw new Error('over by ' + Math.round(a.bottom - b) + ' px'); return true; }})()")]),
+    'call two videos': ([*CALL_BOTH, ''], [('the peer\'s camera stands clear of the buttons, the name and ours', SMALL_CLEAR('cam'))]),
     'code line': ([OPEN_PAVEL, '', ONE_LINE_CODE, ''],
                   [('Copy hides none of a short line', f"(() => {{ const p = {ROWS}.at(-1).shadowRoot.querySelector('pre.pre'); const r = document.createRange(); r.selectNodeContents(p.querySelector('code')); const c = r.getBoundingClientRect(), b = p.querySelector('.pre-copy').getBoundingClientRect(); if (c.right > b.left && c.top < b.bottom && c.bottom > b.top) throw new Error('over ' + Math.round(c.right - b.left) + ' px'); return true; }})()")]),
     'voice strip': ([*_place_steps[:8], f"{GCV}.querySelector('.controls [data-action=chat]').click()", '', ''],

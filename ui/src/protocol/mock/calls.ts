@@ -151,6 +151,28 @@ mockHandler('mock.nativeVideo', (args: Args, ctx: MockContext) => {
     return sid;
 });
 
+/*
+ * Nor this one: a call that takes camera and screen together (libtacky
+ * 1.5.0, `<ScreenWithCamera>`), and with `screen` the peer's screen beside
+ * its camera, shared or stopped. Ours is then `calls set_screen_share`.
+ *
+ *     anotherim.backend.notify('mock', 'twoVideos', { sid, screen: 1 })
+ */
+mockHandler('mock.twoVideos', (args: Args, ctx: MockContext) => {
+    const sid = String(args.sid ?? '');
+    const acc = String(args.acc ?? ACCOUNT);
+    if (!sid) throw new Error('mock.twoVideos: sid missing');
+    if (!ctx.state.has(`calls.both:${sid}`)) {
+        ctx.state.set(`calls.both:${sid}`, false);
+        ctx.emit('calls', 'ScreenWithCamera', { acc, sid, enabled: true });
+    }
+    if (args.screen === undefined) return sid;
+    const on = args.screen === 1 || args.screen === '1' || args.screen === true;
+    const jid = String(args.jid ?? 'pavel@another.im');
+    ctx.emit('calls', 'ScreenShare', { acc, sid, jid, enabled: on, mid: 'screen-1', ...(on ? { name: `mock-remote-screen-${sid}` } : {}) });
+    return sid;
+});
+
 useFrameSource(mockFrames);
 
 /*
