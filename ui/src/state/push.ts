@@ -37,9 +37,9 @@ import { localGet, localSet } from './local.js';
  * The desktop shell has no PushManager; there the subscription is the
  * shell's UnifiedPush connector's (`shellEnv`, src-tauri/src/unifiedpush.rs),
  * registered with a distributor on the session bus, and the shell opens the
- * envelope. Everything from the node on is the same. The Android app's gms
- * build may push through FCM instead, where no distributor is installed:
- * then the service is apushd with `https://ns.another.im/push/fcm/0`, the node is
+ * envelope. Everything from the node on is the same. The Android app pushes
+ * through Google push (FCM) where Play services are there, unless the
+ * reader picked a distributor: then the service is apushd with `https://ns.another.im/push/fcm/0`, the node is
  * Firebase's token and the module the one its disco#info names
  * (`androidEnv`, FCM_NS), and nothing else changes.
  */
@@ -164,12 +164,6 @@ export interface PushState {
      * (push-errors.ts).
      */
     distributor?: string;
-    /**
-     * Why the Android shell took Google's push by itself, '' where it did
-     * not: `gone`, the push app in use was uninstalled (PushRoute.kt
-     * fallBackToGoogle, forge #267). The account's push row says so.
-     */
-    fallback?: string;
     /** The shell's way of push: `fcm` or `unifiedpush` (Android, desktop), '' in a browser (`pushRoute`). */
     route?: string;
     /** When a push last came to this device (ms since the epoch), 0 never; absent where unknown (`lastPushWords`). */
@@ -262,8 +256,6 @@ export interface ShellPush {
     via?(): string;
     /** The distributor's name as the system labels it, '' where unknown. */
     distributor?(): string;
-    /** Why the shell took Google's push by itself (PushState.fallback), '' where it did not. */
-    fallback?(): string;
     /**
      * The shell withdraws a chat's notice on a read push (mod_apush's
      * summary of `kind: "read"`, docs/push.md "Read elsewhere"), so its
@@ -636,7 +628,7 @@ export class Push {
             // module and key are kept, so push.another.im is not asked again.
             const had = pub ? await this.#env.keystore.get(acc).catch(() => undefined) : undefined;
             const kept =
-                had?.public && had.service === service && had.module && had.node && !had.stale && (fcm || had.vapid) &&
+                had?.public && had.service === service && had.module && had.node && !had.stale && (fcm || had.vapid) && fcmNode(had.node) === fcm &&
                 Date.now() - (had.registeredAt ?? 0) < PUBLIC_RENEW_MS
                     ? had
                     : undefined;
@@ -746,9 +738,6 @@ export class Push {
             // (PushTargets.kt), never with set_target.
             const way = fcm ? 'fcm' : 'unifiedpush';
             this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: pub ? 'public' : way, ...(pub ? { way } : {}) });
-            // Google's push taken by itself (the push app gone): the row says so.
-            const fallback = fcm ? (this.#env.shell?.fallback?.() ?? '') : '';
-            if (fallback !== (this.#state.fallback ?? '')) this.#patch({ fallback });
             // The public path seals nothing unless the account's server runs a
             // mod_apush: its notices may not say who wrote, and the row's
             // "Push through another.im" says why.
@@ -809,7 +798,10 @@ export class Push {
             if (fcm) node = sub.token ?? '';
             else if (sub.endpoint && sub.p256dh && sub.auth) node = encodeNode(sub.endpoint, sub.p256dh, sub.auth, rec.tag);
         }
-        if (!node || node === rec.node || !rec.module) {
+        // Registered the other way (the shell's way of push changed since):
+        // its module and service are not this node's, so it stands until the
+        // unlock's full registration.
+        if (!node || node === rec.node || !rec.module || fcmNode(rec.node) !== fcm) {
             if ((this.#epoch.get(acc) ?? 0) === epoch) this.#account(acc, 'on', '', rec.service, rec.public);
             return;
         }
@@ -1084,6 +1076,11 @@ function madeWith(sub: PushSubscription, want: Uint8Array): boolean {
     return !!k && toBase64(new Uint8Array(k), true) === toBase64(want, true);
 }
 
+/** Whether a node registered from a shell is FCM's token, not a Web Push subscription (PushTargets.wayOf). */
+function fcmNode(node: string): boolean {
+    return !nodeEndpoint(node);
+}
+
 /** The endpoint a Web Push node (`encodeNode`) names, '' for another kind (an FCM token). */
 export function nodeEndpoint(node: string): string {
     try {
@@ -1228,13 +1225,12 @@ export async function shellEnv(): Promise<PushEnv> {
 /**
  * The Android app's environment: the shell's UnifiedPush connector
  * (PushServiceImpl.kt) in the desktop connector's place, driven over the
- * bridge (`android-shell.ts`) rather than Tauri commands. Supported when a
- * distributor is installed; the permission is Android's POST_NOTIFICATIONS,
+ * bridge (`android-shell.ts`) rather than Tauri commands. Supported when
+ * there is a way of push; the permission is Android's POST_NOTIFICATIONS,
  * asked through the shell. The connector holds the RFC 8291 keys and hands
  * them over with the endpoint; the envelope key is the shell's
- * (push_android.rs), as on the desktop. In the gms build with no distributor
- * but Google Play services, the shell says `via: fcm` and answers with
- * Firebase's token instead (PushRoute.kt); supported then too.
+ * (push_android.rs), as on the desktop. With Google push the way, the shell
+ * says `via: fcm` and answers with Firebase's token instead (PushRoute.kt).
  */
 export function androidEnv(shell: AndroidShell): PushEnv {
     type Status = {
@@ -1246,7 +1242,6 @@ export function androidEnv(shell: AndroidShell): PushEnv {
         token?: string;
         envelope_key?: string;
         distributor_label?: string;
-        fallback?: string;
         /** When the distributor last sent the endpoint (ms since the epoch), 0 never. */
         endpoint_at?: number;
         error?: string;
@@ -1280,8 +1275,8 @@ export function androidEnv(shell: AndroidShell): PushEnv {
     const inflight = new Map<string, Promise<Sub>>();
     const waiters = new Set<(s: Status) => void>();
     return {
-        // Asked each time: Google's push is picked or dropped while the
-        // page is up (Delivery.useGoogle), and a distributor may come.
+        // Asked each time: the way of push is picked while the page is up
+        // (Delivery.pushThrough), and a distributor may come or go.
         supported: () => !!status().available,
         permission,
         requestPermission: request,
@@ -1325,7 +1320,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                             resolve({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key });
                             return;
                         }
-                        reject(new Error('the UnifiedPush distributor gave no endpoint'));
+                        reject(new Error(s.via === 'fcm' ? 'Google push gave no token' : 'the UnifiedPush distributor gave no endpoint'));
                     }, 30_000);
                     const hear = (s: Status) => {
                         if (s.error) {
@@ -1358,7 +1353,6 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             registered: (r) => shell.pushRegistered?.(JSON.stringify(r)),
             via: () => status().via ?? '',
             distributor: () => status().distributor_label ?? '',
-            fallback: () => status().fallback ?? '',
             current: async () => {
                 const s = status();
                 return { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key, token: s.token };

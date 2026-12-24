@@ -63,6 +63,13 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- The vendors' own autostart switches (VendorAutostart.kt). -->
+        <package android:name="com.huawei.systemmanager" />
+        <package android:name="com.hihonor.systemmanager" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.oplus.safecenter" />
+        <package android:name="com.vivo.permissionmanager" />
         <!-- The tray's Edit is there only where an app edits pictures (MainActivity.canEditPicture). -->
         <intent>
             <action android:name="android.intent.action.EDIT" />
@@ -86,7 +93,7 @@
         <!-- The WebView asks Google nothing (the egress audit of 2026-11-12,
              L1): no Safe Browsing lookups, as it loads only the app's own
              page and links open in the browser; no WebView usage metrics,
-             whatever the system's "usage & diagnostics" says. Both builds. -->
+             whatever the system's "usage & diagnostics" says. -->
         <meta-data
             android:name="android.webkit.WebView.EnableSafeBrowsing"
             android:value="false" />
@@ -216,6 +223,24 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- Google push: apushd's FCM messages and Firebase's new tokens (FcmService.kt). -->
+        <service
+            android:name=".FcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Firebase starts only while Google push is the way (Fcm.start), not with every process. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <!-- No token until Google push is the way (Fcm.fetch). -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
 
         <!-- "Stay connected in the background": the foreground service and why it is a special use (Background.SERVICE_TYPE_SPECIAL_USE). -->
         <service

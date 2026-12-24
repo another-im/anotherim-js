@@ -269,7 +269,11 @@ class ConnectedService : Service() {
     @Volatile
     var runner: (() -> Unit) -> Unit = { body -> thread(name = "anotherim-connected", isDaemon = true) { body() } }
 
-    fun prefs(context: Context) = context.getSharedPreferences(Background.PREFS, Context.MODE_PRIVATE)
+    /** The choice, that of an apk before 0.11 brought over first (PushMigration). */
+    fun prefs(context: Context): android.content.SharedPreferences {
+      PushMigration.run(context)
+      return context.getSharedPreferences(Background.PREFS, Context.MODE_PRIVATE)
+    }
 
     /** Whether the user asked for the service (kept across starts). */
     fun wanted(context: Context): Boolean = prefs(context).getBoolean(Background.KEY_SERVICE, false)
@@ -281,11 +285,7 @@ class ConnectedService : Service() {
     }
 
     /** What the page reads (ShellBridge.backgroundStatus). */
-    fun status(context: Context): String = Background.statusJson(exempt(context), wanted(context), stay(context))
-
-    /** The build without Google (the `free` flavor), where staying connected is the way without a push app; a test sets it. */
-    @Volatile
-    var free: Boolean = BuildConfig.FLAVOR_push == "free"
+    fun status(context: Context): String = Background.statusJson(exempt(context), wanted(context), stay(context), VendorAutostart.offer(context))
 
     /** The reader's answer to staying connected (Background.KEY_STAY): `yes`, `no`, '' never asked. */
     fun stay(context: Context): String = Background.stayWord(prefs(context).getString(Background.KEY_STAY, null))
@@ -294,25 +294,6 @@ class ConnectedService : Service() {
     fun setStay(context: Context, answer: String) {
       val word = Background.stayWord(answer)
       prefs(context).edit().apply { if (word.isEmpty()) remove(Background.KEY_STAY) else putString(Background.KEY_STAY, word) }.apply()
-    }
-
-    /**
-     * The push app in use went (PushServiceImpl.distributorGone) and none
-     * took over: where the reader said yes to staying connected, the
-     * service is wanted again and started (Background.fallsBack). Android
-     * lets a battery-exempt app start it from a broadcast; where it is not
-     * exempt the start is refused, and the activity's next resume starts
-     * the service it is owed.
-     */
-    fun fallBack(context: Context, pushLeft: Boolean, pushOff: Boolean = false) {
-      if (!Background.fallsBack(free, stay(context), wanted(context), pushLeft, pushOff)) return
-      Log.i(TAG, "the push app went: staying connected again")
-      prefs(context).edit().putBoolean(Background.KEY_SERVICE, true).apply()
-      try {
-        start(context)
-      } catch (e: Exception) {
-        Log.w(TAG, "the service waits for the app: $e")
-      }
     }
 
     /** The user's choice: keep it, and start or stop the service now. On the UI thread. */

@@ -4,7 +4,14 @@ import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.ResolveInfo
 import androidx.test.core.app.ApplicationProvider
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowNotificationManager
@@ -31,6 +38,34 @@ object Robo {
   fun grantNotifications() = shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
   fun denyNotifications() = shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+  /** A push app (a UnifiedPush distributor) installed on the phone, or a chat app with one in it. */
+  fun installDistributor(pkg: String, label: String? = null) {
+    val pm = shadowOf(app.packageManager)
+    pm.installPackage(PackageInfo().apply {
+      packageName = pkg
+      applicationInfo = ApplicationInfo().apply {
+        packageName = pkg
+        if (label != null) nonLocalizedLabel = label
+      }
+    })
+    val c = ComponentName(pkg, "$pkg.Distributor")
+    pm.addReceiverIfNotPresent(c)
+    pm.addIntentFilterForReceiver(c, IntentFilter(REGISTER))
+    pm.addResolveInfoForIntent(
+      Intent(REGISTER),
+      ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = pkg; name = c.className; exported = true } },
+    )
+  }
+
+  fun uninstallDistributor(pkg: String) {
+    val pm = shadowOf(app.packageManager)
+    pm.removeResolveInfosForIntent(Intent(REGISTER), pkg)
+    pm.removeReceiver(ComponentName(pkg, "$pkg.Distributor"))
+    pm.removePackage(pkg)
+  }
+
+  private const val REGISTER = "org.unifiedpush.android.distributor.REGISTER"
 
   /** A private static field of `cls` (a Kotlin object's or companion's property) set to `value`. */
   fun setStatic(cls: Class<*>, name: String, value: Any?) {
@@ -74,6 +109,7 @@ object Robo {
     PushWake.nudgedAt = 0L
     PushConnectWorker.forget()
     ConnectedService.foreground = ConnectedService.FOREGROUND
+    PushMigration.forget()
     setStatic(PushServiceImpl::class.java, "cache", null)
     setStatic(PushServiceImpl::class.java, "registeredHere", null)
     CallService.running = false

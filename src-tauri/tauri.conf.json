@@ -29,8 +29,7 @@
             "appimage"
         ],
         "android": {
-            "minSdkVersion": 30,
-            "versionCode": 9100
+            "minSdkVersion": 30
         },
         "icon": [
             "icons/icon.png"

@@ -301,6 +301,59 @@ describe('Push through the public App Server', () => {
         expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', public: true });
     });
 
+    // The one build, 0.11: a reader moved from a push app to Google push has records made the other way.
+    const upNode = encodeNode('https://push.example/old', 'K', 'A', 'TAG');
+
+    it("a public registration made through a push app is made afresh over FCM: its module is Web Push's, not Google's", async () => {
+        const shell: ShellPush = {
+            subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', envelope_key: 'X25519PUB=', token: 'fcm-token-1' })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+        };
+        const { transport, push, records } = await setup({ shell, x25519: async () => false });
+        records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: upNode, service: PUBLIC_SERVICE, module: 'webpush', vapid: 'V', public: true, registeredAt: Date.now() });
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        transport.answer('disco', 'info', {
+            identities: [],
+            features: [FCM_NS],
+            forms: [{ fields: [{ var: 'FORM_TYPE', value: [FCM_NS] }, { var: 'push-module', value: ['android'] }] }],
+        });
+        await settle();
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ node: 'fcm-token-1', module: 'android' });
+        // The old one goes only once the new one stands.
+        expect(transport.calls('push', 'remove_target')).toEqual([]);
+        transport.answer('push', 'set_public_target', '');
+        await done;
+        expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: upNode });
+    });
+
+    it('in the call tier, a registration made the other way stands until the unlock: the token is not declared with its module', async () => {
+        for (const pub of [true, false]) {
+            const shell: ShellPush = {
+                subscribe: vi.fn(async () => Promise.reject(new Error('no subscribe while locked'))),
+                map: vi.fn(async () => {}),
+                unsubscribe: vi.fn(async () => {}),
+                via: () => 'fcm',
+                current: async () => ({ token: 'fcm-token-1', envelope_key: 'X25519PUB=' }),
+                registered: vi.fn(),
+            };
+            const t = await setup({ shell, x25519: async () => false });
+            const real = t.store.state;
+            vi.spyOn(t.store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'call' });
+            t.records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: upNode, service: 'push.x', module: 'webpush', public: pub });
+            const before = t.transport.sent.length;
+            await t.push.register(ACC);
+            expect(t.transport.sent.slice(before).filter(([m]) => m === 'push')).toEqual([]);
+            expect(shell.registered).not.toHaveBeenCalled();
+            expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on' });
+        }
+    });
+
     // Forge #264: the new token waited for the unlock; the register command is a plain IQ the call tier sends.
     it('in the call tier, a new node is registered at the public App Server again, never with set_target', async () => {
         const shell: ShellPush = {

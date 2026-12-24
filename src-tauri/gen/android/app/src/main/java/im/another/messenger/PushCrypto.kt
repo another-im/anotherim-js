@@ -16,7 +16,10 @@ object PushCrypto {
   }
 
   /** Where the X25519 key and the tag map live, 0600, the desktop's `unifiedpush.json` shape. */
-  fun keysPath(context: Context): String = File(context.filesDir, "unifiedpush.json").absolutePath
+  fun keysPath(context: Context): String = File(context.filesDir, KEYS_FILE).absolutePath
+
+  /** [keysPath]'s name: a constant, read without loading the library (PushMigration). */
+  const val KEYS_FILE = "unifiedpush.json"
 
   external fun envelopeKey(path: String): String
   external fun map(path: String, tag: String, acc: String)

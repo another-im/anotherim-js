@@ -18,11 +18,12 @@ class ConnectedServiceTest {
 
   @Before @After fun notRunning() {
     ConnectedService.running = false
+    PushMigration.forget()
   }
 
   @Test fun nothingIsWantedUntilTheUserSaysSo() {
     assertFalse(ConnectedService.wanted(ctx))
-    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\"}", ConnectedService.status(ctx))
+    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\",\"autostart\":\"\"}", ConnectedService.status(ctx))
   }
 
   @Test fun switchingOnKeepsTheChoiceAndStartsTheService() {
@@ -31,7 +32,7 @@ class ConnectedServiceTest {
     assertEquals(true, ctx.prefs(Background.PREFS).values[Background.KEY_SERVICE])
     assertEquals(listOf("start"), ctx.services)
     // No PowerManager here: not exempt, as a device that cannot say would be.
-    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"\"}", ConnectedService.status(ctx))
+    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"\",\"autostart\":\"\"}", ConnectedService.status(ctx))
   }
 
   @Test fun switchingOffKeepsTheChoiceStopsTheServiceAndForgetsItRan() {
@@ -75,7 +76,9 @@ class ConnectedServiceTest {
 
   @Test fun theChoiceIsKeptInItsOwnFileNotPushOrMutes() {
     ConnectedService.set(ctx, true)
-    assertEquals(setOf(Background.PREFS), ctx.prefs.keys)
+    // Beside the note that an apk before 0.11 was looked for (PushMigration).
+    ctx.prefs["push_route"]?.values?.remove(PushMigration.KEY)
+    assertEquals(setOf(Background.PREFS), ctx.prefs.filterValues { it.values.isNotEmpty() }.keys)
   }
 
   /** Stopped and started again quickly: the old session's end must not take the new one's hold (the native audit, B5-L3). */

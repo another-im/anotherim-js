@@ -50,7 +50,7 @@ import { watchInviteRefusals } from './state/muc-room.js';
 import { watchCreatedRooms } from './state/create-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
-import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, mockPushAppsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
+import { Delivery, mockAndroidDeliveryEnv, mockDesktopDeliveryEnv, platformDeliveryEnv, type MockAndroid } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { reportPreviousBeat, watchLongTasks } from './long-tasks.js';
 import { bootPhase, bootReady, bootSink } from './boot-watch.js';
@@ -323,10 +323,9 @@ export async function main(): Promise<void> {
     // Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in a text field on Linux, where
     // WebKitGTK binds no key to undo (views/undo-keys.ts).
     if (inTauri || import.meta.env.VITE_MOCK === '1') installUndoKeys(window);
-    // The mock as the Android gms build (`?gms`): the delivery step's Google
-    // choice; with a desktop's background settings (`?autostart`): Settings'
-    // "Start with the system"; with several push apps (`?pushapps=ask|error`):
-    // the push app's pick.
+    // The mock as the Android app (`?android=<state>`): its push and
+    // background rows; with a desktop's background settings (`?autostart`):
+    // Settings' "Start with the system".
     const mockPage = !(transport instanceof TauriTransport || transport instanceof WorkerTransport);
     // Only a build that carries the mock has these stand-ins (a release drops the branches).
     const mockBuild = import.meta.env.DEV || import.meta.env.VITE_MOCK === '1';
@@ -351,12 +350,10 @@ export async function main(): Promise<void> {
         ssoLogin(store, mockSsoHost(params.get('sso') ?? ''));
     }
     const deliveryEnv =
-        mockPage && params.has('gms')
-            ? mockGmsDeliveryEnv(params.get('gms') === 'chosen')
+        mockPage && params.has('android')
+            ? mockAndroidDeliveryEnv(params.get('android') as MockAndroid)
             : mockPage && params.has('autostart')
               ? mockDesktopDeliveryEnv()
-              : mockPage && params.has('pushapps')
-                ? mockPushAppsDeliveryEnv(params.get('pushapps') === 'error' ? 'error' : 'ask')
                 : await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
     const activate = (acc: string, jid: string) => notifications?.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come

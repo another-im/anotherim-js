@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit
  * ConnectedService.refused): until the app is opened, a connect-on-push run
  * catches up every [EVERY_MIN] minutes (WorkManager's shortest period,
  * Doze's windows permitting), so what came is fetched and told rather than
- * waiting for the reader to notice the app went quiet. Ends itself once
+ * waiting for the reader to notice the app went quiet. Ordinary work, not
+ * expedited: that quota is the pushes'. Ends itself once
  * the service runs again or is no longer wanted.
  */
 class CatchUpWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
@@ -30,7 +31,7 @@ class CatchUpWorker(context: Context, params: WorkerParameters) : Worker(context
     if (ConnectedService.running || MainActivity.page != null || HeadlessBackend.appUp()) return Result.success()
     Log.i(ConnectedService.TAG, "staying connected could not go on: a run catches up")
     PushConnect.wantCatchUp(ctx, true)
-    PushConnectWorker.enqueue(ctx)
+    PushConnectWorker.enqueue(ctx, urgent = false)
     return Result.success()
   }
 

@@ -87,7 +87,6 @@ function phone() {
     g.AndroidShell = new Proxy(
         {
             pushStatus: () => '',
-            buildKind: () => 'free',
             bootPhase: (p: string) => {
                 phases.push(p);
                 if (DRAWN.has(p) && cover) {

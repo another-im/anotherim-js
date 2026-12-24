@@ -2,7 +2,7 @@ package im.another.messenger
 
 /**
  * The background path's constants (the page's state/delivery.ts, docs/delivery.md):
- * with no UnifiedPush distributor installed nothing wakes the app for a
+ * where no push reaches the phone nothing wakes the app for a
  * message, so the one way a message arrives while the app is out of sight
  * is for the app to stay connected -- the foreground "connected" service
  * (ConnectedService.kt) keeps the process alive and the battery-optimisation
@@ -18,11 +18,10 @@ object Background {
   const val KEY_SERVICE = "service"
 
   /**
-   * The build without Google: the reader's answer to "Stay connected in the
-   * background" (state/delivery.ts `confirmStay`), `yes` or `no`, absent
-   * while never asked. Kept apart from [KEY_SERVICE]: a push app picked
-   * turns the service off, not the answer, so the service comes back when
-   * the push app goes ([fallsBack]).
+   * The reader's answer to "Stay connected in the background?"
+   * (state/delivery.ts `confirmStay`), `yes` or `no`, absent while never
+   * asked: the page asks once where no push can reach the phone. Push and
+   * staying connected are two choices apart; neither turns the other.
    */
   const val KEY_STAY = "stay"
 
@@ -45,8 +44,8 @@ object Background {
   const val DISCONNECTED_ID = 0x7f0a0004
 
   /** What the page reads (`ShellBridge.backgroundStatus`, `__anotherBackgroundChanged`). */
-  fun statusJson(exempt: Boolean, service: Boolean, stay: String = ""): String =
-    "{\"exempt\":$exempt,\"service\":$service,\"stay\":\"${stayWord(stay)}\"}"
+  fun statusJson(exempt: Boolean, service: Boolean, stay: String = "", autostart: String = ""): String =
+    "{\"exempt\":$exempt,\"service\":$service,\"stay\":\"${stayWord(stay)}\",\"autostart\":\"$autostart\"}"
 
   /** The answer as kept: `yes`, `no`, else '' (never asked). */
   fun stayWord(answer: String?): String = when (answer) {
@@ -54,19 +53,6 @@ object Background {
     "no" -> "no"
     else -> ""
   }
-
-  /**
-   * The build without Google, the push app in use uninstalled
-   * (DistributorGone): whether the service comes back on its own. Only
-   * where the reader said yes to staying connected, the service is not on
-   * already, and no other push app took over ([pushLeft]: another one
-   * settled on, or Google's push), and the reader has not turned push off
-   * ([pushOff]: then staying connected is left as the reader set it).
-   * Never asked or said no: nothing starts
-   * here; the page asks, or says that messages come only while it is open.
-   */
-  fun fallsBack(free: Boolean, stay: String?, wanted: Boolean, pushLeft: Boolean, pushOff: Boolean = false): Boolean =
-    free && stay == "yes" && !wanted && !pushLeft && !pushOff
 
   // -- coming back without the activity --
 

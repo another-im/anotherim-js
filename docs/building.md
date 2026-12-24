@@ -22,8 +22,7 @@ make test-ui check test-shell     # tests that need no backend
 | Linux Flatpak | `make bundle-flatpak` | `dist/another-im-tauri-<version>-x86_64.flatpak` |
 | Linux Flatpak, our repository | `make flatpak-repo`, then `make flatpak-publish` | the signed `stable` or `beta` branch in `FLATPAK_REPO`, uploaded to flatpak.another.im ([flatpak.md](flatpak.md)) |
 | Windows | `make bundle-windows`, or `make docker-windows` with a wine smoke run | NSIS installer and portable zip (signing: docs/windows.md) |
-| Android | `make bundle-android` | `dist/another-im-tauri-<version>.apk` (UnifiedPush, no Google code) |
-| Android with FCM | `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<file>` | `dist/another-im-tauri-<version>-gms.apk` |
+| Android | `make bundle-android ANOTHER_IM_GOOGLE_SERVICES=<file>`, the Firebase project's `google-services.json` | `dist/another-im-tauri-<version>.apk`; signed, also a copy of the same bytes as `…-gms.apk`, the name the build with Google push had before 0.11 (both on the release page through 0.11.x, the copy gone in 0.12). Without the file the apk builds and offers no Google push |
 | macOS | `make bundle-macos`, on a Mac | unsigned `.app` and `.dmg` |
 
 The AppImage is built on Rocky Linux 9, with WebKitGTK and its stack
@@ -40,12 +39,13 @@ The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are
 set.
 
-The apk's version code (`bundle.android.versionCode` in
-`src-tauri/tauri.conf.json`) goes up by one with every release, and each
-minor line has a range of its own, so that no patch of an older line can
-install over a newer line's app (one application id for both): 0.8.x
-from 8041 on (8040 was 0.8.18, withdrawn), 0.9 from 9001 on
-(0.9.0-beta8; the betas before it took 8033-8039).
+The apk's version code is minor * 1000 + patch from 0.11 on (0.11.0 is
+11000, 0.11.3 is 11003): Tauri's own rule for a `tauri.conf.json` that
+names none, so a release has nothing to count. No patch of an older line
+can install over a newer line's app (one application id for both). A beta
+and its release have the same number, which Android installs over each
+other. Until 0.10 it was counted by hand (0.10.3 is 9100); a patch of that
+line sets `bundle.android.versionCode` itself, from 9101 on.
 
 Everyday targets:
 

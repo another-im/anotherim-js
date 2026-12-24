@@ -11,6 +11,20 @@ new words: the end-to-end tests find controls by their English labels.
 - New channel in a space has an Encryption switch, on by default: a text
   channel can be made without end-to-end encryption, for good. Shown where
   the server allows such channels.
+- Android: one app for everyone. It installs over either of the two there
+  were, and your choices stay: Google push, ntfy or another push app, or
+  staying connected. If your notices came through Conversations, Monocles
+  or another chat app, they come through Google push now, where the phone
+  has it, and Settings says so; those apps are no longer offered, since
+  messages got lost that way (forge #267, #268). Whoever had the build
+  without Google keeps being without: Google push is only offered, and
+  nothing of Google's runs until you turn it on.
+- Android: Settings, Notifications has two switches, "Use push" (was
+  "Push") with "Push through" under it (was "Push app" and "Push through
+  Google"), and "Stay connected in the background". Any combination works.
+- Android: on Huawei, Honor, Xiaomi, OPPO, realme, OnePlus and vivo
+  phones, while messages come over the app's own connection, one line
+  leads to the phone's autostart switch (forge #277).
 - With Tabbed interface on, a tab's number leaves muted chats out while
   another chat in it waits unread; with only muted ones waiting it is
   their number, grey, as before (forge #285).

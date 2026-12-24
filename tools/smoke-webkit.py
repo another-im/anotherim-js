@@ -7986,108 +7986,87 @@ SCREENS += [
     for theme, suffix, w in (('night', '', 1440), ('day', ' day', 1440), ('night', ' phone', 360), ('day', ' phone day', 360))
 ]
 
-# No third party picked for the reader (L4,
-# L5): the gms build's delivery step offers Google, staying connected and a
-# push app, over the mock's stand-in (`?gms`, `?gms=chosen`); a browser's push
-# is a switch of its own naming the vendor, off until turned on. WebKitGTK has
-# no PushManager, so the browser's scene stands the push state in.
+# Android's push and staying connected (2026-12-24), over the mock's stand-in
+# (`?android=<state>`, state/delivery.ts mockAndroidDeliveryEnv); a browser's
+# push is a switch of its own naming the vendor, off until turned on.
+# WebKitGTK has no PushManager, so the browser's scene stands the push state
+# in.
 DLV = sheet('aim-delivery-sheet')
 PUSH_STANDIN = ("(() => { const p = anotherim.store.feature('push', () => null); "
                 "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: false, vendor: 'Google' }, configurable: true }); "
                 "return anotherim.store.feature('delivery', () => null).refresh(); })()")
 for _theme in ('night', 'day'):
-    for _w, _phone in ((1100, ''), (380, ' phone')):
-        SCREENS.append((f'delivery gms choice{_phone} {_theme}', _w, 760, [
-            "anotherim.store.ui.open('delivery', {})",
-            ('three ways, Google named with what it sees, none picked', f"(() => {{ const r = {DLV}; return r.querySelector('.use-google')?.textContent.replace(/\\s+/g, ' ').includes('Google sees timing, not content') && r.querySelector('.stay-connected-choice')?.textContent.includes('Uses more battery.') && r.querySelector('a.get-distributor')?.textContent.trim() === 'Install a push app' && !r.querySelector('.card.background') && !r.querySelector('.vendor-push'); }})()"),
-            ('nothing wider than the window', f"[...{DLV}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
-        ], '&gms', None, _theme))
-    SCREENS.append((f'delivery gms chosen {_theme}', 1100, 760, [
-        "anotherim.store.ui.open('delivery', {})",
-        ('Google picked: its switch, on, to turn it off again', f"(() => {{ const b = {DLV}.querySelector('.vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Push through Google'); }})()"),
-        f"{DLV}.querySelector('.vendor-push').click()",
-        ('turned off: the three ways again', f"!!{DLV}.querySelector('.use-google') && !{DLV}.querySelector('.vendor-push')"),
-    ], '&gms=chosen', None, _theme))
-    SCREENS.append((f'settings notifications gms {_theme}', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('Push through Google, on, changed here later, in the delivery section (2026-12-05), not the Notifications card', f"(() => {{ const b = {PREFS}.querySelector('.delivery-section .vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Google sees timing, not content') && ![...{PREFS}.querySelectorAll('.notices .vendor-push')].some((v) => v.closest('.row').textContent.includes('Google')); }})()"),
-    ], '&gms=chosen', None, _theme))
-    # Android's "While another.im is closed" in Settings, Notifications (the
-    # user, 2026-12-05): always drawn, its first line the state in words (a
-    # warning while something wants fixing, no Fix), the way of push and
-    # staying connected under it; found by the search. Over the gms
-    # stand-in (`?gms`): no distributor, Google not picked. Class names
-    # only, so the checks hold under SMOKE_LANG=ru too.
+    # "While another.im is closed" in Settings, Notifications: always drawn,
+    # its first line the state in words, then the two switches, the way of
+    # push under its own while it is on; found by the search. Class names and
+    # data only, so the checks hold under SMOKE_LANG=ru too.
     DSEC = f"{PREFS}.querySelector('.card.delivery-section')"
-    DSEC_FITS = (f"(() => {{ const c = {DSEC}.getBoundingClientRect(); return c.left >= -0.5 && c.right <= innerWidth + 0.5 && "
+    DSEC_FITS = ('the section and every row of it inside the phone, nothing cut',
+                 f"(() => {{ const c = {DSEC}.getBoundingClientRect(); return c.left >= -0.5 && c.right <= innerWidth + 0.5 && "
                  f"[...{DSEC}.querySelectorAll('.rows > *')].every((r) => {{ const b = r.getBoundingClientRect(); return b.left >= c.left - 0.5 && b.right <= c.right + 0.5 && r.scrollWidth <= r.clientWidth + 1; }}); }})()")
-    SCREENS.append((f'settings delivery android warn phone {_theme}', 380, 800, [
+
+    def ANDROID_PUSH(status, detail=''):
+        """The push controller's state stood in: every account's registration `status`."""
+        return ("(() => { const p = anotherim.store.feature('push', () => null); const accounts = {}; "
+                f"for (const a of anotherim.store.state.accounts) accounts[a] = {{ status: '{status}', detail: \"{detail}\", service: 'push.another.im' }}; "
+                "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: true, distributor: 'ntfy', accounts }, configurable: true }); "
+                "return anotherim.store.feature('delivery', () => null).refresh(); })()")
+
+    # Per state: use push (on, off, dead), what it goes through, stay connected, a warning, and what else is (or is not) there.
+    for _state, _push, _through, _stay, _warn, _there, _not in (
+        ('google', 'true', True, 'false', False, '', '.push-moved, .push-way, a.get-distributor, .vendor-autostart'),
+        ('moved', 'true', True, 'false', False, '.push-moved', '.push-way'),
+        ('both', 'true', True, 'false', False, '.push-through .btn', '.push-way, .push-moved'),
+        ('ntfy', 'true', True, 'false', False, '', '.push-through .btn'),
+        ('choose', 'true', False, 'false', True, '.choose-distributor', '.push-through'),
+        ('offered', 'false', False, 'false', False, '', '.push-through, .push-way, a.get-distributor'),
+        ('none', 'dead', False, 'false', False, 'a.get-distributor', '.push-through, .vendor-autostart'),
+        ('vendor', 'dead', False, 'true', False, '.vendor-autostart .btn', '.push-through, .request-exemption'),
+    ):
+        SCREENS.append((f'settings notifications android {_state} phone {_theme}', 380, 800, [
+            ANDROID_PUSH('on'),
+            "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+            "",
+            f"{DSEC}.scrollIntoView({{ block: 'start' }})",
+            (f'{_state}: the two switches as they are, and what belongs to it', f"(() => {{ const s = {DSEC}; const p = s.querySelector('.push-switch'); "
+             f"return s.querySelector('.rows > *').classList.contains('delivery-status') && !!s.querySelector('.delivery--warn') === {str(_warn).lower()} "
+             f"&& (p.disabled ? 'dead' : p.getAttribute('aria-checked')) === '{_push}' && !!s.querySelector('.push-through') === {str(_through).lower()} "
+             f"&& s.querySelector('.background-switch').getAttribute('aria-checked') === '{_stay}' "
+             f"&& {('!!s.querySelector(' + repr(_there) + ')') if _there else 'true'} && !s.querySelector({_not!r}) && !{PREFS}.querySelector('.notices .row.delivery'); }})()"),
+            DSEC_FITS,
+        ], f'&android={_state}', None, _theme))
+    SCREENS.append((f'settings notifications android change phone {_theme}', 380, 800, [
+        ANDROID_PUSH('error', 'the UnifiedPush distributor gave no endpoint'),
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
-        ('the section, its first line the warning in words with no Fix, then the Push switch on with its two ways (Google, a push app) and Stay connected its own switch, off; no warning row in the Notifications card', f"(() => {{ const s = {DSEC}; const first = s.querySelector('.rows > *'); return first.classList.contains('delivery-status') && first.classList.contains('delivery--warn') && !first.querySelector('.btn') && !!first.querySelector('.glyph svg') && s.querySelector('.push-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !!s.querySelector('a.get-distributor') && !s.querySelector('.stay-connected-choice') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'false' && !{PREFS}.querySelector('.notices .row.delivery'); }})()"),
-        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
-        f"{DSEC}.querySelector('.push-switch').click()",
-        ('Push off: its switch off, no Google and no push app under it, Stay connected still there, off; the line no warning', f"(() => {{ const s = {DSEC}; return s.querySelector('.push-switch')?.getAttribute('aria-checked') === 'false' && !s.querySelector('.use-google, .vendor-push, a.get-distributor') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'false' && !s.querySelector('.delivery--warn'); }})()"),
-        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
-    ], '&gms', None, _theme))
-    SCREENS.append((f'settings delivery android ok phone {_theme}', 380, 800, [
-        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        f"{DSEC}.querySelector('.background-switch').click()",
         "",
-        # The stand-in grants the exemption at once; the phone says so when the activity resumes, read again here.
+        f"{DSEC}.querySelector('.push-through').click()",
+        "",
+        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
+        ('Push through opened: Google push in use and not pickable, ntfy to pick; the failure said under them', f"(() => {{ const s = {DSEC}; const w = [...s.querySelectorAll('.push-way')]; return w.map((o) => o.dataset.value).join(',') === 'google,io.heckel.ntfy' && w[0].disabled && !w[1].disabled && s.querySelector('.push-through').getAttribute('aria-expanded') === 'true' && !!s.querySelector('.push-error') && !!s.querySelector('.retry'); }})()"),
+        DSEC_FITS,
+    ], '&android=both', None, _theme))
+    SCREENS.append((f'settings notifications android both off phone {_theme}', 380, 800, [
+        ANDROID_PUSH('on'),
+        "anotherim.store.feature('push', () => null).state.off = true",
         "void anotherim.store.feature('delivery', () => null).refresh()",
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         "",
         f"{DSEC}.scrollIntoView({{ block: 'start' }})",
-        ('Stay connected switched on: the section stays, its line no warning, the switch on, Push still on with Google offered', f"(() => {{ const s = {DSEC}; const st = s.querySelector('.delivery-status'); return !!st && !st.classList.contains('delivery--warn') && s.querySelector('.background-switch')?.getAttribute('aria-checked') === 'true' && s.querySelector('.push-switch')?.getAttribute('aria-checked') === 'true' && !!s.querySelector('.use-google') && !s.querySelector('.stay-connected-choice'); }})()"),
-        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
-    ], '&gms', None, _theme))
-    SCREENS.append((f'settings delivery android search phone {_theme}', 380, 800, [
+        ('both off: no way under the switch, the one line, no warning', f"(() => {{ const s = {DSEC}; return s.querySelector('.push-switch').getAttribute('aria-checked') === 'false' && s.querySelector('.background-switch').getAttribute('aria-checked') === 'false' && !s.querySelector('.push-through, .push-way, a.get-distributor, .delivery--warn'); }})()"),
+        DSEC_FITS,
+    ], '&android=google', None, _theme))
+    SCREENS.append((f'settings notifications android search phone {_theme}', 380, 800, [
         "anotherim.store.ui.open('preferences')",
         f"{PREFS}.querySelector('.search-toggle').click()",
         f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'ntfy'; i.dispatchEvent(new Event('input')); }})()",
         "",
         ('the search finds the delivery section on Notifications and calls', f"(() => {{ const s = {PREFS}.querySelector('.results .card.delivery-section'); return !!s && !s.closest('.search-miss') && s.closest('.result-group').dataset.section === 'notifications'; }})()"),
-    ], '&gms', None, _theme))
-    # The push app pushes come through (the owner's report, 2026-12-06:
-    # Monocles beside ntfy took the registration and gave no endpoint). Over
-    # the stand-in with several push apps (`?pushapps=ask|error`) and push
-    # on, every account's registration in the state given. Never the first
-    # installed: the reader picks, dedicated ones first, the chat app last
-    # and marked; a failing one offers "Choose another push app".
-    def UP_STANDIN(status, detail):
-        return ("(() => { const p = anotherim.store.feature('push', () => null); const accounts = {}; "
-                f"for (const a of anotherim.store.state.accounts) accounts[a] = {{ status: '{status}', detail: \"{detail}\", service: 'push.another.im' }}; "
-                "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: true, distributor: 'monocles chat', accounts }, configurable: true }); "
-                "return anotherim.store.feature('delivery', () => null).refresh(); })()")
-    OPTS = f"[...{DSEC}.querySelectorAll('.distributor-option')].map((o) => o.dataset.value).join(',')"
-    SCREENS.append((f'settings push app ask phone {_theme}', 380, 800, [
-        UP_STANDIN('error', "choose a UnifiedPush distributor: several are installed, or only chat apps' ones"),
-        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        "",
-        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
-        ('asked, with a warning: the note, then ntfy (suggested), Sunup, and Monocles last, marked a chat app; nothing picked', f"(() => {{ const s = {DSEC}; return s.querySelector('.delivery-status').classList.contains('delivery--warn') && !!s.querySelector('.choose-distributor') && {OPTS} === 'io.heckel.ntfy,org.unifiedpush.distributor.sunup,de.monocles.chat' && s.querySelector('.distributor-option.embedded')?.dataset.value === 'de.monocles.chat' && !s.querySelector('.distributor-option.current'); }})()"),
-        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
-    ], '&pushapps=ask', None, _theme))
-    SCREENS.append((f'settings push app error phone {_theme}', 380, 800, [
-        UP_STANDIN('error', 'the UnifiedPush distributor gave no endpoint'),
-        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        "",
-        f"{DSEC}.querySelector('.choose-another').click()",
-        "",
-        f"{DSEC}.querySelector('.push-error').scrollIntoView({{ block: 'start' }})",
-        ('the failure names Monocles, and Choose another push app lists ntfy first, Monocles in use and not pickable', f"(() => {{ const s = {DSEC}; const cur = s.querySelector('.distributor-option.current'); return s.querySelector('.push-error').textContent.includes('monocles chat') && s.querySelector('.choose-another').getAttribute('aria-expanded') === 'true' && {OPTS} === 'io.heckel.ntfy,de.monocles.chat' && cur?.dataset.value === 'de.monocles.chat' && cur.disabled; }})()"),
-        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
-    ], '&pushapps=error', None, _theme))
-    SCREENS.append((f'settings push app change phone {_theme}', 380, 800, [
-        UP_STANDIN('on', ''),
-        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        "",
-        f"{DSEC}.querySelector('.push-app').click()",
-        "",
-        f"{DSEC}.scrollIntoView({{ block: 'start' }})",
-        ('push on: Push app names Monocles with Change, opened to the list, no warning', f"(() => {{ const s = {DSEC}; const row = s.querySelector('.push-app'); return !s.querySelector('.delivery-status').classList.contains('delivery--warn') && row.textContent.includes('monocles chat') && !!row.querySelector('.btn') && row.getAttribute('aria-expanded') === 'true' && {OPTS} === 'io.heckel.ntfy,de.monocles.chat'; }})()"),
-        ('the section and every row of it inside the phone, nothing cut', DSEC_FITS),
-    ], '&pushapps=error', None, _theme))
+    ], '&android=google', None, _theme))
+    SCREENS.append((f'delivery android none phone {_theme}', 380, 760, [
+        "anotherim.store.ui.open('delivery', {})",
+        ('the step: the dead switch with where to get a push app, and staying connected', f"(() => {{ const r = {DLV}; return r.querySelector('.push-switch')?.disabled && !!r.querySelector('a.get-distributor') && r.querySelector('.background-switch')?.getAttribute('aria-checked') === 'false'; }})()"),
+        ('nothing wider than the window', f"[...{DLV}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+    ], '&android=none', None, _theme))
     SCREENS.append((f'delivery browser push switch {_theme}', 1100, 760, [
         PUSH_STANDIN,
         "anotherim.store.ui.open('delivery', {})",

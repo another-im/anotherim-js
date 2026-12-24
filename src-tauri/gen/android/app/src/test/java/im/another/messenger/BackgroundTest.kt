@@ -8,28 +8,12 @@ import org.junit.Test
 
 class BackgroundTest {
   @Test fun statusIsTheFlagsAndTheAnswerAsJsonThePageReads() {
-    assertEquals("{\"exempt\":true,\"service\":false,\"stay\":\"\"}", Background.statusJson(exempt = true, service = false))
-    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"yes\"}", Background.statusJson(exempt = false, service = true, stay = "yes"))
-    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"no\"}", Background.statusJson(exempt = false, service = false, stay = "no"))
+    assertEquals("{\"exempt\":true,\"service\":false,\"stay\":\"\",\"autostart\":\"\"}", Background.statusJson(exempt = true, service = false))
+    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"yes\",\"autostart\":\"\"}", Background.statusJson(exempt = false, service = true, stay = "yes"))
+    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"no\",\"autostart\":\"\"}", Background.statusJson(exempt = false, service = false, stay = "no"))
     // Anything else kept is no answer.
-    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\"}", Background.statusJson(exempt = false, service = false, stay = "maybe"))
+    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\",\"autostart\":\"\"}", Background.statusJson(exempt = false, service = false, stay = "maybe"))
     assertEquals("", Background.stayWord(null))
-  }
-
-  // -- the build without Google: staying connected is the way with no push app --------
-
-  @Test fun thePushAppGoneBringsTheServiceBackOnlyWhereTheReaderSaidYes() {
-    assertTrue(Background.fallsBack(free = true, stay = "yes", wanted = false, pushLeft = false))
-    // Said no, or never asked: the page says so or asks, nothing starts here.
-    assertFalse(Background.fallsBack(free = true, stay = "no", wanted = false, pushLeft = false))
-    assertFalse(Background.fallsBack(free = true, stay = null, wanted = false, pushLeft = false))
-    // On already, or another push app took over.
-    assertFalse(Background.fallsBack(free = true, stay = "yes", wanted = true, pushLeft = false))
-    assertFalse(Background.fallsBack(free = true, stay = "yes", wanted = false, pushLeft = true))
-    // The gms build is as before.
-    assertFalse(Background.fallsBack(free = false, stay = "yes", wanted = false, pushLeft = false))
-    // Push turned off by the reader (Settings' Push switch): staying connected is left as the reader set it.
-    assertFalse(Background.fallsBack(free = true, stay = "yes", wanted = false, pushLeft = false, pushOff = true))
   }
 
   @Test fun theServiceTypeIsSpecialUse() {

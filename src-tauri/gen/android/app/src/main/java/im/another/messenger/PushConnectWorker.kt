@@ -3,6 +3,7 @@ package im.another.messenger
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequest
@@ -10,6 +11,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import java.util.concurrent.TimeUnit
 
 /**
  * Connect-on-push, the run (docs/push.md, "Connected by a push"; the rules in
@@ -50,6 +52,8 @@ import androidx.work.WorkerParameters
 class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
     val ctx = applicationContext
+    // A catch-up's run and a push's are two chains: one waits for the other, one backend at a time.
+    if (running) return Result.retry()
     val started = System.currentTimeMillis()
     began(started)
     Log.i(PushServiceImpl.TAG, "connect-on-push: run started, ${PushConnect.pending(ctx).size} pushes kept")
@@ -184,12 +188,25 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     /** The one chain of runs: a push during a run queues the next behind it. */
     const val WORK = "push-connect"
 
+    /** The periodic catch-up's run, apart ([enqueue]). */
+    const val WORK_CATCH_UP = "push-connect-catch-up"
+
+    /** How long a run waits that found the other chain's going (WorkManager's least). */
+    const val RETRY_MS = 10_000L
+
     /**
      * Run the job for what PushServiceImpl has just kept. Appended to a run
      * in progress, so a push that comes while one is stopping is not lost:
-     * the next run finds it, or nothing and ends at once.
+     * the next run finds it, or nothing and ends at once. Not [urgent] (the
+     * periodic catch-up): ordinary work in a chain of its own, so it neither
+     * spends the expedited quota nor has a push wait behind it.
      */
-    fun enqueue(context: Context) {
+    fun enqueue(context: Context, urgent: Boolean = true) {
+      if (!urgent) {
+        val work = OneTimeWorkRequest.Builder(PushConnectWorker::class.java).setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MS, TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK_CATCH_UP, ExistingWorkPolicy.KEEP, work)
+        return
+      }
       // A burst shares one run: while a request is queued and not started,
       // it takes every push kept meanwhile. One queued long ago and never
       // started (cancelled, or another process's) does not hold the next.
@@ -200,6 +217,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       }
       val work = OneTimeWorkRequest.Builder(PushConnectWorker::class.java)
         .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MS, TimeUnit.MILLISECONDS)
         .build()
       WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
     }
