@@ -22,7 +22,7 @@ import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filt
  * as on another.im: the personal storage is gone, issue #192; a personal
  * upload is refused as libtacky 1.3.0-rc8 to rc11 refuse it -- `file
  * upload`/`file slot -personal 1`, and Saved messages' `message
- * upload_slot`, `upload_file` and the backend's upload of a `send_file
+ * upload_file` and the backend's upload of a `send_file
  * -path` -- so a test sees the app never asks one; `{on: 0}` a server
  * with one), `mock.uploadLimit {bytes}` (the upload service's
  * max-file-size, 0 none: a bigger `file upload` or `file slot` refused
@@ -536,13 +536,12 @@ export function mockSelfChat(acc: string, chat: string): boolean {
     return !!acc && lc(chat).split('/')[0] === lc(acc);
 }
 
-// Saved messages' file on a server with no personal storage: libtacky asks a
-// personal slot or upload for it and refuses it (issue #192).
+// Saved messages' file on a server with no personal storage: libtacky 1.3.0-rc8 to rc11 asked a
+// personal upload for it and refused it (issue #192).
 const refuseSelf = (_args: unknown, ctx: MockContext): JsonValue => {
     if (st(ctx).noStorage && mockSelfChat(ctx.acc, ctx.jid)) throw new Error(NO_PERSONAL_STORAGE);
     return null;
 };
-mockHandler('message.upload_slot:before', refuseSelf);
 mockHandler('message.upload_file:before', refuseSelf);
 
 /** `file slot`: a slot for a host that PUTs itself, of the upload service or (`personal`) the storage. */
@@ -553,13 +552,10 @@ mockHandler('file.slot', (args, ctx) => {
     overLimit(st(ctx), size);
     const name = encodeURIComponent(String(args.name ?? 'file'));
     const origin = typeof location !== 'undefined' ? location.origin : 'http://localhost';
-    return {
-        put_url: `/mock-upload/${name}`,
-        get_url: `${origin}/mock-upload/${name}`,
-        headers: ['Authorization', 'Bearer mock'],
-        max_file_size: 10 * 1024 * 1024,
-        content_type: String(args.mime ?? ''),
-    };
+    // Text, not an object, as libtacky's own answer is on the wire (its schema's reply is a string);
+    // `message upload_slot` answers an object.
+    const url = `${origin}/mock-upload/${name}`;
+    return `put_url ${url} get_url ${url} headers {Authorization {Bearer mock}} max_file_size ${10 * 1024 * 1024} content_type ${String(args.mime ?? '')}`;
 });
 
 mockHandler('mock.chatStyleRemote', (args, ctx) => {

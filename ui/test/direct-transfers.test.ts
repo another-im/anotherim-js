@@ -816,7 +816,7 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         // for the upload; the page made it and handed the url back, and the
         // same row now quotes it.
         await vi.waitFor(() => expect(OkXhr.puts.length).toBeGreaterThan(0), WAIT);
-        expect(OkXhr.puts).toEqual(['/mock-upload/hello.txt']);
+        expect(OkXhr.puts).toEqual([`${location.origin}/mock-upload/hello.txt`]);
         // An OMEMO chat's share (Pavel announces devices): the url with its key.
         await vi.waitFor(() => expect(rows()[0]?.content?.attachments?.[0]?.url).toMatch(/\/mock-upload\/hello\.txt(#[0-9a-f]+)?$/), WAIT);
         expect(rows()).toHaveLength(1);
@@ -831,7 +831,7 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         await flush();
         expect(store.state.uploads.map((u) => u.name)).toEqual(['plain.txt']);
         await vi.waitFor(() => expect(OkXhr.puts.length).toBeGreaterThan(0), WAIT);
-        expect(OkXhr.puts).toEqual(['/mock-upload/plain.txt']);
+        expect(OkXhr.puts).toEqual([`${location.origin}/mock-upload/plain.txt`]);
     });
 
     it('a room never goes direct', async () => {

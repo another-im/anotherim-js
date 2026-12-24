@@ -1545,9 +1545,10 @@ export class MockTransport implements Transport {
                 if (this.slotFailure) throw new Error(this.slotFailure);
                 const name = String(args.name ?? 'file');
                 const slot = {
-                    put_url: `/mock-upload/${encodeURIComponent(name)}`,
-                    // Absolute, because an attachment url is fetched by the
-                    // same rule a wire one is and a bare path is not one.
+                    // Absolute both, as a service's are: the page PUTs to a
+                    // whole address alone, and an attachment url is fetched by
+                    // the same rule a wire one is.
+                    put_url: `${origin()}/mock-upload/${encodeURIComponent(name)}`,
                     get_url: `${origin()}/mock-upload/${encodeURIComponent(name)}`,
                     headers: ['Authorization', 'Bearer mock'],
                     max_file_size: 10 * 1024 * 1024,

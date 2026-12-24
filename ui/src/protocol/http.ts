@@ -31,6 +31,7 @@
  */
 
 import type { TackyApi } from './api.js';
+import { t } from '../i18n/index.js';
 import { trace } from '../trace.js';
 import { writeFile, type TransportFiles } from './transport.js';
 
@@ -140,8 +141,9 @@ export class HttpError extends Error {
  */
 export const IDLE_TIMEOUT_MS = 60_000;
 
-/** Upload a body. Resolves on any 2xx; the response body is discarded. */
+/** Upload a body, to a whole address alone. Resolves on any 2xx; the response body is discarded. */
 export function httpPut(url: string, body: XMLHttpRequestBodyInit, options: HttpOptions = {}): Promise<void> {
+    if (!/^https?:\/\/[^/]/i.test(url)) return Promise.reject(new Error(t('Upload failed')));
     return send('PUT', url, body, options).then(() => undefined);
 }
 
