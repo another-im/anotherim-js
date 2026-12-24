@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -822,7 +822,10 @@ describe('the app per message (libtacky#85)', () => {
         expect(host.running).toBe(0);
     });
 
-    it('in a browser tab asks without the bytes first, hands over only the served message’s, and keeps them per card', async () => {
+    it.each([
+        ['by its words', (n: string) => new Error(n === 'NO_APP' ? 'webxdc describe: no app (WEBXDC NO_APP)' : 'webxdc describe: not downloaded (WEBXDC NOT_DOWNLOADED)')],
+        ['by its code', (n: string) => new BackendError('webxdc', 'describe', 'не вышло', `WEBXDC ${n}`)],
+    ])('in a browser tab asks without the bytes first, hands over only the served message’s, and keeps them per card (refused %s)', async (_how, refusal) => {
         const { store, m, a, appId, calls } = await onMock();
         Object.defineProperty(store.backend, 'browser', { configurable: true, get: () => true });
         const bytes = vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new Uint8Array([1, 2, 3]));
@@ -831,7 +834,7 @@ describe('the app per message (libtacky#85)', () => {
         vi.spyOn(store.backend, 'request').mockImplementation(((mod: string, n: string, args?: Args) => {
             if (mod === 'webxdc' && n === 'describe' && !args?.data && !args?.path) {
                 calls.push([mod, n, args ?? {}]);
-                return Promise.reject(new Error(refusing ? 'webxdc describe: no app (WEBXDC NO_APP)' : 'webxdc describe: not downloaded (WEBXDC NOT_DOWNLOADED)'));
+                return Promise.reject(refusal(refusing ? 'NO_APP' : 'NOT_DOWNLOADED'));
             }
             return (request as (m: string, n: string, a?: Args) => Promise<unknown>)(mod, n, args);
         }) as typeof store.backend.request);

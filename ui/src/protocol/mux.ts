@@ -316,11 +316,13 @@ export function isSlug(s: string, max = SLUG_MAX): boolean {
 /**
  * What a create's refusal says of the address asked for: `taken` (the
  * service's `conflict`: taken, or used before), `malformed`
- * (`jid-malformed`), else ''. libtacky hands the page words, not the
- * condition -- the service's own text, else its sentence per condition --
- * so both are read here.
+ * (`jid-malformed`), else ''. By the condition where the error named one
+ * (libtacky 1.5.0); before, libtacky handed the page words alone -- the
+ * service's own text, else its sentence per condition.
  */
-export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
+export function addressRefusal(words: string, condition = ''): 'taken' | 'malformed' | '' {
+    if (condition === 'conflict') return 'taken';
+    if (condition === 'jid-malformed') return 'malformed';
     const w = words.toLowerCase();
     if (/\bconflict\b|\btaken\b|used before/.test(w)) return 'taken';
     if (/jid-malformed|not a slug|not a valid address|not an address|address is (?:letters|1 to)/.test(w)) return 'malformed';

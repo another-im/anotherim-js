@@ -329,6 +329,12 @@ describe('the mux state', () => {
         expect(transport.calls('mux', 'join').at(-1)![0]).toEqual({ acc: ACC, room: 'pond@m', token: 'bad' });
         transport.fail('mux', 'join', 'not-authorized');
         expect(await refused).toEqual({ ok: false, knocked: false, error: 'Not authorized' });
+        // A nick the server refuses is told apart beside the words, which are for the reader (libtacky 1.5.0 names a condition too).
+        for (const [words, condition] of [['nick_not_accepted', 'bad-request'], ['Неверный адрес', 'jid-malformed']] as const) {
+            const nick = m.join(ACC, 'pond@m', { nick: 'ann 🦆' });
+            transport.fail('mux', 'join', words, { condition, type: 'modify' });
+            expect(await nick).toMatchObject({ ok: false, knocked: false, nickRefused: true });
+        }
     });
 
     it("takes membership and ownership from the room's own word when it gives one, the inference only when it does not", async () => {

@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import { rawReason, reasonWords } from './reason.js';
+import { isNickCharsRefusal } from './nick-chars.js';
+import { errorCondition, rawReason, reason } from './reason.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { shownJid } from '../protocol/jid.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
@@ -57,7 +58,7 @@ import { CONFLICTS_KEY, FOLDS_KEY, UNFOLDED_KEY } from './local-keys.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
-export type MuxJoinResult = { ok: true; joined: MuxJoined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
+export type MuxJoinResult = { ok: true; joined: MuxJoined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string; nickRefused?: boolean };
 
 export interface MuxCreateOptions {
     service: string;
@@ -760,7 +761,7 @@ export class Mux extends Observable {
             const raw = rawReason(err);
             // A channel or room requiring what this client lacks (libtacky's missing_features): said as the app's line.
             const needs = featuresOfRefusal(raw);
-            const why = needs && needs.length ? needsAppText() : reasonWords(raw);
+            const why = needs && needs.length ? needsAppText() : reason(err);
             const refused = s.refusals.get(k);
             s.refusals.delete(k);
             if (refused && isKnock(refused.condition, refused.app)) {
@@ -768,7 +769,8 @@ export class Mux extends Observable {
                 this.changed();
                 return { ok: false, knocked: true };
             }
-            return { ok: false, knocked: false, error: why };
+            const nickRefused = isNickCharsRefusal(errorCondition(err), raw, opts.nick);
+            return { ok: false, knocked: false, error: why, ...(nickRefused ? { nickRefused } : {}) };
         }
     }
 

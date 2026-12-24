@@ -153,6 +153,22 @@ describe('Registration', () => {
             'Names here have at least five letters',
         ])
             expect(said(m), m).toBe('');
+        // By the condition libtacky 1.5.0 names beside the text, in whatever language that is.
+        const told = (condition: string, text: string) => {
+            transport.event('register', 'Error', { token: reg.token, message: text || condition, condition, type: 'cancel', text });
+            return [reg.nameRefused, reg.refusal];
+        };
+        expect(told('jid-malformed', 'Неверное имя')).toEqual(['refused', 'Неверное имя']);
+        expect(told('not-allowed', '')).toEqual(['refused', '']);
+        expect(told('forbidden', '')).toEqual(['forbidden', '']);
+        expect(told('forbidden', 'Access denied by service policy')).toEqual(['forbidden', '']);
+        // A reason of the server's own stands beside our words, never dropped.
+        expect(told('forbidden', 'Регистрация закрыта')).toEqual(['forbidden', 'Регистрация закрыта']);
+        // A condition that answers more than a name says nothing of one: ejabberd's failed CAPTCHA is a not-allowed.
+        expect(told('not-allowed', 'Проверка не пройдена')).toEqual(['', 'Проверка не пройдена']);
+        expect(told('conflict', 'Имя занято')).toEqual(['', 'Имя занято']);
+        // The next refusal with no condition is not read by this one's.
+        expect(said('The password is too weak')).toBe('');
         // Before any answers went, it is not the name.
         reg.start('other.example');
         expect(said('Access denied by service policy')).toBe('');

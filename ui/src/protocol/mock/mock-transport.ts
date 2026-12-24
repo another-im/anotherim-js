@@ -21,7 +21,7 @@ import { wireBool } from '../coerce.js';
 import { toBase64 } from '../bytes.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 import { mockCertRefusesConnect } from './certificates.js';
-import { failureFor, mockFailRequest, parseFailures, refuseJoin, type MockFailures } from './fail.js';
+import { failureDetail, failureFor, mockFailRequest, parseFailures, refuseJoin, type MockFailures } from './fail.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -670,7 +670,8 @@ export class MockTransport implements Transport {
         if (name === 'bookmarks.force_join' || name === 'muc.join') {
             this.#later(() => refuseJoin(ctx, name, args, reason), 300);
         }
-        if (token !== undefined) this.#send(['error', token, reason]);
+        const detail = failureDetail(this.failures, module, method);
+        if (token !== undefined) this.#send(detail ? ['error', token, reason, detail] : ['error', token, reason]);
         else console.warn(`mock backend: ${name} not carried out: ?fail= names it (${reason})`);
         return true;
     }

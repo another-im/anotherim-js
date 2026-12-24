@@ -248,6 +248,9 @@ describe('AccountsState', () => {
             const last = () => transport.calls('omemo', 'retire').at(-1)![1]!;
             expect(await go(() => transport.deliver(['result', last(), { ok: true, results: [] }]))).toBe(0);
             expect(await go(() => transport.deliver(['error', last(), 'OMEMO is not ready']))).toBe(0);
+            // By its code (libtacky 1.5.0), whatever the words; another code says nothing of the kind.
+            expect(await go(() => transport.deliver(['error', last(), 'OMEMO ще не готовий', { code: 'OMEMO NOT_READY' }]))).toBe(0);
+            expect(await go(() => transport.deliver(['error', last(), 'OMEMO is not ready', { code: 'OMEMO BUSY' }]))).toBe(1);
             expect(await go(() => transport.deliver(['result', last(), { ok: false, results: [] }]))).toBe(1);
             expect(await go(() => transport.deliver(['error', last(), 'the list could not be read']))).toBe(1);
             expect(await go(() => vi.advanceTimersByTimeAsync(10_000))).toBe(1);

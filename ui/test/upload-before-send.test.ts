@@ -216,6 +216,30 @@ describe('an early upload that libtacky itself refuses', () => {
     });
 });
 
+describe('its refusals told by code (libtacky 1.5.0), whatever the words', () => {
+    it.each(['TACKY MESSAGE UPLOAD_CLEAR', 'MESSAGE UPLOAD_FILE ROUTE'])('%s: no failed tile, the file goes at Send as ever', async (code) => {
+        const { store, acc, d, tile } = await open();
+        await store.backend.request('mock', 'fail', { method: 'message.upload_file', reason: 'не загружено', detail: { code } });
+        await store.openChat(PAVEL);
+        const asked = vi.spyOn(store.api, 'messageUploadFile');
+        d.attach(acc, PAVEL, [pic()]);
+        const id = tile(PAVEL);
+        await waitUntil(() => asked.mock.calls.length > 0);
+        await settle();
+        expect(store.state.staged[id]).toBeUndefined();
+    });
+
+    it('another refusal is a failed tile with its words', async () => {
+        const { store, acc, d, tile } = await open();
+        await store.backend.request('mock', 'fail', { method: 'message.upload_file', reason: 'UPLOAD_CLEAR нельзя', detail: { condition: 'forbidden', type: 'auth' } });
+        await store.openChat(PAVEL);
+        d.attach(acc, PAVEL, [pic()]);
+        const id = tile(PAVEL);
+        await waitUntil(() => store.state.staged[id]?.state === 'failed');
+        expect(store.state.staged[id]!.error).toBe('Not allowed (UPLOAD_CLEAR нельзя)');
+    });
+});
+
 describe('a file attached in a members-only room that opens while the draft waits', () => {
     it('goes up encrypted, is asked about at Send, and a No uploads nothing in the clear', async () => {
         const { transport, store, acc, d, sent, uploads, tile, setOmemo } = await open();

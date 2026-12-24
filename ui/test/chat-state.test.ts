@@ -272,7 +272,7 @@ describe('OmemoChats', () => {
             const omemo = new OmemoChats(store);
             const BOB = 'bob@elsewhere.example';
             omemo.get(ACC, BOB);
-            transport.fail('disco', 'info', 'remote-server-timeout: elsewhere.example');
+            transport.fail('disco', 'info', 'Сервер не отвечает', { condition: 'remote-server-timeout', type: 'wait' });
             transport.answer('omemo', 'chat_state', { jid: BOB, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
             await flush();
             await flush();

@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { rawReason, reasonWords } from './reason.js';
+import { errorCondition, rawReason, reasonWords } from './reason.js';
 import type { MtprotoWebApp, MtprotoWebAppOffer } from '../protocol/generated/api.js';
 import { knownBridge, siteOf, themeFrom, webAppError, webAppInstance, webFrameOk, withBridgeVersion, type ThemeParams } from '../protocol/webapp.js';
 import { readToMain, type ChromeLabels, type ToChrome } from '../apphost/protocol.js';
@@ -220,7 +220,7 @@ export class WebAppsHost {
                 theme: JSON.stringify(pageTheme()),
             });
         } catch (err) {
-            this.#store.ui.toast(openFailure(rawReason(err)), 5000);
+            this.#store.ui.toast(openFailure(rawReason(err), errorCondition(err)), 5000);
             return;
         }
         if (!knownBridge(String(app.bridge ?? ''))) {
@@ -276,7 +276,7 @@ export class WebAppsHost {
             if (this.#sessions.get(s.instance) !== s) return;
             this.#store.api.wire.mtproto.webapp_keep({ acc: s.acc, jid: s.chat, session: s.app.session }).catch((err: unknown) => {
                 const why = rawReason(err);
-                if (webAppError(why) === 'gone') {
+                if (webAppError(why, errorCondition(err)) === 'gone') {
                     this.#close(s);
                     this.#store.ui.toast(t('The app has closed.'), 3000);
                 } else {
@@ -484,14 +484,14 @@ export class WebAppsHost {
 }
 
 /** The reader's line for a refused open. */
-export function openFailure(why: string): string {
-    switch (webAppError(why)) {
+export function openFailure(why: string, condition = ''): string {
+    switch (webAppError(why, condition)) {
         case 'gone':
             return t('This button no longer works.');
         case 'unsupported':
             return t('This app is not supported here.');
         default:
-            return t('Could not open the app: {why}', { why: reasonWords(why) });
+            return t('Could not open the app: {why}', { why: reasonWords(why, condition) });
     }
 }
 
