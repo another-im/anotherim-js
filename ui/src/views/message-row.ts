@@ -12,6 +12,7 @@ import './video-note.js';
 import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
+import type { ClearFile } from '../state/clear-files.js';
 import { transferFileOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
@@ -2460,6 +2461,8 @@ export class AimMessageRow extends LitElement {
      * handed it: no Retry could send it, so the row says so instead.
      */
     @property({ type: Boolean }) fileGone = false;
+    /** Our message whose file went up unencrypted into a room encrypted now: whether the file is here to go up again (state/clear-files.ts). */
+    @property({ attribute: false }) clearFile: ClearFile = '';
 
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
@@ -3515,6 +3518,12 @@ export class AimMessageRow extends LitElement {
         this.#fire('open-encryption', {});
     };
 
+    /** The composer's file picker: what is chosen waits in its tray, sent as any file is. */
+    #chooseFile = (e: Event) => {
+        e.stopPropagation();
+        this.#fire('choose-file', {});
+    };
+
     #retrySend = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('retry-message', { key: keyOf(this.message) });
@@ -3532,6 +3541,16 @@ export class AimMessageRow extends LitElement {
         if (this.fileGone) {
             return html`<div class="failed-line">
                 <span class="why">${t('Not sent: the file is no longer on this device')}</span>
+            </div>`;
+        }
+        if (this.clearFile) {
+            return html`<div class="failed-line">
+                <span class="why">${t('Not sent: the file was uploaded unencrypted')}</span>
+                ${this.clearFile === 'here'
+                    ? html`<button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>`
+                    : this.clearFile === 'gone'
+                      ? html`<button class="retry-send choose-file" @click=${this.#chooseFile}>${t('Choose the file again')}</button>`
+                      : nothing}
             </div>`;
         }
         // An upload of our own that failed (the file still only on its

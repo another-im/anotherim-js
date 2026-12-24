@@ -42,6 +42,7 @@ import { selectedText } from './text-selection.js';
 import { touchWords } from './pointer-words.js';
 import { isXdcFile } from '../protocol/webxdc.js';
 import { apps } from '../state/apps.js';
+import { clearFiles, wentUpClear } from '../state/clear-files.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -177,6 +178,13 @@ export function uploadGone(gone: Record<string, true>, m: Message): boolean {
  * url -- the backend's own upload, since the page's never reaches a row.
  */
 export function retry(store: Store, acc: string, chat: string, m: Message): void {
+    if (wentUpClear(m)) {
+        // Its link never goes: the file goes up anew, and this row, which said it had not, goes.
+        void clearFiles(store).again(acc, chat, m).then((sent) => {
+            if (sent) void deleteLocally(store, acc, [{ chat, message: m }], { asked: true });
+        });
+        return;
+    }
     const first = messageAttachments(m)[0];
     if (uploadGone(store.state.goneFiles, m)) {
         store.ui.toast(t('Not sent: the file is no longer on this device'), 5000);
@@ -585,7 +593,7 @@ export async function confirmResendPlain(store: Store, acc: string, chat: string
  * this device alone, since the message never left it.
  */
 contribute('failed-message', 100, ({ acc, chat, message: m }, store) => [
-    !uploadGone(store.state.goneFiles, m) && { label: t('Retry'), icon: 'refresh', run: () => retry(store, acc, chat.jid, m) },
+    !uploadGone(store.state.goneFiles, m) && ['', 'here'].includes(clearFiles(store).of(acc, chat.jid, m)) && { label: t('Retry'), icon: 'refresh', run: () => retry(store, acc, chat.jid, m) },
     canResendPlain(store, acc, chat, m) && {
         label: t('Send without encryption…'),
         icon: 'lockOpen',

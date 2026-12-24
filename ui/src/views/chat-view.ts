@@ -45,6 +45,7 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
+import { clearFiles } from '../state/clear-files.js';
 import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, roomWaitingLine, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
@@ -2311,6 +2312,7 @@ export class AimChatView extends LitElement {
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
+            clearFiles(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
             deviceNames(store).subscribe(bump),
             // An account switched off or on: the composer's "sending as" picture shows or goes (#sender).
@@ -3394,6 +3396,7 @@ export class AimChatView extends LitElement {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                             }}
+                            @choose-file=${() => this.composer?.pickFiles()}
                             @cancel-download=${this.#onRowAction}
                             @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                                 if (this.store) void saveAttachment(this.store, e.detail);
@@ -3984,7 +3987,7 @@ export class AimChatView extends LitElement {
         const out: SelectionAction[] = [];
         if (lone && !lone.retracted) out.push({ id: 'reply', label: t('Reply'), icon: 'reply', run: act((m) => drafts(store).replyTo(this.acc, chat.jid, m)) });
         if (lone && canEdit(lone)) out.push({ id: 'edit', label: t('Edit'), icon: 'edit', run: act((m) => drafts(store).edit(this.acc, chat.jid, m)) });
-        if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
+        if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone) && ['', 'here'].includes(clearFiles(store).of(this.acc, chat.jid, lone))) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
         if (lone && canResendPlain(store, this.acc, chat, lone)) {
             out.push({
                 id: 'plain',

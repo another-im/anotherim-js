@@ -3,6 +3,7 @@ import type { MessageReader } from '../protocol/generated/api.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { clearFiles } from '../state/clear-files.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
 import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
@@ -142,6 +143,7 @@ export function messageRow(
         .direct=${o.direct}
         .directDevice=${store && o.direct?.peer ? deviceNames(store).name(acc, o.direct.peer) : ''}
         ?fileGone=${o.fileGone ?? false}
+        .clearFile=${store ? clearFiles(store).of(acc, jid, m) : ''}
         ?contactKnown=${o.contactKnown ?? false}
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}
         .local=${o.local ?? null}

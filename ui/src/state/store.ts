@@ -1017,7 +1017,7 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean } & SendOptions & ThreadSend = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean; notes?: ReadonlyArray<NoteMark | undefined> } & SendOptions & ThreadSend = {}): void {
         const opts: FileSendOptions = {
             ...(extra.silent ? { silent: true } : {}),
             // A GIF (state/gifs.ts): `send_file -animation 1`, played muted and looping.
@@ -1034,6 +1034,8 @@ export class Store {
         let any = false;
         files = [...files];
         this.#takeOwed(activeAccount, openChat, files);
+        // Recorded notes sent once before (clear-files.ts): notes again.
+        [...files].forEach((file, i) => extra.notes?.[i] && this.#notes.set(file, extra.notes[i]));
         for (const file of files) {
             if (opts.silent || opts.animation || opts.spoiler) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption
@@ -2137,6 +2139,11 @@ export class Store {
     /** The plain bytes behind an attachment, fetched (and decrypted) when not here: "Save GIF" (state/gifs.ts). */
     attachmentBytes(url: string): Promise<Uint8Array> {
         return this.#attachments.bytes(url);
+    }
+
+    /** The bytes of an unencrypted file of ours the page still has, never fetched (state/clear-files.ts). */
+    heldAttachment(acc: string, url: string): Promise<BlobPart | null> {
+        return this.#attachments.onHand(acc, url);
     }
 
     async saveAttachment(url: string, name: string, mime = '', options?: SaveOptions): Promise<string> {

@@ -1420,6 +1420,11 @@ export class Attachments {
         return plain instanceof Uint8Array ? plain : new Uint8Array(plain);
     }
 
+    /** The plain bytes behind an unencrypted attachment where the page has them, never fetched; null where not. */
+    async onHand(acc: string, url: string): Promise<BlobPart | null> {
+        return this.#local.get(url) ?? (await this.#cached(acc, url));
+    }
+
     /**
      * The plain bytes of an attachment, from whichever cache has them, else
      * fetched once and cached as served. Never capped: every caller here is
