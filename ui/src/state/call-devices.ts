@@ -1,9 +1,10 @@
 import type { Backend } from '../protocol/backend.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { AudioDevice, CameraDevice, MediaEngine } from '../protocol/model.js';
+import type { AudioDevice, CallRow, CameraDevice, MediaEngine } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { callOver, ringingAtUs } from './calls.js';
 import { bounded } from './media-errors.js';
 import { wireStr } from '../protocol/coerce.js';
 
@@ -86,6 +87,8 @@ export interface CallDevicesHooks {
     onInputChange?: (kind: 'capture' | 'camera') => void;
     /** The native microphone's gain moved, so every call's mute button follows it. */
     onCaptureVolume?: (volume: number) => void;
+    /** Whether libtacky surely holds no call at all: a mute found then was left by a run that ended in one. */
+    noCalls?: () => Promise<boolean>;
     browser?: Partial<BrowserDevices>;
 }
 
@@ -97,6 +100,15 @@ const KEYS = {
     camera: 'anotherim.calls.camera',
     playbackVolume: 'anotherim.calls.playbackVolume',
 } as const;
+
+/**
+ * The microphone's gain before a mute, in libtacky's settings for as long
+ * as the mute stands: the mute is that gain at 0, which libtacky keeps, so
+ * it outlives its call and a crash. With this it is told from a 0 the
+ * person set by the slider, and put back exactly. The Android shell's Mute
+ * keeps it too (CallsShell.kt).
+ */
+export const MUTED_FROM = 'audio_input_muted_from';
 
 export class CallDevices {
     #state: DevicesState;
@@ -112,6 +124,10 @@ export class CallDevices {
      * was there before, and does not put it back until the event does.
      */
     #gen = 0;
+    /** The gain our mute took (`MUTED_FROM`), 0 for none known here. */
+    #mutedFrom = 0;
+    /** Each mute and each gain set takes the next number: a restore that waited past one is off. */
+    #muteSeq = 0;
     #pickedAt = new Map<string, number>();
 
     constructor(
@@ -169,6 +185,16 @@ export class CallDevices {
     }
 
     setVolume(kind: 'capture' | 'playback', volume: number): void {
+        // Set by the person (or the mute's end): a mute that stood is over.
+        if (kind === 'capture' && this.#state.engine === 'native') {
+            this.#muteSeq++;
+            if (this.#mutedFrom || !this.#state.capture.volume) this.api.settingSet(MUTED_FROM, '');
+            this.#mutedFrom = 0;
+        }
+        this.#sendVolume(kind, volume);
+    }
+
+    #sendVolume(kind: 'capture' | 'playback', volume: number): void {
         const v = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 1));
         if (this.#state.engine === 'native') {
             this.api.audioSetVolume(kind, v);
@@ -182,7 +208,40 @@ export class CallDevices {
 
     /** Gain 0, or back to where it was (`AudioDevices::setCaptureMuted`). */
     setMuted(kind: 'capture' | 'playback', muted: boolean): void {
+        if (muted && kind === 'capture' && this.#state.engine === 'native') {
+            this.#muteSeq++;
+            // Kept first: a crash between the two leaves no silence nobody can tell.
+            if (this.#state.capture.volume > 0) {
+                this.#mutedFrom = this.#unmuted.capture;
+                this.api.settingSet(MUTED_FROM, String(this.#mutedFrom));
+            }
+            this.#sendVolume(kind, 0);
+            return;
+        }
         this.setVolume(kind, muted ? 0 : this.#unmuted[kind]);
+    }
+
+    /**
+     * No call is left: a mute ends with its last call, the gain back where
+     * it was (a mute is every call's, kept by libtacky, so the next would
+     * start silent). A gain of 0 the person chose stays.
+     */
+    callsOver(): void {
+        if (this.#state.engine !== 'native' || this.#state.capture.volume > 0) return;
+        if (this.#mutedFrom) this.setVolume('capture', this.#mutedFrom);
+        else void this.#endLeftMute();
+    }
+
+    /** `callsOver` where the mute is not this page's: another window's, the Android shell's, or one left from the last run (`checked`). */
+    async #endLeftMute(checked?: () => Promise<boolean>): Promise<void> {
+        const seq = this.#muteSeq;
+        const from = num(await this.api.settingGet(MUTED_FROM).catch(() => ''), 0);
+        if (!(from > 0) || seq !== this.#muteSeq) return;
+        // Unmute goes there, whatever comes of the rest.
+        this.#mutedFrom = from;
+        this.#unmuted.capture = from;
+        if (checked && !(await checked())) return;
+        if (seq === this.#muteSeq && this.#state.capture.volume === 0) this.setVolume('capture', from);
     }
 
     /** What the next `getUserMedia` should ask for; `""` for the default. */
@@ -222,6 +281,8 @@ export class CallDevices {
             ask(this.api.videoEnumerateCameras(), (cams) => this.#patchEndpoint('camera', { devices: options(cams) })),
             ask(this.api.videoGetPreferredCamera(), (id) => unpicked('device:camera') && this.#applyDevice('camera', wireStr(id))),
         ]);
+        // Silent, by a mute perhaps: of a call this page came back to, or left by a run that ended in one.
+        if (this.#state.capture.volume === 0 && this.hooks.noCalls) await this.#endLeftMute(this.hooks.noCalls);
     }
 
     // -- the browser's -------------------------------------------------
@@ -354,14 +415,56 @@ export function callDevices(store: Store): CallDevices {
         const d = new CallDevices(s.backend, s.api, {
             engine: () => s.state.mediaEngine,
             onInputChange: (kind) => engine.swapInput(kind),
-            onCaptureVolume: (v) => engine.markMuted(v === 0),
+            onCaptureVolume: (v) => {
+                engine.markMuted(v === 0);
+                s.peekFeature<GroupCalls>('group-call-grid')?.micMuted(v === 0);
+            },
+            noCalls: () => noCalls(s),
         });
         engine.useInputs(() => d.inputs());
         engine.usePlayback(() => d.playback());
         s.onConnected(() => void d.refresh());
         void d.refresh();
+        // A mute goes with the last call; a group call's end is told by its grid (`callsOver`).
+        let on = false;
+        s.subscribe(() => {
+            const was = on;
+            on = inCall(s);
+            if (was && !on) endMute(s, d);
+        });
         return d;
     });
+}
+
+/** What the group calls' grid (group-call-grid.ts, which imports this module) is asked. */
+interface GroupCalls {
+    keys(): string[];
+    micMuted(muted: boolean): void;
+}
+
+/** Whether we are in a call of any kind, or placing one; one ringing at us is not yet. */
+function inCall(store: Store): boolean {
+    return Object.values(store.state.calls).some((c) => !callOver(c) && !ringingAtUs(c)) || !!store.peekFeature<GroupCalls>('group-call-grid')?.keys().length;
+}
+
+/** A call or a group call ended: the mute goes with the last one (a call window leaves that to the page it mirrors). */
+export function endMute(store: Store, devices = callDevices(store)): void {
+    if (!store.callsMirrored && !inCall(store)) devices.callsOver();
+}
+
+/** Whether no account holds any call, asked of libtacky: this page may not have drawn one yet. A question that fails is a no. */
+async function noCalls(store: Store): Promise<boolean> {
+    const { accounts, accountsKnown } = store.state;
+    if (!accountsKnown || store.callsMirrored || inCall(store)) return false;
+    try {
+        const calls = await Promise.all(accounts.map((acc) => store.api.callsList(acc)));
+        const groups = await Promise.all(accounts.map((acc) => store.backend.request('groupcall', 'list', { acc })));
+        // One ringing at us is not muted yet, and is the call the mute must not reach.
+        const ringing = (r: CallRow) => r.direction === 'incoming' && r.state === 'ringing';
+        return !inCall(store) && calls.every((l) => Array.isArray(l) && l.every(ringing)) && groups.every((l) => Array.isArray(l) && !l.length);
+    } catch {
+        return false;
+    }
 }
 
 function endpoint(): Endpoint {

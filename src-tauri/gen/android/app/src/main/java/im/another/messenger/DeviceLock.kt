@@ -137,7 +137,8 @@ object DeviceLock {
   @Volatile var launchedOwn = false
 
   /** Whether an activity of this process was created before ([created]). */
-  @Volatile private var hadActivity = false
+  @Volatile var hadActivity = false
+    private set
 
   /**
    * A close only the person undoes was asked (the phone's lock, the task
