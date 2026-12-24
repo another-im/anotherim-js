@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { mailChats } from '../state/chatmail.js';
 import { sealedKeys } from '../state/key-list.js';
 import { keyRefusal, openPgp, type KeyedModule } from '../state/openpgp.js';
-import { applyScreenProtect, screenProtected } from '../state/screen-protect.js';
+import { holdSecure } from '../state/screen-protect.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -90,6 +90,8 @@ export class AimOpenpgpOwn extends LitElement {
     @state() private rev = 0;
 
     #off: (() => void) | undefined;
+    /** The window protected from screenshots while the code is on it. */
+    #secure: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -163,7 +165,7 @@ export class AimOpenpgpOwn extends LitElement {
         return html`<p class="what">${t('This code opens all your OpenPGP messages, old ones too. Keep it safe.')}</p>
             <p class="code" aria-label=${t('Backup code')}>${this.code.split('-').map((g) => html`<span>${g}</span> `)}</p>
             <div class="buttons">
-                <button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(this.code)}>${t('Copy')}</button>
+                <button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copySecret(this.code)}>${t('Copy')}</button>
                 <button type="button" class="btn btn--quiet save" @click=${() => void this.#save()}>${t('Save')}</button>
                 <button type="button" class="btn saved" @click=${() => this.#forgetCode()}>${t('I have saved it')}</button>
             </div>`;
@@ -203,16 +205,21 @@ export class AimOpenpgpOwn extends LitElement {
 
     async #newCode(): Promise<void> {
         const code = await openPgp(this.store).backup(this.acc);
-        // Turned off or closed meanwhile: nobody to show it to.
-        if (!this.isConnected || !openPgp(this.store).keyed(this.acc)) return;
-        applyScreenProtect(true);
+        if (!openPgp(this.store).keyed(this.acc)) return;
+        if (!this.isConnected) {
+            // The window closed meanwhile: the server's backup opens with a code nobody saw.
+            this.store.ui.toast(t('Your new backup code was not shown. Make another in My keys.'), 8000);
+            return;
+        }
+        this.#secure ??= holdSecure();
         this.code = code;
     }
 
     #forgetCode(): void {
         if (!this.code) return;
         this.code = '';
-        applyScreenProtect(screenProtected(this.store));
+        this.#secure?.();
+        this.#secure = undefined;
     }
 
     async #askNewCode(): Promise<void> {

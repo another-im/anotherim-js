@@ -1329,6 +1329,17 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** A secret to the clipboard (OpenPGP's backup code), marked sensitive: the system's overlay (13 on) does not show it. */
+    @JavascriptInterface
+    fun copySensitive(text: String) {
+      runOnUiThread {
+        val clip = ClipData.newPlainText("", text)
+        // ClipDescription.EXTRA_IS_SENSITIVE, read by older systems' keyboards under the same name.
+        clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+      }
+    }
+
     // -- the app host (AppHosts, AppHostActivity; CONTRACT.md) -----------------
 
     /** An xdc instance's files, `{instance, files: [{name, mime, data}]}`: "" when kept, else why not. */

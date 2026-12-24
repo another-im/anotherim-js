@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PGP_CHANGED, PGP_CODE, PGP_EXPIRED, PGP_OWN, PGP_PEER } from '../src/protocol/mock/openpgp.js';
 import { menuItems } from '../src/views/menus.js';
+import { applyScreenProtect } from '../src/state/screen-protect.js';
 import { MockRefusal } from '../src/protocol/mock/handlers.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { keyChanged, keyFault, keyFrom, keyRefusal, openPgp } from '../src/state/openpgp.js';
@@ -166,7 +167,7 @@ describe('the switch and the key, in our own keys window', () => {
         expect(q('.code')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(PGP_CODE.replace(/-/g, ' '));
         expect(q('.what')!.textContent).toBe('This code opens all your OpenPGP messages, old ones too. Keep it safe.');
         const copied: string[] = [];
-        store.ui.copy = async (text) => void copied.push(text);
+        store.ui.copySecret = async (text) => void copied.push(text);
         const saved: string[] = [];
         store.saveBytes = async (name, bytes) => (saved.push(name, new TextDecoder().decode(bytes)), '');
         q('.copy')!.click();
@@ -195,6 +196,37 @@ describe('the switch and the key, in our own keys window', () => {
         q('.openpgp-enabled')!.click();
         expect(transport.calls('setting', 'set').at(-1)).toEqual({ acc: ANN, key: 'openpgp_enabled', value: '0' });
         await until(() => !q('aim-trust-list.pgp') && !q('.buttons'));
+    });
+
+    it('the code’s window stays protected whatever the switch is set to meanwhile, and it is copied as a secret', async () => {
+        const secure: boolean[] = [];
+        const secrets: string[] = [];
+        (window as { AndroidShell?: unknown }).AndroidShell = { setSecure: (on: boolean) => void secure.push(on), copySensitive: (x: string) => void secrets.push(x), pushStatus: () => '' };
+        try {
+            applyScreenProtect(false);
+            const { q } = await own();
+            q('.openpgp-enabled')!.click();
+            await until(() => q('.code'));
+            expect(secure.at(-1)).toBe(true);
+            applyScreenProtect(false);
+            expect(secure.at(-1)).toBe(true);
+            q('.copy')!.click();
+            expect(secrets).toEqual([PGP_CODE]);
+            q('.saved')!.click();
+            await until(() => !q('.code'));
+            expect(secure.at(-1)).toBe(false);
+        } finally {
+            delete (window as { AndroidShell?: unknown }).AndroidShell;
+        }
+    });
+
+    it('a code made as the window closed is said to be one nobody saw', async () => {
+        const { store, el, q } = await own();
+        const toast = vi.spyOn(store.ui, 'toast');
+        vi.spyOn(store.api.wire.ox, 'backup').mockImplementation((async () => (el.remove(), { code: PGP_CODE, fpr: PGP_OWN })) as never);
+        q('.openpgp-enabled')!.click();
+        await until(() => toast.mock.calls.some(([w]) => w === 'Your new backup code was not shown. Make another in My keys.'));
+        expect(JSON.stringify(toast.mock.calls)).not.toContain(PGP_CODE.slice(0, 4));
     });
 
     it('a key of another device is taken over with its code, asked in the app’s prompt; a wrong one is said', async () => {

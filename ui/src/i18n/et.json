@@ -3833,5 +3833,6 @@
   "In the invite: {key}": "Kutses: {key}",
   "Known so far: {key}": "Seni teada: {key}",
   "Leave {room}? Only a new invite brings you back.": "Kas lahkuda ruumist {room}? Tagasi saad ainult uue kutsega.",
-  "Remove {name} from the group? Everyone in it is told.": "Kas eemaldada {name} rühmast? Sellest saavad teada kõik liikmed."
+  "Remove {name} from the group? Everyone in it is told.": "Kas eemaldada {name} rühmast? Sellest saavad teada kõik liikmed.",
+  "Your new backup code was not shown. Make another in My keys.": "Sinu uut varukoodi ei näidatud. Loo uus aknas „Minu võtmed“."
 }
