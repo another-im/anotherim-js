@@ -37,7 +37,7 @@ export interface AndroidShell {
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
      * many came for the chat since the lock. Absent on an older shell.
      */
-    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean, ids: string): void;
+    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean, ids: string, at: number): void;
     withdraw(key: string): void;
     /**
      * The recent chats as the system's conversations and direct-share
@@ -327,7 +327,7 @@ export interface AndroidShell {
 }
 
 /** What `deviceUnlock` is asked to do (see there). */
-export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'split';
+export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'open-main-credential' | 'split';
 
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<

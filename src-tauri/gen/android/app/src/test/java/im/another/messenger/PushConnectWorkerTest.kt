@@ -39,6 +39,8 @@ class PushConnectWorkerTest {
   private val unlockBefore = PushConnect.unlock
 
   @Before fun setUp() {
+    // Real time here: libtacky's read-points hold (PushConnectTest) not waited out.
+    PushConnect.readHoldMs = 0
     Robo.reset()
     Robo.grantNotifications()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
@@ -48,6 +50,7 @@ class PushConnectWorkerTest {
 
   @After fun tearDown() {
     PushConnect.unlock = unlockBefore
+    PushConnect.readHoldMs = PushConnect.READ_HOLD_MS
   }
 
   private fun online(yes: Boolean) {
@@ -217,10 +220,37 @@ class PushConnectWorkerTest {
     val room = chat("ann@x", "room@muc.x")!!
     assertEquals(listOf("yo"), lines(room))
     assertTrue(quiet(room))
-    // cid@x's account settled with nothing to tell for it: its summary goes,
-    // as it never showed before android-1.
-    assertNull(chat("ann@x", "cid@x"))
+    // cid@x's account settled with nothing to tell for it, and nothing
+    // said its message was read: its summary stays (the push review's H3:
+    // no <Notify> is no evidence), and is no run's fallback any more.
+    assertNotNull(chat("ann@x", "cid@x"))
     assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  // What the run saw read: a chat whose message and its read came together
+  // in the catch-up (the chat's <CatchupDone>, its row at 0) loses its
+  // summary; a row at 0 told before the catch-up (a contact's presence at
+  // the connect) proves nothing, and that chat's summary stays.
+  @Test fun aRunTakesASummaryDownOnlyForAChatItSawRead() {
+    WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    deliverFor("bob@x", ids = listOf("m1"))
+    deliverFor("cid@x", ids = listOf("c1"))
+    assertNotNull(chat("ann@x", "bob@x"))
+    assertNotNull(chat("ann@x", "cid@x"))
+    fun row(jid: String, unread: Int) =
+      event("chatlist", "Item", JSONObject().put("acc", "ann@x").put("jid", jid).put("item", JSONObject().put("jid", jid).put("unread", unread)))
+    val b = Backend()
+    b.events.addAll(
+      listOf(
+        connected(), row("bob@x", 0), row("cid@x", 0), catchup(false),
+        row("cid@x", 0), event("message", "CatchupDone", JSONObject().put("acc", "ann@x").put("jid", "cid@x").put("count", 1)),
+        catchup(true),
+      ),
+    )
+    b.install()
+    run()
+    assertNotNull("a row at 0 before the catch-up took the summary down", chat("ann@x", "bob@x"))
+    assertNull("a chat the catch-up showed read kept its summary", chat("ann@x", "cid@x"))
   }
 
   @Test fun aShownSummaryIsNotShownAgainWhenTheRunFailsAndAnotherMessageRings() {

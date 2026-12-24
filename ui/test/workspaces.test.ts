@@ -372,6 +372,46 @@ describe('the rail', () => {
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
     });
 
+    it("a tile's number is its unread chats that are not muted, as the app's total leaves a muted chat out; unmuting puts it back (forge #285)", async () => {
+        const { backend, store } = await world();
+        const jids = ['one@example.org', 'two@example.org', 'quiet@example.org'];
+        const put = (jid: string, over: Partial<ChatEntry> = {}) =>
+            backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...row({ jid, unread: 4 }), name: jid, ...over } } } as never);
+        put(jids[0]!);
+        put(jids[1]!);
+        // A mention in the muted chat is as quiet as the chat.
+        put(jids[2]!, { muted: 1, unread_mentions: 1 });
+        await waitUntil(() => jids.every((j) => store.state.chats.some((c) => c.jid === j)));
+        const w = await tags(store).save({ name: 'Three', filter: { chats: jids, color: 'teal' } as TagFilter });
+        const quiet = await tags(store).save({ name: 'Quiet', filter: { chats: [jids[2]!], color: 'teal' } as TagFilter });
+        await waitUntil(() => workspaces(store).list.some((x) => x.id === quiet.id));
+        const el = await rail(store);
+        const badgeOf = (id: string) => el.shadowRoot!.querySelector(`.ws[data-ws="${id}"] .badge`);
+        await waitUntil(() => !!badgeOf(w.id));
+        expect(badgeOf(w.id)!.textContent!.trim()).toBe('2');
+        expect(badgeOf(w.id)!.classList.contains('badge--muted')).toBe(false);
+        // Muted chats alone: their number, grey.
+        expect(badgeOf(quiet.id)!.classList.contains('badge--muted')).toBe(true);
+        // Mark all read still has them to clear.
+        expect(workspaces(store).unread(workspaces(store).list.find((x) => x.id === quiet.id)!).muted).toBe(1);
+        put(jids[2]!, { muted: 0, unread_mentions: 0 });
+        await waitUntil(() => badgeOf(w.id)?.textContent?.trim() === '3');
+        expect(badgeOf(quiet.id)!.textContent!.trim()).toBe('1');
+    });
+
+    it('unread in muted chats alone keeps the grey number, "@" for a mention: every room starts muted with mentions through', async () => {
+        const { backend, store } = await world();
+        const jid = 'duck@conference.example.org?join';
+        backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...row({ jid, unread: 4, unread_mentions: 1 }), groupchat: true, muted: 1, notify: 'mentions' } } } as never);
+        await waitUntil(() => store.state.chats.some((c) => c.jid === jid));
+        const w = await tags(store).save({ name: 'Room', filter: { chats: [jid], color: 'teal' } as TagFilter });
+        const el = await rail(store);
+        await waitUntil(() => !!el.shadowRoot!.querySelector(`.ws[data-ws="${w.id}"]`));
+        const marks = () => [...el.shadowRoot!.querySelectorAll(`.ws[data-ws="${w.id}"] .badge`)];
+        expect(marks().map((b) => b.textContent!.trim())).toEqual(['@', '1']);
+        expect(marks().every((b) => b.classList.contains('badge--muted'))).toBe(true);
+    });
+
     it("has no accounts at its foot (the drawer's); Default's menu is any workspace's, Delete but for the last one", async () => {
         const { store } = await world();
         const el = await rail(store);

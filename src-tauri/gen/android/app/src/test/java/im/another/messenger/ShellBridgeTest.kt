@@ -68,7 +68,7 @@ class ShellBridgeTest {
     bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "", "", "", 0.0)
     val n = Robo.notices().values.single()
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
-    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "")
+    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "", 0.0)
     assertEquals(3, Robo.notices().size) // two chats and their summary
     bridge.withdraw("ann@x\u001fbob@x")
     bridge.withdraw("ann@x\u001fcid@x")
@@ -155,7 +155,8 @@ class ShellBridgeTest {
     // The account's name for its senderless push notice (AccountNames, issue #282).
     bridge.accountName("ann@x", "Ann")
     assertEquals("Ann", AccountNames.of(app, "ann@x"))
-    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys)
+    // (the group summary stays over the one left: Android takes a summary's children down with it)
+    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys.filter { it is Pair<*, *> }.toSet())
     bridge.pushUnregister()
     Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }
   }
@@ -264,15 +265,18 @@ class ShellBridgeTest {
     // `open-main` from locked: K1 and K2 together; K2 is the plain key here, no prompt.
     bridge.deviceUnlockPrompt("", "")
     bridge.deviceUnlock("open-main")
-    assertEquals(PresenceUnlock.NO_KEY, unlockAnswers(3)[2])
+    assertEquals(UnlockFailure.GONE, unlockAnswers(3)[2])
+    // The screen lock alone (forge #303): the same way in, the same answer.
+    bridge.deviceUnlock("open-main-credential")
+    assertEquals(UnlockFailure.GONE, unlockAnswers(4)[3])
     bridge.deviceUnlock("off")
-    assertEquals("", unlockAnswers(4)[3])
+    assertEquals("", unlockAnswers(5)[4])
     assertFalse(bridge.deviceUnlockSaved())
     assertEquals(1, sent("clear_device_key").size)
     bridge.deviceUnlock("open")
-    assertEquals(DeviceUnlock.NO_KEY, unlockAnswers(5)[4])
+    assertEquals(DeviceUnlock.NO_KEY, unlockAnswers(6)[5])
     bridge.deviceUnlock("nonsense")
-    assertEquals("unknown action nonsense", unlockAnswers(6)[5])
+    assertEquals("unknown action nonsense", unlockAnswers(7)[6])
   }
 
   @Test fun aSplitStoreTakesK2ThroughThePromptsTextsAndOpensTheMainTier() {

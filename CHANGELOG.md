@@ -6,6 +6,12 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- With Tabbed interface on, a tab's number leaves muted chats out while
+  another chat in it waits unread; with only muted ones waiting it is
+  their number, grey, as before (forge #285).
+
 ## 0.10.3 — 2026-12-18
 
 Built on libtacky 1.4.2 (b680b67fe). A patch of the 0.10 line.

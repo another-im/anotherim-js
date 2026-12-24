@@ -198,6 +198,22 @@ describe('<aim-transfer-ring>', () => {
         expect(r.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
     });
 
+    it('queued (an album\'s file waiting its turn): spins with its cross, says its size, and never stalls', async () => {
+        vi.useFakeTimers();
+        const r = await mount((x) => {
+            x.loaded = 0;
+            x.total = 3.5 * MB;
+            x.queued = true;
+            x.stallMs = 1000;
+        });
+        vi.advanceTimersByTime(5000);
+        await r.updateComplete;
+        expect(r.shadowRoot!.querySelector('[data-state=stalled]')).toBeNull();
+        expect(r.shadowRoot!.querySelector('.ring--waiting')).not.toBeNull();
+        expect(r.shadowRoot!.querySelector('button.cancel')).not.toBeNull();
+        expect(r.shadowRoot!.querySelector('.label')!.textContent).toBe('3.5 MB');
+    });
+
     it('failed: red, its middle a retry, the words it was given', async () => {
         const r = await mount((x) => {
             x.state = 'failed';
@@ -356,6 +372,52 @@ describe('the progress, where the backend uploads', () => {
         // Cancelled, then sent again from its path, in that order.
         const asked = frames.map((f) => (/"cancel"/.test(f) ? 'cancel' : /"retry_upload"/.test(f) ? 'retry_upload' : '')).filter(Boolean);
         expect(asked, frames.join('\n')).toEqual(['cancel', 'retry_upload']);
+        await page.backend.stop();
+    });
+});
+
+/*
+ * The owner's album of 2026-12-21 (Android, eight photos): every tile said
+ * the same "3.5 MB / 3.5 MB · 100%" with its cross, the one number moving
+ * on as each file went up, and none left its ring. libtacky puts an album's
+ * files up one after the other under the row's one id (AlbumNext), each
+ * `file <Update>` naming its file by `localpath`; the row drew that one
+ * transfer over every tile. Now each tile is its own file: the one going
+ * up has its own numbers, the ones still to go their own size, and one up
+ * already has no ring.
+ */
+describe('an album the backend uploads', () => {
+    const pdf = (name: string, n: number) => new File([new Uint8Array(n)], name, { type: 'application/pdf' });
+
+    it("draws each file's own numbers: the one going up, the ones waiting their turn, none over a file that is up", async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        transport.albumStepMs = 600;
+        const page = await boot(transport);
+        page.store.sendAlbum([pdf('a.pdf', 300), pdf('b.pdf', 600), pdf('c.pdf', 900)]);
+        const albumRow = () => page.store.state.messages.find((m) => m.is_outgoing && m.content?.attachments?.length === 3);
+        const going = () => {
+            const m = albumRow();
+            return m ? Object.values(page.store.state.direct).find((d) => d.direction === 'upload' && d.message === `@${m.timestamp}`) : undefined;
+        };
+        const labels = async () => {
+            await page.view.updateComplete;
+            const m = albumRow()!;
+            const row = page.rows().find((r) => r.message?.timestamp === m.timestamp)!;
+            row.requestUpdate();
+            await row.updateComplete;
+            const rings = [...row.shadowRoot!.querySelectorAll<AimTransferRing>('aim-transfer-ring')];
+            await Promise.all(rings.map((r) => r.updateComplete));
+            return rings.map((r) => r.shadowRoot!.querySelector('.label')?.textContent?.trim() ?? '');
+        };
+        // The first half way: its own numbers; the other two their own sizes.
+        await until(() => going()?.loaded === 150);
+        expect(await labels()).toEqual(['150 B / 300 B · 50%', '600 B', '900 B']);
+        // The first is up: no ring over it, the second half way, the third waiting.
+        await until(() => going()?.state === 'active' && going()?.loaded === 300 && going()?.localpath === albumRow()!.content!.attachments![1]!.path);
+        expect(await labels()).toEqual(['300 B / 600 B · 50%', '900 B']);
+        // All up: no ring at all.
+        await until(() => albumRow()?.content?.attachments?.every((a) => !!a.url) === true && going()?.state === 'done');
+        expect(await labels()).toEqual([]);
         await page.backend.stop();
     });
 });

@@ -89,12 +89,12 @@ class HeadlessSession(
     val decidedAt = now()
     if (why == null) {
       // The activity took the backend over: its page has the session now.
-      Log.i(PushConnect.TAG, "handed over to the app")
+      PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: handed over to the app")
       settleErrands()
       PushConnect.take(ctx, decidedAt)
       return false
     }
-    Log.i(PushConnect.TAG, "run over: $why")
+    PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: run over: $why")
     settleErrands()
     // What waited for a chat list that never came goes out with the names known.
     for (acc in parked.keys.toList()) flush(acc)
@@ -310,7 +310,7 @@ class HeadlessSession(
   private fun sealing() {
     if (run.callOnly) return
     run.callOnly = true
-    Log.i(PushConnect.TAG, "the call tier only: sealing, the summaries now")
+    PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: the call tier only: sealing, the summaries now")
     showSummaries()
   }
 
@@ -350,7 +350,9 @@ class HeadlessSession(
         run.activity(t)
         when (name) {
           "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t)
-          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t)
+          // The account's archive (jid ""), or one chat's share of it:
+          // that chat's unread count is its own from here (PushConnect.Run.readEvidence).
+          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t) else run.fetched(acc, args.optString("jid"), args.optInt("count"))
           // A file's notice says what it is: tacky's body is only its caption.
           "New" -> {
             val m = args.optJSONObject("message")
@@ -360,18 +362,31 @@ class HeadlessSession(
             }
           }
           // Read here or elsewhere: its notice goes, as the page withdraws
-          // it, and a summary for the room under its bare JID with it.
+          // it (a room's under its bare JID, PushNotices.keyOf), when the
+          // read is at or past the newest message it told of; a read point
+          // for an older message leaves it (ShellNotifications.readElsewhere,
+          // the push review's H4).
           "OwnRead" -> {
             val jid = args.optString("jid")
             if (acc.isNotEmpty() && jid.isNotEmpty()) {
-              ShellNotifications.withdraw(ctx, "$acc\u001f$jid")
-              if (jid.endsWith("?join")) ShellNotifications.withdraw(ctx, "$acc\u001f${PushConnect.chatKey(jid)}")
+              val upTo = args.optLong("timestamp") / 1000
+              run.read(acc, jid, upTo)
+              ShellNotifications.readElsewhere(ctx, acc, jid, upTo)
               // A <Notify> parked for the account's chat list (a catch-up's,
               // told before the read point came) is read now: posted at the
               // flush it would put back the notice just withdrawn.
               parked[acc]?.let { readParked(it, jid, args.optLong("timestamp")) }
             }
           }
+        }
+      }
+      // The chat list's word of a chat's unread count: 0 is a summary's
+      // message read (PushConnect.Run.readEvidence).
+      "chatlist" -> if (name == "Item") {
+        val item = args.optJSONObject("item")
+        if (item != null && item.has("unread")) {
+          val n = item.optInt("unread").coerceAtLeast(0) + if (flag(item.opt("marked_unread"))) 1 else 0
+          run.item(item.optString("acc").ifEmpty { acc }, item.optString("jid"), n)
         }
       }
       "notify" -> {

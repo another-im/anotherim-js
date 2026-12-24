@@ -17,10 +17,12 @@ import org.json.JSONObject
  *
  * As the page words it, with what the shell knows: the chat's name as a
  * notice showing for it has it, else the address's local part; "N new
- * messages", N counted since the lock (or the chat's notice went). Never for a
- * room's message: whether a room alerts at every message is the room's
- * setting, which lives in the closed tier, and the shell knows nothing of
- * it (the page alerts a room only where it was set so); a room's private
+ * messages", N counted since the lock (or the chat's notice went). A
+ * room's message only where it names us (libtacky 1.4.3's `mention`):
+ * whether a room alerts at every message is the room's setting, which
+ * lives in the closed tier, and the shell knows nothing of it; a mention
+ * alerts unless the page's mute list silences the room outright (the push
+ * review of 2026-12-22, M13). A room's private
  * message and a one-to-one are, unless the page's mute list (PushMutes)
  * drops the chat, and quietly where it lets only mentions through. A
  * repeat inside PushNotices' window updates the notice without a ring, so
@@ -34,7 +36,20 @@ object SealedNotices {
    * secret; for a pm `chat` is the room and `nick` the member, for a secret
    * chat's OTR message the sender's full JID, the secret chat's own.
    */
-  data class Sealed(val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean) {
+  data class Sealed(
+    val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean,
+    /**
+     * The name a 1:1 message gives its sender (libtacky 1.4.3's `name`, its
+     * XEP-0172 `<nick/>`, as a gateway names its contacts), "" for none:
+     * the roster is in the closed tier, and without it a gateway's contact
+     * was named by its number (the owner, 2026-12-21: "1332845929").
+     */
+    val name: String = "",
+    /** A room's message that names us (libtacky 1.4.3's `mention`). */
+    val mention: Boolean = false,
+    /** When it came, libtacky's `timestamp` in ms (0: not said). */
+    val ts: Long = 0,
+  ) {
     /** The page's key for the chat (state/notifications.ts keyFor(acc, chat)). */
     val key: String get() = PushNotices.keyOf(acc, chat)
 
@@ -54,18 +69,25 @@ object SealedNotices {
     val acc = args.optString("acc")
     val chat = args.optString("chat").ifEmpty { args.optString("jid") }
     if (acc.isEmpty() || chat.isEmpty()) return null
-    val silent = when (val v = args.opt("silent")) {
-      is Boolean -> v
-      is Number -> v.toInt() != 0
-      is String -> v == "1" || v == "true"
-      else -> false
-    }
-    return Sealed(acc, chat, args.optString("nick"), args.optString("kind").ifEmpty { "chat" }, silent)
+    return Sealed(
+      acc, chat, args.optString("nick"), args.optString("kind").ifEmpty { "chat" }, flag(args.opt("silent")),
+      args.optString("name").trim(), flag(args.opt("mention")), args.optLong("timestamp", 0L) / 1000,
+    )
+  }
+
+  private fun flag(v: Any?): Boolean = when (v) {
+    is Boolean -> v
+    is Number -> v.toInt() != 0
+    is String -> v == "1" || v == "true"
+    else -> false
   }
 
   /** Whether and how it shows, by the page's mute list for the account. */
   fun decide(s: Sealed, rules: Map<String, PushMutes.Rule>, now: Long): PushMutes.Decision {
-    if (s.kind == "groupchat") return PushMutes.Decision.DROP
+    if (s.kind == "groupchat") {
+      if (!s.mention) return PushMutes.Decision.DROP
+      return PushMutes.decide(rules, s.chat, false, now, mention = true)
+    }
     if (s.kind == "secret") {
       // Quiet where the page muted the secret chat or the contact's
       // ordinary chat, whichever says less.
@@ -80,13 +102,25 @@ object SealedNotices {
 
   private fun local(jid: String): String = jid.substringBefore('/').substringBefore('@').ifEmpty { jid }
 
-  /** The notice's title: the name a notice showing for the chat has (`known`), else the address's. */
+  /**
+   * The notice's title: the name a notice showing for the chat has
+   * (`known`), else the name a 1:1 message gives its sender (as a push's
+   * summary names them, mod_apush's `<nick/>` fallback), else the address's.
+   */
   fun title(s: Sealed, known: String?): String {
     // A secret chat's notice names no one, as the page's does: its device's address is no title for a lock screen.
     if (s.kind == "secret") return SECRET_TITLE
-    if (!known.isNullOrEmpty()) return known
-    return if (s.kind == "pm" && s.nick.isNotEmpty()) "${s.nick} · ${local(s.chat)}" else local(s.chat)
+    // A room's notice titled by a sealed one before says "nick · room": the room's address then.
+    if (!known.isNullOrEmpty() && s.kind != "groupchat") return known
+    // A name nobody vouched for stands with the address, as the page's
+    // title has it (stranger-name.ts withAddress; the push review, NL3).
+    if (s.kind == "chat" && s.name.isNotEmpty()) return withAddress(s.name, s.chat.substringBefore('/'))
+    return if (s.kind in setOf("pm", "groupchat") && s.nick.isNotEmpty()) "${s.nick} · ${local(s.chat)}" else local(s.chat)
   }
+
+  /** "Name (address)", the name alone where it is the address. */
+  fun withAddress(name: String, address: String): String =
+    if (address.isEmpty() || address.equals(name.trim(), ignoreCase = true)) name else "$name ($address)"
 
   /** The page's words for a secret chat's notice (state/notifications.ts). */
   const val SECRET_TITLE = "Secret chat"
@@ -111,6 +145,34 @@ object SealedNotices {
     if (key == null) counts.clear() else counts.remove(key)
   }
 
+  /** The most messages [again] remembers. */
+  const val TOLD_KEPT = 512
+
+  private val toldIds = LinkedHashSet<String>()
+
+  /**
+   * Whether a `<Sealed>` naming any of `ids` was told for the chat
+   * already, these noted: libtacky tells one message live and again from
+   * the call tier's archive walk (its archive id as `server_id`), and a
+   * message is counted and rung once, whether its notice still shows, was
+   * read or was swiped away. Kept past [forget]: a count starts again at a
+   * lock or a read, a message stays the same one.
+   */
+  @Synchronized
+  fun again(key: String, ids: List<String>): Boolean {
+    val keys = ids.map { key + "\u001f" + it }
+    val was = keys.any { it in toldIds }
+    toldIds.addAll(keys)
+    while (toldIds.size > TOLD_KEPT) toldIds.remove(toldIds.first())
+    return was
+  }
+
+  /** For the tests: a new process. */
+  @Synchronized
+  fun forgetTold() {
+    toldIds.clear()
+  }
+
   /** Show one, as decided. */
   fun show(context: Context, args: JSONObject, now: Long = System.currentTimeMillis()) {
     val s = parse(args) ?: return
@@ -118,12 +180,22 @@ object SealedNotices {
     val decision = decide(s, PushMutes.rules(context, s.acc), now)
     if (decision == PushMutes.Decision.DROP) return
     val key = ChatNotices.key(s.key)
+    val ids = PushNotices.idsOf(args)
+    // Before it is counted: a message read elsewhere already, or one told before.
+    if (ShellNotifications.sealedRead(context, key, ids, s.ts)) {
+      PushLog.say("notice: a sealed message read elsewhere already, not told (${PushLog.chat(s.acc, s.chat)})")
+      return
+    }
+    if (again(key, ids)) {
+      PushLog.say("notice: a sealed message told twice, not told again (${PushLog.chat(s.acc, s.chat)})")
+      return
+    }
     val n = count(key)
     val repeat = !PushNotices.alerts(key, now)
     ShellNotifications.showLocked(
       context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.opens, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
-      ids = PushNotices.idsOf(args),
+      ids = ids, ts = s.ts,
     )
   }
 }

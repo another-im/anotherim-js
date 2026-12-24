@@ -195,6 +195,26 @@ object ChatNotices {
   }
 
   /**
+   * A sealed notice the call tier titled by the address alone (libtacky's
+   * `notify <Sealed>` before 1.4.3 carried no name; SealedNotices.title),
+   * when a push for the same message names the sender (`title`, mod_apush's
+   * roster name or the message's XEP-0172 `<nick/>`): the notice under
+   * that name, else null. The call tier's session takes a message before
+   * the push for it arrives, so the push finds it told of already and is
+   * not shown (ShellNotifications.showSealed); its name is what it adds (the
+   * owner, 2026-12-21: a Telegram contact on the lock screen as
+   * "1332845929"). Never over a name the notice has, nor over a readable one.
+   */
+  fun named(prev: Notice?, title: String, now: Long): Notice? {
+    if (prev == null || prev.readable || title.isBlank() || title == prev.title) return null
+    if (prev.title != addressTitle(prev.jid)) return null
+    return prev.copy(title = title, at = now)
+  }
+
+  /** What a chat with no name is titled by: its address's local part (SealedNotices, push_notice.rs). */
+  fun addressTitle(jid: String): String = jid.substringBefore('?').substringBefore('/').substringBefore('@').ifEmpty { jid }
+
+  /**
    * A message that came while the messages were closed
    * (DeviceLock.kt; libtacky's `notify <Sealed>`, which says who and never
    * what), for the chat whose notice is `prev`: `count` how many came since
@@ -301,9 +321,34 @@ object ChatNotices {
   /** The group summary's words. */
   data class Summary(val title: String, val text: String, val lines: List<String>)
 
-  /** The group summary: "5 new messages", "from 2 chats", a line per chat; null for fewer than two chats. */
-  fun summary(notices: Collection<Notice>): Summary? {
-    if (notices.size < 2) return null
+  /** What becomes of the group summary ([summaryStep]). */
+  enum class SummaryStep { POST, LEAVE, CANCEL }
+
+  /**
+   * What the group summary does with `chats` chat notices showing and the
+   * summary up or not (`up`). Android takes a summary's children down with
+   * it when the app cancels it (NotificationManagerService's
+   * cancelGroupChildrenLocked, the app's own cancel too): so it is never
+   * cancelled while a chat's notice shows -- the one notice left after a
+   * read, or a chat's push that has just withdrawn the account's
+   * senderless one, went with it, after its sound (the owner's phone,
+   * 2026-12-22). From two chats it is posted; with one left under it, it
+   * stays, updated, and the shade shows that chat alone; it goes only with
+   * the last.
+   */
+  fun summaryStep(chats: Int, up: Boolean): SummaryStep = when {
+    chats >= 2 -> SummaryStep.POST
+    chats == 1 -> if (up) SummaryStep.POST else SummaryStep.LEAVE
+    else -> if (up) SummaryStep.CANCEL else SummaryStep.LEAVE
+  }
+
+  /**
+   * The group summary: "5 new messages", "from 2 chats", a line per chat;
+   * null for fewer than two chats, or, [one] (a summary kept over the last
+   * chat, [summaryStep]), for none.
+   */
+  fun summary(notices: Collection<Notice>, one: Boolean = false): Summary? {
+    if (notices.isEmpty() || (notices.size < 2 && !one)) return null
     val all = notices.toList()
     val total = all.sumOf { it.count }
     return Summary(PushNotices.newMessages(total), NoticeWords.current.fromChats(all.size), all.map(::line))

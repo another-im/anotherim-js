@@ -180,6 +180,7 @@ import { provideViewport, takeViewport, type Viewport } from '../state/chat-view
 import { shownJid } from '../protocol/jid.js';
 import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
+import { followMenu } from './menu-follow.js';
 import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
 
 /**
@@ -2431,9 +2432,11 @@ export class AimChatView extends LitElement {
      * messages selected, the chat's search bar not open, no thread pane
      * (which has a field of its own), and the focus not in another field
      * that takes text -- the chat list's filter, the people's search, a
-     * sheet's input.
+     * sheet's input. With `own`, the chat's own field holding the focus does
+     * not stop it: WebKit leaves the focus there over a double click on a
+     * message while the caret goes with the words it picked (the fast reply).
      */
-    #mayTakeCaret(): boolean {
+    #mayTakeCaret(own = false): boolean {
         const store = this.store;
         const composer = this.composer;
         if (!store || !this.chat || !composer || composer.disabled || !this.isConnected || keyboardPops()) return false;
@@ -2444,12 +2447,13 @@ export class AimChatView extends LitElement {
         if (modules.threads && threads(store).pane && !this.wide) return false;
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+        if (own && active?.getRootNode() === composer.shadowRoot) return true;
         if (active && active.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
         return true;
     }
 
-    #takeCaret() {
-        if (this.#mayTakeCaret()) this.composer!.focusAtEnd();
+    #takeCaret(own = false) {
+        if (this.#mayTakeCaret(own)) this.composer!.focusAtEnd();
     }
 
     /**
@@ -4441,17 +4445,25 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        // A message unread again is counted with the mentions (libtacky
-        // 1.4): the oldest such row first, where it is read by being seen.
-        if (chat.unread_again) {
-            const r = await store.api.messageOwnRead(this.acc, chat.jid).catch(() => null);
-            if (r?.unread_again_ts) {
-                store.history.gotoTimestamp(Number(r.unread_again_ts));
-                return;
-            }
+        // A message a correction named us in, unread again, is counted
+        // with the mentions (libtacky 1.4.3, `mention`; a late or rewritten
+        // one is not, #287): the oldest such row drawn first, where it is
+        // read by being seen.
+        const again = chat.unread_again ? this.messages.find((m) => m.unread_again === 'mention') : undefined;
+        if (again) {
+            store.history.gotoTimestamp(again.timestamp);
+            return;
         }
         const m = nextMention(await unreadMentions(store, this.acc, chat), this.#mentionsSeen);
-        if (m) store.history.gotoTimestamp(m.timestamp);
+        if (m) {
+            store.history.gotoTimestamp(m.timestamp);
+            return;
+        }
+        // Its row is not loaded, or a libtacky before 1.4.3 counts a late or
+        // rewritten one too: the oldest row unread again.
+        if (!chat.unread_again) return;
+        const r = await store.api.messageOwnRead(this.acc, chat.jid).catch(() => null);
+        if (r?.unread_again_ts) store.history.gotoTimestamp(Number(r.unread_again_ts));
     };
 
     #onMentionsMenu = (e: MouseEvent) => {
@@ -5080,6 +5092,7 @@ export class AimChatView extends LitElement {
         // A hidden sender's folded row: Show and Stop hiding alone (hide-sender.ts).
         if (!failed && veiled(store, this.acc, chat, m)) {
             store.ui.menu({ x, y, items: menuItems('hidden-message', { acc: this.acc, chat, message: m }, store) });
+            followMenu(store.ui, this.renderRoot, key);
             return;
         }
         const items = failed
@@ -5108,6 +5121,7 @@ export class AimChatView extends LitElement {
                 ? undefined
                 : reactionBar(store, this.acc, chat.jid, m),
         });
+        followMenu(store.ui, this.renderRoot, key);
         if (!failed) viewsLater(store, this.acc, chat, m);
     }
 
@@ -5134,10 +5148,22 @@ export class AimChatView extends LitElement {
         }
     }
 
-    /** A finger dragged the bubble far enough: the same as Reply on its menu. */
-    #onSwipeReply(e: CustomEvent<{ key: MsgKey }>) {
+    /**
+     * A finger dragged the bubble far enough, or the mouse double-clicked
+     * its row: the same as Reply on its menu. The double click's (`caret`)
+     * puts the caret in the field, which may have kept the focus
+     * (#mayTakeCaret's `own`); easily made by accident, it leaves an edit
+     * or a waiting forward be, and does nothing with no field to answer in.
+     */
+    #onSwipeReply(e: CustomEvent<{ key: MsgKey; caret?: boolean }>) {
         const m = this.#find(e.detail.key);
-        if (this.store && this.chat && m && !m.retracted) drafts(this.store).replyTo(this.acc, this.chat.jid, m);
+        if (!this.store || !this.chat || !m || m.retracted) return;
+        if (e.detail.caret) {
+            const d = drafts(this.store).get(this.acc, this.chat.jid);
+            if (d.editing || d.forward || !this.composer) return;
+        }
+        drafts(this.store).replyTo(this.acc, this.chat.jid, m);
+        if (e.detail.caret) setTimeout(() => this.#takeCaret(true), 0);
     }
 
     #onToggleSelect(e: CustomEvent<{ key: MsgKey }>) {

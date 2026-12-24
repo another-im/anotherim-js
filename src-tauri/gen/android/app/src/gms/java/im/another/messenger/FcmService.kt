@@ -1,6 +1,5 @@
 package im.another.messenger
 
-import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -18,7 +17,7 @@ class FcmService : FirebaseMessagingService() {
     // That one came, its kind and whether it is sealed: never what it says.
     val data = message.data
     PushServiceImpl.heard(this)
-    Log.i(PushServiceImpl.TAG, "fcm: received, kind ${data["apushKind"]?.ifEmpty { null } ?: "-"}, enc ${!data["apushEncrypted"].isNullOrEmpty()}, priority ${message.priority}")
+    PushLog.say("fcm: received, kind ${data["apushKind"]?.ifEmpty { null } ?: "-"}, enc ${!data["apushEncrypted"].isNullOrEmpty()}, priority ${message.priority}")
     // A wake (apushd's keepalive for a session the server holds): nothing
     // to show, but the backend that should hold that session looks at it.
     val body = PushRoute.fcmBody(data) ?: return PushServiceImpl.wake(this)
@@ -30,7 +29,7 @@ class FcmService : FirebaseMessagingService() {
    * was away, or past their time to live): a catch-up fetches them (H7).
    */
   override fun onDeletedMessages() {
-    Log.i(PushServiceImpl.TAG, "fcm: messages were dropped on the way")
+    PushLog.say("fcm: messages were dropped on the way")
     PushServiceImpl.heard(this)
     PushServiceImpl.missed(this)
   }

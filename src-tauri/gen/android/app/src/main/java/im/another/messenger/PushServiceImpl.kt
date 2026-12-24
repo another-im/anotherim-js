@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.content.Context
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import org.unifiedpush.android.connector.FailedReason
@@ -32,7 +31,7 @@ class PushServiceImpl : PushService() {
     if (keys == null) {
       // Said to the page, which otherwise waits out its 30 s and reads as
       // "no endpoint" (push-errors.ts).
-      Log.w(TAG, "endpoint without a key set; the connector was not given the VAPID key")
+      PushLog.warn("endpoint without a key set; the connector was not given the VAPID key")
       MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", "the distributor's endpoint came without keys"))
       return
     }
@@ -53,10 +52,10 @@ class PushServiceImpl : PushService() {
   }
 
   override fun onMessage(message: PushMessage, instance: String) {
-    Log.i(TAG, "unifiedpush: received, decrypted ${message.decrypted}")
+    PushLog.say("unifiedpush: received, decrypted ${message.decrypted}")
     heard(this)
     if (!message.decrypted) {
-      Log.w(TAG, "a push the connector could not decrypt")
+      PushLog.warn("a push the connector could not decrypt")
       undecryptable(this)
       return
     }
@@ -64,7 +63,7 @@ class PushServiceImpl : PushService() {
   }
 
   override fun onRegistrationFailed(reason: FailedReason, instance: String) {
-    Log.w(TAG, "registration failed: $reason")
+    PushLog.warn("registration failed: $reason")
     forgetDistributors()
     registeredHere = null
     MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", reason.toString()))
@@ -75,7 +74,7 @@ class PushServiceImpl : PushService() {
    * said to the page as a failure it may Retry, not left to its timeout.
    */
   override fun onTempUnavailable(instance: String) {
-    Log.w(TAG, "the distributor is temporarily unavailable")
+    PushLog.warn("the distributor is temporarily unavailable")
     MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", "TEMP_UNAVAILABLE"))
   }
 
@@ -103,7 +102,7 @@ class PushServiceImpl : PushService() {
       // end is not one of them: the push-only ring in Telecom (a watch's, a
       // car's) has to stop whatever is in front, so it is opened first.
       if (MainActivity.inFront && !PushRoute.isCallEnd(content)) {
-        Log.i(TAG, "push: the app is in front, its live session tells of it")
+        PushLog.say("push: the app is in front, its live session tells of it")
         // A push says the server holds something for a session it thinks
         // gone: one that looks connected but froze or died is told to look.
         nudge(context)
@@ -123,29 +122,29 @@ class PushServiceImpl : PushService() {
       // message's, high) leaves that message's notice and kept summary be.
       if (push != null && push.read) {
         if (!PushStamps.read(context, push.key, push.t)) {
-          Log.i(TAG, "push: read elsewhere before the newest message pushed, the notice kept (${PushLog.chat(push.acc, push.jid)})")
+          PushLog.say("push: read elsewhere before the newest message pushed, the notice kept (${PushLog.chat(push.acc, push.jid)})")
           return
         }
-        Log.i(TAG, "push: read elsewhere, the notice withdrawn (${PushLog.chat(push.acc, push.jid)})")
+        PushLog.say("push: read elsewhere, the notice withdrawn (${PushLog.chat(push.acc, push.jid)})")
         ShellNotifications.readElsewhere(context, push.acc, push.jid, push.t, push.ids)
         return
       }
       if (PushRoute.isRead(content)) {
-        Log.i(TAG, "push: a read push naming no chat, dropped")
+        PushLog.say("push: a read push naming no chat, dropped")
         return
       }
       // A call over elsewhere (mod_apush's callend push): answered or
       // declined on another device, or given up by the caller. The ring for
       // it stops, here and now; nothing is shown and nothing wakes for it.
       if (push != null && push.callEnd) {
-        Log.i(TAG, "push: a call over elsewhere, the ring stopped (${PushLog.chat(push.acc, push.jid)})")
+        PushLog.say("push: a call over elsewhere, the ring stopped (${PushLog.chat(push.acc, push.jid)})")
         val shell = CallsShell.get(context)
         val sid = push.ids.firstOrNull() ?: ""
         shell.onMain { shell.coordinator.pushEnded(push.acc, push.jid, sid, push.retracted) }
         return
       }
       if (PushRoute.isCallEnd(content)) {
-        Log.i(TAG, "push: a call's end naming no call, dropped")
+        PushLog.say("push: a call's end naming no call, dropped")
         return
       }
       // The app's own backend is in this process, out of sight: the push
@@ -157,7 +156,7 @@ class PushServiceImpl : PushService() {
       // replaced now, not at the next keepalive alarm (NL2).
       if (ConnectedService.holding) nudge(context)
       if (push == null) {
-        Log.w(TAG, "push: not opened: " + out.optString("error"))
+        PushLog.warn("push: not opened: " + out.optString("error"))
         return
       }
       val acc = push.acc
@@ -171,15 +170,15 @@ class PushServiceImpl : PushService() {
       if (push.call) {
         val sid = push.ids.firstOrNull() ?: ""
         if (!CallPushes.fresh(push.t, now, CallsShell.get(context).coordinator.ringMaxMs)) {
-          Log.i(TAG, "push: a call's push stamped ${(now - push.t) / 1000} s ago, not rung ($who)")
+          PushLog.say("push: a call's push stamped ${(now - push.t) / 1000} s ago, not rung ($who)")
           return
         }
         if (!CallPushes.first(context, sid, now)) {
-          Log.i(TAG, "push: a call's push that rang here before, not rung again ($who)")
+          PushLog.say("push: a call's push that rang here before, not rung again ($who)")
           return
         }
       } else if (CallPushes.stale(push.t, now)) {
-        Log.i(TAG, "push: a message's push stamped ${(now - push.t) / 3_600_000} h ago, not shown ($who)")
+        PushLog.say("push: a message's push stamped ${(now - push.t) / 3_600_000} h ago, not shown ($who)")
         return
       }
       if (!push.call) PushStamps.note(context, push.key, push.t)
@@ -190,7 +189,7 @@ class PushServiceImpl : PushService() {
         // caller in the summary there is nothing to ring for by name, and the
         // plain notice says a call is coming.
         if (jid.isNotEmpty()) {
-          Log.i(TAG, "push: a call, rung ($who)")
+          PushLog.say("push: a call, rung ($who)")
           val shell = CallsShell.get(context)
           // No backend in this process to take the propose: a headless run brings it, so Decline
           // reaches the caller and Answer works from the notice. Asked for
@@ -200,7 +199,7 @@ class PushServiceImpl : PushService() {
             val ringing = shell.coordinator.pushRinging(acc, jid, push.ids.firstOrNull() ?: "")
             if (run && ringing) {
               PushConnectWorker.enqueue(context)
-              Log.i(TAG, "push: no backend up, a headless run takes the call ($who)")
+              PushLog.say("push: no backend up, a headless run takes the call ($who)")
             }
           }
           return
@@ -220,7 +219,7 @@ class PushServiceImpl : PushService() {
           PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
           PushConnectWorker.enqueue(context)
           PushConnectWorker.watch(context)
-          Log.i(TAG, "push: names no chat, a headless run tells of what came ($who)")
+          PushLog.say("push: names no chat, a headless run tells of what came ($who)")
         } else {
           // No run of ours to wait for, and nothing here says that backend
           // will tell (frozen with its wake put off, its messages locked
@@ -230,7 +229,7 @@ class PushServiceImpl : PushService() {
             context,
             listOf(PushConnect.Pending(push.key, acc, "", push.title, push.body, push.count, true, System.currentTimeMillis(), push.silent, push.ids)),
           )
-          Log.i(TAG, "push: names no chat, the running backend looks and the quiet notice says so ($who)")
+          PushLog.say("push: names no chat, the running backend looks and the quiet notice says so ($who)")
         }
         return
       }
@@ -239,7 +238,7 @@ class PushServiceImpl : PushService() {
       // summary flags as a mention alerts and any other is shown silent.
       val decision = PushMutes.decide(context, acc, jid, push.call, push.mention)
       if (decision == PushMutes.Decision.DROP) {
-        Log.i(TAG, "push: a muted chat, dropped ($who)")
+        PushLog.say("push: a muted chat, dropped ($who)")
         return
       }
       // A repeat inside the window (PushNotices.alerts) updates the notice
@@ -253,7 +252,7 @@ class PushServiceImpl : PushService() {
       // (ShellNotifications.showRequest), and no run: there is no message to fetch.
       if (push.subscribe) {
         if (ShellNotifications.showRequest(context, acc, push.chat, push.title, push.body, silent = decision == PushMutes.Decision.SILENT)) {
-          Log.i(TAG, "push: a contact request, gathered with the account's others ($who)")
+          PushLog.say("push: a contact request, gathered with the account's others ($who)")
         }
         return
       }
@@ -266,7 +265,7 @@ class PushServiceImpl : PushService() {
         ids = push.ids,
         t = push.t,
       )
-      if (shown) Log.i(TAG, "push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
+      if (shown) PushLog.say("push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
       // No activity and no backend in this process: connect and fetch, and
       // post the real notices (PushConnectWorker), which replace the
       // summary quietly (PushNotices.toldByPush, PushConnect.quietOver).
@@ -277,7 +276,7 @@ class PushServiceImpl : PushService() {
       if (!push.call && !push.subscribe && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
         PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis(), shown = true)
         PushConnectWorker.enqueue(context)
-        Log.i(TAG, "push: no app up, a headless run connects for it ($who)")
+        PushLog.say("push: no app up, a headless run connects for it ($who)")
       }
     }
 
@@ -515,7 +514,7 @@ class PushServiceImpl : PushService() {
       val was = picked || pkg == p.getString("using", null)
       forgetDistributors()
       if (!was) return
-      Log.i(TAG, "push: the distributor $pkg was uninstalled, registering again")
+      PushLog.say("push: the distributor $pkg was uninstalled, registering again")
       p.edit().apply {
         if (pkg == p.getString("distributor", null)) remove("distributor")
         if (pkg == p.getString("using", null)) remove("using")
@@ -524,7 +523,7 @@ class PushServiceImpl : PushService() {
       var left = pick(app)
       val declined = p.contains("google") && !p.getBoolean("google", false)
       if (PushRoute.fallBackToGoogle(left, playServices(app), picked, declined, isOff(app))) {
-        Log.i(TAG, "push: no push app left, through Google's push now")
+        PushLog.say("push: no push app left, through Google's push now")
         p.edit().putBoolean("google", true).putString(KEY_FALLBACK, "gone").commit()
         forgetDistributors()
         left = PushRegistration.Pick.Google
@@ -576,7 +575,7 @@ class PushServiceImpl : PushService() {
      */
     fun fcmToken(context: Context, token: String) {
       if (isOff(context)) {
-        Log.i(TAG, "FCM: a token while push is off, not kept")
+        PushLog.say("FCM: a token while push is off, not kept")
         return
       }
       val p = fcmPrefs(context)
@@ -612,13 +611,13 @@ class PushServiceImpl : PushService() {
       // The app's backend, or the headless one "Stay connected" holds
       // (ConnectedService): NativeCalls reaches either.
       if (HeadlessBackend.appUp() || ConnectedService.holding) {
-        Log.i(TAG, "push: a new token or endpoint, declared through the running backend (${changes.size})")
+        PushLog.say("push: a new token or endpoint, declared through the running backend (${changes.size})")
         background(Runnable {
           if (PushTargets.apply(app, PushTargets.changes(PushTargets.all(app), status(app)), request = NativeCalls::requestOrError)) PushTargets.want(app, false)
         })
         return
       }
-      Log.i(TAG, "push: a new token or endpoint with no app up: a headless run declares it (${changes.size})")
+      PushLog.say("push: a new token or endpoint with no app up: a headless run declares it (${changes.size})")
       PushConnectWorker.enqueue(app)
     }
 
@@ -641,10 +640,10 @@ class PushServiceImpl : PushService() {
       // The library may be missing (a plain JVM test): no backend to nudge then.
       if (!ConnectedService.holding && !runCatching { HeadlessBackend.appUp() }.getOrDefault(false)) return
       if (!PushWake.nudgeDue(System.currentTimeMillis())) return
-      Log.i(TAG, "push: the running backend told to look at its session")
+      PushLog.say("push: the running backend told to look at its session")
       background(Runnable {
         val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
-        if (reply.contains("\"error\"")) Log.w(TAG, "conn network_changed: $reply")
+        if (reply.contains("\"error\"")) PushLog.warn("conn network_changed: $reply")
       })
     }
 
@@ -671,7 +670,7 @@ class PushServiceImpl : PushService() {
     fun missed(context: Context) {
       val app = context.applicationContext ?: context
       if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
-        Log.i(TAG, "push: messages were dropped on the way, a run catches up")
+        PushLog.say("push: messages were dropped on the way, a run catches up")
         PushConnect.wantCatchUp(app, true)
         PushConnectWorker.enqueue(app)
       } else {
@@ -692,7 +691,7 @@ class PushServiceImpl : PushService() {
         tellUndecryptable(context)
       } catch (e: Exception) {
         // Never in the way of the next push (no preferences in a plain JVM test either).
-        Log.w(TAG, "push: a push that did not decrypt, not told: $e")
+        PushLog.warn("push: a push that did not decrypt, not told: $e")
       }
     }
 
@@ -712,7 +711,7 @@ class PushServiceImpl : PushService() {
     }
 
     fun fcmFailed(error: String) {
-      Log.w(TAG, "FCM: $error")
+      PushLog.warn("FCM: $error")
       MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", "").put("error", error))
     }
   }

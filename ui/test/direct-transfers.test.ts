@@ -9,7 +9,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { mockHandler } from '../src/protocol/mock/handlers.js';
 import { HISTORY, attachment, nowUs } from '../src/protocol/mock/fixtures.js';
 import { Calls } from '../src/state/calls.js';
-import { DirectTransfers, transferOf } from '../src/state/direct-transfers.js';
+import { DirectTransfers, transferFileOf, transferOf } from '../src/state/direct-transfers.js';
 import { Attachments } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import { ChatHistory } from '../src/state/history.js';
@@ -285,6 +285,33 @@ describe('the data channel on the page (JINGLE-FT.md §2.3)', () => {
 });
 
 describe('DirectTransfers: what `file <Update>` becomes', () => {
+    it("an album's transfer is the file going up, also with the same file in it twice", () => {
+        const at = (state: string, url: string, files: Array<{ path: string; url: string }>) =>
+            transferFileOf({ direction: 'upload', state, url, localpath: '/o/a.jpg' } as never, files);
+        const [one, two, up] = [{ path: '/o/a.jpg', url: '' }, { path: '/o/a.jpg', url: '' }, 'https://x/1'];
+        expect(at('active', '', [one, two])).toBe(0);
+        expect(at('done', up, [one, two])).toBe(0);
+        expect(at('done', up, [{ ...one, url: up }, two])).toBe(0);
+        // The first is up: its twin is the one moving, or failing, now.
+        expect(at('active', '', [{ ...one, url: up }, two])).toBe(1);
+        expect(at('failed', '', [{ ...one, url: up }, two])).toBe(1);
+    });
+
+    it("an album's cross stops it between two files too, the one done and the next not begun", async () => {
+        const { backend, transport } = await fakeBackend();
+        const d = new DirectTransfers(new TackyApi(backend), () => {});
+        d.handle({ acc: ACC, id: 78, direction: 'upload', state: 'done', loaded: 5, total: 5, url: 'https://x/1', transport: 'http', message: 0 });
+        d.cancel('@78');
+        await flush();
+        expect(transport.calls('file', 'cancel')).toEqual([[{ acc: ACC, id: 78 }, undefined]]);
+        // A direct transfer that is done has nothing to stop.
+        d.handle({ acc: ACC, id: 79, direction: 'upload', state: 'done', loaded: 5, total: 5, url: 'p2p:1', transport: 'p2p', message: 79 });
+        d.cancel('@79');
+        await flush();
+        expect(transport.calls('file', 'cancel')).toHaveLength(1);
+        await backend.stop();
+    });
+
     it('keeps a transfer per row, and accept/decline/cancel go back as notifies', async () => {
         const { transport, backend } = await fakeBackend();
         const api = new TackyApi(backend);

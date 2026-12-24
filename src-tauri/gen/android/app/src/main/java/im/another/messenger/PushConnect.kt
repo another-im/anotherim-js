@@ -33,6 +33,19 @@ object PushConnect {
   /** No `message` or `notify` event for this long, with every account settled: done. */
   const val QUIET_MS = 4_000L
 
+  /**
+   * How long after an account's catch-up the run waits at least: libtacky
+   * holds a catch-up's alerts up to 10 s for the read points
+   * (notify.tcl ReadPointsWaitMs), and a run that ended 4 s after
+   * `<CatchupDone>` took that silence for "nothing to alert for" (the push
+   * review of 2026-12-22, H3).
+   */
+  const val READ_HOLD_MS = 11_000L
+
+  /** [READ_HOLD_MS] as the runs use it; the worker's tests, which run in real time, set 0. */
+  @Volatile
+  var readHoldMs = READ_HOLD_MS
+
   /** An account connected this long with no catch-up running is settled (a resumed stream has none). */
   const val SETTLE_MS = 10_000L
 
@@ -438,6 +451,18 @@ object PushConnect {
     private val caughtUp = HashSet<String>()
     private val failed = HashSet<String>()
     private var lastActivity = start
+    /** When each account's catch-up ended ([READ_HOLD_MS]). */
+    private val caughtUpAt = HashMap<String, Long>()
+    /** Per chat (chatKey): how far it was read elsewhere in this run (`<OwnRead>`'s stamp, ms), and its unread count as the chat list last said it. */
+    private val readTo = HashMap<String, Long>()
+    private val unread = HashMap<String, Int>()
+    /**
+     * The chats whose unread count the run can take at its word: those the
+     * chat list counted a message for, and those the catch-up brought
+     * messages for (`<CatchupDone>` for the chat, which libtacky's chat
+     * list tells the row at). Only their count at 0 says "read".
+     */
+    private val counted = HashSet<String>()
 
     /**
      * The requests sent that the run waits for, by token (a public push
@@ -487,10 +512,48 @@ object PushConnect {
       if (done) {
         catchingUp.remove(k(acc))
         caughtUp.add(k(acc))
+        caughtUpAt[k(acc)] = now
       } else {
         catchingUp.add(k(acc))
       }
       activity(now)
+    }
+
+    /** `message <OwnRead>`: `acc`'s chat `jid` read up to `upTo` (ms; 0 or less: wholly). */
+    fun read(acc: String, jid: String, upTo: Long) {
+      val c = chatKey(PushNotices.keyOf(acc, jid))
+      readTo[c] = maxOf(readTo[c] ?: 0L, if (upTo > 0) upTo else Long.MAX_VALUE)
+    }
+
+    /** `chatlist <Item>`: the chat's unread count now. */
+    fun item(acc: String, jid: String, count: Int) {
+      if (acc.isEmpty() || jid.isEmpty()) return
+      val c = chatKey(PushNotices.keyOf(acc, jid))
+      unread[c] = count
+      if (count > 0) counted.add(c)
+    }
+
+    /** `message <CatchupDone>` for one chat: the catch-up brought `count` messages for `acc`'s chat `jid`. */
+    fun fetched(acc: String, jid: String, count: Int) {
+      if (acc.isEmpty() || jid.isEmpty() || count <= 0) return
+      counted.add(chatKey(PushNotices.keyOf(acc, jid)))
+    }
+
+    /**
+     * Whether the run saw the pending summary's message read: its chat read
+     * elsewhere at or past the push, or its unread count at 0 once the run
+     * had its messages -- the chat list counted one, or the catch-up
+     * brought some for the chat (a message and its read together make no
+     * `<Notify>` and a count that was never above 0). A 0 with neither is
+     * no evidence: libtacky tells a chat's row for a contact's presence or
+     * a room joined, before the message was read out of the archive (a
+     * room's own catch-up may outlast the run).
+     */
+    fun readEvidence(p: Pending): Boolean {
+      val c = chatKey(p.key)
+      if (unread[c] == 0 && c in counted) return true
+      val to = readTo[c] ?: return false
+      return to + NoticeMarks.SKEW_MS >= p.at
     }
 
     /** `conn <AuthError>`, or a final `conn <Disconnected>`. */
@@ -524,6 +587,8 @@ object PushConnect {
       if (exp.any { it !in failed && !settled(it, now) }) return null
       if (awaiting.isNotEmpty()) return null
       if (ringing || now - lastActivity < QUIET_MS) return null
+      // A catch-up's alerts held for the read points have not come yet.
+      if (exp.any { a -> caughtUpAt[a]?.let { now - it < readHoldMs } == true }) return null
       return "done"
     }
 
@@ -537,11 +602,13 @@ object PushConnect {
 
     /**
      * The summaries shown at once whose account the run settled with no
-     * notice for their chat: tacky read the messages and found nothing to
-     * alert for (read meanwhile, a rule of its own), so the summary goes,
-     * as before android-1 it was never shown.
+     * notice for their chat, and whose message the run saw read
+     * ([readEvidence]): they go. No `<Notify>` alone proves nothing -- the
+     * grace after activity on another device, the read points' hold, a
+     * room's catch-up after the account's -- and a summary taken down for it
+     * vibrated and was gone for good (the push review of 2026-12-22, H3).
      */
     fun stale(pending: List<Pending>, now: Long): List<Pending> =
-      pending.filter { it.shown && succeeded(it.acc, now) && chatKey(it.key) !in shown }
+      pending.filter { it.shown && succeeded(it.acc, now) && chatKey(it.key) !in shown && readEvidence(it) }
   }
 }

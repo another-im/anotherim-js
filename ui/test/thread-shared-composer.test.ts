@@ -217,6 +217,17 @@ describe('one composer under the timeline and the thread (wide)', () => {
         await r.backend.stop();
     });
 
+    it("a double click on the timeline answers in the chat: the field is the chat's, not the thread's", async () => {
+        const r = await rig();
+        const row = [...r.view.shadowRoot!.querySelectorAll('aim-message-row')].find((x) => (x as { message?: { thread?: string } }).message && !(x as { message?: { thread?: string } }).message!.thread)!;
+        row.shadowRoot!.querySelector('.row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, button: 0 }));
+        await redraw(r.view);
+        expect(r.th.target).toBe('chat');
+        expect(drafts(r.store).get(ACC, MIRA).reply).not.toBeNull();
+        expect(r.field().classList.contains('thread-composer')).toBe(false);
+        await r.backend.stop();
+    });
+
     it("the pane closed: no chip, the chat's composer in the timeline's column", async () => {
         const r = await rig();
         r.th.close();

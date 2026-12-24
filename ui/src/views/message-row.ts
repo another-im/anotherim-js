@@ -12,7 +12,7 @@ import './video-note.js';
 import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
-import type { DirectTransfer } from '../state/direct-transfers.js';
+import { transferFileOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
@@ -276,6 +276,17 @@ export class AimMessageRow extends LitElement {
         linkStyles,
         shieldStyles,
         css`
+            /* A finger's long press on a picture is the message's menu: no
+               picture of a bubble is a drag source on a touch screen
+               (Android's WebView starts a touch drag of an <img> at the long
+               press and cancels the pointer, which stood the press down: the
+               owner, 2026-12-21). The bubble's dragstart stops any other. */
+            @media (pointer: coarse) {
+                .bubble img {
+                    -webkit-user-drag: none;
+                }
+            }
+
             /* A XEP-0382 spoiler: the bubble's content blurred on a wash, as
                a spans-0 spoiler's words (linkify.ts), the hint over it. */
             .whole-spoiler {
@@ -2624,9 +2635,15 @@ export class AimMessageRow extends LitElement {
         return !!this.message && !this.upload && messageAttachments(this.message).some((a) => this.#urlOf(a) === url);
     }
 
-    /** The url an attachment is fetched under: its own, or the one a finished direct transfer named. */
+    /**
+     * The url an attachment is fetched under: its own, or the one a
+     * finished direct transfer named -- a one-file row's alone: an album's
+     * transfer is one of its files' at a time, and each file's url lands
+     * on its own attachment.
+     */
     #urlOf(a: Attachment): string {
-        return a.url || this.direct?.url || '';
+        if (a.url || !this.direct?.url || !this.message) return a.url || '';
+        return messageAttachments(this.message).length < 2 ? this.direct.url : '';
     }
 
     /**
@@ -2784,6 +2801,7 @@ export class AimMessageRow extends LitElement {
             data-testid="message"
             data-direction=${own ? 'out' : 'in'}
             data-status=${own ? deliveryStatus(m) : nothing}
+            @dblclick=${this.#onDoubleClick}
         >
             ${own ? nothing : gutter}
             <div
@@ -2791,6 +2809,7 @@ export class AimMessageRow extends LitElement {
                 part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
                 class="bubble ${danger ? 'bubble--danger' : ''} ${(m.mentions_me && !m.is_outgoing) || this.again ? 'bubble--mention' : ''} ${this.again ? 'bubble--again' : ''} ${sticker ? 'bubble--sticker' : ''} ${media ? 'bubble--media' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
+                @dragstart=${this.#onDragStart}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -3152,6 +3171,19 @@ export class AimMessageRow extends LitElement {
 
     // -- the gestures ----------------------------------------------------
 
+    /**
+     * A finger resting on a picture (or a clip's poster) in the bubble: the
+     * engine starts a touch drag of it at its long press (Chromium's
+     * TouchDragAndContextMenu, Android's WebView) and cancels the pointer
+     * when the drag begins, which stood the long press down and swallowed
+     * the engine's contextmenu after it: a bubble of one picture opened no
+     * menu (the owner, 2026-12-21). A finger drags nothing out of a bubble;
+     * the long press is the menu. A mouse still drags a picture out.
+     */
+    #onDragStart = (e: DragEvent) => {
+        if (this.#touching) e.preventDefault();
+    };
+
     #onContextMenu(e: MouseEvent) {
         e.preventDefault();
         // The engine's own long-press menu event (Android's WebView sends
@@ -3231,7 +3263,7 @@ export class AimMessageRow extends LitElement {
         // the next flick's, not a press, however long it then rests (the
         // tester's video: about 0.65 s).
         if (scrolledLately(this)) this.#scrolledAt = performance.now();
-        else this.#armPress(x, y, pointerId, link, scope);
+        else this.#armPress(x, y, pointerId, link, scope, e.currentTarget instanceof Element ? e.currentTarget : null);
         // At phone width the right edge's band is the close swipe's (swipe-close.ts) and
         // the left one the system's back gesture: no reply starts in either.
         if (
@@ -3249,9 +3281,17 @@ export class AimMessageRow extends LitElement {
     /**
      * The long press's timer, and its watch: the list scrolling under the
      * finger stands it down (touch-press.ts).
+     *
+     * The menu opens at the point of the bubble the finger went down on,
+     * where the bubble is now: with the keyboard up, the engine's own long
+     * press lets go of the field (`#onContextMenu`), the keyboard goes, the
+     * WebView grows and the feed, kept at its newest, carries the bubble
+     * down before the timer runs out (the owner, 2026-12-21). The chat view
+     * then keeps the menu with the bubble while the page settles.
      */
-    #armPress(x: number, y: number, pointerId: number, link: string | undefined, scope: MenuScope) {
+    #armPress(x: number, y: number, pointerId: number, link: string | undefined, scope: MenuScope, bubble: Element | null) {
         this.#unwatch = watchScrolls(this, () => this.#scrolled());
+        const from = bubble?.getBoundingClientRect();
         this.#press = setTimeout(() => {
             this.#press = undefined;
             this.#unwatch?.();
@@ -3259,6 +3299,11 @@ export class AimMessageRow extends LitElement {
             // A long press is not the start of a swipe.
             this.#swipe = null;
             if (!this.message) return;
+            if (from && bubble?.isConnected) {
+                const now = bubble.getBoundingClientRect();
+                x += now.left - from.left;
+                y += now.top - from.top;
+            }
             const press = new CustomEvent('message-press', {
                 detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}), ...scope },
                 bubbles: true,
@@ -3303,6 +3348,28 @@ export class AimMessageRow extends LitElement {
         // A finger that travels is scrolling, not pressing.
         if (this.#press && pastSlop(this.#pressAt.x, this.#pressAt.y, e.clientX, e.clientY)) this.#scrolled();
     }
+
+    /**
+     * The fast reply on a desktop: a double click on the row answers the
+     * message, on the bubble's edges or the empty width beside it, as
+     * Telegram Desktop has it (the user, 2026-12-18), and the caret goes to
+     * the field (`caret`). Not on the words themselves, where a double
+     * click picks a word as ever (the blank beside a short line is not
+     * words, onWords), nor on anything with a click of its own
+     * (fastReplyRefused). The mouse's only: a finger has the reply swipe.
+     * The word the engine picked off the nick or the time goes.
+     */
+    #onDoubleClick = (e: MouseEvent) => {
+        const m = this.message;
+        if (!m || m.retracted || this.selecting || e.button !== 0) return;
+        const caps = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities;
+        if (caps?.firesTouchEvents || performance.now() - this.#touchedAt < 1000) return;
+        if (fastReplyRefused(e.composedPath(), this, (body) => onWords(wordBoxes(body), e.clientX, e.clientY))) return;
+        // Chromium keeps a shadow tree's picked words on its root, WebKit on the document.
+        const root = this.renderRoot as ShadowRoot & { getSelection?(): Selection | null };
+        (root.getSelection?.() ?? document.getSelection())?.removeAllRanges();
+        this.#fire('swipe-reply', { key: keyOf(m), caret: true });
+    };
 
     /** Letting go past the commit answers the message; short of it, the row snaps back. */
     #onPointerUp = (e: PointerEvent) => {
@@ -3544,42 +3611,28 @@ export class AimMessageRow extends LitElement {
     #attachment(a: Attachment, at = 0, sticker = '', lent = false): TemplateResult | typeof nothing {
         // A file of ours read where it was sent from (`#localFile`): drawn
         // and tapped as any other, its upload's card behind it.
-        const d = lent ? undefined : this.direct;
+        let d = lent ? undefined : this.direct;
+        // An album's files go up one after the other under its one row
+        // (libtacky's AlbumNext), and its transfer is the file going up
+        // now: the others are not drawn from it (the owner's album of
+        // 2026-12-21 had every tile at the one file's "3.5 MB / 3.5 MB ·
+        // 100%" with its cross). One still to go waits its turn, its own
+        // size under a ring that spins; one up already is drawn as a sent
+        // file of ours is.
+        if (d && this.message) {
+            const files = messageAttachments(this.message);
+            if (files.length > 1 && transferFileOf(d, files) !== at) {
+                const queued = d.direction === 'upload' && d.transport === 'http' && (d.state === 'active' || d.state === 'done')
+                    && !a.url && this.message.server_status === 'uploading';
+                if (queued) return this.#ownUpload(a, { loaded: 0, total: a.size || 0 }, true);
+                d = undefined;
+            }
+        }
         // The backend's own upload of our file, as it goes: the card with
         // its progress. Failed or not begun, the file as we have it, and
         // the failed line under the bubble says why.
         if (d && d.direction === 'upload' && d.transport === 'http') {
-            if (d.state === 'active') {
-                const key = keyOf(this.message);
-                const ts = this.message?.timestamp ?? 0;
-                const cancel = () => this.#fire('cancel-transfer', { key, ts });
-                // Stalled: stopped and sent again from its path (`restart-transfer`).
-                const restart = () => this.#fire('restart-transfer', { key, ts });
-                // A picture goes up as a picture, with its progress over it;
-                // a clip as its poster's box, anything else as its card.
-                const shot = a.type === 'image' ? this.#ownShot(a) : null;
-                // A tap opens it as it will open once sent (`#tapOwn`).
-                const open = this.#ownOpener(a);
-                if (!shot) {
-                    const poster = inlineThumb(a.thumb);
-                    return this.#movingFile(
-                        {
-                            name: a.name || '',
-                            size: a.size || d.total,
-                            mime: isVideo(a) && a.kind !== 'video_note' ? a.mime || 'video/' : a.mime || '',
-                            ...(poster ? { poster } : {}),
-                            width: a.thumb_width ?? 0,
-                            height: a.thumb_height ?? 0,
-                        },
-                        { loaded: d.loaded, total: d.total || a.size || 0 },
-                        'active',
-                        cancel,
-                        restart,
-                        open,
-                    );
-                }
-                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, cancel, undefined, restart, open);
-            }
+            if (d.state === 'active') return this.#ownUpload(a, { loaded: d.loaded, total: d.total || a.size || 0 });
             if (d.state !== 'done') return this.#localFile(a, at, sticker);
         }
         // A direct transfer in progress, or one that ended without a file:
@@ -3726,6 +3779,43 @@ export class AimMessageRow extends LitElement {
             this.#retryTimer = setTimeout(() => ((this.#retryTimer = undefined), this.requestUpdate()), left);
         }
         return true;
+    }
+
+    /**
+     * A file of ours the backend is putting up (or is about to, in an
+     * album): a picture as a picture with its progress over it, a clip as
+     * its poster's box, anything else as its card. Its cross stops the
+     * row's upload, a stalled one's middle starts it over.
+     */
+    #ownUpload(a: Attachment, progress: { loaded: number; total: number }, queued = false): TemplateResult {
+        const key = keyOf(this.message);
+        const ts = this.message?.timestamp ?? 0;
+        const cancel = () => this.#fire('cancel-transfer', { key, ts });
+        // Stalled: stopped and sent again from its path (`restart-transfer`).
+        const restart = () => this.#fire('restart-transfer', { key, ts });
+        const shot = a.type === 'image' ? this.#ownShot(a) : null;
+        // A tap opens it as it will open once sent (`#tapOwn`).
+        const open = this.#ownOpener(a);
+        if (!shot) {
+            const poster = inlineThumb(a.thumb);
+            return this.#movingFile(
+                {
+                    name: a.name || '',
+                    size: a.size || progress.total,
+                    mime: isVideo(a) && a.kind !== 'video_note' ? a.mime || 'video/' : a.mime || '',
+                    ...(poster ? { poster } : {}),
+                    width: a.thumb_width ?? 0,
+                    height: a.thumb_height ?? 0,
+                },
+                progress,
+                'active',
+                cancel,
+                restart,
+                open,
+                queued,
+            );
+        }
+        return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), progress, cancel, undefined, restart, open, queued);
     }
 
     /**
@@ -4295,6 +4385,7 @@ export class AimMessageRow extends LitElement {
         retry?: () => void,
         restart?: () => void,
         open: ((e: Event) => void) | null = null,
+        queued = false,
     ) {
         return html`<div class="shot-frame">
             <img
@@ -4306,7 +4397,7 @@ export class AimMessageRow extends LitElement {
                 title=${open ? t('Open') : nothing}
                 @click=${(e: Event) => open?.(e)}
             />
-            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart)}</div>
+            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart, false, '', nothing, queued)}</div>
         </div>`;
     }
 
@@ -4324,12 +4415,14 @@ export class AimMessageRow extends LitElement {
         compact = false,
         note = '',
         name: unknown = nothing,
+        queued = false,
     ) {
         return html`<aim-transfer-ring
             .loaded=${progress.loaded}
             .total=${progress.total}
             .state=${state}
             .note=${note}
+            .queued=${queued}
             ?compact=${compact}
             .cancellable=${!!cancel}
             @ring-cancel=${() => cancel?.()}
@@ -4349,6 +4442,7 @@ export class AimMessageRow extends LitElement {
         cancel: (() => void) | undefined,
         retry: (() => void) | undefined,
         open: ((e: Event) => void) | null = null,
+        queued = false,
     ) {
         if (f.mime.startsWith('video/')) {
             return html`<div
@@ -4358,12 +4452,12 @@ export class AimMessageRow extends LitElement {
                 @click=${(e: Event) => open?.(e)}
             >
                 ${f.poster ? html`<img class="under" src=${f.poster} alt="" decoding="async" />` : nothing}
-                <span class="moving">${this.#ring(progress, state, cancel, retry)}</span>
+                <span class="moving">${this.#ring(progress, state, cancel, retry, false, '', nothing, queued)}</span>
                 ${f.name ? html`<span class="clip-name">${f.name}</span>` : nothing}
             </div>`;
         }
         return html`<div class=${open ? 'attachment attachment--moving attachment--open' : 'attachment attachment--moving'} data-testid="moving-file" @click=${(e: Event) => open?.(e)}>
-            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`)}
+            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`, queued)}
         </div>`;
     }
 
@@ -4905,6 +4999,7 @@ export class AimMessageRow extends LitElement {
                 part="bubble bubble-in"
                 class="bubble bubble--veiled"
                 @contextmenu=${this.#onContextMenu}
+                @dragstart=${this.#onDragStart}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -5510,6 +5605,66 @@ export function scopeAt(e: Event): MenuScope {
         if (n.classList.contains('body')) return { text: true };
     }
     return {};
+}
+
+/**
+ * Whether a double click landed where the fast reply stays out: on the
+ * message's words (in a `.body`, where it picks a word; `words` says
+ * whether the point is on them rather than on the blank beside a line),
+ * the quote (a click there goes to the quoted message), a file
+ * (`data-att`, a click opens it), a sticker (a click opens its pack),
+ * or anything that is a control of its own: a link, a button, a field, a
+ * player, something focusable or one that keeps its own gesture. Read off
+ * the event's path up to the row.
+ */
+export function fastReplyRefused(path: readonly EventTarget[], stop: EventTarget, words: (body: HTMLElement) => boolean): boolean {
+    for (const n of path) {
+        if (n === stop) return false;
+        if (!(n instanceof HTMLElement)) continue;
+        if (n.localName === 'aim-message-row') return false;
+        if (n.classList.contains('body')) return words(n);
+        if (n.classList.contains('quote') || n.classList.contains('sticker-pic')) return true;
+        if (n.dataset.att !== undefined || n.hasAttribute('data-own-swipe')) return true;
+        if (/^(A|BUTTON|INPUT|TEXTAREA|SELECT|AUDIO|VIDEO|LABEL)$/.test(n.tagName) || n.isContentEditable) return true;
+        if (n.hasAttribute('tabindex') || n.getAttribute('role') === 'button') return true;
+    }
+    return false;
+}
+
+/** How far past a glyph's box a point still counts as on it, in CSS pixels: a slip of the pointer, the gap between lines. */
+const WORD_SLACK_PX = 3;
+
+/**
+ * Whether a point is on the words: inside one of their boxes, give or
+ * take WORD_SLACK_PX. Each box is a run of a line (wordBoxes). No box at
+ * all (an engine that laid nothing out) is words: the double click is
+ * left to pick a word.
+ */
+export function onWords(boxes: Iterable<{ left: number; right: number; top: number; bottom: number; width: number; height: number }>, x: number, y: number): boolean {
+    let any = false;
+    for (const b of boxes) {
+        if (!b.width && !b.height) continue;
+        any = true;
+        if (x >= b.left - WORD_SLACK_PX && x <= b.right + WORD_SLACK_PX && y >= b.top - WORD_SLACK_PX && y <= b.bottom + WORD_SLACK_PX) return true;
+    }
+    return !any;
+}
+
+/**
+ * The boxes the words of a message's text take on screen: one per line
+ * of each text run (a Range's client rects), and those of a picture among
+ * them (a custom emoji). Read only on a double click, over one message.
+ */
+export function* wordBoxes(body: HTMLElement): Generator<DOMRect> {
+    const walk = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    const range = body.ownerDocument.createRange();
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n instanceof Text) {
+            if (!n.data.trim()) continue;
+            range.selectNodeContents(n);
+            yield* range.getClientRects();
+        } else if (n instanceof HTMLImageElement) yield n.getBoundingClientRect();
+    }
 }
 
 declare global {

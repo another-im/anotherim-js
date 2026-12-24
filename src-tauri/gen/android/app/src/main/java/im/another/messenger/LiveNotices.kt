@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.content.Context
-import android.util.Log
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -155,7 +154,7 @@ object LiveNotices {
     val args = try {
       JSONObject(json)
     } catch (e: org.json.JSONException) {
-      Log.w(TAG, "notify <Notify> not understood")
+      PushLog.warn(tag = TAG, text = "notify <Notify> not understood")
       return
     }
     val at = reads.take()
@@ -191,7 +190,7 @@ object LiveNotices {
         }
         if (o.has("ok") && o.opt("ok") is org.json.JSONArray) chats.answered(acc, PushConnect.chats(o.opt("ok")), clock())
         else {
-          Log.w(TAG, "chatlist get refused (${o.optString("error")}): the notice shows with what is known")
+          PushLog.warn(tag = TAG, text = "chatlist get refused (${o.optString("error")}): the notice shows with what is known")
           chats.refused(acc, clock())
         }
       }
@@ -204,7 +203,7 @@ object LiveNotices {
         post(context, args, known, clock())
       }
     } catch (e: RuntimeException) {
-      Log.w(TAG, "notify <Notify> not told: ${e.message}")
+      PushLog.warn(tag = TAG, text = "notify <Notify> not told: ${e.message}")
     }
   }
 

@@ -64,14 +64,76 @@ export function cancelled(error: string): boolean {
 
 /**
  * Why the presence key did not open the messages, as a word the gate words
- * (`mainFailureText`): `failed` (refused, broken), `gone` (no key kept
- * here any more), `unavailable` (the platform could not ask now: Windows
- * Hello over a remote session or while its PIN is reset, the TPM locked
- * out after too many tries, Touch ID locked out -- the gate says try again
- * and never offers to start over for it), or '' (it did, or the person
- * cancelled).
+ * (`mainFailureText`): `failed` (refused for a reason not told apart),
+ * `damaged` (a real decrypt failure: the key does not open the store),
+ * `gone` (no key kept here any more), `unavailable` (the platform could
+ * not ask now: Windows Hello over a remote session or while its PIN is
+ * reset, the TPM locked out after too many tries, Touch ID locked out), or
+ * '' (it did, or the person cancelled). The phone's own, from the shell's
+ * UnlockFailure words (forge #303: a stuck biometric service is not a
+ * damaged store): `stuck`, `no-hardware`, `lockout`, `lockout-permanent`,
+ * `no-biometrics`, `no-credential`, `interrupted`, `no-prompt`,
+ * `keystore`, `not-confirmed`. Only `gone`, `damaged` and `failed` offer
+ * to start over.
  */
-export type MainFailure = '' | 'failed' | 'gone' | 'unavailable';
+export type MainFailure =
+    | ''
+    | 'failed'
+    | 'damaged'
+    | 'gone'
+    | 'unavailable'
+    | 'stuck'
+    | 'no-hardware'
+    | 'lockout'
+    | 'lockout-permanent'
+    | 'no-biometrics'
+    | 'no-credential'
+    | 'interrupted'
+    | 'no-prompt'
+    | 'keystore'
+    | 'not-confirmed';
+
+/** The Android shell's UnlockFailure words (UnlockFailure.kt), without their `unlock:`. */
+const SHELL_FAILURES: readonly MainFailure[] = [
+    'stuck',
+    'no-hardware',
+    'lockout',
+    'lockout-permanent',
+    'no-biometrics',
+    'no-credential',
+    'interrupted',
+    'no-prompt',
+    'keystore',
+    'not-confirmed',
+    'gone',
+    'damaged',
+];
+
+/**
+ * The shell's answer to `open`/`open-main` as a failure: its UnlockFailure
+ * word, a key it no longer keeps (`gone`), libtacky's "incorrect key" (the
+ * key does not open the store: `damaged`), else `failed`. '' for a cancel.
+ */
+export function presenceFailure(why: string): MainFailure {
+    if (!why || cancelled(why)) return '';
+    if (why.startsWith('unlock:')) {
+        const word = why.slice('unlock:'.length) as MainFailure;
+        return SHELL_FAILURES.includes(word) ? word : 'failed';
+    }
+    if (why.startsWith('this device keeps no key that opens')) return 'gone';
+    if (/^incorrect \w+$/.test(why)) return 'damaged';
+    return 'failed';
+}
+
+/** The failures after which the screen lock alone may still open the messages: the gate offers it. */
+export function credentialHelps(failure: MainFailure): boolean {
+    return failure === 'stuck' || failure === 'no-hardware' || failure === 'lockout' || failure === 'lockout-permanent' || failure === 'no-biometrics' || failure === 'no-prompt';
+}
+
+/** The failures that may mean the messages are lost here: only these offer to start over. */
+export function mayBeLost(failure: MainFailure): boolean {
+    return failure === 'gone' || failure === 'damaged' || failure === 'failed';
+}
 
 /**
  * The gate's hold over the store: '' none; `migrate` an unsplit store this
@@ -143,6 +205,8 @@ export class StorageControl extends Observable {
     #slots: string[] | null = null;
     #deviceTried = false;
     #deviceTrying = false;
+    /** Why this device's key did not open the locked store, as a word (`presenceFailure`); '' when it did or was not tried. */
+    #deviceFailure: MainFailure = '';
     /** `storage info` as last read; null before. */
     #info: StorageInfoReply | null = null;
     #step: TierStep = '';
@@ -342,6 +406,11 @@ export class StorageControl extends Observable {
         return !!this.#device?.deviceUnlockSaved() && !!this.#slots?.includes('device');
     }
 
+    /** Why this device's key did not open the locked store, as a word. */
+    get deviceFailure(): MainFailure {
+        return this.#deviceFailure;
+    }
+
     /** The start's attempt with the device key is out. */
     get deviceTrying(): boolean {
         return this.#deviceTrying;
@@ -516,11 +585,34 @@ export class StorageControl extends Observable {
      */
     mainFailureText(failure: MainFailure): string {
         if (!failure) return '';
+        // The phone's passing failures, said for what they are (forge #303): one short line each.
+        switch (failure) {
+            case 'stuck':
+                return t("The phone's fingerprint service isn't responding. Use your screen lock, or restart the phone.");
+            case 'no-hardware':
+                return t('This phone has no fingerprint or face unlock. Use your screen lock.');
+            case 'lockout':
+                return t('Too many tries. Wait, or use your screen lock.');
+            case 'lockout-permanent':
+                return t('Fingerprint is locked. Use your screen lock.');
+            case 'no-biometrics':
+                return t('No fingerprint or face is set up. Use your screen lock.');
+            case 'no-credential':
+                return t('Set a screen lock on the phone, then try again.');
+            case 'interrupted':
+                return t('The unlock was interrupted. Try again.');
+            case 'no-prompt':
+                return t("The unlock prompt didn't appear. Use your screen lock, or restart the phone.");
+            case 'keystore':
+                return t("The phone's key store isn't responding. Try again, or restart the phone.");
+            case 'not-confirmed':
+                return t("The phone didn't confirm it's you. Try again.");
+        }
         if (!this.mainHasPassphrase) {
             if (failure === 'unavailable') return t('This device cannot open your messages right now. Try again in a moment.');
-            return failure === 'gone'
-                ? t('This device no longer has the key that opens your messages.')
-                : t('This device could not open your messages. Try again.');
+            if (failure === 'gone') return t('This device no longer has the key that opens your messages.');
+            if (failure === 'damaged') return t("Your messages can't be opened with this device's key.");
+            return t("Couldn't open your messages. Try again.");
         }
         return failure === 'gone'
             ? t('This device no longer has the key that opens your messages. Enter your passphrase.')
@@ -989,10 +1081,12 @@ export class StorageControl extends Observable {
      * BiometricPrompt, then `storage unlock {mainKey}` from `call`, or
      * `{key, mainKey}` from `locked`). Resolves whether they opened. A
      * cancel leaves the store in `call` and the gate up without a word;
-     * anything else is said, and the gate offers the passphrase or a start
-     * over.
+     * anything else is said in its own words (`presenceFailure`), and the
+     * gate offers the screen lock alone (`credentialOnly`:
+     * `open-main-credential`) where the fingerprint failed, the passphrase,
+     * or a start over only where the key may be lost.
      */
-    async unlockMainWithDevice(): Promise<boolean> {
+    async unlockMainWithDevice(credentialOnly = false): Promise<boolean> {
         if (!this.deviceTiers || this.#mainTrying) return false;
         this.#mainTrying = true;
         this.#mainFailure = '';
@@ -1000,7 +1094,7 @@ export class StorageControl extends Observable {
         this.setDevicePrompt();
         startMark('prompt');
         try {
-            await this.#askDevice('open-main');
+            await this.#askDevice(credentialOnly ? 'open-main-credential' : 'open-main');
             // The shell called a held close off with the fingerprint's K2
             // (DeviceUnlock.callOff); this page's own mark of it goes too.
             if (this.#store.closeHeld) this.#store.releaseClose();
@@ -1009,7 +1103,7 @@ export class StorageControl extends Observable {
             const why = rawReason(err);
             if (!cancelled(why)) {
                 console.warn('anotherim: the presence key did not open the messages', why);
-                this.#mainFailure = 'failed';
+                this.#mainFailure = presenceFailure(why);
             }
             this.changed();
             return false;
@@ -1064,6 +1158,7 @@ export class StorageControl extends Observable {
         const device = this.#device;
         if (!device || (this.#deviceTried && !again) || this.#deviceTrying || !device.deviceUnlockSaved()) return false;
         this.#error = '';
+        this.#deviceFailure = '';
         this.#deviceTried = true;
         this.#deviceTrying = true;
         this.changed();
@@ -1086,8 +1181,11 @@ export class StorageControl extends Observable {
         } catch (err) {
             this.release();
             this.#deviceTrying = false;
+            console.warn("anotherim: this device's key did not open the store", rawReason(err));
+            this.#deviceFailure = presenceFailure(rawReason(err));
             // Where the device key was the only way in, the gate's lost card
-            // says it in its own words; the shell's are the detail.
+            // says it in its own words (or, for a Keystore that does not
+            // answer, that it does not); the shell's are the detail.
             this.#error = this.hasPassphrase ? t('This device could not open the store. Enter your passphrase.') : errorText(err);
             this.changed();
             return false;
@@ -1151,7 +1249,12 @@ export class StorageControl extends Observable {
             await run();
         } catch (err) {
             this.#busy = false;
-            this.#error = keyringNoAnswer(err) ? t('The system keyring did not answer.') : errorText(err);
+            const why = rawReason(err);
+            this.#error = keyringNoAnswer(err)
+                ? t('The system keyring did not answer.')
+                : why.startsWith('unlock:')
+                  ? this.mainFailureText(presenceFailure(why))
+                  : errorText(err);
             this.changed();
             return;
         }
@@ -1216,11 +1319,14 @@ export function installAutoEncrypt(): () => void {
  * here, with keys made in the page -- what DeviceUnlock.kt does with the
  * Keystore, minus the Keystore and the prompt. `android` keeps the key in
  * StrongBox with a screen lock, `android-keystore` in the TEE, and
- * `android-nolock` on a phone with no secure screen lock. The smoke checks
+ * `android-nolock` on a phone with no secure screen lock; `fail`, a word
+ * of the shell's UnlockFailure that `open-main` answers (the screen lock
+ * alone, `open-main-credential`, still opens); `seeded`, both keys kept
+ * from the start (a store made split by them, boot.ts `?storage=call&keyonly`). The smoke checks
  * and the dev server only; nothing of a phone is reached.
  */
-export function mockDeviceUnlockShell(store: Store, kind: string): DeviceUnlockShell {
-    const kept: { k1: string | null; k2: string | null } = { k1: null, k2: null };
+export function mockDeviceUnlockShell(store: Store, kind: string, fail = '', seeded = ''): DeviceUnlockShell {
+    const kept: { k1: string | null; k2: string | null } = { k1: seeded || null, k2: seeded || null };
     const fresh = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
     const answer = (run: () => Promise<unknown>) =>
         void run().then(
@@ -1244,7 +1350,9 @@ export function mockDeviceUnlockShell(store: Store, kind: string): DeviceUnlockS
                 if (action === 'on') return store.api.storageSetDeviceKey((kept.k1 = fresh()));
                 if (action === 'off') return (kept.k1 = kept.k2 = null);
                 if (!kept.k1) throw new Error('this device keeps no key that opens the store');
-                return store.api.storageUnlockWithKey(kept.k1, action === 'open-main' ? (kept.k2 ?? undefined) : undefined);
+                // `?unlockfail=unlock:stuck` (boot.ts): the fingerprint's prompt fails so; the screen lock alone still opens.
+                if (fail && action === 'open-main') throw new Error(fail);
+                return store.api.storageUnlockWithKey(kept.k1, action.startsWith('open-main') ? (kept.k2 ?? undefined) : undefined);
             }),
         deviceUnlockDecrypt: () =>
             answer(async () => {

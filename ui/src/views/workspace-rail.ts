@@ -21,8 +21,9 @@ import './avatar.js';
  * on a desk a column at the window's left edge, a tile per workspace with
  * its short name under it -- an account's and a room's their picture, one
  * of the user's its glyph in its colour -- the one in front filled, with a
- * pill at the edge; on the tile's corner the chats that wait unread (dim
- * when all are muted, "@" for a mention of us); "+" for a new one.
+ * pill at the edge; on the tile's corner the chats that wait unread, the
+ * muted left out unless all are (dim then), "@" for a mention of us; "+"
+ * for a new one.
  * Default is one of them (state/workspaces.ts). The accounts are the
  * drawer's (views/drawer.ts), not the rail's foot.
  * On a phone (`layout="bar"`) the tiles are a bottom bar under the list,
@@ -378,7 +379,8 @@ export class AimWorkspaceRail extends LitElement {
 
     #tile(w: Workspace, front: boolean, i: number) {
         const u = workspaces(this.store).unread(w);
-        const n = u.count + u.muted;
+        // The chats that notify; with none of those, the muted ones, grey (forge #285).
+        const n = u.count || u.muted;
         // A window holding one MUX room alone, with no glyph of its own: the room's picture (the rail is the rooms' rail, Discord's servers').
         const room = w.room ?? (w.filter.symbol ? null : workspaces(this.store).muxRoom(w));
         const pic = !w.symbol || !!room;

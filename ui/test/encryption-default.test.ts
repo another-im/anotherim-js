@@ -391,7 +391,10 @@ describe('the gate over a store this device’s key alone opens', () => {
         await until(() => !!g.shadowRoot!.querySelector('.lost'), 'the lost card');
         const root = g.shadowRoot!;
         expect(root.querySelector('h2')!.textContent).toBe('Your data cannot be opened');
-        expect(root.querySelector('.why')!.textContent).toContain("This device's key could not open your data");
+        // Title, one line, Try again; Start over a small link under it.
+        expect(root.querySelectorAll('.lost p')).toHaveLength(1);
+        expect(root.querySelector('.lost .buttons .start-over')).toBeNull();
+        expect(root.querySelector('.lost .more .start-over')).not.toBeNull();
         expect(root.querySelector('#pass')).toBeNull();
         expect(root.textContent).not.toMatch(/recovery key/i);
         // Try again: the keyring answers now.
@@ -620,7 +623,7 @@ describe('on a phone', () => {
         await until(() => !!g.shadowRoot!.querySelector('.lost'), 'the lost card');
         const root = g.shadowRoot!;
         expect(root.querySelector('h2')!.textContent).toBe('Your data cannot be opened');
-        expect(root.querySelector('.lost .blurb')!.textContent).toContain('A phone reset or restored from another\'s backup');
+        expect(root.querySelector('.lost .blurb')!.textContent).toBe("This phone's key no longer opens your data.");
         expect(root.textContent).not.toMatch(/keyring|recovery key|passphrase/i);
         expect(root.querySelector('#pass')).toBeNull();
         // Try again: nothing kept, nothing destroyed.

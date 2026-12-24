@@ -938,6 +938,13 @@ KIND_FILES = ("const c = document.createElement('canvas'); c.width = 1600; c.hei
 TRAY_KINDS = f"(async () => {{ {KIND_FILES} anotherim.store.feature('drafts').attach('ann@another.im', 'pavel@another.im', files); }})()"
 SENT_KINDS = (f"window.__sentKinds = false; (async () => {{ {KIND_FILES} anotherim.store.sendAlbum(files.slice(0, 2), '', '', []); "
               "anotherim.store.sendFile([files[2]]); anotherim.store.sendFile([files[3]]); window.__sentKinds = true; })()")
+# Three pictures of three sizes sent as an album (the album upload progress screens).
+ALBUM_UP = ("window.__albumUp = false; (async () => { const files = []; for (const [i, w, h] of [[1, 640, 480], [2, 1280, 960], [3, 960, 1280]]) { "
+            "const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const d = g.createImageData(w, h); "
+            "for (let k = 0; k < d.data.length; k += 4) { d.data[k] = (k * 7 + i * 40) & 255; d.data[k + 1] = (k * 13) & 255; d.data[k + 2] = (k >> 9) & 255; d.data[k + 3] = 255; } g.putImageData(d, 0, 0); "
+            "files.push(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], `rome-${i}.png`, { type: 'image/png' })); } "
+            "anotherim.store.sendAlbum(files, '', '', []); window.__albumUp = true; })()")
+ALBUM_UP_ROW = f"{ROWS}.find((r) => (r.message?.content?.attachments || []).length === 3 && r.message.content.attachments[0].name === 'rome-1.png')"
 SENT_ROW = lambda name: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === '{name}'))?.shadowRoot"
 # A tap on a sent file's card: its name once here, its card while it goes up.
 SENT_TAP_FILE = lambda name: f"(() => {{ const r = {SENT_ROW(name)}; const b = r.querySelector('.attachment button.name') ?? r.querySelector('.attachment--moving .moving-name') ?? r.querySelector('.attachment--moving'); b.click(); }})()"
@@ -3273,8 +3280,9 @@ SCREENS = [
     ('unread again list', 380, 760, [
         ('the list is up', f"!!{LIST}.querySelector('li[data-jid=\"mira@example.org\"]')"),
         PEER_EDIT('It is. He comes by every morning', 'It is not. He left for the winter.', "unread_again: 'changed'", 'mira@example.org'),
-        ('the chat read to its end has a badge of one, in the mention colour', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge'); return !!b && b.textContent.trim() === '1' && b.classList.contains('badge--mention'); }})()"),
-        ('counted once: unread 1, of them 1 unread again', "(() => { const c = anotherim.store.state.chats.find((x) => x.jid === 'mira@example.org'); return c.unread === 1 && c.unread_mentions === 1 && c.unread_again === 1; })()"),
+        # A rewrite that names nobody is no mention (#287): the plain colour.
+        ('the chat read to its end has a badge of one, not in the mention colour', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge'); return !!b && b.textContent.trim() === '1' && !b.classList.contains('badge--mention'); }})()"),
+        ('counted once: unread 1, of them 1 unread again, no mention', "(() => { const c = anotherim.store.state.chats.find((x) => x.jid === 'mira@example.org'); return c.unread === 1 && c.unread_mentions === 0 && c.unread_again === 1; })()"),
     ]),
     ('unread again row', 1100, 720, [
         PEER_EDIT('Did the archive relink', 'The archive did not relink after the trim. Do not ship it.', "unread_again: 'late', at: ROW.timestamp + 2 * 3600000000"),
@@ -3451,6 +3459,72 @@ SCREENS = [
         "anotherim.store.ui.closeMenu()",
         "document.getElementById('smoke-coarse').remove()",
     ], '', None, 'day'),
+    # A long press on a bubble that is one picture and nothing else opens the
+    # message's menu (the owner, 2026-12-21: nothing happened). Android's
+    # WebView starts a touch drag of an <img> at its long press and cancels
+    # the pointer when the drag begins, unless the dragstart is cancelled: the
+    # engine is played here as it behaves (dragstart, pointercancel if it was
+    # not cancelled, then its contextmenu). A tap on the picture is still the
+    # picture's (its fetch, then the viewer), no menu.
+    ('long press picture phone', 380, 720, [
+        pointer_as(True),
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        "(() => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 160, 120); "
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'media', caption: '', attachments: ["
+        "{ type: 'image', url: 'https://example.org/upload/lp-only.png', name: 'lp-only.png', mime: 'image/png', size: 4, path: '', thumb: k.toDataURL('image/png'), thumb_width: 160, thumb_height: 120 }] } } }); })()",
+        "",
+        f"window.__lpr = () => {ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === 'lp-only.png'))?.shadowRoot",
+        ('the bubble is the picture alone, no words', "!!window.__lpr()?.querySelector('.bubble--media img.shot') && !window.__lpr().querySelector('.body')"),
+        "(() => { const r = window.__lpr(); const i = r.querySelector('img.shot'); const b = i.getBoundingClientRect(); const x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height / 2); "
+        "const p = (t) => i.dispatchEvent(new PointerEvent(t, { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 31, isPrimary: true, clientX: x, clientY: y })); "
+        "window.__lpPic = { i, x, y, p, events: [] }; r.host.addEventListener('load-attachment', () => window.__lpPic.events.push('load')); r.host.addEventListener('open-attachment', () => window.__lpPic.events.push('open')); "
+        "p('pointerdown'); setTimeout(() => { const d = new Event('dragstart', { bubbles: true, composed: true, cancelable: true }); i.dispatchEvent(d); window.__lpPic.drag = d.defaultPrevented; if (!d.defaultPrevented) p('pointercancel'); "
+        "i.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y })); }, 400); })()",
+        ("the engine's touch drag of the picture is refused, and the long press opens the message's menu", f"window.__lpPic.drag === true && (() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', pointerId: 31, isPrimary: true }))",
+        ('its release leaves the menu open, the picture neither fetched nor opened', f"!!{OVERLAYS}.querySelector('.menu') && !!anotherim.store.ui.state.menu && window.__lpPic.events.length === 0"),
+        "anotherim.store.ui.closeMenu()",
+        "(() => { const lp = window.__lpPic; lp.p('pointerdown'); lp.p('pointerup'); lp.i.click(); })()",
+        ('a tap on the picture is the picture\'s, no menu', "window.__lpPic.events.length === 1 && !anotherim.store.ui.state.menu"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+        "document.getElementById('smoke-coarse').remove()",
+        pointer_as(None),
+    ], '', None, 'day'),
+    # A long press with the keyboard up (the owner, 2026-12-21): the engine's
+    # own long press lets go of the field, the keyboard goes, the page grows
+    # and the feed, kept at its newest, carries the bubble down before the
+    # menu opens. The menu opens once, at the point pressed on the bubble
+    # where the bubble now is, and stays with it as the page settles.
+    ('long press keyboard phone', 360, 720, [
+        pointer_as(True),
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        # The keyboard up: the window's lower 320 px are the keyboard's (the shell is fixed to the window,
+        # so its bottom is what the WebView's growing and shrinking moves).
+        "document.querySelector('aim-app-shell').style.bottom = '320px'; window.dispatchEvent(new Event('resize'))",
+        f"{COMPOSER}.querySelector('textarea').focus()",
+        '',
+        ('the keyboard up: the field focused, the feed at its newest above it', f"{DEEP_ACTIVE} === {COMPOSER}.querySelector('textarea') && {CHAT}.querySelector('.scroll').getBoundingClientRect().bottom <= 400"),
+        f"""(() => {{ const row = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text').at(-1); const bubble = row.shadowRoot.querySelector('.bubble'); const b = bubble.getBoundingClientRect(); const x = Math.round(b.left + Math.min(40, b.width / 2)), y = Math.round(b.top + b.height / 2); """
+        """const lp = window.__lpKb = { bubble, x, y, dy: y - b.top, top: b.top, opened: 0 }; let was = false; anotherim.store.ui.subscribe((s) => { if (s.menu && !was) lp.opened++; was = !!s.menu; }); """
+        """bubble.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 32, isPrimary: true, clientX: x, clientY: y })); """
+        """setTimeout(() => { const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y }); bubble.dispatchEvent(e); lp.engine = e.defaultPrevented; """
+        """setTimeout(() => { document.querySelector('aim-app-shell').style.bottom = ''; window.dispatchEvent(new Event('resize')); window.visualViewport?.dispatchEvent(new Event('resize')); }, 30); }, 400); })()""",
+        '', '', '',
+        ("the engine's long press is taken", "window.__lpKb.engine === true"),
+        ('the field let go of the caret (the keyboard goes)', f"{DEEP_ACTIVE} !== {COMPOSER}.querySelector('textarea')"),
+        ('the page grew and the feed carried the bubble down', "window.__lpKb.bubble.getBoundingClientRect().top > window.__lpKb.top + 100"),
+        ('the menu opened once, at the point pressed on the bubble where it is now', "(() => { const m = anotherim.store.ui.state.menu; const lp = window.__lpKb; const b = lp.bubble.getBoundingClientRect(); return !!m && lp.opened === 1 && Math.abs(m.y - (b.top + lp.dy)) <= 2 && m.y >= b.top && m.y <= b.bottom && m.x >= b.left && m.x <= b.right; })()"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', pointerId: 32, isPrimary: true }))",
+        "(() => { const t = new Event('touchend', { bubbles: true, composed: true, cancelable: true }); window.__lpKb.bubble.dispatchEvent(t); })()",
+        '',
+        ('the lift leaves that one menu open, inside the window', f"(() => {{ const el = {OVERLAYS}.querySelector('.menu'); if (!el || !anotherim.store.ui.state.menu || window.__lpKb.opened !== 1) return false; const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+        "anotherim.store.ui.closeMenu()",
+        "document.getElementById('smoke-coarse').remove()",
+        pointer_as(None),
+    ], '', None, 'day'),
     ('selection phone', 380, 720, [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
@@ -3586,6 +3660,21 @@ SCREENS = [
         ('', 1100, '&uploads', 'night'),
         (' phone', 380, '&uploads', 'day'),
     )],
+    # The owner's album of 2026-12-21 (Android, eight photos): every tile
+    # said the one "3.5 MB / 3.5 MB · 100%" with its cross. Three pictures
+    # of three sizes going up where the backend uploads, one after the
+    # other (libtacky's AlbumNext; `?albumhold` stops with the first up and
+    # the second half way): each tile is its own file.
+    *[(f'album upload progress{suffix}', w, 760, [
+        OPEN_PAVEL,
+        ALBUM_UP,
+        ('the album row is going up, its three pictures in its grid', f"(() => {{ const r = {ALBUM_UP_ROW}; return !!r && r.message.server_status === 'uploading' && r.shadowRoot.querySelectorAll('.album > .file img.shot').length === 3; }})()"),
+        ('three files of three sizes', f"(() => {{ const a = {ALBUM_UP_ROW}.message.content.attachments; return new Set(a.map((x) => x.size)).size === 3; }})()"),
+        ('the first is up: no ring, no cross over it', f"(() => {{ const r = {ALBUM_UP_ROW}; return !!r.message.content.attachments[0].url && !r.shadowRoot.querySelectorAll('.album > .file')[0].querySelector('aim-transfer-ring'); }})()"),
+        ('the second has its own numbers, half way, with its cross', f"(() => {{ const r = {ALBUM_UP_ROW}; const a = r.message.content.attachments[1]; const g = r.shadowRoot.querySelectorAll('.album > .file')[1].querySelector('aim-transfer-ring'); const l = g?.shadowRoot.querySelector('.label')?.textContent ?? ''; return !!g && g.total === a.size && g.loaded === Math.floor(a.size / 2) && / · (49|50)%$/.test(l) && !!g.shadowRoot.querySelector('button.cancel'); }})()"),
+        ('the third waits its turn: its own size, spinning, not stalled', f"(() => {{ const r = {ALBUM_UP_ROW}; const a = r.message.content.attachments[2]; const g = r.shadowRoot.querySelectorAll('.album > .file')[2].querySelector('aim-transfer-ring'); const l = g?.shadowRoot.querySelector('.label')?.textContent ?? ''; return !!g && g.queued && g.total === a.size && g.loaded === 0 && !l.includes('%') && !l.includes('/') && !!g.shadowRoot.querySelector('.ring--waiting') && !g.shadowRoot.querySelector('.ring--stalled'); }})()"),
+        ('no two tiles say the same', f"(() => {{ const r = {ALBUM_UP_ROW}; const l = [...r.shadowRoot.querySelectorAll('.album > .file aim-transfer-ring')].map((g) => g.shadowRoot.querySelector('.label')?.textContent ?? ''); return l.length === 2 && l[0] !== l[1]; }})()"),
+    ], '&uploads&albumhold', None, theme) for suffix, w, theme in ((' phone', 380, 'night'), ('', 1100, 'day'))],
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
@@ -6853,7 +6942,7 @@ SCREENS = [
     (f'storage gate lost key{" day" if theme == "day" else ""}', 1100, 720, [
         "",
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
-        ('your data cannot be opened, in plain words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.why').textContent.includes('could not open your data')"),
+        ('your data cannot be opened: a title and one line', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelectorAll('.lost p').length === 1 && {GATE}.querySelector('.lost p').textContent.trim().length > 0"),
         ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
         ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
@@ -7175,13 +7264,49 @@ SCREENS = [
     (f'storage gate lost key android{" day" if theme == "day" else ""}', 1100, 720, [
         "",
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
-        ('your data cannot be opened, in a phone\'s words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.includes('reset or restored from another') && !/keyring/i.test({GATE}.textContent)"),
-        ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
+        ('your data cannot be opened, in a phone\'s words: a title and one line', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.trim() === \"This phone's key no longer opens your data.\" && {GATE}.querySelectorAll('.lost p').length === 1 && !/keyring/i.test({GATE}.textContent)"),
+        ('Try again the one button, Start over a small link under it; no passphrase field and no recovery key', f"{GATE}.querySelectorAll('.lost .buttons button').length === 1 && !!{GATE}.querySelector('.buttons .retry') && !!{GATE}.querySelector('.more .start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
         ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
         f"{GATE}.querySelector('.start-over').click()",
         ('Start over asks first', f"!!{GATE}.querySelector('.confirm-start-over') && {GATE}.querySelector('.confirm').classList.contains('btn--danger')"),
         ('nothing destroyed yet', "anotherim.store.state.storageStatus === 'locked'"),
     ], '&storage=locked&keyring=android&keyonly', None, theme)
+    for theme in ('night', 'day')
+] + [
+    # Forge #303: the phone's fingerprint service stuck (other apps fail too,
+    # a reboot fixes it). The messages closed, the gate's own
+    # prompt answers `unlock:stuck`: a title, one line in plain words and one
+    # button, the screen lock alone; nothing says the store is damaged and
+    # nothing offers to start over. The stand-in shell (`?unlockfail=`) fails
+    # the fingerprint's prompt only, so the screen lock opens the messages
+    # (`?storage=call&keyonly`: a split store closed, its keys kept).
+    (f'storage gate fingerprint stuck{" phone" if w < 500 else ""}{" day" if theme == "day" else ""}', w, 760, [
+        "",
+        ('the gate over the closed messages', f"anotherim.store.state.storageStatus === 'call' && {SHELL}.querySelector('aim-storage-gate') !== null"),
+        ('a title, one line in plain words, one button: the screen lock', f"(() => {{ const g = {GATE}; const f = g.querySelector('form.card'); return !!f && g.querySelector('h2').textContent === 'Your messages are locked' && [...f.querySelectorAll(':scope > p')].map((p) => p.textContent.trim()).join('|') === \"The phone's fingerprint service isn't responding. Use your screen lock, or restart the phone.\" && [...g.querySelectorAll('.buttons button')].map((b) => b.textContent.trim()).join('|') === 'Use screen lock'; }})()"),
+        ('no word of a damaged store, no Start over', f"!{GATE}.querySelector('.start-over') && !/could not open|cannot be opened|can't be opened|start over/i.test({GATE}.textContent)"),
+        ('the card fits the window, its button on one line', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); const b = {GATE}.querySelector('.buttons .presence').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.height < 48; }})()"),
+    ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:stuck', None, theme)
+    for theme in ('night', 'day') for w in (360, 1100)
+] + [
+    (f'storage gate fingerprint stuck screen lock{" day" if theme == "day" else ""}', 360, 760, [
+        "",
+        ('the screen lock offered', f"!!{GATE}.querySelector('.buttons .presence.credential')"),
+        f"{GATE}.querySelector('.buttons .presence').click()",
+        "",
+        ('the screen lock alone opens the messages', "anotherim.store.state.storageStatus === 'unlocked' && !anotherim.store.state.storageBlocked"),
+    ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:stuck', None, theme)
+    for theme in ('night', 'day')
+] + [
+    # A Keystore lost for good, or a key the store refuses: said, with Start
+    # over a small link under the one button, behind its confirm.
+    (f'storage gate key gone phone{" day" if theme == "day" else ""}', 360, 760, [
+        "",
+        ('one line, one button, Start over a link under it', f"(() => {{ const g = {GATE}; const f = g.querySelector('form.card'); return !!f && f.querySelectorAll(':scope > p').length === 1 && f.querySelector(':scope > p').textContent.trim() === 'This device no longer has the key that opens your messages.' && g.querySelectorAll('.buttons button').length === 1 && !g.querySelector('.buttons .start-over') && !!g.querySelector('.more .start-over'); }})()"),
+        f"{GATE}.querySelector('.more .start-over').click()",
+        ('Start over asks first', f"!!{GATE}.querySelector('.confirm-start-over') && {GATE}.querySelector('.confirm').classList.contains('btn--danger')"),
+        ('nothing destroyed yet', "anotherim.store.state.storageStatus === 'call'"),
+    ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:gone', None, theme)
     for theme in ('night', 'day')
 ]
 
