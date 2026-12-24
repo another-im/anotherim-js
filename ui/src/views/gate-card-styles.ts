@@ -81,4 +81,22 @@ export const gateCardStyles = css`
         cursor: default;
         opacity: 0.5;
     }
+
+    /* A phone on its side: the card wider and tighter, so the dots beside
+       the keypad have room and the lines under it stay in the window. */
+    @media (max-height: 480px) and (orientation: landscape) {
+        .card {
+            width: min(560px, 100%);
+            gap: 4px;
+            padding-block: 10px 8px;
+        }
+
+        .under {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: center;
+            gap: 0 12px;
+        }
+    }
 `;

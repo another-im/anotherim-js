@@ -55,6 +55,36 @@ export class AimPinSteps extends LitElement {
                 gap: 12px;
             }
 
+            .under {
+                display: grid;
+                gap: 2px;
+            }
+
+            .under:empty {
+                display: none;
+            }
+
+            .unrecoverable {
+                text-align: center;
+            }
+
+            /* The consent itself: as readable as the warning over it. */
+            .check {
+                display: flex;
+                align-items: flex-start;
+                gap: 8px;
+                color: var(--text);
+                font-size: inherit;
+                cursor: pointer;
+            }
+
+            .check input {
+                flex: none;
+                width: 18px;
+                height: 18px;
+                margin: 2px 0 0;
+            }
+
             .spinner {
                 justify-self: center;
                 width: 28px;
@@ -204,11 +234,13 @@ export class AimPinSteps extends LitElement {
                 }}
                 @pin-entered=${(e: CustomEvent<{ pin: string }>) => this.#entered(e.detail.pin)}
             ></aim-pin-pad>
-            ${this.step === 'new' ? html`<p class="blurb unrecoverable">${t('A forgotten PIN cannot be recovered.')}</p>` : nothing}
-            ${this.step === 'again' ? html`<div class="more"><button type="button" class="back" @click=${() => this.#go('new')}>${t('Back')}</button></div>` : nothing}
-            ${this.mode === 'first' && this.step === 'new'
-                ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => this.#go('sure')}>${t("Don't encrypt the database")}</button></div>`
-                : nothing}
+            <div class="under">
+                ${this.step === 'new' ? html`<p class="blurb unrecoverable">${t('A forgotten PIN cannot be recovered.')}</p>` : nothing}
+                ${this.step === 'again' ? html`<div class="more"><button type="button" class="back" @click=${() => this.#go('new')}>${t('Back')}</button></div>` : nothing}
+                ${this.mode === 'first' && this.step === 'new'
+                    ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => this.#go('sure')}>${t("Don't encrypt the database")}</button></div>`
+                    : nothing}
+            </div>
             ${(this.mode === 'change' || this.mode === 'bio-off') && old && c.pinState.biometrics
                 ? html`<div class="more"><button type="button" class="forgot" @click=${() => this.#forgot()}>${t('Forgot PIN?')}</button></div>`
                 : nothing}`;
