@@ -44,9 +44,9 @@ pub fn fixed_backend_args(client_form: &str) -> Vec<String> {
     .to_vec()
 }
 
-/// Whether `own` names `--flag` (or `-flag`).
+/// Whether `own` names `--flag` (or `-flag`), its value apart or after `=`.
 pub fn names(own: &[String], flag: &str) -> bool {
-    own.iter().any(|a| a.trim_start_matches('-') == flag)
+    own.iter().any(|a| a.trim_start_matches('-').split('=').next() == Some(flag))
 }
 
 /// `ANOTHERIM_DEBUG_LEVEL` and `ANOTHERIM_DEBUG_FILE` as `--debug-level` and
@@ -175,6 +175,8 @@ mod tests {
         let none = |_: &str| None;
         assert_eq!(debug_given(&[], none), (false, false));
         assert_eq!(debug_given(&v(&["--debug-file", "/x"]), none), (false, true));
+        // The one-argument spelling, which the backend takes too.
+        assert_eq!(debug_given(&v(&["--debug-level=info", "-debug-file=/x"]), none), (true, true));
         let level = |k: &str| (k == "ANOTHERIM_DEBUG_LEVEL").then(|| "debug".to_owned());
         assert_eq!(debug_given(&[], level), (true, false));
         assert_eq!(debug_given(&[], |_| Some(String::new())), (false, false));
