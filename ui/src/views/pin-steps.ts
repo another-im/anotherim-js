@@ -123,6 +123,17 @@ export class AimPinSteps extends LitElement {
         this.step = step;
     }
 
+    /**
+     * "Forgot PIN?" where the fingerprint opens: a new PIN, which the
+     * fingerprint releases the key for (`change` with no old PIN). From the
+     * switch's sheet too: the switch then goes off with the new PIN.
+     */
+    #forgot() {
+        this.#old = '';
+        this.mode = 'change';
+        this.#go('new');
+    }
+
     #entered(pin: string) {
         switch (this.step) {
             case 'old':
@@ -197,8 +208,8 @@ export class AimPinSteps extends LitElement {
             ${this.mode === 'first' && this.step === 'new'
                 ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => this.#go('sure')}>${t("Don't encrypt the database")}</button></div>`
                 : nothing}
-            ${this.mode === 'change' && old && c.pinState.biometrics
-                ? html`<div class="more"><button type="button" class="forgot" @click=${() => this.#go('new')}>${t('Forgot PIN?')}</button></div>`
+            ${(this.mode === 'change' || this.mode === 'bio-off') && old && c.pinState.biometrics
+                ? html`<div class="more"><button type="button" class="forgot" @click=${() => this.#forgot()}>${t('Forgot PIN?')}</button></div>`
                 : nothing}`;
     }
 

@@ -175,7 +175,7 @@ screen reader and never the digits.
 | Change the PIN | Old PIN (or the fingerprint), new PIN twice. The new wrap is written beside the old one under a second Keystore key, opened once as proof, then put in place; the old key goes last. A kill leaves a wrap that opens: tested just before and just after the rename, read in the code for the other points. A wrap that cannot be put in place is an error, not a changed PIN. |
 | Remove the PIN | Only by turning database encryption off (Settings, as now). There is no encrypted store without a PIN for new installs. |
 | Forgot the PIN | With biometrics on: unlock, then set a new PIN. Without: Start over (the store is destroyed; accounts sign in again, history comes back as far as the server keeps it). There is no recovery key, by the 2026-10-25 decision. |
-| Only the fingerprint is remembered | It opens, and sets a new PIN (Change PIN › Forgot PIN?). Do that soon: adding a finger or removing the screen lock invalidates the fingerprint's key (Android's rule, and wanted), and then only the PIN is left. The fingerprint cannot be switched off without the PIN, so the last way in is not switched away by a tap. |
+| Only the fingerprint is remembered | It opens, and sets a new PIN ("Forgot PIN?" in Change PIN and in the fingerprint switch's PIN sheet). Do that soon: adding a finger or removing the screen lock invalidates the fingerprint's key (Android's rule, and wanted), and then only the PIN is left. The fingerprint cannot be switched off without the PIN, so the last way in is not switched away by a tap. |
 | The phone is full | A try is not made when its count cannot be written (else a full phone would mean free guesses). The page says to free some space. |
 | The count's file is damaged | Taken as the longest wait, one hour, once; then the PIN is tried as usual. |
 | A first split stops part-way | libtacky finishes it at the next start. Until then a second "Create" in the same run is refused ("restart the app"), so the wrap made for the first is not thrown away. |
@@ -192,6 +192,19 @@ setUnlockedDeviceRequired), `PackageManager.FEATURE_KEYSTORE_LIMITED_USE_KEY`,
 KeyMint `Tag.aidl` (USAGE_COUNT_LIMIT), keystore2 `database.rs`,
 source.android.com Keystore features, Gatekeeper, Weaver,
 developer.android.com keystore and autobackup pages.
+
+## Limits known and left
+
+- An older store that still has a passphrase (from before 2026-10-25):
+  after "Forgot PIN?" the passphrase opens it, but nothing then sets a
+  new PIN (Change PIN wants the old PIN or the fingerprint). The
+  passphrase is asked at every start until database encryption is
+  turned off and on again.
+- `pin()`'s answer carries no id; the page relies on the shell
+  answering in the order asked.
+- The keypad's keys are buttons named by their digit: an accessibility
+  service the person installed can follow the PIN, as with most apps'
+  keypads.
 
 ## Measured, and not
 

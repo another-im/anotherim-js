@@ -566,6 +566,30 @@ describe('Settings', () => {
         expect(control.pinState.biometrics).toBe(false);
     });
 
+    it('the switch’s sheet has Forgot PIN? where the fingerprint opens: a new PIN by the fingerprint, the switch untouched', async () => {
+        const { store, asked, control } = await opened({ pin: 'set' });
+        // without the fingerprint there is no such way out
+        const none = sheet(store, 'bio-off', vi.fn());
+        await none.at('Enter your PIN');
+        expect(none.root().querySelector('.forgot')).toBeNull();
+        document.body.replaceChildren();
+        await control.setPinBiometrics(true, OLD);
+        const done = vi.fn();
+        const s = sheet(store, 'bio-off', done);
+        await s.at('Enter your PIN');
+        s.click('.forgot');
+        await s.at('Create a PIN');
+        await enter(s.root(), PIN);
+        await s.at('Repeat the PIN');
+        await enter(s.root(), PIN);
+        await until(() => done.mock.calls.length, 'done');
+        expect(asked.at(-1)).toEqual(['change', '', PIN]);
+        expect(control.pinState.biometrics).toBe(true);
+        // ... and the new PIN turns it off
+        expect(await control.setPinBiometrics(false, PIN)).toBe(true);
+        expect(control.pinState.biometrics).toBe(false);
+    });
+
     it('a new PIN warns once, before it is chosen, that it cannot be recovered; Repeat has a way back', async () => {
         const { store } = await phone({ pin: 'none' });
         const s = steps((await gate(store)).shadowRoot!);
