@@ -6,6 +6,14 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 1.5.0-beta1 — unreleased
+
+- the cross on a file of an unsent message takes it off all your devices and
+  deletes it from the server at once, where the server offers that; a file
+  you sent stays
+- a file attached on another device is fetched when you send it, its size on
+  the tile; if it is gone, nothing is sent and you are told
+
 ## 0.11-rc2 — 2026-12-25
 
 Built on libtacky 1.5.0-rc2 (2e482bd18). A release candidate, for testing; 0.10.6 is the

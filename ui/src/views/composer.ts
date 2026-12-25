@@ -35,7 +35,7 @@ import {
     type TypedPeople,
 } from '../state/mentions.js';
 import './avatar.js';
-import { duration } from './format.js';
+import { duration, sizeText } from './format.js';
 
 /** One line of the @-picker: someone in the room, or the whole room. */
 /** How many of the room's absent the @ picker lists for one query. */
@@ -3279,8 +3279,9 @@ declare global {
     }
 }
 
-/** Where a tile's file is while it is not here (state/draft-files.ts); nothing for one that can be opened. */
+/** Where a tile's file is while it is not here (state/draft-files.ts); of one that Send fetches, its size. */
 function cloudNote(f: QueuedFile) {
-    if (!f.cloud || f.cloud === 'up') return nothing;
+    if (!f.cloud) return nothing;
+    if (f.cloud === 'up') return html`<span class="where">${sizeText(f.size)}</span>`;
     return html`<span class="where">${f.cloud === 'gone' ? t('Not on the server') : f.cloud === 'lost' ? t('Attach it again') : t('Not here yet')}</span>`;
 }

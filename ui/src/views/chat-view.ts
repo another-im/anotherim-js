@@ -174,7 +174,7 @@ import { ownScroll } from './touch-press.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
-import { askWithoutCloud } from '../state/draft-files.js';
+import { askWithoutCloud, tookOut } from '../state/draft-files.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, PROFILE_STYLES, SEND_OFFLINE, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
@@ -5445,12 +5445,15 @@ export class AimChatView extends LitElement {
                 : nothing}</aim-composer>`;
     }
 
-    /** Send with files in the tray: what of them is not here is said first, then whether the rest may go into the chat. */
+    /** Send with files in the tray: what of them is not here is fetched, or said first, then whether the rest may go into the chat. */
     async #fileGate(store: Store, acc: string, jid: string): Promise<boolean> {
         const d = drafts(store);
+        const was = d.get(acc, jid).tray;
         await d.files?.ready(acc, jid);
-        if (!(await askWithoutCloud(store, d, acc, jid))) return false;
-        return askPlainRoomFiles(store, acc, jid, d.get(acc, jid).tray.filter((q) => !q.cloud || d.files?.sendable(q.id)).length);
+        if (tookOut(store, d, acc, jid, was)) return false;
+        const goes = d.get(acc, jid).tray.filter((q) => !q.cloud || d.files?.sendable(q.id));
+        if (!(await askWithoutCloud(store, d, acc, jid)) || !(await askPlainRoomFiles(store, acc, jid, goes.length))) return false;
+        return !tookOut(store, d, acc, jid, goes);
     }
 
     /** The composer's words sent (`compose`), the long ones as the reader chose (`long`). */
@@ -5475,9 +5478,9 @@ export class AimChatView extends LitElement {
      */
     async #composeLong(store: Store, jid: string, detail: MentionsDetail) {
         const acc = this.acc;
-        const words = drafts(store).get(acc, jid).text;
-        // The chat may have changed under the question, or its words (another device's draft): what was asked about is not there to send.
-        const still = () => this.acc === acc && this.chat?.jid === jid && drafts(store).get(acc, jid).text === words;
+        const { text: words, tray } = drafts(store).get(acc, jid);
+        // The chat may have changed under the question, or its words or files (another device's draft): what was asked about is not there to send.
+        const still = () => this.acc === acc && this.chat?.jid === jid && drafts(store).get(acc, jid).text === words && !tookOut(store, drafts(store), acc, jid, tray);
         const way = await askLongWay(store, acc, detail.body);
         if (!way || !still()) return;
         // As a text file, with no file in the tray (the composer asked for

@@ -51,6 +51,7 @@ import type { GatewayChats } from './gateway-chat.js';
 import type { OmemoChats } from './omemo-chat.js';
 import type { OpenPgp } from './openpgp.js';
 import { handOver } from './link-guard.js';
+import { uploadDeletes } from './upload-delete.js';
 import { isAesgcmUrl } from '../protocol/media.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
@@ -62,7 +63,7 @@ import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js'
 import { blocking } from './blocking.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
-import { Staging, type Staged, type StagedShare, type StageView } from './staging.js';
+import { Staging, type Staged, type StageView } from './staging.js';
 import { UploadLimits } from './upload-limit.js';
 import { anyOtherCall, oneCallAtATime } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
@@ -448,7 +449,7 @@ export class Store {
             offline: (acc) => this.#offline(acc),
             allowed: (acc, chat) => !this.#secretChat(acc, chat),
             onChange: (staged) => this.#patch({ staged }),
-            onStaged: (id, share) => this.onStaged?.(id, share),
+            remove: (acc, url) => detach(uploadDeletes(this).ask(acc, url), 'file.delete_upload'),
             wait: () => this.backend.stageWaitMs,
             schedule: tickSchedule(),
         });
@@ -1125,40 +1126,27 @@ export class Store {
         this.#staging.stage(acc, chat, id, file);
     }
 
-    /** What became of a tray's file put up ahead of Send (state/draft-files.ts). */
-    onStaged: ((id: string, share: StagedShare | null) => void) | null = null;
-
     /**
-     * A file that lies on the server, sealed, put there by another device
-     * for the chat's draft: sent by its link, `file` standing in for it.
-     * Where the link does not go, `fetch` gets the file, and it goes anew.
+     * A share the shell holds, put up sealed for its chat's draft
+     * (state/draft-files.ts) from where the shell moves it for Send: the page
+     * has none of its bytes, so libtacky reads and hashes it, `upload_file`
+     * held to encrypted. In a chat in the clear it is refused.
      */
-    fileFromAfar(acc: string, chat: string, file: File, share: StagedShare, fetch: () => Promise<File>): void {
-        this.#afar.set(file, fetch);
-        this.#staging.ready(acc, chat, file, share);
-    }
-
-    #afar = new WeakMap<File, () => Promise<File>>();
-
-    /** The file a row stands for, fetched where only its stand-in is here; null where it cannot be had, its row saying so. */
-    async #whole(id: string, file: File): Promise<File | null> {
-        const fetch = this.#afar.get(file);
-        if (!fetch) return file;
-        this.#patchUpload(id, (u) => ({ ...u, waiting: true, url: '', path: '', loaded: 0 }));
+    async putUpHeld(acc: string, chat: string, file: File, id: number): Promise<{ url: string; hash: string; size: number }> {
+        const held = heldOf(file)!;
+        // Asked before the file is moved for nothing.
+        if (!wireBool(await this.api.messageUploadEncrypt(acc, chat))) throw new NotEncrypted();
+        const path = await outbox(this).keeping(this.#adopt(held, file.name || 'file', this.#clean(file)));
         try {
-            const real = await fetch();
-            for (const about of [this.#sends, this.#sendOpts, this.#ended, this.#sentClean] as Array<WeakMap<File, unknown>>) if (about.has(file)) about.set(real, about.get(file));
-            if (this.#asksOwed.has(file)) this.#asksOwed.add(real);
-            if (this.#uploadFiles.has(id)) this.#uploadFiles.set(id, real);
-            this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
-            return this.#state.uploads.some((u) => u.id === id) ? real : null;
-        } catch {
-            this.#patchUpload(id, (u) => ({ ...u, waiting: false, error: t('Could not load {name}', { name: file.name }) }));
-            return null;
+            const up = await this.api.messageUploadFile(acc, chat, path, file.name, id, true);
+            if (!isAesgcmUrl(up.url) || !up.hash) throw new NotEncrypted();
+            return { url: up.url, hash: up.hash, size: held.size };
+        } finally {
+            this.#releaseKept(path);
         }
     }
 
-    /** The tile's cross: the early upload stopped and forgotten, its url never sent. */
+    /** The tile's cross: the early upload stopped and taken off the server, its url never sent. */
     unstageFile(id: string): void {
         this.#staging.unstage(id);
     }
@@ -1278,7 +1266,7 @@ export class Store {
         const done = answer.then(
             () => {
                 this.#handed.delete(id);
-                this.#ended.get(file)?.(file, true, this.backend.hostUploads ? '' : path);
+                this.#ended.get(file)?.(file, true, path);
             },
             (err: unknown) => {
                 this.#handed.delete(id);
@@ -1296,16 +1284,16 @@ export class Store {
      * the page's row away first. Neither for one that failed: its row, and
      * its Retry, are still there.
      */
-    #ended = new WeakMap<File, (file: File, sent: boolean, memory?: string) => void>();
+    #ended = new WeakMap<File, (file: File, sent: boolean, path?: string) => void>();
 
     /**
-     * `#ended` once, for a file sent already (state/file-words.ts); `memory`
-     * is the path of one that lies in a browser backend's memory alone.
+     * `#ended` once, for a file sent already (state/file-words.ts); `path`
+     * is where the backend uploads it from, '' for one that is up.
      */
-    whenFileEnds(file: File, fn: (sent: boolean, memory: string) => void): void {
-        this.#ended.set(file, (_, sent, memory = '') => {
+    whenFileEnds(file: File, fn: (sent: boolean, path: string) => void): void {
+        this.#ended.set(file, (_, sent, path = '') => {
             this.#ended.delete(file);
-            fn(sent, memory);
+            fn(sent, path);
         });
     }
 
@@ -1441,9 +1429,6 @@ export class Store {
                 return null;
             }
         }
-        const real = await this.#whole(id, file);
-        if (!real) return null;
-        file = real;
         let held = '';
         const shell = heldOf(file);
         try {
@@ -1576,6 +1561,19 @@ export class Store {
      * once: a second send of it goes from where the first put it.
      */
     async #adopt(h: HeldFile, name: string, clean: boolean): Promise<string> {
+        // Two at once (the tray's upload and the draft's): one move, and the second finds it done.
+        const before = this.#adopting.get(h);
+        const now = (async () => {
+            await before?.catch(() => '');
+            return this.#adoptNow(h, name, clean);
+        })();
+        this.#adopting.set(h, now);
+        return now;
+    }
+
+    #adopting = new WeakMap<HeldFile, Promise<string>>();
+
+    async #adoptNow(h: HeldFile, name: string, clean: boolean): Promise<string> {
         // Of a picture a copy went, the way it was to go then.
         if (h.adopted && (!h.left || h.clean === clean)) return h.adopted;
         const { adopt, adoptPhoto } = this.backend.files ?? {};
@@ -1922,10 +1920,6 @@ export class Store {
         }
         if (staged) {
             this.#sendStaged(id, acc, chat, file, staged);
-            return;
-        }
-        if (this.#afar.has(file)) {
-            void this.#whole(id, file).then((real) => real && this.#route(id, acc, chat, real));
             return;
         }
         if (this.#byPath(acc, chat, file)) {
@@ -2877,7 +2871,6 @@ export class Store {
             this.#patchUpload(id, (u) => ({ ...u, error: notHere() }));
             return;
         }
-        if (this.#afar.has(file)) return this.#route(id, acc, chat, file);
         if (this.#overLimitWay(id, acc, chat, file)) return;
         const go = () => (this.#byPath(acc, chat, file) ? this.#sendByPath(id, acc, chat, file) : this.#upload(id, acc, chat, file));
         if (!this.#mailFirst(id, acc, chat, go)) go();
@@ -3065,7 +3058,7 @@ export class Store {
             // libtacky has its row, whatever becomes of the answer.
             const file = this.#uploadFiles.get(u.id);
             if (file) {
-                this.#ended.get(file)?.(file, true, byPath && !this.backend.hostUploads ? u.path : '');
+                this.#ended.get(file)?.(file, true, byPath ? u.path : '');
                 this.#ended.delete(file);
             }
             if (byPath) {

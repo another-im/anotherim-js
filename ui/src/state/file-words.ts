@@ -27,6 +27,9 @@ import type { Store } from './store.js';
  * In a browser a file handed over by a path (Megolm, Delta Chat, straight to
  * a device) lies in the backend's memory, which a reload empties as well:
  * there a row counts once its file is up.
+ *
+ * A file of a draft (`entry`, state/draft-files.ts) is on its way until its
+ * row's upload is done, in every build: till then the draft's copy stands.
  */
 export const FILE_WORDS = 'file_words';
 
@@ -66,9 +69,12 @@ export class FileWords {
     #store: Store;
     #page: string = crypto.randomUUID();
     #kept: KeptWords[] = [];
-    /** Browser: the backend's path of a file handed over but not up yet, by entry; and the row that names a path. */
+    /** The path of a file handed to the backend but not up yet, by entry; the row that names a path; and the paths seen to be up. */
     #inMemory = new Map<string, string>();
     #rowOf = new Map<string, string>();
+    #landed = new Set<string>();
+    /** Files of drafts that are done with, `onEntry` not yet. */
+    #ending = new Set<string>();
     /** Words found gone at the start, by chat, whose saved draft may still be heard. */
     #went = new Map<string, string[]>();
     #locked = false;
@@ -81,7 +87,7 @@ export class FileWords {
     /** What waits for the chat changed: its saved draft is written again (DraftSync). */
     onChange: ((acc: string, jid: string) => void) | null = null;
     /** A draft's file is libtacky's (`went`), or is not on its way any more (DraftFiles). */
-    onEntry: ((k: KeptWords, went: boolean) => void) | null = null;
+    onEntry: ((k: KeptWords, went: boolean) => unknown) | null = null;
     /** Another page's words were taken up: they are not the field's (DraftSync). */
     onTaken: ((acc: string, jid: string) => void) | null = null;
 
@@ -133,7 +139,9 @@ export class FileWords {
         this.#write((all) => [...all, k]);
         // No row of it: refused at once.
         if (!this.#store.holdsUpload(file)) return this.#give(k);
-        this.#store.whenFileEnds(file, (sent, memory) => {
+        this.#store.whenFileEnds(file, (sent, path) => {
+            // An app's backend has the file on its disk: only a draft's copy waits for the upload.
+            const memory = k.entry || !this.#store.backend.hostUploads ? path : '';
             if (!sent) k.entry ? this.#settle(k) : this.#give(k);
             else if (memory && !this.#isUp(memory)) this.#inMemory.set(k.id, memory);
             else this.#settle(k);
@@ -221,7 +229,8 @@ export class FileWords {
             if (!this.#kept.includes(k)) continue;
             // Not read is not "not there": the words stay on their way until it is known.
             if (rows === null) again = true;
-            else if (rows >= alike.length) {
+            else if (rows.found >= alike.length && k.entry && rows.going) this.#inMemory.set(k.id, rows.going);
+            else if (rows.found >= alike.length) {
                 const key = accChatKey(k.acc, k.jid);
                 if (!k.thread && !k.entry) this.#went.set(key, [...(this.#went.get(key) ?? []), k.text]);
                 this.#settle(k);
@@ -230,23 +239,29 @@ export class FileWords {
         if (again) setTimeout(() => void whenGone(page, () => this.#takeUp(page)), againMs);
     }
 
-    /** How many rows of the chat carry `k`'s file, where it outlives the page; null where they could not be read. */
-    async #rows(k: KeptWords): Promise<number | null> {
+    /** How many rows of the chat carry `k`'s file, where it outlives the page, and the path of one not up yet; null where they could not be read. */
+    async #rows(k: KeptWords): Promise<{ found: number; going: string } | null> {
         const found = new Set<string>();
+        let going = '';
         for (let at = k.after, pages = 0; pages < 50; pages++) {
             const rows = await this.#store.api.messageHistory(k.acc, k.jid, { after: at, limit: PAGE }).catch(() => null);
             if (!rows) return null;
-            for (const m of rows) if (carries(m, k) && !k.seen.includes(keyOf(m)) && this.#safe(m)) found.add(keyOf(m));
+            for (const m of rows) {
+                if (!carries(m, k) || k.seen.includes(keyOf(m)) || !this.#safe(m)) continue;
+                found.add(keyOf(m));
+                const path = landed(m) ? '' : messageAttachments(m).find((a) => a.path)?.path;
+                if (path) this.#rowOf.set(keyOf(m), (going = path));
+            }
             const next = Math.max(at, ...rows.map((m) => Number(m.timestamp) || 0));
             if (rows.length < PAGE || next === at) break;
             at = next;
         }
-        return found.size;
+        return { found: found.size, going };
     }
 
     /** Whether the row's file outlives the page: in a browser one that is up, or gone with its message. */
     #safe(m: Message): boolean {
-        return this.#store.backend.hostUploads || messageAttachments(m).every((a) => !!a.url) || !['uploading', 'failed'].includes(String(m.server_status ?? ''));
+        return this.#store.backend.hostUploads || landed(m);
     }
 
     #row(m: Message): void {
@@ -254,17 +269,18 @@ export class FileWords {
         for (const a of messageAttachments(m)) {
             if (!a.path) continue;
             this.#rowOf.set(keyOf(m), a.path);
-            if (this.#safe(m)) this.#up(a.path);
+            if (landed(m)) this.#up(a.path);
         }
     }
 
-    /** Whether the row naming `path` is safe already. */
+    /** Whether the row naming `path` is up already. */
     #isUp(path: string): boolean {
         const m = this.#store.state.messages.find((x) => x.is_outgoing && messageAttachments(x).some((a) => a.path === path));
-        return !!m && this.#safe(m);
+        return this.#landed.has(path) || (!!m && landed(m));
     }
 
     #up(path: string): void {
+        this.#landed.add(path);
         for (const [id, p] of [...this.#inMemory]) {
             const k = p === path && this.#kept.find((x) => x.id === id);
             if (k) this.#settle(k);
@@ -272,9 +288,18 @@ export class FileWords {
     }
 
     #settle(k: KeptWords): void {
-        this.#drop(k);
-        if (k.entry) this.onEntry?.(k, true);
-        else if (!k.thread) this.onChange?.(k.acc, k.jid);
+        if (!k.entry) {
+            this.#drop(k);
+            if (!k.thread) this.onChange?.(k.acc, k.jid);
+            return;
+        }
+        if (this.#ending.has(k.id)) return;
+        this.#ending.add(k.id);
+        // Kept until its entry is gone: a page that ends before that finds the row again, and does not show the file as not sent.
+        void Promise.resolve(this.onEntry?.(k, true)).finally(() => {
+            this.#ending.delete(k.id);
+            this.#drop(k);
+        });
     }
 
     #drop(k: KeptWords): void {
@@ -285,7 +310,7 @@ export class FileWords {
     #forget(k: KeptWords): void {
         this.#kept = this.#kept.filter((x) => x !== k);
         this.#inMemory.delete(k.id);
-        if (!this.#kept.length) this.#rowOf.clear();
+        if (!this.#kept.length) for (const m of [this.#rowOf, this.#landed]) m.clear();
     }
 
     /** The words back in their field: a chat's saved as its draft before they leave the settings, a thread's stay there. */
@@ -365,6 +390,11 @@ const sizeOf = (k: Known) => k.size ?? utf8Length(k.text);
 function carries(m: Message, k: Known): boolean {
     const fits = (a: Attachment) => Number(a.size) === sizeOf(k) || (!!k.entry && !!a.mime?.startsWith('image/') && Number(a.size) > 0 && Number(a.size) < sizeOf(k));
     return m.is_outgoing && messageAttachments(m).some((a) => a.name === nameOf(k) && fits(a));
+}
+
+/** Whether the row's upload is done: each file has its url, or its message has gone. */
+function landed(m: Message): boolean {
+    return messageAttachments(m).every((a) => !!a.url) || !['uploading', 'failed'].includes(String(m.server_status ?? ''));
 }
 
 /** What follows `head` in `text`; null where it does not begin with it. */

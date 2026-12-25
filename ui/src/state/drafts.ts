@@ -575,7 +575,7 @@ export class Drafts extends Observable {
             this.#put(acc, jid, { tray });
             dropQueued(this.#store, d.tray.find((q) => q.id === id)!);
             const now = tray.find((q) => q.file === file)!;
-            this.files?.left(id);
+            this.files?.takenOut(id);
             this.files?.added(acc, jid, [now]);
             this.#store.stageFile(acc, jid, now.id, file);
             return true;
