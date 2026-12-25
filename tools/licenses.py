@@ -189,9 +189,9 @@ def main():
     js = [{**c, 'kind': 'npm'} for c in sorted(packages, key=lambda c: c['name'].lower())]
     components = [*[{**c, 'kind': 'native'} for c in native()], *rust, *js]
 
-    ids = sorted({i for c in components for i in spdx_ids(c['license']) if c['license'] != 'see its notice'} | {'MPL-2.0', 'GPL-3.0-or-later'})
+    ids = sorted({i for c in components for i in spdx_ids(c['license']) if c['license'] != 'see its notice'} | {'MPL-2.0', 'GPL-3.0-only'})
     for lid in ids:
-        if lid == 'GPL-3.0-or-later':
+        if lid == 'GPL-3.0-only':
             (OUT / f'{lid}.txt').write_text((ROOT / 'libtacky/LICENSE').read_text())
         elif lid == 'MPL-2.0':
             (OUT / f'{lid}.txt').write_text((ROOT / 'LICENSE').read_text())
@@ -203,7 +203,7 @@ def main():
 
     doc = {
         'app': {'name': 'anotherim-js', 'license': 'MPL-2.0'},
-        'libtacky': {'name': 'libtacky', 'license': 'GPL-3.0-or-later'},
+        'libtacky': {'name': 'libtacky', 'license': 'GPL-3.0-only'},
         'texts': ids,
         'components': components,
     }

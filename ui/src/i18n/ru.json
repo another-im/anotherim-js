@@ -940,7 +940,7 @@
   "Forwarded from {who}, {when}": "Переслано от {who}, {when}",
   "Forwarded: {text}": "Переслано: {text}",
   "Forward…": "Переслать…",
-  "Free software under the GPL 3.0 or later": "Свободное ПО под GPL 3.0 или новее",
+  "Free software under the GPL 3.0 only": "Свободное ПО только под GPL 3.0",
   "Free software under the MPL 2.0": "Свободное ПО под MPL 2.0",
   "Free to chat": "Готов поболтать",
   "Freed {size}": "Освобождено {size}",

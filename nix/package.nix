@@ -171,7 +171,7 @@ rustPlatform.buildRustPackage {
     # The app's own, and libtacky's, which is linked in.
     license = with lib.licenses; [
       mpl20
-      gpl3Plus
+      gpl3Only
     ];
     mainProgram = "anotherim";
     platforms = [ "x86_64-linux" ];

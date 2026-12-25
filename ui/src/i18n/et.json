@@ -914,7 +914,7 @@
   "Forwarded from {who}, {when}": "Edastatud: {who}, {when}",
   "Forwarded: {text}": "Edastatud: {text}",
   "Forward…": "Edasta…",
-  "Free software under the GPL 3.0 or later": "Vaba tarkvara GPL 3.0 või uuema all",
+  "Free software under the GPL 3.0 only": "Vaba tarkvara ainult GPL 3.0 all",
   "Free software under the MPL 2.0": "Vaba tarkvara MPL 2.0 all",
   "Free to chat": "Valmis vestlema",
   "Freed {size}": "Vabastati {size}",

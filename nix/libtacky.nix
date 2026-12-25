@@ -179,7 +179,7 @@ stdenv.mkDerivation {
   meta = {
     description = "The Tacky XMPP client library";
     homepage = "https://dev.another.im/another-im/libtacky";
-    license = lib.licenses.gpl3Plus;
+    license = lib.licenses.gpl3Only;
     platforms = lib.platforms.linux;
   };
 }
