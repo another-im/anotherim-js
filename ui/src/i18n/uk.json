@@ -1556,6 +1556,7 @@
   "Not authorized": "Немає доступу",
   "Not available": "Недоступний",
   "Not available in the browser": "Недоступно в браузері",
+  "Not available in this app": "Недоступно в цьому застосунку",
   "Not available in this browser": "Недоступно в цьому браузері",
   "Not available on this platform yet; add another.im to autostart by hand.": "На цій платформі поки недоступно; додайте another.im до автозапуску вручну.",
   "Not available with this app's call engine yet.": "Ще недоступно з рушієм дзвінків цього застосунку.",
@@ -2586,6 +2587,7 @@
   "This address is taken": "Ця адреса зайнята",
   "This app cannot join MIX channels.": "Цей застосунок не може входити в канали MIX.",
   "This app has no start page.": "Застосунок не має стартової сторінки.",
+  "This app has no {protocol}. You can only read this chat.": "У цьому застосунку немає {protocol}. Цей чат можна лише читати.",
   "This app is no longer saved.": "Цей застосунок більше не збережено.",
   "This app is too large to open.": "Застосунок завеликий.",
   "This browser cannot show notifications for another.im.": "Цей браузер не може показувати сповіщення another.im.",
@@ -2626,6 +2628,7 @@
   "This link has expired.": "Термін посилання сплив.",
   "This link has no room in it. Ask for the whole link.": "У цьому посиланні немає кімнати. Попросіть повне посилання.",
   "This link is for another server's web app": "Це посилання для вебзастосунку іншого сервера",
+  "This message can't be read yet.": "Це повідомлення поки не можна прочитати.",
   "This message is long ({size}).": "Це довге повідомлення ({size}).",
   "This name is reserved or not allowed. Try another.": "Це ім’я зарезервоване або не дозволене. Спробуйте інше.",
   "This opens {number} in your phone or calling app.": "Буде відкрито {number} у застосунку для дзвінків.",
@@ -3924,6 +3927,7 @@
   "Wait until the message is sent, then open a thread.": "Дочекайтеся, поки повідомлення надішлеться, і відкрийте гілку.",
   "What this room is about.": "Про що ця кімната.",
   "What your server offers.": "Що пропонує ваш сервер.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Поки невідомо, чи зашифровано чат {chat}: сервер, можливо, зможе це прочитати.",
   "Which devices of this account are verified": "Які пристрої цього облікового запису перевірено",
   "Wrong username or password.": "Неправильне ім’я користувача або пароль.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "Ви не входите до {jid}. Можливо, вас обманом просять розв’язати це за когось.",
@@ -4081,5 +4085,6 @@
   "Remove {name} from the group? Everyone in it is told.": "Вилучити {name} з групи? Про це дізнаються всі учасники.",
   "Your new backup code was not shown. Make another in My keys.": "Новий резервний код не було показано. Створіть інший у «Моїх ключах».",
   "The key known so far could not be read.": "Відомий досі ключ прочитати не вдалося.",
-  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Старі повідомлення OpenPGP тут лишаться нечитабельними, а попередній резервний код перестане діяти."
+  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Старі повідомлення OpenPGP тут лишаться нечитабельними, а попередній резервний код перестане діяти.",
+  "Megolm encryption is off in Settings. You can only read this chat.": "Шифрування Megolm вимкнено в налаштуваннях. Цей чат можна лише читати."
 }

@@ -123,6 +123,7 @@ export class QuickReplies extends Observable {
      * Send from the composer takes them. Rejects as the send does.
      */
     async send(acc: string, chat: string, body: string, responses: readonly string[], actions: readonly string[]): Promise<void> {
+        if (this.#store.refuseGone(acc, chat)) return;
         const d = drafts(this.#store);
         const replyTo = d.get(acc, chat).reply?.key ?? '';
         await this.#store.api.wire.message.send<number>(quickSendArgs(acc, chat, body.trim(), responses, actions, replyTo));

@@ -10,6 +10,7 @@ import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
+import { buildProtocols } from './build-protocols.js';
 
 /**
  * What OMEMO can do in one room, as the header's padlock, the room's "not
@@ -104,6 +105,9 @@ const UNKNOWN: OmemoRoomState = {
 
 /** A Delta Chat group (state/chatmail.ts): always encrypted, by no device list of OMEMO's, nothing to switch. */
 const BY_CHATMAIL: OmemoRoomState = { ...UNKNOWN, known: true, channel: true, enabled: true, reasons: ['chatmail'] };
+
+/** A build without OMEMO: no room has it. */
+const NOT_BUILT: OmemoRoomState = { ...UNKNOWN, known: true };
 
 /** A `room_status` reply or `<RoomStatus>` payload, as the state the views read. */
 export function roomStateFrom(raw: unknown): OmemoRoomState {
@@ -250,6 +254,7 @@ export class OmemoRooms extends Observable {
         // A gateway's name, for a room of its (`gatewayOf`).
         gatewayChats(store).subscribe(() => this.changed());
         mailChats(store).subscribe(() => this.changed());
+        buildProtocols(store).subscribe(() => this.changed());
         const on = (name: string, fn: (acc: string, room: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('omemo', name, (args) => {
                 const acc = String(args.acc ?? '');
@@ -318,6 +323,7 @@ export class OmemoRooms extends Observable {
 
     /** libtacky's own word on the room, asked for on first use. */
     #read(acc: string, room: string): OmemoRoomState {
+        if (buildProtocols(this.#store).lacks('omemo')) return NOT_BUILT;
         const k = accChatKey(acc, room);
         const s = this.#state.get(k);
         if (s?.known || s?.waiting) return s;

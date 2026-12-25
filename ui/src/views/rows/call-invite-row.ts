@@ -9,6 +9,7 @@ import { voiceWarningText, type MuxVoice } from '../../state/mux-voice.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
+import { notHere } from '../../state/reason.js';
 
 /**
  * A group-call invitation in a chat (libtacky's `call_invite` row, XEP-0482
@@ -218,14 +219,15 @@ export class AimCallInviteRow extends LitElement {
         void this.rtc;
         const info = this.#voices()?.peekInfo(this.acc, inv.room) ?? null;
         const can = inviteActions(inv, own);
-        const join = can.join;
+        const none = this.#voices()?.none === true;
+        const join = can.join && !none;
         const title = t('Voice channel');
         const over = !join && !can.leave && !can.decline;
         return html`<div class="card" role="group" aria-label=${title} data-voice="1">
             <span class="glyph ${over ? 'glyph--over' : ''}">${icon('volumeUp', 18)}</span>
             <span class="words">
                 <span class="title">${title}</span>
-                <span class="status">${this.#status(inv, own)}</span>
+                <span class="status">${none && can.join ? notHere() : this.#status(inv, own)}</span>
                 ${info?.name ? html`<span class="where channel-name">${info.name}</span>` : nothing}
                 <span class="where channel-address">${roomOf(inv.room)}</span>
             </span>

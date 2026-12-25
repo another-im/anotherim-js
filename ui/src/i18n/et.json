@@ -1502,6 +1502,7 @@
   "Not authorized": "Puudub õigus",
   "Not available": "Pole saadaval",
   "Not available in the browser": "Brauseris pole saadaval",
+  "Not available in this app": "Selles rakenduses pole saadaval",
   "Not available in this browser": "Selles brauseris pole saadaval",
   "Not available on this platform yet; add another.im to autostart by hand.": "Sellel platvormil veel pole; lisa another.im automaatkäivitusse käsitsi.",
   "Not available with this app's call engine yet.": "Selle rakenduse kõnemootoriga pole veel saadaval.",
@@ -2500,6 +2501,7 @@
   "This address is taken": "See aadress on võetud",
   "This app cannot join MIX channels.": "See rakendus ei saa MIX-kanalitega liituda.",
   "This app has no start page.": "Rakendusel pole avalehte.",
+  "This app has no {protocol}. You can only read this chat.": "Selles rakenduses puudub {protocol}. Seda vestlust saab ainult lugeda.",
   "This app is no longer saved.": "See rakendus pole enam salvestatud.",
   "This app is too large to open.": "Rakendus on liiga suur.",
   "This browser cannot show notifications for another.im.": "See brauser ei saa another.im-i teavitusi näidata.",
@@ -2540,6 +2542,7 @@
   "This link has expired.": "See link on aegunud.",
   "This link has no room in it. Ask for the whole link.": "Selles lingis pole ruumi. Küsi terve link.",
   "This link is for another server's web app": "See link on teise serveri veebirakenduse jaoks",
+  "This message can't be read yet.": "Seda sõnumit ei saa veel lugeda.",
   "This message is long ({size}).": "See sõnum on pikk ({size}).",
   "This name is reserved or not allowed. Try another.": "See nimi on reserveeritud või pole lubatud. Proovi teist.",
   "This opens {number} in your phone or calling app.": "See avab {number} sinu telefoni- või kõnerakenduses.",
@@ -3686,6 +3689,7 @@
   "Wait until the message is sent, then open a thread.": "Oota, kuni sõnum on saadetud, ja ava siis lõim.",
   "What this room is about.": "Millest see ruum räägib.",
   "What your server offers.": "Mida sinu server pakub.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Pole veel teada, kas {chat} on krüptitud: server võib saada seda lugeda.",
   "Which devices of this account are verified": "Millised selle konto seadmed on kontrollitud",
   "Wrong username or password.": "Vale kasutajanimi või parool.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "Sa ei liitu ruumiga {jid}. See võib olla pettus, et lahendaksid selle kellegi teise eest.",
@@ -3837,5 +3841,6 @@
   "Remove {name} from the group? Everyone in it is told.": "Kas eemaldada {name} rühmast? Sellest saavad teada kõik liikmed.",
   "Your new backup code was not shown. Make another in My keys.": "Sinu uut varukoodi ei näidatud. Loo uus aknas „Minu võtmed“.",
   "The key known so far could not be read.": "Seni teada võtit ei õnnestunud lugeda.",
-  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Vanemad OpenPGP sõnumid jäävad siin loetamatuks ja varasem varukood lakkab töötamast."
+  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Vanemad OpenPGP sõnumid jäävad siin loetamatuks ja varasem varukood lakkab töötamast.",
+  "Megolm encryption is off in Settings. You can only read this chat.": "Megolmi krüptimine on seadetes välja lülitatud. Seda vestlust saab ainult lugeda."
 }

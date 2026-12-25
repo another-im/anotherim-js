@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+import { setMissing } from '../src/protocol/missing.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { keyChangedWords, isDark, placeholderWords, type Message } from '../src/protocol/model.js';
+import { keyChangedWords, unreadableWords, isDark, placeholderWords, type Message } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -23,7 +24,17 @@ describe('a message refused for a changed key (`unreadable` key_changed)', () =>
         expect(isDark({ ...row, unreadable: 'crypto' } as Message)).toBe(true);
         expect(placeholderWords(row)).toBe(keyChangedWords());
         expect(previewParts(row, false).words).toBe(keyChangedWords());
-        expect(placeholderWords({ ...row, unreadable: 'waiting', encryption: 'openpgp' } as Message)).toBe('Waiting for the key to this message.');
+        expect(placeholderWords({ ...row, unreadable: 'waiting' } as Message)).toBe('Waiting for the key to this message.');
+        // A mail's key or its content is still to come: which, libtacky does not say.
+        const mail = { ...row, unreadable: 'waiting', encryption: 'openpgp', content: { type: 'text', body: 'x' } } as Message;
+        expect(placeholderWords(mail)).toBe("This message can't be read yet.");
+        try {
+            // Never, in a build without what opens it.
+            setMissing(['openpgp', 'chatmail']);
+            expect(placeholderWords(mail)).toBe(unreadableWords());
+        } finally {
+            setMissing([]);
+        }
     });
 
     it('is drawn as a warning with the way to the keys', async () => {

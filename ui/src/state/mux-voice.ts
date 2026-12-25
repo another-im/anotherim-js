@@ -10,6 +10,8 @@ import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { wireBool } from '../protocol/coerce.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
+import { buildProtocols } from './build-protocols.js';
+import { notHere } from './reason.js';
 
 /*
  * MUX voice channels (the MUX design §7, the service's mux-voice-0):
@@ -178,6 +180,7 @@ export class MuxVoice extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        buildProtocols(store).subscribe(() => this.changed());
         onAccountRemoved(store.backend, (acc) => {
             if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard, this.#serverMuted)) this.changed();
         });
@@ -435,6 +438,11 @@ export class MuxVoice extends Observable {
         this.#store.backend.request('muxvoice', 'unwatch', { acc, jid: roomOf(jid).toLowerCase() }).catch(() => undefined);
     }
 
+    /** Whether this build carries no voice channel's call (LiveKit): the channels stay listed, their chats too. */
+    get none(): boolean {
+        return buildProtocols(this.#store).lacks('livekit');
+    }
+
     /** Join the channel's call (groupcall join on its JID), the camera off; the grid opens as it comes up. */
     async join(acc: string, jid: string, roomHint = ''): Promise<boolean> {
         // One call at a time: a one-to-one call, a group call or another
@@ -442,6 +450,10 @@ export class MuxVoice extends Observable {
         // of the same room libtacky leaves by itself). A channel's room is
         // its #info's, else what the row that joined it knew (the chat list
         // reads no #info).
+        if (this.none) {
+            this.#store.ui.toast(notHere(), 5000);
+            return false;
+        }
         if (roomHint) this.#roomOf.set(key(acc, jid), roomOf(roomHint).toLowerCase());
         const room = this.#room(acc, jid);
         const sameRoom = (k: string) => {

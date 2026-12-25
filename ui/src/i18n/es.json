@@ -1528,6 +1528,7 @@
   "Not authorized": "No autorizado",
   "Not available": "No disponible",
   "Not available in the browser": "No disponible en el navegador",
+  "Not available in this app": "No disponible en esta aplicación",
   "Not available in this browser": "No disponible en este navegador",
   "Not available on this platform yet; add another.im to autostart by hand.": "Aún no disponible en esta plataforma; añade another.im al inicio automático a mano.",
   "Not available with this app's call engine yet.": "Aún no disponible con el motor de llamadas de esta app.",
@@ -2542,6 +2543,7 @@
   "This address is taken": "Esta dirección está ocupada",
   "This app cannot join MIX channels.": "Esta app no puede unirse a canales MIX.",
   "This app has no start page.": "Esta app no tiene página de inicio.",
+  "This app has no {protocol}. You can only read this chat.": "Esta aplicación no tiene {protocol}. Este chat solo se puede leer.",
   "This app is no longer saved.": "Esta app ya no está guardada.",
   "This app is too large to open.": "La app es demasiado grande.",
   "This browser cannot show notifications for another.im.": "Este navegador no puede mostrar notificaciones de another.im.",
@@ -2582,6 +2584,7 @@
   "This link has expired.": "Este enlace ha caducado.",
   "This link has no room in it. Ask for the whole link.": "Este enlace no incluye la sala. Pide el enlace completo.",
   "This link is for another server's web app": "Este enlace es para la app web de otro servidor",
+  "This message can't be read yet.": "Este mensaje aún no se puede leer.",
   "This message is long ({size}).": "Este mensaje es largo ({size}).",
   "This name is reserved or not allowed. Try another.": "Este nombre está reservado o no se permite. Prueba con otro.",
   "This opens {number} in your phone or calling app.": "Esto abre {number} en tu app de teléfono o de llamadas.",
@@ -3799,6 +3802,7 @@
   "Wait until the message is sent, then open a thread.": "Espera a que se envíe el mensaje y abre el hilo.",
   "What this room is about.": "De qué trata esta sala.",
   "What your server offers.": "Lo que ofrece tu servidor.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Aún no se sabe si {chat} está cifrado: el servidor podría leer esto.",
   "Which devices of this account are verified": "Qué dispositivos de esta cuenta están verificados",
   "Wrong username or password.": "Usuario o contraseña incorrectos.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "No estás entrando en {jid}. Puede ser un truco para que lo resuelvas por otra persona.",
@@ -3953,5 +3957,6 @@
   "Remove {name} from the group? Everyone in it is told.": "¿Quitar a {name} del grupo? Lo sabrán todos sus miembros.",
   "Your new backup code was not shown. Make another in My keys.": "Tu nuevo código de respaldo no se mostró. Crea otro en Mis claves.",
   "The key known so far could not be read.": "No se pudo leer la clave conocida hasta ahora.",
-  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Los mensajes OpenPGP antiguos seguirán ilegibles aquí y el código de respaldo anterior dejará de servir."
+  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Los mensajes OpenPGP antiguos seguirán ilegibles aquí y el código de respaldo anterior dejará de servir.",
+  "Megolm encryption is off in Settings. You can only read this chat.": "El cifrado Megolm está desactivado en Ajustes. Este chat solo se puede leer."
 }

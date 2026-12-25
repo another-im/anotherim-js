@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { Message, UnreadableRun } from '../protocol/model.js';
-import { unreadableRun } from '../protocol/model.js';
+import { unreadableRun, unreadableWords } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -12,6 +12,7 @@ import { matrixChats } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
 import { historySync } from '../state/history-sync.js';
 import './sheet.js';
+import { buildProtocols } from '../state/build-protocols.js';
 
 /**
  * A day's run of OMEMO messages this device could not read, as one line in
@@ -180,6 +181,8 @@ export class AimMatrixUtdRow extends LitElement {
     override render() {
         const m = this.message;
         if (!m || m.unreadable !== 'matrix_key') return nothing;
+        // Without Olm no key ever comes: nothing to wait or to ask for.
+        if (this.store && buildProtocols(this.store).lacks('olm')) return html`<span class="pill matrix-key">${icon('lock', 14)}<span class="what">${unreadableWords()}</span></span>`;
         const why = matrixWithheldText(this.store ? matrixChats(this.store).failure(this.acc, this.chat) : null);
         return html`<button
             class="pill matrix-key"
