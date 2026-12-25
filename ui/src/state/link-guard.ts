@@ -16,13 +16,13 @@ import type { Store } from './store.js';
  * the file again, `resend` and `retry_upload` keep the row's encryption.
  */
 
-/** Whether the chat's messages go encrypted now, by libtacky's word alone. `omemo`: under OMEMO and nothing else. */
-export async function linkGoes(store: Store, acc: string, chat: string, omemo = false): Promise<boolean> {
+/** Whether the chat's messages go encrypted now, by libtacky's word alone. */
+export async function linkGoes(store: Store, acc: string, chat: string): Promise<boolean> {
     // A room's private message is never encrypted.
     if (!acc || !chat || (chat.includes('/') && !chat.endsWith('?join'))) return false;
     try {
         if (store.peekFeature<OpenPgp>('openpgp')?.chat(acc, chat).enabled) {
-            return !omemo && wireBool((await store.api.wire.ox.chat_state<{ enabled?: unknown }>({ acc, jid: chat }))?.enabled);
+            return wireBool((await store.api.wire.ox.chat_state<{ enabled?: unknown }>({ acc, jid: chat }))?.enabled);
         }
         const s = await store.api.omemoChatState(acc, chat);
         return wireBool(s?.enabled) && wireStr(s?.reason) !== 'mode_pending';

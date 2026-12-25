@@ -762,6 +762,33 @@ describe('the media viewer: what it will not show', () => {
         }
     });
 
+    it('starts a decoder that failed on the way anew, once, then says so and offers another player where there is one', async () => {
+        for (const app of [true, false]) {
+            const { store, closed } = fakeStore();
+            const openAttachmentOnDevice = vi.fn(async () => undefined);
+            Object.assign(store, { canShareFiles: app, openAttachmentOnDevice, backend: {} });
+            const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+            const root = el.shadowRoot!;
+            const video = root.querySelector<HTMLVideoElement>('video.movie')!;
+            const load = vi.fn();
+            video.load = load;
+            Object.defineProperty(video, 'error', { value: { code: 3, message: 'PIPELINE_ERROR_DECODE' } });
+            video.dispatchEvent(new Event('error'));
+            await el.updateComplete;
+            expect(load).toHaveBeenCalledTimes(1);
+            expect(root.querySelector('.unsupported')).toBeNull();
+            expect(closed).toEqual([]);
+            video.dispatchEvent(new Event('error'));
+            await el.updateComplete;
+            expect(load).toHaveBeenCalledTimes(1);
+            const open = root.querySelector<HTMLButtonElement>('.unsupported .open');
+            expect(!!open).toBe(app);
+            open?.click();
+            expect(openAttachmentOnDevice.mock.calls).toEqual(app ? [['https://x/b.mp4', 'b.mp4', 'video/mp4']] : []);
+            el.remove();
+        }
+    });
+
     it('offers Try again when the bytes could not be fetched', async () => {
         const { store } = fakeStore();
         store.openAttachment.mockRejectedValueOnce(new Error('404'));

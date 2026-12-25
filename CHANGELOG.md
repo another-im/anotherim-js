@@ -6,10 +6,26 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 1.5.0-beta1 — unreleased
 
-### Changed
-
+- the cross on a file of an unsent message takes it off all your devices and
+  deletes it from the server at once, where the server offers that; a file
+  you sent stays
+- a file attached on another device is fetched when you send it, its size on
+  the tile; if it is gone, nothing is sent and you are told
+- pins are kept one by one: two devices no longer undo each other's, in a
+  workspace and inside a chat
+- a chat unpinned in a workspace before this update may be pinned there again
+  once, if another of your devices still had the old list: unpin it again
+- unpin a chat's last pinned message on an updated device: on 0.10 or 0.11 it
+  may come back
+- a room pinned in another app while this one was closed is pinned here at the
+  next start (#311)
+- forward and share: pinned chats come right after Saved messages
+- a video the phone's decoder gives up on is started again, then offered to
+  another player
+- rooms with channels: Ban… in a member's menu, and Manage members…, where a
+  ban is lifted (#314)
 - a message a push told you of does not ring again when you open the app; it
   stays unread
 - Android: a group set to all messages also rings while your messages are

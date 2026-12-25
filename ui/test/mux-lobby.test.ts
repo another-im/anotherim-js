@@ -9,7 +9,11 @@ import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import '../src/views/features.js';
 import '../src/views/mux-lobby.js';
 import type { AimMuxLobby } from '../src/views/mux-lobby.js';
+import { MucRoom } from '../src/state/muc-room.js';
+import { mux } from '../src/state/mux.js';
 import { waitUntil } from './timing.js';
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
 
 /*
  * A MUX room's Members beside its chat (lane LB, the user's ask of
@@ -186,6 +190,48 @@ describe('the members against the mock', () => {
         root.querySelector<HTMLElement>('.occupant[data-nick="ann"]')!.click();
         expect((store.ui.state.menu?.items ?? []).map((i) => i.label)).not.toContain('Profile');
         el.remove();
+    });
+
+    it('ban whom we may, in the chat or away, after a reason, and the lists of standings are a button away (issue #314)', async () => {
+        width(false);
+        const { store } = await world();
+        const el = await mount<AimMuxLobby>('aim-mux-lobby', { store, acc: ACC, jid: lobbyJid(store), inline: true });
+        const root = el.shadowRoot!;
+        await waitUntil(() => root.querySelectorAll('.occupant').length === 6 && !!root.querySelector('.occupant[data-nick="ann"] .you'));
+        const ban = (nick: string) => {
+            store.ui.closeMenu();
+            root.querySelector<HTMLElement>(`.occupant[data-nick="${nick}"]`)!.click();
+            return store.ui.state.menu?.items.find((i) => i.label === 'Ban…');
+        };
+        const set = vi.spyOn(MucRoom.prototype, 'setAffiliation').mockImplementation(() => undefined);
+        const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue(null);
+        // We own the room: the admin, a member who is away; not ourselves.
+        expect(ban('pavel')).toMatchObject({ danger: true });
+        expect(ban('ann')).toBeUndefined();
+        const bob = ban('bob')!;
+        bob.run();
+        await flush();
+        expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'Ban bob', confirm: 'Ban', danger: true });
+        expect(set).not.toHaveBeenCalled();
+        prompt.mockResolvedValue(' spam ');
+        bob.run();
+        await flush();
+        expect(set.mock.calls).toEqual([[expect.stringMatching(/^bob@/), 'outcast', 'spam']]);
+        root.querySelector<HTMLButtonElement>('aim-sheet > .action.manage')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-members', props: { acc: ACC, jid: el.jid } });
+        // An admin bans members too; a member without the permission: nobody, and no lists.
+        const may = vi.spyOn(mux(store), 'permissions').mockReturnValue({ allow: ['ban'] });
+        const info = mux(store).room(ACC, el.room)!;
+        const room = vi.spyOn(mux(store), 'room').mockReturnValue({ ...info, affiliation: 'admin' });
+        expect(ban('bob')).toBeDefined();
+        may.mockReturnValue({ allow: ['send'] });
+        room.mockReturnValue({ ...info, affiliation: 'member' });
+        expect(ban('bob')).toBeUndefined();
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(root.querySelector('.action.manage')).toBeNull();
+        el.remove();
+        vi.restoreAllMocks();
     });
 
     it('go from their own close, the column put away', async () => {

@@ -78,6 +78,12 @@ async function page(transport = new MockTransport({ autoScript: false }), chat =
 async function waitUntil(fn: () => boolean | Promise<boolean>): Promise<void> {
     await vi.waitFor(async () => expect(await fn()).toBe(true), { timeout: 8000, interval: 20 });
 }
+/** What the page kept, as it stands once the file was handed over at `at` (undefined: by 0.11 or older, which did not note it). */
+async function handed(p: { store: Store }, at?: string): Promise<void> {
+    const all = JSON.parse(await p.store.api.settingGet(FILE_WORDS)) as Array<{ at?: string }>;
+    p.store.settings.set(FILE_WORDS, JSON.stringify(all.map((k) => ({ ...k, at }))));
+    await settle(50);
+}
 const settle = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 const never = () => {
     gate = new Promise(() => {});
@@ -206,12 +212,13 @@ describe('a page that ends after libtacky has the file', () => {
         expect(await q.files()).toHaveLength(1);
     });
 
-    it('ended before it could clear them: the row is found, and the draft goes', async () => {
+    it.each([['up.example/message.txt'], [undefined]])('ended before it could clear them: the row is found, and the draft goes (%s)', async (at) => {
         never();
         const p = await page();
         p.d.setText(ANN, PAVEL, LONG);
         p.d.send(ANN, PAVEL, [], {}, 'file');
         await settle();
+        await handed(p, at);
         const kept = await p.kept();
         expect(kept).not.toBe('');
         // The row there, and what the page kept as if it had ended in that moment.
@@ -556,6 +563,7 @@ describe('rows that cannot be read at the start', () => {
         p.d.setText(ANN, PAVEL, LONG);
         p.d.send(ANN, PAVEL, [], {}, 'file');
         await settle();
+        if (there) await handed(p, 'up.example/message.txt');
         if (there) await p.store.api.messageSendFile(ANN, PAVEL, { url: 'https://up.example/message.txt', name: 'message.txt', size: new TextEncoder().encode(LONG).length, mime: 'text/plain' }, true);
         readAgainForTest(200);
         // The start's own read of the chat is answered; the one for the words is not, twice.

@@ -3721,7 +3721,7 @@ SCREENS = [
     *[(f'tray from another device{suffix}', w, 720, [
         OPEN_PAVEL,
         TRAY_CLOUD,
-        ('four tiles: one that is up, one on the other device, one gone, one to attach again', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.map((x) => x.querySelector('.where')?.textContent ?? '').join('|') === '|Not here yet|Not on the server|Attach it again' && !!t[0].querySelector('button.view img') && t.every((x) => !!x.querySelector('button.x')); }})()"),
+        ('four tiles: one that is up with its size, one on the other device, one gone, one to attach again', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.map((x) => x.querySelector('.where')?.textContent ?? '').join('|') === '8 B|Not here yet|Not on the server|Attach it again' && !!t[0].querySelector('button.view img') && t.every((x) => !!x.querySelector('button.x')); }})()"),
         ('the words on a tile stay in it, clear of its cross', f"[...{COMPOSER}.querySelectorAll('.tray .tile')].every((t) => {{ const w = t.querySelector('.where'); if (!w) return true; const a = w.getBoundingClientRect(); const b = t.getBoundingClientRect(); const x = t.querySelector('.x').getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.bottom <= b.bottom + 0.5 && a.top >= x.bottom - 4 && w.scrollWidth <= w.clientWidth + 1; }})"),
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.value = 'the trip'; a.dispatchEvent(new Event('input')); }})()",
         f"{COMPOSER}.querySelector('.send').click()",

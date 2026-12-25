@@ -41,14 +41,33 @@ set. A signed release without `ANOTHER_IM_GOOGLE_SERVICES` is refused: over
 an app that pushes through Google it would end those pushes;
 `ANOTHER_IM_NO_GOOGLE_PUSH=1` builds one without on purpose.
 
-The apk's version code is minor * 1000 + patch from 0.11 on (0.11.0 is
-11000, 0.11.3 is 11003): Tauri's own rule for a `tauri.conf.json` that
-names none, so a release has nothing to count. No patch of an older line
-can install over a newer line's app (one application id for both). A
-pre-release sets `bundle.android.versionCode` itself, below its release's:
-10900 + N for 0.11-betaN, 10950 + N for 0.11-rcN; the release takes the line
-out again. Until 0.10 it was counted by hand (0.10.3 is 9100, 0.10.5 9120); a
-patch of that line sets its own, from 9121 on.
+The apk's version code (`bundle.android.versionCode` in `tauri.conf.json`)
+is counted from the version: `node tools/android-version-code.mjs
+1.5.0-beta1` prints it, `make check` and the apk's build fail on another.
+Android installs no apk whose code is below the installed one's. From 1.0 on
+it is major, minor (2 digits), patch (3) and build (3): alphaN 100 + N,
+betaN 300 + N, rcN 600 + N, the release 900.
+
+| version | code |
+|---|---|
+| 1.5.0-beta1 | 105000301 |
+| 1.5.0-rc1 | 105000601 |
+| 1.5.0 | 105000900 |
+| 1.5.1-beta1 | 105001301 |
+| 2.0.0 | 200000900 |
+
+Name it for a release too: Tauri's own for a config without one (1005000 for
+1.5.0) is below the betas'. 0.11 had minor * 1000 + patch (0.11.0-betaN
+10900 + N, rcN 10950 + N). 0.10's is counted by hand (0.10.6 is 9130, 0.10.7
+9140) and stays below 10900. No build of an older line installs over a newer
+line's app.
+
+The other packages go by the version itself, and take 1.5.0-beta1 as newer
+than 0.11.0-rc2 and older than 1.5.0: the Windows installer compares as
+semver, Flatpak's branches move forward by `flatpak/build.sh`, and AppStream
+needs the pre-release behind a tilde (`1.5.0~beta1` in the metainfo). Stop at
+beta9 and rc9: to semver beta10 is older than beta2, and the Windows
+installer then speaks of a newer version being installed.
 
 Everyday targets:
 
@@ -57,7 +76,7 @@ Everyday targets:
 | `make`, `make web` | the browser client in `dist/web` |
 | `make backend` | `libtacky.a`, the media backend and the wasm backend, under `build/backend` |
 | `make test` | `test-ui`, `test-shell`, `test-worker`, and `test-embed` when `libtacky.a` is built |
-| `make check` | `tsc`, `make i18n-check`, `make log-words-check` and `make check-names`; offline, no audit |
+| `make check` | `tsc`, `make i18n-check`, `make log-words-check`, `make check-names` and `make check-version-code`; offline, no audit |
 | `make release-check` | before every release: `make check-pins` (`libtacky/` is the pinned commit) and `make audit` (online) |
 | `make audit` | `src-tauri/Cargo.lock` against the RustSec advisory database, fetched into `build/advisory-db` (`AUDIT_OFFLINE=1`: the cached copy). A vulnerability fails; unmaintained, unsound and yanked warn. `audit.toml` is the allow-list; each entry needs a reason and a date |
 | `make coverage` | `coverage-ui` and `coverage-shell`, reports in `build/coverage/` |
