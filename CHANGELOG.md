@@ -8,40 +8,75 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 1.5.0-beta1 — unreleased
 
+Built on libtacky 1.5-rc3. A beta, for testing; 0.10.6 is the release. The
+version follows libtacky's from here on: after 0.11-rc2 comes 1.5. It lists
+what changed since 0.11-rc2.
+
+### Upgrading
+
+- update every device of an account
+- 0.10 and the 0.11 release candidates are updated in place, their messages
+  and settings are kept
+- a chat unpinned in a workspace before this update may be pinned there again
+  once, if another of your devices still had the old list: unpin it again
+- unpin a chat's last pinned message on an updated device: on 0.10 or 0.11 it
+  may come back
+- Linux: `flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`,
+  or the AppImage
+- building it: Android's version code is counted from the version, 105000301
+  here; `make check` holds the two together (docs/building.md)
+
+### New
+
+- pins are kept one by one: two devices no longer undo each other's, in a
+  workspace and inside a chat
+- rooms with channels: Ban… in a member's menu, and Manage members…, where a
+  ban is lifted (#314)
 - the cross on a file of an unsent message takes it off all your devices and
   deletes it from the server at once, where the server offers that; a file
   you sent stays
 - a file attached on another device is fetched when you send it, its size on
   the tile; if it is gone, nothing is sent and you are told
-- pins are kept one by one: two devices no longer undo each other's, in a
-  workspace and inside a chat
-- a chat unpinned in a workspace before this update may be pinned there again
-  once, if another of your devices still had the old list: unpin it again
-- unpin a chat's last pinned message on an updated device: on 0.10 or 0.11 it
-  may come back
+- forward and share: pinned chats come right after Saved messages
 - a room pinned in another app while this one was closed is pinned here at the
   next start (#311)
-- forward and share: pinned chats come right after Saved messages
-- a video the phone's decoder gives up on is started again, then offered to
-  another player
-- About names the holder of the rights, Another Foundation MTÜ
 - the web app on a server of your own offers that server for signing in and
   signing up, and needs no host-meta there: `site.json` beside the page
   (docs/building.md)
-- rooms with channels: Ban… in a member's menu, and Manage members…, where a
-  ban is lifted (#314)
+
+### Fixes
+
+Notifications:
+
 - a message a push told you of does not ring again when you open the app; it
   stays unread
 - Android: a group set to all messages also rings while your messages are
   locked with the phone
-- a call that rang as the connection changed rings on
-- Android, locked, with a server whose pushes name no chat: no more "New
-  message" for a push that brought none
 - an encrypted group set to mentions only also rings for a mention that its
   silent notice came before
-- files refused because they could not be encrypted keep their caption and
-  reply for Retry
+- Android, locked, with a server whose pushes name no chat: no more "New
+  message" for a push that brought none
+
+Chats and calls:
+
+- a deletion that the room or the server refuses is undone, and the message
+  says so
+- a video the phone's decoder gives up on is started again, then offered to
+  another player
+- a refused file keeps its caption and reply for Retry
+- a call that rang as the connection changed rings on
+- changing the password asks for the current one where the server wants it
+
+Delta Chat:
+
+- a stranger's words stay hidden until you accept the request; what they
+  wrote before comes then
+
+Other:
+
 - Start over also forgets what the notices kept of your chats
+- About names the holder of the rights, Another Foundation MTÜ, and libtacky's
+  licence, GPL-3.0-only from this version on
 
 ## 0.11-rc2 — 2026-12-25
 
