@@ -6,7 +6,7 @@ import { t, tn } from '../i18n/index.js';
 import { chatAcc, roomOf, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { AddressResolver, gateways, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
-import { inRoom, isActive } from '../state/chat-actions.js';
+import { byPin, inRoom, isActive } from '../state/chat-actions.js';
 import { bookmarks, openRoom, roomRow } from '../state/bookmarks.js';
 import { isPm } from '../state/muc-pm.js';
 import { isSelfChat, selfEntry, selfMark, selfTitle } from '../state/self-chat.js';
@@ -90,8 +90,8 @@ const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward'
  * "Share to…" (`ChatPicker.qml`). A search field, the account selector in
  * the header (account-select.ts, with more than one account), and the rows of the account picked under two strips: "Chats" -- the chat
  * with oneself first (our name, picture and address, as a contact's row),
- * then the conversations in the list's order, and the bookmarked
- * rooms -- and "Contacts", the address book: the roster rows the chat list
+ * then the pinned chats in the order of their pins, then the other
+ * conversations and the bookmarked rooms, the latest first -- and "Contacts", the address book: the roster rows the chat list
  * holds without a conversation (`source === 'roster'`, not `isActive`) and
  * the roster items with no row at all, by name, each with their presence
  * dot (CHATLIST.md §2, §6). Each row has a round check at its right;
@@ -465,7 +465,9 @@ export class AimChatPicker extends LitElement {
         const textOnly = forward || this.mode === 'share';
         // An encrypted Matrix chat refuses forwards, while Matrix end-to-end encryption is switched on at all.
         const matrixOn = matrixE2eEnabled(this.store.settings);
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c) || buildProtocols(this.store).gone(acc, c.jid))) && !(forward && matrixOn && c.matrix?.encrypted === true) && (isActive(c) || c.groupchat));
+        // Pinned first, as in the chat list; the rest keep the backend's order, by activity.
+        const pinned = (c: ChatEntry) => (c.pinned ?? 0) > 0;
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c) || buildProtocols(this.store).gone(acc, c.jid))) && !(forward && matrixOn && c.matrix?.encrypted === true) && (isActive(c) || c.groupchat || pinned(c))).sort(byPin);
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {
@@ -514,7 +516,7 @@ export class AimChatPicker extends LitElement {
         // is where the contacts are), plus any roster item the list has no
         // row for. A forward to one starts the chat as a new chat would.
         const listed = chats
-            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isMtproto(c) && !isSecret(c) && !isActive(c) && c.jid !== acc)
+            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isMtproto(c) && !isSecret(c) && !isActive(c) && !pinned(c) && c.jid !== acc)
             .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: this.#seen(c) as DotSource | null }));
         const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))

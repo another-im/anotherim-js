@@ -137,6 +137,24 @@ describe('the forward picker', () => {
         el.remove();
     });
 
+    it('puts the pinned chats after Saved messages, in the order of their pins, then the rest as they were', async () => {
+        for (const mode of ['forward', 'share'] as const) {
+            const { store, el, root, jids } = await mounted(mode);
+            const before = jids();
+            const section = sections(root);
+            const chats = before.filter((j) => j !== ACC && j !== REED);
+            const [last, room] = [chats.at(-1)!, chats.find((j) => j!.includes('conference'))!];
+            expect(last).not.toBe(room);
+            // The later pin on the room: the place decides, neither the time nor the kind.
+            for (const c of annChats(store)) c.pinned = c.jid === last ? 1 : c.jid === room ? 2 : 0;
+            el.requestUpdate();
+            await el.updateComplete;
+            expect(jids()).toEqual([ACC, last, room, ...chats.filter((j) => j !== last && j !== room), REED]);
+            expect(sections(root)).toEqual(section);
+            el.remove();
+        }
+    });
+
     it("has the compact account selector in the header on the opener, and switching lists that account's rows from the store, disabled", async () => {
         const { el, root, store, chatList, jids, rows } = await mounted('forward');
         const rosterGet = vi.mocked(store.api.rosterGet);
