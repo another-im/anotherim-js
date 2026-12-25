@@ -26,7 +26,7 @@ import { certificates, type UntrustedCertificate } from '../state/certificates.j
 import { leadText, reasonText } from './certificate-prompt.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
-import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
+import { DIRECT, routeFields, routeKind, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
 import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
 
 /**
@@ -545,8 +545,10 @@ export class AimSignInCard extends LitElement {
     @state() private websocketUrl = '';
     /** The provider screen's host, port, TLS mode and WebSocket URL are shown. */
     @state() private advanced = false;
-    /** The route the provider screen chose (state/route.ts); direct until changed. */
+    /** The route the provider screen chose (state/route.ts); until then the one the accounts here go by. */
     @state() private route: Route = DIRECT;
+    /** The route is the person's choice, or their accounts' as read: not before does the card connect by itself. */
+    #routeKnown = false;
     /** The sign-in protocol (state/sign-in-protocol.ts): SASL2 until turned off under Advanced settings. */
     @state() private sasl2 = true;
     /** "Another broker…" once touched; until then it follows the stored setting. */
@@ -609,6 +611,15 @@ export class AimSignInCard extends LitElement {
         return routesByBrowser() ? DIRECT : this.route;
     }
 
+    /** Start on the route the accounts here go by (AccountsState.usualRoute), once they are read. */
+    #takeRoute() {
+        if (this.#routeKnown) return;
+        const usual = !this.store || routesByBrowser() ? DIRECT : accountsState(this.store).usualRoute();
+        if (!usual) return;
+        this.route = usual;
+        this.#routeKnown = true;
+    }
+
     /** The account a sign-in is being watched for, for the host. */
     get pendingAccount(): string {
         return this.pending;
@@ -633,6 +644,7 @@ export class AimSignInCard extends LitElement {
             if (this.otherServer) this.serverText = host;
             else this.server = host;
         }
+        this.#takeRoute();
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
         // An answer to the certificate prompt moves a sign-in that waits on it.
         if (this.store && !this.#offCerts) this.#offCerts = certificates(this.store).subscribe(() => this.#watch());
@@ -880,11 +892,17 @@ export class AimSignInCard extends LitElement {
         const p = this.chosenServer || DEFAULT_SERVER;
         return html`<div class="provider-row">
             ${this.#mark(p)}
-            <span class="pname"><b class="provider-name">${p}</b><small>${t('Provider')}</small></span>
+            <span class="pname"><b class="provider-name">${p}</b><small class="pvia">${this.#via() || t('Provider')}</small></span>
             <button type="button" class="disclosure change-provider" ?disabled=${!!this.pending} @click=${() => this.#openProvider()}>
                 ${t('Change')}
             </button>
         </div>`;
+    }
+
+    /** The route the card connects by, where it is not directly. */
+    #via(): string {
+        const kind = routeKind(this.chosenRoute);
+        return kind === 'tor' ? t('Through Tor') : kind === 'i2p' ? t('Through I2P') : kind === 'proxy' ? t('Through a SOCKS5 proxy') : '';
     }
 
     /** Our logo for another.im, the first letter for any other. */
@@ -1012,6 +1030,8 @@ export class AimSignInCard extends LitElement {
             @submit=${(e: Event) => {
                 e.preventDefault();
                 if (!ok) return;
+                // Seen and let stand: the person's choice, whatever could be read of the others'.
+                this.#routeKnown = true;
                 this.open(this.#returnTo === 'provider' ? 'menu' : this.#returnTo);
             }}
         >
@@ -1069,7 +1089,10 @@ export class AimSignInCard extends LitElement {
                       .proxy=${this.route.proxy}
                       .tor=${this.route.tor}
                       .i2p=${this.route.i2p}
-                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => {
+                          this.route = e.detail;
+                          this.#routeKnown = true;
+                      }}
                   ></aim-route-chooser>`}
             <div class="grow"></div>
             <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${go}</button>
@@ -1652,7 +1675,7 @@ export class AimSignInCard extends LitElement {
 
     override updated() {
         const reg = this.stage === 'register' ? this.#registration : null;
-        if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
+        if (reg && this.#routeKnown && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
         this.#focusPassword();
     }
 
