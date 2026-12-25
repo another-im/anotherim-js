@@ -20,6 +20,7 @@ import {
     type SsoAccount,
     type SsoHost,
 } from '../src/state/sso.js';
+import { NO_ADDRESS } from '../src/state/route.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const BROKER = 'https://sso.example.ee';
@@ -187,8 +188,9 @@ function fakeHost() {
         cancel() {
             log.push('cancel');
         },
-        async post(url, body) {
+        async post(url, body, route) {
             posts.push({ url, body });
+            log.push(`post by ${JSON.stringify(route)}`);
             return answer;
         },
     };
@@ -228,6 +230,31 @@ const ACCOUNT = {
 };
 
 describe('SsoLogin', () => {
+    it('sends the code by the way the sign-in was started with, whatever is chosen meanwhile', async () => {
+        const { store } = await newStore();
+        const f = fakeHost();
+        const sso = new SsoLogin(store, f.host);
+        const tor = { proxy: '', tor: true, i2p: false };
+        void sso.start(tor);
+        await opened(f);
+        void sso.start(); // busy: no new sign-in, and no new way for this one
+        await sso.handleCallback(`http://127.0.0.1:43123/callback?code=c0de&state=${f.host.lastPending!.state}`);
+        expect(f.log.filter((l) => l.startsWith('post'))).toEqual([`post by ${JSON.stringify(tor)}`]);
+        expect(sso.route).toEqual(tor);
+    });
+
+    it('sends nothing from a browser tab for a way it cannot go', async () => {
+        const went: unknown[] = [];
+        const was = globalThis.fetch;
+        globalThis.fetch = (async (u: unknown) => (went.push(u), new Response('{}'))) as typeof fetch;
+        try {
+            await expect(redirectHost({} as never).post('https://sso.example.ee/v1/token', '{}', { proxy: 'socks5://h:1', tor: false, i2p: false })).rejects.toThrow('This browser connects directly.');
+        } finally {
+            globalThis.fetch = was;
+        }
+        expect(went).toEqual([]);
+    });
+
     it('goes to the broker, trades the code and hands the account on', async () => {
         const { store } = await newStore();
         const f = fakeHost();
@@ -536,6 +563,11 @@ describe('the Tauri shell\'s loopback host', () => {
                 timeout_ms: 30_000,
             },
         ]);
+        // By the way chosen: Tor and I2P where they listen when no address was given, a half-made choice as it is, for libtacky to refuse.
+        asked.length = 0;
+        for (const r of [{ proxy: 'socks5://u:p@h:1', tor: false, i2p: false }, { proxy: '', tor: true, i2p: false }, { proxy: 'socks5://h:9150', tor: true, i2p: false }, { proxy: '', tor: false, i2p: true }, { proxy: NO_ADDRESS, tor: false, i2p: false }])
+            await host.post(`${BROKER}/v1/token`, '{"code":"c"}', r);
+        expect(asked.map((a) => (a as { proxy: string }).proxy)).toEqual(['socks5://u:p@h:1', 'socks5://127.0.0.1:9050', 'socks5://h:9150', 'socks5://127.0.0.1:4447', NO_ADDRESS]);
         // No shell command carries the token exchange any more.
         expect(invoked.map(([cmd]) => cmd)).not.toContain('sso_token');
     });

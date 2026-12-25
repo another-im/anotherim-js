@@ -71,6 +71,14 @@ export function routeAddress(r: Route): string {
 }
 
 /**
+ * The route as one SOCKS5 URL, for a request of no account (`http request`'s
+ * `proxy`), which knows neither Tor nor I2P by name; "" when direct.
+ */
+export function routeProxy(r: Route): string {
+    return routeKind(r) === 'direct' ? '' : r.proxy || `socks5://${routeAddress(r)}`;
+}
+
+/**
  * The fields `account add` and `register connect` take for a route, only
  * those that differ from direct: an account made without them dials
  * directly, and a backend that does not know a field never sees it.

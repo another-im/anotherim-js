@@ -106,3 +106,39 @@ environment.systemPackages = [ inputs.anotherim.packages.x86_64-linux.default ];
 
 `overlays.default` adds it as `pkgs.anotherim`, built with the system's own
 nixpkgs. `nix flake update anotherim` moves to the newest commit.
+
+## Building against a prebuilt libtacky
+
+The app pins libtacky by version: [`LIBTACKY_VERSION`](../LIBTACKY_VERSION)
+names the release (and its C ABI and wire API), and `make check-pins` holds
+the `libtacky/` submodule to it. A libtacky built apart -- its release
+package `libtacky-<version>-<platform>.tar.zst` from the forge, unpacked, or
+an installed prefix (libtacky's `make install PREFIX=/usr`) -- is used
+instead of the submodule with `LIBTACKY_PREBUILT`:
+
+```sh
+make app LIBTACKY_PREBUILT=$HOME/libtacky-<version>-linux-x86_64   # an unpacked package
+make HOST=1 build LIBTACKY_PREBUILT=pkg-config                       # the installed one (libtacky.pc)
+LIBTACKY_PREBUILT=pkg-config cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features desktop
+make web LIBTACKY_PREBUILT=<dir>                                     # the browser client, on its share/libtacky/wasm
+```
+
+Nothing of libtacky is fetched or built then: no submodule, no `make
+libtacky`, `make webrtc` or wasm backend. A package whose version, abi or
+wire is not `LIBTACKY_VERSION`'s is refused; the About page names the
+package's version and commit. A shell built against an installed libtacky
+finds the media library where that package put it
+(`<libdir>/libtacky/libtackymedia_webrtc.so`), so a distribution package
+does not copy it. Which targets take it: `app`, `app-release`, `bundle`,
+`test-embed`, `web`, `web-tar`, `worker-host`, `test-worker`, `appimage`
+(whose glibc floor is then the package's). The release bundles --
+`bundle-appimage` (Rocky 9's glibc 2.34 floor), `bundle-flatpak` (built
+offline inside the GNOME SDK), `bundle-android` and `bundle-windows` --
+keep building libtacky from the submodule. A distribution packages the two
+apart: libtacky on its own (`make release-build`, then `make install
+PREFIX=/usr DESTDIR=...`, offline over its `make vendor` tarball), and this
+app against it.
+
+On NixOS (x86_64) the repository is a flake: `nix run
+git+https://dev.another.im/another-im/anotherim-js` builds libtacky from the
+submodule and the app, offline ("Nix", above).

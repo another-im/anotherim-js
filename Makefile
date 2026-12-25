@@ -231,7 +231,7 @@ LINK_ROOT ?= $(if $(filter libtacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
 # worker links its share/libtacky/wasm, and the About page names the
 # package's version and commit. One whose version, abi or wire is not
 # LIBTACKY_VERSION's is refused (tools/libtacky-prebuilt.sh, which lays out
-# PREBUILT_DIR/root for build.rs). README.md, "Building against a prebuilt
+# PREBUILT_DIR/root for build.rs). docs/packaging.md, "Building against a prebuilt
 # libtacky".
 include LIBTACKY_VERSION
 LIBTACKY_PREBUILT ?=

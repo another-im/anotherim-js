@@ -161,5 +161,5 @@ check-pins` fails until the two agree). `make log-words` then reads the
 new log calls for the anonymous report; so it does after a log line of
 the page or the shell is reworded (`make check` fails while the list
 keeps a word no log call has any more). `LIBTACKY_PREBUILT` builds against
-a libtacky built apart instead (README.md, "Building against a prebuilt
+a libtacky built apart instead (docs/packaging.md, "Building against a prebuilt
 libtacky"; [packaging.md](packaging.md)).

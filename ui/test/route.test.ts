@@ -87,7 +87,8 @@ describe('a broker’s account', () => {
         const store = new Store(backend);
         await store.begin();
         const signIn = vi.spyOn(store, 'signIn').mockImplementation(() => undefined);
-        ssoLogin(store).route = { proxy: '', tor: true, i2p: false };
+        ssoLogin(store);
+        vi.spyOn(SsoLogin.prototype, 'route', 'get').mockReturnValue({ proxy: '', tor: true, i2p: false });
         back!({ jid: 'owl@another.im', secret: 's', type: 'password', profile: {} });
         expect(signIn.mock.calls[0]!.slice(0, 2)).toEqual(['owl@another.im', 's']);
         expect(signIn.mock.calls[0]![3]).toEqual({ tor: true });

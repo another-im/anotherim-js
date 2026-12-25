@@ -1514,9 +1514,8 @@ export class AimSignInCard extends LitElement {
         }
         if (this.#routeRefused()) return;
         this.error = '';
-        // Only the account's own connection: the broker's page is the browser's.
-        sso.route = this.chosenRoute;
-        void sso.start();
+        // The code's way to the broker and the account's; the broker's page is the browser's.
+        void sso.start(this.chosenRoute);
         this.#emit('sso-started', { broker: url });
     }
 

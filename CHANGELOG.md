@@ -51,6 +51,9 @@ new words: the end-to-end tests find controls by their English labels.
   does; a restored one keeps its way
 - a SOCKS5 proxy without its address, or an address that is none, is not
   taken: the field says what is missing.
+- a sign-in through an organisation goes to its sign-in server through the Tor,
+  I2P or proxy chosen for it, or not at all. The sign-in page itself opens in
+  the browser, which goes its own way
 - Android, and other apps locked with the device: a missed call is told by the
   caller's name while your messages are locked, one notice a caller with the
   count and the last time
