@@ -344,8 +344,7 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     eprintln!("apphost_seal: after the window's resize {g:?}");
     assert_eq!((g.0, g.1, g.2, g.3), (10, 20, 200, 150));
     main.set_size(tauri::LogicalSize::new(1100.0, 720.0)).unwrap();
-    // It takes the keyboard's focus when given it.
-    crate::apphost::find_webview(&cx.app, &label).unwrap().set_focus().unwrap();
+    // It does not take the keyboard by coming up (what is typed goes to the page), and has it when given it.
     let focused = || {
         let (tx, rx) = channel();
         crate::apphost::find_webview(&cx.app, &label).unwrap().with_webview(move |wv| {
@@ -355,6 +354,8 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
         }).unwrap();
         rx.recv_timeout(WAIT).unwrap()
     };
+    assert!(!focused(), "an app took the keyboard as it opened");
+    crate::apphost::find_webview(&cx.app, &label).unwrap().set_focus().unwrap();
     until("the attached app focused", focused);
     ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": false }));
     until("the attached app hidden", || !geometry(cx, &label).4);
@@ -382,6 +383,26 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     until("the page has the keyboard", page_focused);
     ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": true }));
     until("the app has the keyboard back", focused);
+    // Not when the person typed in the page meanwhile: the rest of the words are the page's.
+    ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": false }));
+    until("the page has the keyboard again", page_focused);
+    let (tx, rx) = channel();
+    main.with_webview(move |wv| {
+        use gtk::prelude::*;
+        let view = wv.inner();
+        let ev = gdk_event(gtk::gdk::EventType::KeyPress, &view.window().unwrap(), |raw| unsafe {
+            let k = raw as *mut gtk::gdk::ffi::GdkEventKey;
+            (*k).keyval = 0x61;
+            (*k).hardware_keycode = 38;
+        });
+        view.emit_by_name::<bool>("key-press-event", &[&ev]);
+        let _ = tx.send(());
+    })
+    .unwrap();
+    rx.recv_timeout(WAIT).unwrap();
+    ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": true }));
+    until("the app shown over the typing", || geometry(cx, &label).4);
+    assert!(page_focused() && !focused(), "the app took the keyboard from someone typing");
 
     // Detached: in its own window, shown, the page as it was (nothing loaded
     // again: a mark in it is still there, its channel still its own).
@@ -418,6 +439,14 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     until("the page window", || cx.app.get_webview_window(&l2).is_some());
     let page2 = cx.app.get_webview_window(&l2).unwrap();
     until("its page", || page_value(&page2, "document.readyState") == json!("complete"));
+    // An app that runs from the main window, asked for in this one: brought up there, and this one told.
+    hand(main, a, port, "read", "A");
+    let theirs = open_at(main, a, Some(json!({ "x": 0, "y": 0, "width": 200, "height": 200 })));
+    until_type(messages, "storage", &mut seen);
+    let told = err(&page2, "apphost_open", json!({ "instance": a, "kind": "xdc", "title": "Probe", "attach": { "x": 0, "y": 0, "width": 9, "height": 9 } }));
+    assert_eq!(told, "open from another window");
+    assert_eq!(crate::apphost::HOSTS.entry(&theirs).unwrap().opener, "main");
+    close(cx, main, &theirs, closed);
     let mut over = || {
         hand(&page2, a, port, "read", "A");
         let child = ok(&page2, "apphost_open", json!({ "instance": a, "kind": "xdc", "title": "Probe", "attach": { "x": 0, "y": 0, "width": 200, "height": 200 } }))
