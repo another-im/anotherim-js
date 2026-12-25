@@ -234,19 +234,32 @@ object LiveNotices {
    * app's backend is told what the pushes told of (NoticeTold), and the
    * notices that show no words get them. libtacky tells a message once: one
    * the call tier or a push told of comes in no `<Notify>` after the unlock.
+   * `acc`: whose session came up, "" for the unlock alone (RoomsHeld).
    */
-  fun opened(context: Context) {
+  fun opened(context: Context, acc: String = "") {
     if (!appsOwn()) return
     val app = context.applicationContext ?: context
     worker().execute {
       try {
         val status = answer("storage", "status", JSONObject()) as? String ?: return@execute
         if (PushConnect.gated(status)) return@execute
+        RoomsHeld.opened(app, acc)
+        // Whatever a run that was killed left untold is told of or read here.
+        PushConnect.walksForgotten(app)
         NoticeTold.tell(app)
         reword(app)
       } catch (e: RuntimeException) {
         PushLog.warn(tag = TAG, text = "the notices of before were not settled: ${e.message}")
       }
+    }
+  }
+
+  /** The messages closed (`storage <Locked>` reason `main`): the rooms are left where the session was up to say so (RoomsHeld). */
+  fun closed(context: Context) {
+    if (!appsOwn()) return
+    val app = context.applicationContext ?: context
+    worker().execute {
+      RoomsHeld.closed(app) { acc -> answer("conn", "state", JSONObject().put("acc", acc)) == "connected" }
     }
   }
 

@@ -15,6 +15,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Android: a group set to all messages also rings while your messages are
   locked with the phone
 - a call that rang as the connection changed rings on
+- Android, locked, with a server whose pushes name no chat: no more "New
+  message" for a push that brought none
 
 ## 0.11-rc2 — 2026-12-25
 

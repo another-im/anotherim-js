@@ -115,12 +115,42 @@ class HeadlessSession(
     ReadStart.gone()
     // Its calls go with it: a ringing one would ring on with nothing to end it.
     calls.onMain { calls.coordinator.backendGone() }
-    val taken = PushConnect.take(ctx, decidedAt)
+    val senderless = if (run.callOnly) sealedRun(decidedAt) else emptyList()
+    val taken = PushConnect.takeWhere(ctx) { it.at < decidedAt && it !in senderless }
     for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
     // Shown for a run that was late, and read by it since.
     for (p in taken) if (p.sealed && p.shown && !run.mentionLeft(p, decidedAt)) MentionNotices.withdraw(ctx, p.key)
     PushConnectWorker.fallback(ctx, run.fallback(taken, decidedAt))
+    if (walking) PushConnect.walksDone(ctx, cut)
     return true
+  }
+
+  /** The accounts whose earlier locked run was killed at its work, and whether this one has begun (PushConnect.walksBegin). */
+  private var cut: Set<String> = emptySet()
+  private var walking = false
+
+  /**
+   * The pushes that named no chat, as a locked run leaves them
+   * (PushConnect.Run.sealedRun): those told of or found to be for nothing go,
+   * with the quiet notice an earlier run or a late one put up for them; one
+   * the next run is to read for stays kept and is answered; the rest are the
+   * fallback's.
+   */
+  private fun sealedRun(now: Long): List<PushConnect.Pending> {
+    val again = ArrayList<PushConnect.Pending>()
+    for (p in PushConnect.pending(ctx).filter { it.senderless && it.at < now }) {
+      val v = run.sealedRun(p, SealedNotices.posted(p.acc), RoomsHeld.doubt(ctx, p.acc, now), PushNotices.noticeJid(p.acc) in cut)
+      PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: a push that named no chat: ${v.name.lowercase()} (${PushLog.chat(p.acc, "")})")
+      if (v == PushConnect.Sealed.SHOW) continue
+      if (v == PushConnect.Sealed.AGAIN) {
+        again.add(p)
+        continue
+      }
+      PushConnect.takeWhere(ctx) { it == p }
+      ShellNotifications.withdraw(ctx, p.key)
+    }
+    if (again.isNotEmpty()) PushConnectWorker.enqueue(ctx)
+    return again
   }
 
   private fun send(frame: String) {
@@ -172,7 +202,10 @@ class HeadlessSession(
       ACCOUNTS -> {
         val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
         run.expect(list)
-        if (!run.callOnly) {
+        if (run.callOnly) {
+          cut = PushConnect.walksBegin(ctx, list)
+          walking = true
+        } else {
           for ((chat, ids) in NoticeTold.owed(ctx)) {
             if (chat.first !in list) continue
             val token = "$TOLD${toldTokens.size}"
@@ -423,8 +456,9 @@ class HeadlessSession(
 
   private fun showSummaries() {
     val now = now()
-    if (PushConnect.pending(ctx).none { it.at < now }) return
-    PushConnectWorker.fallback(ctx, PushConnect.take(ctx, now))
+    // One that names no chat waits for what the walk of the archive says ([sealedRun]).
+    if (PushConnect.pending(ctx).none { it.at < now && !it.senderless }) return
+    PushConnectWorker.fallback(ctx, PushConnect.takeWhere(ctx) { it.at < now && !it.senderless })
   }
 
   private fun accounts() {
@@ -463,7 +497,7 @@ class HeadlessSession(
           "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t) else run.room(acc, args.optString("jid"), false, t)
           // The account's archive (jid ""), or one chat's share of it:
           // that chat's unread count is its own from here (PushConnect.Run.readEvidence).
-          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t) else {
+          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t, args.optString("reason")) else {
             run.room(acc, args.optString("jid"), true, t, read = args.optString("reason").isEmpty())
             run.fetched(acc, args.optString("jid"), args.optInt("count"))
             look(acc, args.optString("jid"), args.optInt("count"))

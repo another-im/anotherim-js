@@ -189,10 +189,23 @@ object SealedNotices {
     return was
   }
 
+  /** When a sealed message of each account was last put up ([show]), by the account as PushNotices.noticeJid writes it. */
+  private val postedAt = HashMap<String, Long>()
+
+  /** When `acc`'s last sealed message was put up here, 0 for none in this process: what a push that names no chat was for. */
+  @Synchronized
+  fun posted(acc: String): Long = postedAt[PushNotices.noticeJid(acc)] ?: 0L
+
+  @Synchronized
+  private fun notePosted(acc: String, now: Long) {
+    postedAt[PushNotices.noticeJid(acc)] = now
+  }
+
   /** For the tests: a new process. */
   @Synchronized
   fun forgetTold() {
     toldIds.clear()
+    postedAt.clear()
   }
 
   /** Show one, as decided. */
@@ -221,5 +234,6 @@ object SealedNotices {
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
       ids = ids, ts = s.ts, another = s.quiet,
     )
+    notePosted(s.acc, now)
   }
 }

@@ -826,11 +826,30 @@ so no shell sounds on its word alone:
   (account)" on the quiet channel, at most once per account in 15 minutes;
   one shown for a late run is kept as shown, so the run still connects when
   the system starts it. Where nothing can read, the quiet notice is all
-  there is and goes up at once: a run in the call tier (a split store,
-  whose connect does not take it down; a `notify <Sealed>` for a chat
-  replaces it), the app's own backend out of sight (woken too,
+  there is and goes up at once: the app's own backend out of sight (woken too,
   `PushWakeWorker`: it may be frozen or have its messages locked with the
   phone), and a run handed off to "Stay connected"'s held session.
+
+  A locked run (the call tier of a split store) reads no message, but its
+  session walks the account's archive and tells each new one by `notify
+  <Sealed>`, mutes and mentions applied. So the push waits for the walk too
+  (`PushConnect.Run.sealedRun`): a chat's own notice of the account is the
+  answer; a walk that began and went to its end (`message <CatchupStarted>`,
+  then `<CatchupDone>` without a `reason`, both with an empty `jid`) with
+  nothing to tell shows nothing, and takes down a quiet notice that stood. A
+  push that came after the walk began is left to the next run. Whatever
+  leaves it open shows the quiet notice as before: no connection, no
+  sealing key yet (no walk begins), a full inbox, an archive the server has
+  not or refuses, a run cut short. And a run killed at its work: libtacky
+  takes a message for told as it says so, so where the process died before the
+  notice was up no later walk is an answer until the messages were open
+  (`PushConnect.walksBegin`).
+  Rooms are in no archive of the account's and the call tier is in none. The
+  server pushes a room's message only to a session of the phone that is in
+  the room, one left hanging where the process died with the messages open;
+  one that closes them over a live connection leaves its rooms. `RoomsHeld` remembers which it was:
+  where a full session may still hang (25 hours at most) and the page's list
+  names a room that alerts, the quiet notice is shown.
   A call's push naming no caller (an unsealed `kind: call`) is the same: it
   rings for the run's propose, never on its own word. A burst of pushes
   shares one run (`PushConnectWorker.enqueue` adds none while one is queued

@@ -73,7 +73,7 @@ object NativeCalls {
     if (name == CONN_UP) {
       runCatching { ReadStart.up(JSONObject(json).optString("acc")) }
       // A store that is never locked says no `<Unlocked>`.
-      CallsShell.current()?.let { LiveNotices.opened(it.app) }
+      CallsShell.current()?.let { LiveNotices.opened(it.app, runCatching { JSONObject(json).optString("acc") }.getOrDefault("")) }
       return
     }
     // The call tier's word of where the chats were read as it starts may be no read at all (ReadStart).
@@ -133,6 +133,8 @@ object NativeCalls {
       if (name.startsWith(STORAGE_PREFIX)) {
         MainActivity.page?.storageChanged()
         if (name == UNLOCKED) LiveNotices.opened(shell.app)
+        // The messages closed with the process alive: libtacky left the rooms.
+        if (name == LOCKED && runCatching { JSONObject(json).optString("reason") }.getOrNull() == "main") LiveNotices.closed(shell.app)
         return@post
       }
       val event = CallEvent.parse(name, json)
@@ -170,4 +172,5 @@ object NativeCalls {
   /** The store's events come as `storage.Unlocked`, `storage.Locked`, `storage.MigrationComplete` (call_events.rs STORAGE_EVENTS). */
   const val STORAGE_PREFIX = "storage."
   const val UNLOCKED = STORAGE_PREFIX + "Unlocked"
+  const val LOCKED = STORAGE_PREFIX + "Locked"
 }

@@ -236,6 +236,34 @@ object PushConnect {
 
   fun catchUpWanted(context: Context): Boolean = prefs(context).getBoolean("catch_up", false)
 
+  // -- a locked run at work, kept on disk ---------------------------------------
+
+  /**
+   * A locked run begins for `accounts`; answers those whose earlier run did
+   * not live to its end. libtacky takes a message for told as it says
+   * `<Sealed>`: killed before the notice was up, the next walk ends whole and
+   * empty. So for these no walk is an answer until the messages were open
+   * ([walksForgotten]).
+   */
+  @Synchronized
+  fun walksBegin(context: Context, accounts: Collection<String>): Set<String> {
+    val was = prefs(context).getStringSet("walks", emptySet()).orEmpty()
+    prefs(context).edit().putStringSet("walks", was + accounts.map(PushNotices::noticeJid)).commit()
+    return was
+  }
+
+  /** The run came to its end, its notices up; `cut` stay as they were found. */
+  @Synchronized
+  fun walksDone(context: Context, cut: Set<String>) {
+    prefs(context).edit().putStringSet("walks", HashSet(cut)).commit()
+  }
+
+  /** The messages are open: what was not told is read or told there. */
+  @Synchronized
+  fun walksForgotten(context: Context) {
+    if (prefs(context).contains("walks")) prefs(context).edit().remove("walks").commit()
+  }
+
   /** Mark the summaries `which` picks as shown, all kept for the run; those picked, as they were. */
   @Synchronized
   fun showWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {
@@ -501,6 +529,21 @@ object PushConnect {
 
   // -- a run ------------------------------------------------------------------
 
+  /** What a locked run makes of a push that names no chat ([Run.sealedRun]). */
+  enum class Sealed {
+    /** The account's own notice of a chat says what came. */
+    TOLD,
+
+    /** The archive was read through and nothing of it alerts. */
+    NOTHING,
+
+    /** The next run, which the push has queued, reads for it. */
+    AGAIN,
+
+    /** Not known: the quiet notice. */
+    SHOW,
+  }
+
   /**
    * One run of the headless backend, from its start: the accounts it waits
    * for, how far each has come, and when it is over. Times are the caller's
@@ -529,9 +572,14 @@ object PushConnect {
     /**
      * The store opened to the call tier only ([PushConnect.callOnly]): the
      * run seals and reads nothing, so it settles no push's summary; they
-     * are shown, at once rather than at the end.
+     * are shown, at once rather than at the end. Not one that names no chat:
+     * the walk of the account's archive says whether anything came ([sealedRun]).
      */
     var callOnly = false
+
+    /** Per account, when the walk of its archive last began, and those whose walk went to its end. */
+    private val walkFrom = HashMap<String, Long>()
+    private val walkWhole = HashSet<String>()
 
     private val connectedAt = HashMap<String, Long>()
     private val catchingUp = HashSet<String>()
@@ -685,7 +733,10 @@ object PushConnect {
     }
 
     /** `message <CatchupStarted>` / `<CatchupDone>` for the account's archive (jid ""). */
-    fun catchup(acc: String, done: Boolean, now: Long) {
+    fun catchup(acc: String, done: Boolean, now: Long, reason: String = "") {
+      if (!done) walkFrom[k(acc)] = now
+      // A walk cut short, or an end with no beginning, says nothing of what came.
+      if (done && reason.isEmpty() && k(acc) in walkFrom) walkWhole.add(k(acc)) else walkWhole.remove(k(acc))
       if (done) {
         catchingUp.remove(k(acc))
         caughtUp.add(k(acc))
@@ -778,6 +829,26 @@ object PushConnect {
     /** Whether this run did the job for `acc`'s pushes: connected and settled, tacky then said what alerts. */
     fun succeeded(acc: String, now: Long): Boolean =
       broken == null && !callOnly && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
+
+    /**
+     * What a locked run ([callOnly]) makes of a push that names no chat, at
+     * its end. The call tier walks the account's archive and tells each new
+     * message by `notify <Sealed>`; `postedAt` is when one of the account's
+     * was last put up (SealedNotices.posted), `rooms` whether the push may be
+     * a room's, which the call tier does not see (RoomsHeld.doubt).
+     *
+     * Only a walk that began and went to its end proves that nothing came: no
+     * connection, no key to seal with, a full inbox, an archive that refused
+     * all leave it open, and then the quiet notice is shown. `cut`: an earlier
+     * run was killed at its work ([walksBegin]).
+     */
+    fun sealedRun(p: Pending, postedAt: Long, rooms: Boolean, cut: Boolean = false): Sealed {
+      val a = k(p.acc)
+      if (postedAt >= start && (postedAt >= p.at || p.at < (walkFrom[a] ?: 0L))) return Sealed.TOLD
+      if (broken != null || a in failed || a !in walkWhole || rooms || cut) return Sealed.SHOW
+      // It came as the walk went: its message may lie behind what was read.
+      return if (p.at < walkFrom.getValue(a)) Sealed.NOTHING else Sealed.AGAIN
+    }
 
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =

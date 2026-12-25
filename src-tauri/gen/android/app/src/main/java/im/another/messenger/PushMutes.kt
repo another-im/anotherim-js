@@ -123,6 +123,9 @@ object PushMutes {
    */
   fun rules(context: Context, acc: String): Map<String, Rule> = parse(prefs(context).getString(PushNotices.noticeJid(acc), null))
 
+  /** The page's list for `acc` as it came, null for none yet. */
+  fun json(context: Context, acc: String): String? = prefs(context).getString(PushNotices.noticeJid(acc), null)
+
   private fun prefs(context: Context) = context.getSharedPreferences("push_mutes", Context.MODE_PRIVATE)
 
   /** The page's list for `acc`, replacing the one before. */
