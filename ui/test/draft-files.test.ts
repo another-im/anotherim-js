@@ -6,9 +6,12 @@ import { ACCOUNT_MAX, askWithoutCloud, CHAT_MAX, DRAFT_FILES, fetchDraftFile, GO
 import { chatActions } from '../src/state/chat-actions.js';
 import { drafts, type QueuedFile } from '../src/state/drafts.js';
 import { Store } from '../src/state/store.js';
+import { aesgcmUrl, encryptMedia } from '../src/protocol/media.js';
+import { sha256Base64 } from '../src/state/uploads.js';
 import * as thumbs from '../src/protocol/thumbs.js';
 import { syncStore } from '../src/state/sync.js';
 import { heldFile } from '../src/state/held-file.js';
+import { outbox } from '../src/state/outbox.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { tapTray } from '../src/views/file-tap.js';
 import type { AimComposer } from '../src/views/composer.js';
@@ -39,6 +42,8 @@ let status = 0;
 /** The page's own PUTs: what was put where, and how; `hold` keeps them waiting, `refuse` fails them. */
 let bodies: Array<{ url: string; bytes: Uint8Array; headers: Record<string, string> }> = [];
 let hold: Promise<void> | null = null;
+/** The same for one PUT, told by how many bytes it has and how many of that size came before it. */
+let holdOne: ((bytes: number, before: number) => Promise<void> | null) | null = null;
 let refuse: Error | null = null;
 /** Every link an entry of a file of here was written with, every link a message was sent with, every upload the server was asked to delete: over a whole test, whatever it does. */
 const written = new Set<string>();
@@ -62,6 +67,8 @@ vi.mock('../src/protocol/http.js', async (orig) => {
             bodies.push({ url, bytes, headers: o.headers ?? {} });
             const cut = new Promise<never>((_, no) => o.signal?.addEventListener('abort', () => no(new DOMException('cancelled', 'AbortError'))));
             cut.catch(() => undefined);
+            const one = holdOne?.(bytes.length, bodies.filter((b) => b.bytes.length === bytes.length).length - 1);
+            if (one) await Promise.race([one, cut]);
             if (hold) await Promise.race([hold, cut]);
             if (refuse) throw refuse;
             if (mine === round) server.set(pathOf(url), bytes);
@@ -149,7 +156,7 @@ async function device(transport = new MockTransport({ autoScript: false }), chat
 }
 
 /** What one device writes, the other hears. */
-async function two(chat = PAVEL): Promise<[Device, Device]> {
+async function two(chat = PAVEL, late: { fromB?: Array<() => void> | null } = {}): Promise<[Device, Device]> {
     const a = await device(undefined, chat);
     const b = await device(undefined, chat);
     for (const [from, to] of [
@@ -158,7 +165,8 @@ async function two(chat = PAVEL): Promise<[Device, Device]> {
     ] as const) {
         from.backend.on('sync', 'Changed', (e) => {
             if (e.remote || !String(e.key).startsWith(DRAFT_FILES)) return;
-            to.backend.notify('mock', 'syncRemote', { acc: ANN, key: e.key, value: e.deleted ? null : e.value } as never);
+            const tell = () => to.backend.notify('mock', 'syncRemote', { acc: ANN, key: e.key, value: e.deleted ? null : e.value } as never);
+            from === b && late.fromB ? late.fromB.push(tell) : tell();
         });
     }
     return [a, b];
@@ -188,7 +196,7 @@ beforeEach(() => {
     gets = [];
     puts = 0;
     bodies = [];
-    hold = null;
+    hold = holdOne = null;
     refuse = null;
     down = false;
     holdGet = null;
@@ -1069,7 +1077,7 @@ describe('the copy goes after a Send only once the message has its own', () => {
         expect(deleted).toEqual([...written]);
     });
 
-    it('a page that ends between the two: the next one ends it, and does not show the file as not sent', async () => {
+    it('the server not answering: the entry goes all the same, for no other device to send the file again', async () => {
         const a = await device();
         a.d.attach(ANN, PAVEL, [file()]);
         await until(() => expect(a.entries()).toHaveLength(1));
@@ -1077,13 +1085,8 @@ describe('the copy goes after a Send only once the message has its own', () => {
         vi.spyOn(a.store.api, 'fileDeleteUpload').mockReturnValue(new Promise(() => {}));
         a.d.send(ANN, PAVEL);
         await until(() => expect(sent.size).toBe(1));
-        await settle();
-        expect(a.entries()).toHaveLength(1);
-        await a.backend.stop();
-        const b = await device(a.transport);
-        await until(() => expect(b.entries()).toEqual([]));
-        expect(b.tray()).toEqual([]);
-        expect(deleted).toEqual([...written]);
+        await until(() => expect(a.entries()).toEqual([]));
+        expect(a.store.api.fileDeleteUpload).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -1130,7 +1133,7 @@ describe('the cross', () => {
                 a.store.state.connState = { ...a.store.state.connState, [ANN]: 'offline' };
                 throw new Error('connection lost');
             }
-            throw new Error('unsupported');
+            throw new Error('delete refused: forbidden');
         });
         out(a);
         await settle();
@@ -1300,5 +1303,210 @@ describe('a share the shell holds', () => {
         await settle();
         expect(a.entry()!.url).toBe('');
         expect(adopt).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('the asking for a deletion', () => {
+    /** A file up for the draft, taken out with the server answering `answers` in turn, then with a yes. */
+    async function crossed(...answers: string[]) {
+        const a = await device(undefined, REED);
+        a.d.attach(ANN, REED, [file()]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await leave(a, REED);
+        const ask = vi.spyOn(a.store.api, 'fileDeleteUpload').mockImplementation(async () => {
+            const no = answers.shift();
+            if (no) throw new Error(no);
+            return '';
+        });
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        a.d.unattach(ANN, REED, a.tray()[0]!.id);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(ask).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        return ask.mock.calls.length;
+    }
+
+    it.each([
+        ['no answer in time', ['no reply in 30000ms -- the backend must answer every token', 'delete refused: remote-server-timeout: No response from the server'], 3],
+        ['a locked store', [Backend.TIER_CLOSED], 2],
+        ['a service not found once, for want of an answer', ['unsupported'], 2],
+        ['a server that does not offer it', ['unsupported', 'unsupported', 'unsupported'], 2],
+        ['a refusal', ['delete refused: forbidden: not yours'], 1],
+        ['a libtacky that has it not', ['unknown method'], 1],
+    ])('%s: %j, asked %i times', async (_why, answers, times) => {
+        expect(await crossed(...answers)).toBe(times);
+    });
+});
+
+describe('what the second reader found', () => {
+    it('a file crossed there as its copy lands here does not come back', async () => {
+        const late: { fromB?: Array<() => void> | null } = {};
+        const [a, b] = await two(REED, late);
+        a.d.attach(ANN, REED, [file()]);
+        await until(() => expect(b.tray()).toHaveLength(1));
+        let go!: () => void;
+        hold = new Promise((r) => (go = r));
+        await a.store.openChat(PAVEL);
+        await until(() => expect(puts).toBe(1));
+        late.fromB = [];
+        b.d.unattach(ANN, REED, b.tray()[0]!.id);
+        go();
+        await until(() => expect(written.size).toBe(1));
+        // The older deletion loses to the newer write, as in libtacky; the second one wins.
+        await until(() => expect(late.fromB).toHaveLength(2));
+        late.fromB![1]!();
+        await until(() => expect([a.tray(), b.tray(), a.entries(), b.entries()]).toEqual([[], [], [], []]));
+        await until(() => expect(server.size).toBe(0));
+    });
+
+    it('nor does one sent there', async () => {
+        const [a, b] = await drafted();
+        const [key, was] = b.entries()[0]!;
+        expect(await press(b)).toBe(true);
+        await until(() => expect(b.entries()).toEqual([]));
+        await until(() => expect(a.tray()).toEqual([]));
+        b.backend.notify('mock', 'syncRemote', { acc: ANN, key, value: was.value } as never);
+        await settle();
+        expect([b.tray(), b.entries()]).toEqual([[], []]);
+    });
+
+    it('a copy whose PUT failed by itself may have landed: it is taken off, and the next one goes elsewhere', async () => {
+        const a = await device(undefined, REED);
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        refuse = new Error('the request failed');
+        a.d.attach(ANN, REED, [file()]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await a.store.openChat(PAVEL);
+        await until(() => expect(deleted).toEqual([pathOf(bodies[0]!.url)]));
+        refuse = null;
+        await a.store.openChat(REED);
+        await a.store.openChat(PAVEL);
+        await until(() => expect(a.entry()!.url).toBeTruthy());
+        expect(deleted).not.toContain(pathOf(a.entry()!.url));
+    });
+
+    it('an upload the connection cuts is tried six times, not for ever', async () => {
+        const a = await device(undefined, REED);
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const slot = vi.spyOn(a.store.api.wire.file, 'slot').mockImplementation((async () => {
+            a.transport.emitForTest('conn', 'State', { acc: ANN, state: 'offline' });
+            throw new Error('the connection went');
+        }) as never);
+        a.d.attach(ANN, REED, [file()]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await a.store.openChat(PAVEL);
+        for (let i = 0; i < 9; i++) {
+            await settle(40);
+            a.transport.emitForTest('conn', 'State', { acc: ANN, state: 'connected' });
+        }
+        await settle(40);
+        expect(slot).toHaveBeenCalledTimes(6);
+    });
+
+    it('two pictures of one name, the page ending as the second still goes up: the first\u2019s row is not the second\u2019s', async () => {
+        const a = await device();
+        const png = (n: number) => new File([new Uint8Array(n).fill(7)], 'image.png', { type: 'image/png' });
+        let first!: () => void;
+        const one = new Promise<void>((r) => (first = r));
+        // The first's own upload; the second's own, not its copy.
+        holdOne = (n, before) => (n === 50 + 16 ? one : n === 90 + 16 && before === 0 ? new Promise(() => {}) : null);
+        a.d.attach(ANN, PAVEL, [png(50)]);
+        await until(() => expect(bodies).toHaveLength(1));
+        a.d.send(ANN, PAVEL);
+        a.d.attach(ANN, PAVEL, [png(90)]);
+        await until(() => expect(bodies).toHaveLength(2));
+        await a.store.openChat(REED);
+        const big = () => a.entries().map(([, v]) => readEntry(v.value)!).find((e) => e.size === 90);
+        await until(() => expect(big()?.url).toBeTruthy());
+        await a.store.openChat(PAVEL);
+        const copy = pathOf(big()!.url);
+        a.d.send(ANN, PAVEL);
+        first();
+        await until(() => expect(sent.size).toBe(1));
+        await until(() => expect(a.entries()).toHaveLength(1));
+        // The page is done with the first, and says so before it ends.
+        await until(() => expect(JSON.parse(a.store.settings.get('file_words', '[]'))).toHaveLength(1));
+        await settle();
+        await a.backend.stop();
+        holdOne = null;
+        const b = await device(a.transport);
+        await until(() => expect(states(b.tray())).toEqual(['image.png:up']));
+        expect(b.tray()[0]!.size).toBe(90);
+        expect(deleted).not.toContain(copy);
+        // And sent now, it is done with.
+        expect(await press(b)).toBe(true);
+        await until(() => expect(b.entries()).toEqual([]));
+    });
+
+    it('a page that ends after libtacky has the row and before it could say so: found by its address, not shown again', async () => {
+        const a = await device();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await leave(a);
+        const { request } = a.backend;
+        let ended: Promise<void> | null = null;
+        a.backend.request = ((m: string, n: string, x: never) => {
+            const answer = request(m, n, x);
+            // The page ends as libtacky has been told, before it hears a word of it.
+            if (m === 'message' && n === 'send_file') setTimeout(() => (ended = a.backend.stop()), 0);
+            return answer;
+        }) as typeof a.backend.request;
+        a.d.send(ANN, PAVEL);
+        await until(() => expect(ended).toBeTruthy());
+        await ended;
+        expect(sent.size).toBe(1);
+        const b = await device(a.transport);
+        await until(() => expect(b.entries()).toEqual([]));
+        expect(b.tray()).toEqual([]);
+    });
+});
+
+describe('a share the shell moved for its draft', () => {
+    async function moved(up: { url: string; hash: string } | null = null) {
+        const t = new MockTransport({ autoScript: false, hostUploads: true });
+        t.files.adopt = vi.fn(async (_path: string, name: string) => `/outbox/adopted-${name}`);
+        const a = await device(t);
+        vi.spyOn(a.store.api, 'messageUploadFile').mockImplementation(async () => ({ url: `aesgcm://up.example/${++seq}#${'cd'.repeat(44)}`, hash: `${'A'.repeat(43)}=`, ...up, encrypt: true }) as never);
+        // Not put up by the tray: the chat had not said yet.
+        const enc = vi.spyOn(a.store.api, 'messageUploadEncrypt').mockResolvedValue(false as never);
+        a.d.attach(ANN, PAVEL, [heldFile('clip.mp4', 'video/mp4', { path: '/cache/incoming/v1/0', share: 'v1', size: 5000, durationMs: 0 })]);
+        await settle();
+        enc.mockResolvedValue(true as never);
+        await leave(a);
+        return a;
+    }
+
+    it('is held from the outbox\u2019s trim until its tile leaves the tray', async () => {
+        const a = await moved();
+        await settle();
+        expect(outbox(a.store).held).toEqual(['/outbox/adopted-clip.mp4']);
+        a.d.unattach(ANN, PAVEL, a.tray()[0]!.id);
+        expect(outbox(a.store).held).toEqual([]);
+    });
+
+    it('and, sent, for as long as the page\u2019s row has it', async () => {
+        const a = await moved();
+        let up!: () => void;
+        vi.spyOn(a.store.api, 'messageUploadEncrypt').mockReturnValue(new Promise((r) => (up = () => r(true as never))));
+        a.d.send(ANN, PAVEL);
+        expect(a.tray()).toEqual([]);
+        expect(outbox(a.store).held).toEqual(['/outbox/adopted-clip.mp4']);
+        up();
+        a.store.cancelUpload(a.store.state.uploads[0]!.id);
+        await until(() => expect(outbox(a.store).held).toEqual([]));
+    });
+
+    it('gone from there all the same: its copy is what goes', async () => {
+        const plain = new Uint8Array(5000).fill(7);
+        const sealed = await encryptMedia(plain.slice().buffer);
+        const url = aesgcmUrl('https://up.example/clip', sealed);
+        server.set('up.example/clip', new Uint8Array(sealed.bytes));
+        const a = await moved({ url, hash: await sha256Base64(plain.slice().buffer) });
+        const there = vi.spyOn(a.store.api, 'fileOnDisk').mockResolvedValue(false);
+        await a.d.files!.ready(ANN, PAVEL);
+        expect(there).toHaveBeenCalledWith(ANN, '/outbox/adopted-clip.mp4');
+        const f = a.d.files!.fileOf(a.tray()[0]!);
+        expect(f.name).toBe('clip.mp4');
+        expect(new Uint8Array(await f.arrayBuffer())).toEqual(plain);
     });
 });

@@ -425,6 +425,11 @@ export class DraftFiles {
 
     /** Before Send, the words and the tray still in the field: every file of another device is fetched, one after another, each being held whole. */
     async ready(acc: string, jid: string): Promise<void> {
+        // A share the shell moved for Send and that is gone from there: its copy is what is left of it.
+        for (const o of [...this.#own.values()]) {
+            if (o.acc !== acc || o.jid !== jid || o.again || !o.entry.url || !(await this.#store.heldGone(acc, o.file))) continue;
+            o.again = await fetchDraftFile(acc, o.entry).catch(() => undefined);
+        }
         for (const c of [...this.#cloud.values()]) if (c.acc === acc && c.jid === jid && c.entry.url) await this.fetch(tileId(c.id)).catch(() => undefined);
     }
 
@@ -435,7 +440,7 @@ export class DraftFiles {
 
     /** The file Send sends for a tile: the tray's own, or the one fetched for it. */
     fileOf(q: QueuedFile): File {
-        return this.#fetched.get(cloudId(q.id)) ?? q.file;
+        return this.#fetched.get(cloudId(q.id)) ?? [...this.#own.values()].find((o) => o.tile === q.id)?.again ?? q.file;
     }
 
     /** A tile's file was handed to Send as `file`: its entry and its copy go once libtacky has the row, its upload done. */
@@ -501,16 +506,16 @@ export class DraftFiles {
         if (this.#sending.has(id)) return void (v || this.#sending.delete(id));
         // Of a page that ended as it was sending: its rows are looked at first (`onEntry`).
         if (v && fileWords(this.#store).sending(id)) return;
-        const own = this.#own.get(id);
-        const entry = v && readEntry(v.value);
-        if (own) {
-            if (!entry) {
-                // Sent, or taken out, on another device: what is up of it is that one's to delete.
         // Written once more by a device that had not heard yet (its upload ended just then): out again, and what that put up.
         if (v && this.#out.has(id)) {
             void this.#offServer(acc, id, readEntry(v.value));
             return this.#delete(acc, jid, id);
         }
+        const own = this.#own.get(id);
+        const entry = v && readEntry(v.value);
+        if (own) {
+            if (!entry) {
+                // Sent, or taken out, on another device: what is up of it is that one's to delete.
                 if (v || jid !== own.jid || own.movedTo) return;
                 if (read) {
                     // A store read anew that has it no more is nobody's act: the file stays, this device's alone, and is known should its entry be told again.
@@ -631,12 +636,12 @@ export class DraftFiles {
                 o.up = 0;
                 // No service, no room, no network: it stays on this device. Tried again the next time the draft is left, or connected, a few times.
                 if (this.#store.state.connState[o.acc] === 'connected') o.tries++;
+                else o.cuts++;
                 console.warn(`anotherim: a draft's file was not put up: ${rawReason(err)}`);
             } finally {
                 o.abort = undefined;
             }
         }
-                else o.cuts++;
         this.#going = false;
     }
 

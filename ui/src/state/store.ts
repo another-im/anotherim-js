@@ -278,6 +278,9 @@ export interface ChatRef {
 /** How long `afterOpen` waits for a chat's first page. */
 const OPEN_WAIT_MS = 400;
 
+/** Nobody's file. */
+const NO_FILE = new File([], '');
+
 export class Store {
     readonly api: TackyApi;
     /** Pictures by (account, JID); see `avatars.ts`. */
@@ -1123,6 +1126,8 @@ export class Store {
         this.#sentClean.delete(file);
         // Read at once: what is said of it is said before Send.
         void this.#outgoing(file);
+        const held = heldOf(file);
+        if (held) this.#heldTiles.set(id, held);
         this.#staging.stage(acc, chat, id, file);
     }
 
@@ -1149,6 +1154,27 @@ export class Store {
     /** The tile's cross: the early upload stopped and taken off the server, its url never sent. */
     unstageFile(id: string): void {
         this.#staging.unstage(id);
+        const held = this.#heldTiles.get(id);
+        if (this.#heldTiles.delete(id)) this.#letGo(held!);
+    }
+
+    /** The shares the shell holds that lie in a tray, by their tile; and where the shell moved each (`#adopt`), held from the outbox's trim. */
+    #heldTiles = new Map<string, HeldFile>();
+    #movedTo = new Map<HeldFile, string>();
+
+    /** Its hold goes once no tray and no row of the page has the share: from then on libtacky's row names the path. */
+    #letGo(held: HeldFile): void {
+        const path = this.#movedTo.get(held);
+        if (!path || [...this.#heldTiles.values()].includes(held)) return;
+        for (const u of this.#state.uploads) if (heldOf(this.#uploadFiles.get(u.id) ?? NO_FILE) === held) return;
+        this.#movedTo.delete(held);
+        this.#releaseKept(path);
+    }
+
+    /** Whether a share the shell moved for Send is no longer there. */
+    async heldGone(acc: string, file: File): Promise<boolean> {
+        const path = heldOf(file)?.adopted;
+        return !!path && !(await this.api.fileOnDisk(acc, path).catch(() => true));
     }
 
     /** A failed tile's retry. */
@@ -1581,10 +1607,20 @@ export class Store {
             const got = await adoptPhoto(h.path, name, clean);
             Object.assign(h, { size: got.size, left: true, clean });
             if (got.unread) this.#tellUnread(name);
-            return (h.adopted = got.path);
+            return (h.adopted = this.#moved(h, got.path));
         }
         if (!adopt) throw new Error('this file cannot be sent from here');
-        return (h.adopted = await adopt(h.path, name));
+        return (h.adopted = this.#moved(h, await adopt(h.path, name)));
+    }
+
+    /** There is no other copy of it: held for as long as a tray or a row of the page has it. */
+    #moved(h: HeldFile, path: string): string {
+        const before = this.#movedTo.get(h);
+        this.#movedTo.set(h, path);
+        outbox(this).hold(path);
+        if (before) this.#releaseKept(before);
+        this.#letGo(h);
+        return path;
     }
 
     /**
@@ -3070,6 +3106,9 @@ export class Store {
         }
     }
 
+    /** Told the url or the path a file of the page goes to libtacky by, before it does (state/file-words.ts). */
+    onPlaced: ((file: File, at: string) => void) | null = null;
+
     #patchUpload(id: string, fn: (u: PendingUpload) => PendingUpload): void {
         let at = '';
         const uploads = this.#state.uploads.map((u) => {
@@ -3079,17 +3118,21 @@ export class Store {
             return now;
         });
         this.#patch({ uploads });
+        const file = at && this.#uploadFiles.get(id);
+        if (file) this.onPlaced?.(file, at);
     }
 
     #dropUpload(id: string): void {
         const going = this.#state.uploads.find((u) => u.id === id);
         if (!going) return;
+        const held = heldOf(this.#uploadFiles.get(id) ?? NO_FILE);
         this.#uploadFiles.delete(id);
         this.#attachments.unlend(localUrl('up', id));
         this.#previews.delete(id);
         if (going.preview && !this.#lent.has(id)) URL.revokeObjectURL(going.preview);
         this.#lent.delete(id);
         this.#patch({ uploads: this.#state.uploads.filter((u) => u.id !== id) });
+        if (held) this.#letGo(held);
     }
 
     /**
@@ -3112,14 +3155,9 @@ export class Store {
             // its path's address, so a tap reads it there as it will once sent.
             if (!a.url && m.is_outgoing && a.path && !(a.p2p === true || a.p2p === 1)) {
                 this.#attachments.lend(localUrl('path', a.path), { path: a.path }, drawnAsCard(a, m));
-    /** Told the url or the path a file of the page goes to libtacky by, before it does (state/file-words.ts). */
-    onPlaced: ((file: File, at: string) => void) | null = null;
-
                 continue;
             }
             // Pictures and video notes, under the policy.
-        const file = at && this.#uploadFiles.get(id);
-        if (file) this.onPlaced?.(file, at);
             if (!a.url) continue;
             // Our own file sent by path, whatever it is: the viewer, Open
             // and "Save…" read it there, a direct one's `p2p:` url too.
