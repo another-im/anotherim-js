@@ -61,7 +61,7 @@ import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js'
 import { blocking } from './blocking.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
-import { Staging, type Staged, type StageView } from './staging.js';
+import { Staging, type Staged, type StagedShare, type StageView } from './staging.js';
 import { UploadLimits } from './upload-limit.js';
 import { anyOtherCall, oneCallAtATime } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
@@ -446,6 +446,8 @@ export class Store {
             offline: (acc) => this.#offline(acc),
             allowed: (acc, chat) => !this.#secretChat(acc, chat),
             onChange: (staged) => this.#patch({ staged }),
+            onStaged: (id, share) => this.onStaged?.(id, share),
+            wait: () => this.backend.stageWaitMs,
             schedule: tickSchedule(),
         });
         // A call window's page (state/call-window.ts) shows the calls its
@@ -1117,6 +1119,9 @@ export class Store {
         this.#limits.warm(acc);
         this.#staging.stage(acc, chat, id, file);
     }
+
+    /** What became of a tray's file put up ahead of Send (state/draft-files.ts). */
+    onStaged: ((id: string, share: StagedShare | null) => void) | null = null;
 
     /** The tile's cross: the early upload stopped and forgotten, its url never sent. */
     unstageFile(id: string): void {

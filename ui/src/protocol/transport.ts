@@ -43,6 +43,8 @@ export interface Transport {
      * sockets): there the row exists only once the page's upload is up.
      */
     readonly hostUploads?: boolean;
+    /** How long a tray's file lies before it goes up ahead of Send, ms; 3 s where absent (the mock's is none). */
+    readonly stageWaitMs?: number;
 
     /**
      * The backend is libtacky's browser build (the wasm worker), which lacks

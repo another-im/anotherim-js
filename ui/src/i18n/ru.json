@@ -4097,5 +4097,17 @@
   "Your new backup code was not shown. Make another in My keys.": "Новый резервный код не был показан. Создайте другой в «Моих ключах».",
   "The key known so far could not be read.": "Прежний известный ключ прочитать не удалось.",
   "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Старые сообщения OpenPGP здесь останутся нечитаемыми, а прежний резервный код перестанет работать.",
-  "Megolm encryption is off in Settings. You can only read this chat.": "Шифрование Megolm выключено в настройках. Этот чат можно только читать."
+  "Megolm encryption is off in Settings. You can only read this chat.": "Шифрование Megolm выключено в настройках. Этот чат можно только читать.",
+  "{name} is no longer on the server.": "Файла {name} больше нет на сервере.",
+  "{name} is on another device.": "Файл {name} — на другом устройстве.",
+  "Attach it again": "Добавьте заново",
+  "Could not load {name}": "Не удалось загрузить {name}",
+  "Not on the server": "Нет на сервере",
+  "Not here yet": "Пока не здесь",
+  "Send without the file?": {
+    "one": "Отправить без файла?",
+    "few": "Отправить без файлов?",
+    "many": "Отправить без файлов?",
+    "other": "Отправить без файлов?"
+  }
 }

@@ -13,6 +13,7 @@ import { onAccountRemoved } from './per-account.js';
  * the user reads (sync-0.md §7.1):
  *
  * - `draft/<chat>` {"text"}            state/draft-sync.ts
+ * - `draft-files/<chat>/<id>` {...}    state/draft-files.ts
  * - `pins/<chat>` [{id, at, also}]     state/pins.ts
  * - `workspaces` {...}                 state/tags.ts
  * - `chatstyle/<chat>`, `chatstyle`, `style-publish`   state/chat-style.ts

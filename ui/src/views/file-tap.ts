@@ -1,6 +1,8 @@
 import { heldOf } from '../state/held-file.js';
 import { localUrl } from '../state/attachments.js';
-import type { QueuedFile } from '../state/drafts.js';
+import { drafts, type QueuedFile } from '../state/drafts.js';
+import { cloudText, DraftFileError } from '../state/draft-files.js';
+import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { openOrSave } from './chat-actions.js';
 import { openMediaViewer, viewerKind, type ViewerItem } from './media-viewer.js';
@@ -77,6 +79,23 @@ function dataBlob(url: string): Blob | null {
     return new Blob([bytes], { type: m[1] || 'application/octet-stream' });
 }
 
+/** A tile of another device's file tapped: fetched and checked now (state/draft-files.ts), then opened as any other; said where it cannot be had. */
+async function openCloud(store: Store, f: QueuedFile, acc: string): Promise<void> {
+    const files = drafts(store).files;
+    if (!files) return;
+    try {
+        const file = await files.fetch(f.id);
+        // Taken out of the draft meanwhile.
+        if (!files.cloud(f.id)) return;
+        const url = trayUrl(f.id);
+        const about = { key: url, url, name: f.name, mime: f.mime, size: f.size };
+        store.lendFile(url, file, tapAim(about) === 'file');
+        openTapped(store, [about], 0, acc);
+    } catch (err) {
+        store.ui.toast(err instanceof DraftFileError && err.why === 'gone' ? cloudText({ name: f.name, cloud: 'gone' }) : t('Could not load {name}', { name: f.name }), 4000);
+    }
+}
+
 /**
  * A tile of a composer's tray tapped, before Send: as the same file in a
  * message would be (`openTapped`), the tray's pictures, videos and sounds an
@@ -85,8 +104,15 @@ function dataBlob(url: string): Blob | null {
  * `sendQueued`).
  */
 export function tapTray(store: Store, tray: readonly QueuedFile[], id: string, acc = ''): 'viewer' | 'file' | null {
+    const cloud = tray.find((f) => f.id === id && f.cloud);
+    if (cloud) {
+        if (cloud.cloud === 'up') void openCloud(store, cloud, acc);
+        else store.ui.toast(cloudText(cloud), 4000);
+        return null;
+    }
     const files: TapFile[] = [];
     for (const f of tray) {
+        if (f.cloud) continue;
         const bytes = trayBytes(f);
         if (!bytes) continue;
         const url = trayUrl(f.id);

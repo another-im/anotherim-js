@@ -12,7 +12,8 @@ import { wireBool } from '../protocol/coerce.js';
  * The files of a composer's tray put up the moment they land there, as
  * anotherim-swift does (its ComposerTray and `AttachmentService.stage`): a
  * pick from the gallery, the camera or the files, a drop, a paste or a
- * share starts the file's upload at once, its progress on its tile, and no
+ * share starts the file's upload a few seconds later (`StagingDeps.wait`: a
+ * wrong pick taken out leaves nothing), its progress on its tile, and no
  * message goes before Send.
  *
  * Only encrypted, though (issue #259): a file goes up ahead of Send only
@@ -97,6 +98,10 @@ export interface StagingDeps {
      */
     refusal?: (acc: string, chat: string, file: File) => string;
     onChange: (views: Record<string, StageView>) => void;
+    /** What became of a tray's file: its share once it is up, null where it is not put up ahead (state/draft-files.ts). */
+    onStaged?: (id: string, share: StagedShare | null) => void;
+    /** How long a file lies in the tray before it goes up, ms: one picked by mistake and taken out leaves nothing. */
+    wait?: () => number;
     schedule?: Schedule;
 }
 
@@ -131,6 +136,8 @@ class Entry implements Staged {
     early = false;
     dropped = false;
     taken = false;
+    /** It lies in the tray still (`StagingDeps.wait`): called, it is not put up at all. */
+    waits: (() => void) | null = null;
     follower: ((loaded: number, total: number) => void) | null = null;
 
     constructor(
@@ -214,7 +221,7 @@ export class Staging {
     }
 
     /** Put a file just queued over the composer up now; `id` is its tile's. */
-    stage(acc: string, chat: string, id: string, file: File): void {
+    stage(acc: string, chat: string, id: string, file: File, wait = this.#deps.wait?.() ?? 0): void {
         if (!acc || !chat || this.#byId.has(id) || !file.size || !this.#deps.allowed(acc, chat)) return;
         const e = new Entry(this, id, acc, chat, file);
         e.early = true;
@@ -229,7 +236,21 @@ export class Staging {
             return;
         }
         // Its ring once it is known to go up encrypted (`#run`).
-        e.done = this.#run(e);
+        if (!wait) {
+            e.done = this.#run(e);
+            return;
+        }
+        e.done = new Promise((done) => {
+            const timer = setTimeout(() => {
+                e.waits = null;
+                done(this.#run(e));
+            }, wait);
+            e.waits = () => {
+                clearTimeout(timer);
+                e.waits = null;
+                done(null);
+            };
+        });
     }
 
     /**
@@ -258,7 +279,7 @@ export class Staging {
         const e = this.#byId.get(id);
         if (!e || e.view.state !== 'failed') return;
         this.stop(e);
-        this.stage(e.acc, e.chat, id, e.file);
+        this.stage(e.acc, e.chat, id, e.file, 0);
     }
 
     /**
@@ -271,6 +292,10 @@ export class Staging {
         if (!e || e.dropped || e.taken) return null;
         e.taken = true;
         this.#forget(e);
+        if (e.waits) {
+            e.waits();
+            return null;
+        }
         if (e.off) {
             this.#cleanup(e);
             return null;
@@ -302,6 +327,7 @@ export class Staging {
     stop(e: Entry): void {
         if (e.dropped) return;
         e.dropped = true;
+        e.waits?.();
         this.#forget(e);
         e.abort?.abort();
         if (e.wire && !e.share) this.#deps.api.wire.file.cancel({ acc: e.acc, id: e.wire });
@@ -319,6 +345,7 @@ export class Staging {
             if ((e.early && this.#deps.offline?.(e.acc)) || !(await (e.early ? this.#sealed(e) : this.#able(e)))) {
                 e.off = true;
                 this.#forgetView(e);
+                if (!e.taken && !e.dropped) this.#deps.onStaged?.(e.id, null);
                 return null;
             }
             if (e.dropped) return null;
@@ -328,7 +355,10 @@ export class Staging {
             e.share = share;
             this.#ticks.delete(e.id);
             e.follower?.(e.view.total, e.view.total);
-            if (!e.taken) this.#set(e, { ...e.view, state: 'done', loaded: e.view.total });
+            if (!e.taken) {
+                this.#set(e, { ...e.view, state: 'done', loaded: e.view.total });
+                this.#deps.onStaged?.(e.id, share);
+            }
             return share;
         } catch (err) {
             this.#ticks.delete(e.id);
@@ -340,6 +370,7 @@ export class Staging {
                 e.off = true;
                 this.#forgetView(e);
                 this.#cleanup(e);
+                if (!e.taken) this.#deps.onStaged?.(e.id, null);
                 return null;
             }
             this.#cleanup(e);

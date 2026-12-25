@@ -241,6 +241,11 @@ export class Backend {
         this.#nextToken = options.firstToken ?? 1;
     }
 
+    /** `Transport.stageWaitMs`. */
+    get stageWaitMs(): number {
+        return this.#transport.stageWaitMs ?? 3000;
+    }
+
     /** Whether the backend uploads a file from a path itself (`Transport.hostUploads`). */
     get hostUploads(): boolean {
         return this.#transport.hostUploads === true;

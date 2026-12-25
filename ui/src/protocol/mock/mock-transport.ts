@@ -271,6 +271,7 @@ export class MockTransport implements Transport {
      * stands for the browser tab, whose page uploads.
      */
     readonly hostUploads: boolean;
+    stageWaitMs = 0;
 
     /** Stands for the browser build's worker (`Transport.browser`): `?browser`, or a test. */
     readonly browser: boolean;
@@ -315,6 +316,11 @@ export class MockTransport implements Transport {
     /** The ids `file cancel` stopped. */
     readonly cancelledIds: number[] = [];
     #stages = new Map<number, (why: string) => void>();
+
+    /** An event a test makes the backend say. */
+    emitForTest(module: string, name: string, args: Record<string, JsonValue>): void {
+        this.#emit(module, name, args);
+    }
 
     /** A failed row's upload asked of the page once more, as `retry_upload` does in a browser. */
     uploadNeededForTest(jid: string, row: Message): void {
