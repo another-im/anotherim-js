@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { ITEM_MAX_BYTES, ShelfTooLarge, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
+import { ITEM_MAX_BYTES, ShelfTooLarge, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, sha256Hex, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { writeFile } from '../protocol/transport.js';
 import type { WebxdcArchive } from '../protocol/generated/api.js';
 import { MAX_APP_BYTES, WEBXDC_MIME } from '../protocol/webxdc.js';
@@ -8,6 +8,7 @@ import { toBase64 } from '../protocol/bytes.js';
 import { iconUrl, refusalText } from './webxdc.js';
 import { t } from '../i18n/index.js';
 import { madeRoom } from './gifs.js';
+import { appCache, savedName, sentName } from './app-cache.js';
 import { androidFiles } from './android-files.js';
 
 /*
@@ -54,8 +55,8 @@ export interface AppStore {
     sendFile(acc: string, chat: string, file: File): Promise<void>;
     /** Keep a picked .xdc on `acc`'s shelf. */
     addFile(acc: string, file: File): Promise<void>;
-    /** Keep an app from a message of `acc`'s. */
-    saveFromMessage(acc: string, a: { url: string; name?: string }): Promise<void>;
+    /** Keep an app from a message of `acc`'s; `names`: what the application's cache may have it by. */
+    saveFromMessage(acc: string, a: { url: string; name?: string }, names?: string[]): Promise<void>;
     /** An app's cell is shown: its bytes asked for when not here. */
     want(acc: string, id: string): void;
     remove(acc: string, id: string): Promise<void>;
@@ -130,6 +131,9 @@ function appKind(store: Store): ShelfKind<AppEntry> {
         write: (e) => ({ name: e.name, size: e.size, added: e.added }),
         mime: () => WEBXDC_MIME,
         async describe(acc, blob, entry) {
+            // Saved here, or come from the account's other device: every chat has it from now on.
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            void appCache(store).put(acc, bytes, [savedName(await sha256Hex(bytes))]);
             const meta = inspected.get(blob) ?? (await inspect(store, acc, blob, entry.name));
             return {
                 name: String(meta.name ?? '').slice(0, 200),
@@ -172,9 +176,10 @@ class Apps extends Observable implements AppStore {
         this.#shelf.want(acc, id);
     }
 
-    async saveFromMessage(acc: string, a: { url: string; name?: string }): Promise<void> {
+    async saveFromMessage(acc: string, a: { url: string; name?: string }, names: string[] = []): Promise<void> {
         try {
-            const bytes = await this.#store.attachmentBytes(a.url);
+            const held = names.length ? await appCache(this.#store).find(acc, names) : null;
+            const bytes = held ?? (await this.#store.attachmentBytes(a.url));
             await this.#add(acc, new Blob([bytes as BlobPart], { type: WEBXDC_MIME }), xdcName(a.name ?? ''));
             this.#store.ui.toast(t('App saved'));
         } catch (err) {
@@ -251,7 +256,9 @@ class Apps extends Observable implements AppStore {
         }
         try {
             const path = await writeFile(files, 'outbox', xdcName(file.name), file);
-            await this.#store.api.wire.webxdc.send_app({ acc, jid: chat, path });
+            const appId = await this.#store.api.wire.webxdc.send_app({ acc, jid: chat, path });
+            // Its card opens from here: our own app is never downloaded.
+            await appCache(this.#store).put(acc, new Uint8Array(await file.arrayBuffer()), [sentName(acc, chat, String(appId ?? ''))]);
         } catch (err) {
             this.#store.ui.toast(t('Could not send the app: {why}', { why: refusalText(err) }), 5000);
         }
@@ -259,6 +266,7 @@ class Apps extends Observable implements AppStore {
 
     async remove(acc: string, id: string): Promise<void> {
         await this.#shelf.remove(acc, id);
+        void appCache(this.#store).forget(acc, [savedName(id)]);
     }
 
     async clear(): Promise<void> {
@@ -266,10 +274,19 @@ class Apps extends Observable implements AppStore {
     }
 }
 
+/** A saved app this device has already is not asked of the server; the shelf checks its hash as of any. */
+function fromCache(store: Store, t: ShelfTransfer): ShelfTransfer {
+    return {
+        put: (acc, id, bytes) => t.put(acc, id, bytes),
+        get: async (acc, id, sealing) => (await appCache(store).find(acc, [], id)) ?? t.get(acc, id, sealing),
+        drop: (acc, id, parts) => t.drop(acc, id, parts),
+    };
+}
+
 /** The saved apps; `opts` for a test (a cache, a transfer). */
 export function apps(store: Store, opts?: { cache?: ShelfCache; transfer?: ShelfTransfer }): AppStore {
     return store.feature(
         'apps',
-        () => new Apps(store, { cache: opts?.cache ?? idbShelfCache() ?? memoryShelfCache(), transfer: opts?.transfer ?? pepTransfer(store) }),
+        () => new Apps(store, { cache: opts?.cache ?? idbShelfCache() ?? memoryShelfCache(), transfer: fromCache(store, opts?.transfer ?? pepTransfer(store)) }),
     );
 }

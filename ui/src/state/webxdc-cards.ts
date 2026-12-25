@@ -11,8 +11,11 @@
  */
 
 export interface AppCardInfo {
-    /** `none`: libtacky says the message is no app of its instance -- not openable. */
-    state: 'reading' | 'ready' | 'failed' | 'none';
+    /**
+     * `none`: libtacky says the message is no app of its instance -- not
+     * openable. `away`: looked for on this device and not found (Download).
+     */
+    state: 'reading' | 'ready' | 'failed' | 'none' | 'away';
     name: string;
     /** A data: URL, '' for none. */
     icon: string;
@@ -72,6 +75,13 @@ class AppCards {
      */
     drop(prefix: string): void {
         const gone = [...this.#infos.keys()].filter((k) => k.startsWith(`${prefix}|`));
+        for (const k of gone) this.#infos.delete(k);
+        for (const k of gone) for (const fn of [...this.#listeners]) fn(k);
+    }
+
+    /** Forget every card `state` holds for, each told: asked about again where it is drawn. */
+    dropWhere(state: AppCardInfo['state']): void {
+        const gone = [...this.#infos].filter(([, i]) => i.state === state).map(([k]) => k);
         for (const k of gone) this.#infos.delete(k);
         for (const k of gone) for (const fn of [...this.#listeners]) fn(k);
     }

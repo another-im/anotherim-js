@@ -1351,6 +1351,8 @@ export interface Attachment {
      * message carried, else the bytes it fetched, scaled by the view.
      */
     hash?: string;
+    /** The SHA-256 the share claims for the file, hex; absent where the backend does not say it. Only ever a word to look a file up by. */
+    sha256?: string;
     localpath?: string;
     encrypted?: boolean | number;
     downloaded?: boolean | number;

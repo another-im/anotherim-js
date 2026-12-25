@@ -12,7 +12,8 @@ instance, the realtime data. This client draws it and runs it sealed.
 
 - **The card** (`ui/src/views/rows/webxdc-card.ts`): the app's icon,
   name, document and summary and the last update's line. An app not on
-  this device yet shows Download; nothing ever runs by itself. Open runs
+  this device yet shows Download, unless the application has the same
+  archive from elsewhere ("One copy per app"); nothing ever runs by itself. Open runs
   it; Save app keeps it for the Media sheet's Apps tab. A card is its
   message's: `describe` names the message (`id`), and libtacky answers
   only for the widget its instance serves, so a later .xdc of the same
@@ -43,6 +44,36 @@ instance, the realtime data. This client draws it and runs it sealed.
   `selfAddr` and `selfName` written in, so they are there at once.
 - **The link** (`ui/src/state/apphost-link.ts`): how the main page
   reaches a chrome. CONTRACT of round webapps-1212.
+
+## One copy per app
+
+`ui/src/state/app-cache.ts` keeps each archive once for the whole
+application, under the SHA-256 of its bytes as this device computed it, for
+every chat and account. An archive goes in when it is first read from a
+downloaded message, fetched in a browser tab, saved, come from the
+account's saved apps, or sent. A card whose file is not downloaded asks
+once (`app-look`): libtacky's own copy, then the cache, by the message
+itself, by what was sent from here under its thread, or by the hash the
+message claims. A claimed hash is only a word to look up by: what is found
+hashes to it, checked again at every read. Only then does the card say
+Download. An app without a hash is matched once it was downloaded.
+
+libtacky does not yet hand the hash a share claims to the page
+(`Attachment.sha256` is read where it is there): until it does, only a
+direct file's address (`p2p:<sha-256>/…`) names one.
+
+- On disk it is IndexedDB, all of it sealed with AES-256-GCM under a key of
+  the installation in the backend's store (setting `app_cache_key`), where
+  the encrypted attachments' keys are; the index is sealed too, the files'
+  names are random. libtacky is handed the bytes, never a readable file.
+- 32 MiB an archive, 128 MiB together, the longest unused going first.
+- An archive stays while an account here refers to it (a card, a file it
+  sent, a saved app). A retracted message, a removed saved app, a
+  logged-out account (`state/account-files.ts`) let go of theirs; Start over
+  takes all and the key.
+- Only the archive is shared. What an app stores stays per instance.
+
+## Instances
 
 An instance is the first 32 hex digits of SHA-256 over `account|chat|app
 id`: one origin, and one storage, per app in a chat of an account.

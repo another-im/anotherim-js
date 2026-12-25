@@ -1010,12 +1010,12 @@ describe('the card', () => {
         return { el, actions, loads, root: el.shadowRoot! };
     }
 
-    it('offers Download for an app not here, never Open, and asks nothing of libtacky', async () => {
+    it('offers Download for an app not here, never Open, and only asks whether this device has it', async () => {
         const { root, actions, loads } = await card();
         expect(root.querySelector('button.open')).toBeNull();
         (root.querySelector('button.download') as HTMLButtonElement).click();
         expect(loads).toHaveLength(1);
-        expect(actions).toEqual([]);
+        expect(actions.map((x) => (x as { action: string }).action)).toEqual(['app-look']);
         expect(root.querySelector('.title')!.textContent!.trim()).toBe('c');
     });
 
