@@ -552,15 +552,22 @@ pub(crate) fn app_made(window: &tauri::WebviewWindow) {
 }
 
 /// An app window shown: as it is opened, and as its app leaves the page it
-/// was laid over.
+/// was laid over; `front` false: without asking for the keyboard, the
+/// person being busy in the page.
 #[cfg(desktop)]
-pub(crate) fn app_show(window: &tauri::WebviewWindow) {
+pub(crate) fn app_show(window: &tauri::WebviewWindow, front: bool) {
     let w = window.clone();
     let _ = window.run_on_main_thread(move || {
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
         if !w.is_decorated().unwrap_or(true) {
             linux::bare(&w);
         }
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        if let Ok(gtk_window) = w.gtk_window() {
+            gtk::prelude::GtkWindowExt::set_focus_on_map(&gtk_window, front);
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+        let _ = front;
         let _ = w.show();
     });
 }
@@ -1330,6 +1337,10 @@ mod linux {
         use gtk::gdk::EventType;
         use gtk::glib::Propagation;
         use gtk::glib::translate::ToGlibPtr;
+        // Our handler is the page's only one for a touch (`block_others`).
+        if event.event_type() == EventType::TouchBegin && crate::page_windows::is_page(label) {
+            crate::apphost::overlay::page_used();
+        }
         let sequence = event.event_sequence().map_or(0, |s| {
             let ptr: *const gtk::gdk::ffi::GdkEventSequence = s.to_glib_none().0;
             ptr as usize

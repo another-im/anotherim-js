@@ -25,6 +25,8 @@ export interface Docked {
     shown?: 'column' | 'over';
     /** Its column was wanted for something else while it was still opening: to a window as soon as it is there. */
     leaving?: boolean;
+    /** Being docked again: the shell still has it in its window. */
+    moving?: boolean;
     /** The shell can lay its chrome over the pane: asked as it opens. */
     docks?: boolean;
     /** The pane's rectangle, as last told; null while it is off the page. */
@@ -162,7 +164,8 @@ export class AppDock<S extends Docked> {
             if (!taken || !this.#link.detach) this.close(s);
             else if (!s.leaving) {
                 s.leaving = true;
-                if (s.label) void this.detach(s);
+                // One being docked again goes back once it is there (`reattach`).
+                if (s.label && !s.moving) void this.detach(s);
                 else for (const w of s.waiting.splice(0)) w(null);
             }
         }
@@ -230,7 +233,8 @@ export class AppDock<S extends Docked> {
     async detach(s: S): Promise<void> {
         if (s.mode !== 'pane' || !this.#link.detach) return;
         try {
-            await this.#link.detach(s.label);
+            // Its column wanted for something else: the person is busy there, perhaps typing.
+            await this.#link.detach(s.label, !s.leaving);
         } catch (err) {
             if (!this.#host.alive(s)) return;
             this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
@@ -250,6 +254,7 @@ export class AppDock<S extends Docked> {
         s.mode = 'pane';
         s.rect = null;
         this.#showPane(s, 'place');
+        s.moving = true;
         try {
             const rect = await this.#firstRect(s);
             if (!this.#host.alive(s)) return;
@@ -258,12 +263,15 @@ export class AppDock<S extends Docked> {
             if (!this.#host.alive(s)) return;
             this.send(s, { t: 'place', windowed: false, attachable: false });
             this.#place(s);
+            delete s.moving;
             if (s.leaving) await this.detach(s);
         } catch (err) {
             if (!this.#host.alive(s)) return;
             s.mode = 'window';
             this.hidePane(s);
             if (!s.leaving) this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+        } finally {
+            delete s.moving;
         }
     }
 }

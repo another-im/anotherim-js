@@ -403,6 +403,17 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": true }));
     until("the app shown over the typing", || geometry(cx, &label).4);
     assert!(page_focused() && !focused(), "the app took the keyboard from someone typing");
+    // Nor after a finger on the page, whose touches the shell's handler takes alone.
+    crate::apphost::find_webview(&cx.app, &label).unwrap().set_focus().unwrap();
+    until("the app focused again", focused);
+    ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": false }));
+    until("the page has the keyboard once more", page_focused);
+    touch_edge_and_middle(&cx.app, main, false);
+    ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": true }));
+    until("the app shown after the touch", || geometry(cx, &label).4);
+    assert!(page_focused() && !focused(), "the app took the keyboard from a finger on the page");
+    crate::apphost::find_webview(&cx.app, &label).unwrap().set_focus().unwrap();
+    until("the app focused for what follows", focused);
 
     // Detached: in its own window, shown, the page as it was (nothing loaded
     // again: a mark in it is still there, its channel still its own).
@@ -429,6 +440,35 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     until("the app's window again", || own.is_visible().unwrap() && !geometry(cx, &label).5);
     ok(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } }));
     until("over the page again", || geometry(cx, &label).5);
+    // Its column wanted for something else: into its window without the front
+    // or the keyboard, which stay where the person is.
+    main.set_focus().unwrap();
+    until("the page has the keyboard before the move", || {
+        let (tx, rx) = channel();
+        main.with_webview(move |wv| { use gtk::prelude::*; wv.inner().grab_focus(); let _ = tx.send(wv.inner().is_focus()); }).unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    });
+    let presented = || crate::apphost::PRESENTED.load(std::sync::atomic::Ordering::SeqCst);
+    let n = presented();
+    ok(main, "apphost_detach", json!({ "label": label, "front": false }));
+    until("the app's window beside", || own.is_visible().unwrap() && !geometry(cx, &label).5);
+    let asks = || {
+        let (w, (tx, rx)) = (own.clone(), channel());
+        own.run_on_main_thread(move || { use gtk::prelude::*; let _ = tx.send(w.gtk_window().unwrap().gets_focus_on_map()); }).unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    // (GTK gives a window's only widget that window's own focus as it is shown; the keyboard goes by the window.)
+    assert_eq!((asks(), presented() - n, page_focused()), (false, 0, true), "a moved app took the keyboard");
+    marked("here");
+    // The button asks for it: in front, with the keyboard.
+    ok(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } }));
+    until("over the page once more", || geometry(cx, &label).5);
+    ok(main, "apphost_detach", json!({ "label": label }));
+    until("the app's window in front", || own.is_visible().unwrap() && !geometry(cx, &label).5);
+    until("the app has the keyboard there", || asks() && focused());
+    assert_eq!(presented() - n, 1);
+    ok(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } }));
+    until("and over the page at last", || geometry(cx, &label).5);
     // No move said the app closed.
     assert!(closed.try_recv().is_err());
     close(cx, main, &label, closed);
@@ -457,6 +497,14 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
         child
     };
     // And with its opener's page, loaded anew.
+    // The page gone, or loaded anew, while the window is being made: nothing is left of it.
+    hand(&page2, a, port, "read", "A");
+    let before: Vec<String> = cx.app.webview_windows().into_keys().collect();
+    *crate::apphost::MEANWHILE.lock().unwrap() = Some(crate::apphost::opener_gone);
+    let told = err(&page2, "apphost_open", json!({ "instance": a, "kind": "xdc", "title": "Probe", "attach": { "x": 0, "y": 0, "width": 200, "height": 200 } }));
+    assert_eq!(told, "the page is gone");
+    until("the window made for nobody gone", || cx.app.webview_windows().into_keys().all(|l| before.contains(&l)));
+    assert_eq!(next(closed)["label"].as_str().map(crate::apphost_logic::is_app_label), Some(true));
     let child = over();
     page2.eval("location.reload()").unwrap();
     assert_eq!(next(closed)["label"], child);
