@@ -110,6 +110,42 @@ class LiveNoticesRoboTest {
     assertTrue(quiet(chat(bob)!!))
   }
 
+  /**
+   * The emulator, 2026-12-25: a room's unread mention showing, sealed by the
+   * screen lock; the next mention's run put its words back quietly with the
+   * count at two, and the new one passed for rung: no sound.
+   */
+  @Test fun anOlderMessagePutBackQuietlyDoesNotCountTheNewOneAsRung() {
+    val old = notify("bob@x", "old")
+    tell(old)
+    assertFalse(quiet(chat(bob)!!))
+    ShellNotifications.sealAll(app)
+    ShellNotifications.present() // the run's process is a new one
+    now += 120_000
+    tell(old.put("unread", 2))
+    assertTrue("the old words back, quietly", quiet(chat(bob)!!))
+    tell(notify("bob@x", "new", at = now - 500, id = "m2").put("unread", 2))
+    assertEquals(listOf("old", "new"), texts(chat(bob)!!))
+    assertFalse("the new message rings", quiet(chat(bob)!!))
+    now += 5_000
+    tell(notify("bob@x", "newer", at = now - 500, id = "m3").put("unread", 3))
+    assertTrue("one ring for a burst", quiet(chat(bob)!!))
+  }
+
+  @Test fun aMessageToldOfAndRungComesBackQuietlyAfterTheUnlock() {
+    val one = notify("bob@x", "one")
+    val two = notify("bob@x", "two", at = now - 500, id = "m2").put("unread", 2)
+    tell(one)
+    tell(two)
+    ShellNotifications.sealAll(app)
+    ShellNotifications.present() // the run's process is a new one
+    now += 120_000
+    for (args in listOf(one.put("unread", 2), two)) {
+      tell(args)
+      assertTrue("told of and rung before: ${args.optString("body")}", quiet(chat(bob)!!))
+    }
+  }
+
   @Test fun aFileSentWithNoCaptionIsNamedAndTheHiddenNoticeKeepsItsKind() {
     tell(notify("bob@x", "").put("file_kind", "voice").put("file_duration", 12_000))
     val n = chat(bob)!!
