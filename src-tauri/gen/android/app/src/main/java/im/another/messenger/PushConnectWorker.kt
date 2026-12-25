@@ -286,7 +286,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       val late = PushConnect.showWhere(context) { !it.shown && (it.senderless || it.any) && it.at <= armed }
       if (late.isEmpty()) return
       Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the quiet notice shown")
-      fallback(context, late)
+      // Kept for the run, which answers for it.
+      fallback(context, late, mayBeCall = false)
     }
 
     /**
@@ -309,8 +310,13 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       }
     }
 
-    /** `beside`: a push that named no chat is shown though a chat's notice of the account went up just now. */
-    fun fallback(context: Context, pending: List<PushConnect.Pending>, beside: Boolean = false) {
+    /**
+     * `beside`: a push that named no chat is shown though a chat's notice of
+     * the account went up just now. `mayBeCall`: nothing read the archive for
+     * it soon enough to rule a call out, and no run will (UnrungCalls).
+     */
+    fun fallback(context: Context, pending: List<PushConnect.Pending>, beside: Boolean = false, mayBeCall: Boolean = true) {
+      if (mayBeCall) for (p in pending) if (p.senderless) UnrungCalls.maybe(context, p.acc)
       for (p in PushConnect.unshown(pending)) {
         if (p.sealed) {
           if (p.any) MentionNotices.show(context, p.key, p.title, p.acc, p.jid, p.ids, p.t)

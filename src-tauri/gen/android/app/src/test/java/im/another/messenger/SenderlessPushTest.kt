@@ -689,6 +689,30 @@ class SenderlessPushTest {
     assertTrue("the second message", posted().isNotEmpty())
   }
 
+  @Test fun aQuietNoticeNoWalkAnsweredForStandsUntilTheMessagesOpen() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    // No network, as in Doze: nothing read the archive for it, and nothing will within a ring.
+    online(false)
+    senderless()
+    run()
+    assertEquals(1, posted().size)
+    online(true)
+    Thread.sleep(20)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertEquals("it may be a call's", 1, posted().size)
+    // The messages were open: the next phantom shows nothing.
+    UnrungCalls.forgetKept(app)
+    Robo.nm.cancelAll()
+    Thread.sleep(20)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertTrue(posted().isEmpty())
+  }
+
   @Test fun whatIsKeptOfACallGoesAsTheMessagesOpenAndABurstCountsFromItsFirstPush() {
     val now = System.currentTimeMillis()
     // One that rang by a push, and is then missed, was told by name.

@@ -152,9 +152,8 @@ class HeadlessSession(
         if (!UnrungCalls.stands(ctx, p.acc)) ShellNotifications.withdraw(ctx, p.key)
         continue
       }
-      if (seen.callsAnswered != true) UnrungCalls.maybe(ctx, p.acc)
       // One a late run showed was taken down by the chat's notice this run put up: again, beside it.
-      PushConnectWorker.fallback(ctx, listOf(if (SealedNotices.posted(p.acc) >= run.start) p.copy(shown = false) else p), beside = true)
+      PushConnectWorker.fallback(ctx, listOf(if (SealedNotices.posted(p.acc) >= run.start) p.copy(shown = false) else p), beside = true, mayBeCall = seen.callsAnswered != true)
     }
     if (again.isNotEmpty()) {
       PushConnectWorker.enqueue(ctx)
