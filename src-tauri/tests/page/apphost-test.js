@@ -23,6 +23,13 @@
   res.attach_wrong_token = await tryInvoke('apphost_attach', { token: other, events: '__CHANNEL__:' + id });
   res.post_no_token = await tryInvoke('apphost_post', { message: JSON.stringify({ t: 'tokenless' }) });
   res.post_wrong_token = await tryInvoke('apphost_post', { token: other, message: JSON.stringify({ t: 'tokenless' }) });
+  res.window_no_token = await tryInvoke('apphost_window', { act: 'maximize' });
+  res.window_wrong_token = await tryInvoke('apphost_window', { token: other, act: 'maximize' });
+  res.window_no_act = await tryInvoke('apphost_window', { token, act: 'close' });
+  // Its own window's title bar: allowed in a window, refused over the pane.
+  res.window_status = await tryInvoke('apphost_window', { token, act: 'status' });
+  res.window_maximize = await tryInvoke('plugin:window|toggle_maximize', { label: q.get('label') });
+  res.window_drag = await tryInvoke('plugin:window|start_dragging', { label: q.get('label') });
   res.attach = await tryInvoke('apphost_attach', { token, events: '__CHANNEL__:' + id });
   let frames = 0;
   const fid = T.transformCallback(() => { frames++; }, false);

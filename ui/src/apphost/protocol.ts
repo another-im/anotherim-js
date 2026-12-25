@@ -201,6 +201,10 @@ export interface ChromeLabels {
     failed: string;
     /** "Attach": back into the pane. */
     attach: string;
+    /** The window's own buttons, where the header is its title bar. */
+    minimize?: string;
+    maximize?: string;
+    restore?: string;
     /** A web app's: its popups' buttons, the Back button, the question before closing. */
     ok?: string;
     cancel?: string;
@@ -341,6 +345,9 @@ export function readToChrome(text: string): ToChrome | null {
                     from: line(l.from, 200),
                     failed: line(l.failed, 200),
                     attach: line(l.attach, 80) || 'Attach',
+                    minimize: line(l.minimize, 80) || 'Minimize',
+                    maximize: line(l.maximize, 80) || 'Maximize',
+                    restore: line(l.restore, 80) || 'Restore',
                     ok: line(l.ok, 80) || 'OK',
                     cancel: line(l.cancel, 80) || 'Cancel',
                     back: line(l.back, 80) || 'Back',

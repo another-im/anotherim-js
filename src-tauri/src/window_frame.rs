@@ -529,6 +529,38 @@ pub(crate) fn dress_page<'a, R: tauri::Runtime, M: Manager<R>>(
     if csd { (builder.decorations(false).visible(false), true) } else { (builder, false) }
 }
 
+/// An app window (apphost.rs) dressed as the main window is, so the app's
+/// header is its one title bar: on Linux without the window manager's frame
+/// and made hidden, tao's header bar coming off before it is shown
+/// (`app_made`); under macOS's overlay title bar where the main window has
+/// it. No alpha channel: no rounded corners, no shadow. Answers the builder
+/// and whether the window is to be shown once made.
+#[cfg(desktop)]
+pub(crate) fn dress_app<'a, R: tauri::Runtime, M: Manager<R>>(
+    app: &AppHandle<R>,
+    builder: tauri::WebviewWindowBuilder<'a, R, M>,
+) -> (tauri::WebviewWindowBuilder<'a, R, M>, bool) {
+    let builder = dress_console(app, builder);
+    let csd = LINUX && app.try_state::<WindowFrame>().is_some_and(|f| f.csd());
+    if csd { (builder.visible(false), true) } else { (builder, false) }
+}
+
+/// An app window, made (`dress_app`): shown when it was made hidden
+/// (`show`), its touches and presses at the edges taken as a console's are.
+#[cfg(desktop)]
+pub(crate) fn app_made(window: &tauri::WebviewWindow, show: bool) {
+    touch_window(window);
+    console_made(window);
+    let w = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if show {
+            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+            linux::bare(&w);
+            let _ = w.show();
+        }
+    });
+}
+
 /// A page window beside the main one, made (`dress_page`): on Linux its
 /// header bar taken off and the window shown when it was made hidden
 /// (`show`), its state, size and touches followed as the main window's
@@ -713,8 +745,14 @@ fn status(frame: &WindowFrame, label: &str) -> Status {
 /// own (Windows), as before.
 #[tauri::command]
 pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>) -> Status {
-    let mut s = status(&frame, window.label());
-    if crate::console_windows::is_console_label(window.label()) {
+    status_of(&window, &frame)
+}
+
+/// The same for any window of the app's; an app window (apphost.rs) asks
+/// through its own command (`apphost_window`) and is as a console is.
+pub(crate) fn status_of(window: &tauri::WebviewWindow, frame: &WindowFrame) -> Status {
+    let mut s = status(frame, window.label());
+    if crate::console_windows::is_console_label(window.label()) || crate::apphost_logic::is_app_label(window.label()) {
         #[cfg(desktop)]
         {
             s.csd = LINUX && !window.is_decorated().unwrap_or(true);

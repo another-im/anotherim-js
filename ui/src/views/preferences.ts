@@ -96,7 +96,7 @@ import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
 import { canOpenWindows, closeThisWindow } from '../state/windows.js';
-import { windowFrameRows } from './window-controls.js';
+import { windowFrameRows } from './window-frame-rows.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
 import { modules } from '../build-config.js';

@@ -5,6 +5,16 @@ window of its own. That window holds our chrome page (`apphost.html`), and
 the chrome holds the untrusted app in one cross-origin iframe. The UI half
 (the chrome, the card, `webxdc.js`) is in `ui/`. This page covers the shells.
 
+## One header
+
+An app window is dressed as the main window is (`window_frame.rs`
+`dress_app`): no system title bar on Linux and macOS unless "Use the system
+title bar" is on. The chrome's header is the title bar: it drags, answers a
+double click as the desktop says, ends in the window's buttons, and the
+edges resize (`ui/src/views/window-controls.ts`, by
+`ui/src/apphost/window-shell.ts`). The app's frame is another origin under
+that header: it can neither draw over it nor call it.
+
 ## Desktop (Tauri: `src-tauri/src/apphost.rs`, `apphost_logic.rs`)
 
 | Command | Who may call it | What it does |
@@ -17,10 +27,12 @@ the chrome holds the untrusted app in one cross-origin iframe. The UI half
 | `apphost_forget {instance}` | page windows | Deletes the app's own storage. Refused while its window is open. |
 | `apphost_forget_all {}` | page windows | Closes every app window and deletes every app's storage. |
 | `apphost_attach {token, events: Channel}` | the chrome (`app-*`) | The channel the opener's messages come down. |
+| `apphost_window {token, act}` | the chrome (`app-*`), in a window of its own | Its header is the window's title bar: `status`, `desktop`, `minimize`, `maximize`, `drag`, `touch-drag`, `resize:<direction>`. |
+| `apphost_docks {}` → bool | page windows | Whether an app can be laid over the page here. |
 | `apphost_post {token, message}` | the chrome (`app-*`) | Sends a message to the opener as `apphost://message {label, message}`. |
 
 The token is 128 random bits per window. The shell puts it in the chrome's
-URL alone (`&token=`), and both commands refuse a missing or different one
+URL alone (`&token=`), and all three commands refuse a missing or different one
 (constant-time compare). It is needed because Tauri 2.12.5's
 `Webview::is_local_url` counts a URL of any registered scheme as the app's
 own on Linux and macOS, so the frame at `webxdc://<instance>.localhost` is
@@ -37,8 +49,8 @@ When the window goes, the opener gets `apphost://closed {label}`. App windows
 also close with their opener, and when the main window closes, hides or
 quits.
 
-`capabilities/apphost.json` grants `app-*` the last two commands and
-nothing else: no `core:*` and no event permission. In Tauri 2.12 a JS
+`capabilities/apphost.json` grants `app-*` the three commands that take the
+token and nothing else: no `core:*` and no event permission. In Tauri 2.12 a JS
 listener registers for "any target" by default, and every `emit`/`emit_to`
 reaches such listeners in every webview. That includes the backend's frames
 (`app.rs`, `emit_str_to`). So listening is not an option for the chrome;

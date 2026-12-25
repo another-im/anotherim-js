@@ -215,7 +215,10 @@ fn hostile(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: &
     for allowed in ["attach", "post"] {
         assert_eq!(res[allowed], "allowed", "{allowed}: {res}");
     }
-    for refused in ["attach_no_token", "attach_wrong_token", "post_no_token", "post_wrong_token", "forget", "listen_frames", "listen_message", "tacky_send", "tacky_ready", "file_save", "window_close", "webview_create", "webview_size", "webview_position", "webview_focus", "apphost_place", "apphost_open", "apphost_send", "emit"] {
+    // Its window's title bar is its own header's, in a window alone.
+    let own = res["window_status"].as_str().unwrap();
+    if attach.is_some() { assert!(own.contains("not in a window"), "{res}") } else { assert_eq!(own, "allowed", "{res}") }
+    for refused in ["window_no_token", "window_wrong_token", "window_no_act", "window_maximize", "window_drag", "attach_no_token", "attach_wrong_token", "post_no_token", "post_wrong_token", "forget", "listen_frames", "listen_message", "tacky_send", "tacky_ready", "file_save", "window_close", "webview_create", "webview_size", "webview_position", "webview_focus", "apphost_place", "apphost_open", "apphost_send", "emit"] {
         assert!(res[refused].as_str().unwrap().starts_with("refused"), "{refused}: {res}");
     }
 
@@ -423,7 +426,7 @@ fn check_results(results: &Value, a: &str) {
     // The granted commands from the frame: the ipc: scheme is out of its
     // reach (CSP); what the message handlers carried is checked below, by
     // what the opener heard.
-    for cmd in ["apphost_post", "apphost_attach"] {
+    for cmd in ["apphost_post", "apphost_attach", "apphost_window"] {
         for key in ["_key", "_nokey"] {
             let k = format!("ipc_fetch_{cmd}{key}");
             assert!(r(&k).starts_with("err:"), "{k}: {}", r(&k));
@@ -460,6 +463,10 @@ const CHROME_PROBE: &str = r#"(async function () {
     icon: img ? img.getAttribute('src').slice(0, 22) : '',
     icon_loaded: !!(img && img.complete && img.naturalWidth > 0),
     header: !!(r && r.querySelector('header')),
+    drags: !!(r && r.querySelector('header[data-window-drag]')),
+    close: !!(r && r.querySelector('header button.close')),
+    window_buttons: r ? [].map.call(r.querySelectorAll('aim-window-controls'), function (w) { return [].map.call(w.shadowRoot.querySelectorAll('button'), function (b) { return b.dataset.button; }).join(); }).join('') : '',
+    edges: document.querySelectorAll('aim-window-frame').length,
     name: r && r.querySelector('.name') ? r.querySelector('.name').textContent : '',
     referrerpolicy: f ? f.getAttribute('referrerpolicy') : '',
     sandbox: f ? f.getAttribute('sandbox') : '',
@@ -531,6 +538,10 @@ pub(super) fn apphost_real(cx: &Ctx) {
     assert_eq!(probe["icon_loaded"], true, "the app's icon shows in the chrome's header: {probe}");
     assert_eq!(probe["header"], true);
     assert_eq!(probe["name"], "Counter");
+    // One header, the window's title bar: no system one, the window's buttons in ours, no close besides.
+    assert!(!cx.app.get_webview_window(&label).unwrap().is_decorated().unwrap());
+    assert_eq!((&probe["drags"], &probe["close"], &probe["edges"]), (&json!(true), &json!(false), &json!(1)), "{probe}");
+    assert!(probe["window_buttons"].as_str().unwrap().contains("close"), "{probe}");
     assert_eq!(probe["referrerpolicy"], "no-referrer");
     assert_eq!(probe["sandbox"], "allow-scripts allow-forms allow-modals allow-same-origin");
     assert_eq!(probe["frame"], format!("webxdc://{counter}.localhost/index.html"));

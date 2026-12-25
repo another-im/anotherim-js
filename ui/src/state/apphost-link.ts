@@ -66,6 +66,8 @@ export interface AppHostLink {
     forgetAll?(): Promise<void>;
     /** Forget one instance's storage (a web app's contact forgotten); refused while it is open. */
     forget?(instance: string): Promise<void>;
+    /** Whether the shell can lay a chrome over the pane (`attach`); absent: never. */
+    docks?(): Promise<boolean>;
     /** An attached chrome: move it over the pane's rectangle, or hide it. */
     place?(label: string, rect: { x: number; y: number; width: number; height: number }, visible: boolean): void;
     /** An attached chrome to a window of its own: the new label (the old one is gone, with no closed event). */
@@ -191,6 +193,7 @@ export function tauriLink(
             });
             return appLabel(label);
         },
+        docks: () => api.then(({ invoke }) => invoke('apphost_docks')).then((yes) => yes === true),
         place(label, rect, visible) {
             void api.then(({ invoke }) => invoke('apphost_place', { label, ...rect, visible })).catch(report('place'));
         },

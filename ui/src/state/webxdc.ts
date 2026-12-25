@@ -42,6 +42,8 @@ interface Session {
     mode: 'pane' | 'window' | 'activity';
     /** The pane has been seen up since it was asked for (so its going is a close). */
     shown?: boolean;
+    /** The shell can lay its chrome over the pane: asked as it opens. */
+    docks?: boolean;
     /** The pane's rectangle, as last told. */
     rect: PaneRect | null;
     /** A question of this app's is open (`#ask`). */
@@ -471,6 +473,12 @@ export class WebxdcHost {
             this.#showPane(s, 'direct');
             return;
         }
+        s.docks = (await this.#link.docks?.()) === true;
+        if (!s.docks) {
+            s.mode = 'window';
+            this.#bind(s, await this.#link.open(spec));
+            return;
+        }
         this.#showPane(s, 'place');
         const rect = await this.#firstRect(s);
         try {
@@ -660,6 +668,9 @@ export class WebxdcHost {
             from: this.#fromLine(s),
             failed: t('The app could not be loaded.'),
             attach: t('Dock window'),
+            minimize: t('Minimize'),
+            maximize: t('Maximize'),
+            restore: t('Restore'),
         };
     }
 
@@ -678,7 +689,7 @@ export class WebxdcHost {
                     labels: this.#labels(s),
                     ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
                     theme: themeOf(typeof document === 'undefined' ? undefined : document),
-                    attachable: s.mode === 'window' && !!this.#link.reattach,
+                    attachable: s.mode === 'window' && s.docks === true && !!this.#link.reattach,
                     ...(s.log ? { log: true } : {}),
                 });
                 return;

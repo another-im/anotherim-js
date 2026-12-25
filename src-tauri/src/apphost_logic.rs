@@ -530,6 +530,8 @@ pub struct Entry {
     pub token: String,
     /// A child webview of the opener's window (attached), or a window of its own.
     pub attached: bool,
+    /// The app's name: its window's title.
+    pub title: String,
 }
 
 /// One file of an instance.
@@ -915,11 +917,11 @@ mod tests {
         let Opened::New(a) = h.open(I1) else { panic!() };
         assert_eq!(a, "app-1");
         // Not made yet: a second ask gets another number.
-        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false });
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false, title: "App".into() });
         assert_eq!(h.open(I1), Opened::Existing(a.clone()));
         let Opened::New(b) = h.open(I2) else { panic!() };
         assert_eq!(b, "app-2");
-        h.made(&b, Entry { instance: I2.into(), kind: Kind::Web, opener: "main-2".into(), token: I1.into(), attached: true });
+        h.made(&b, Entry { instance: I2.into(), kind: Kind::Web, opener: "main-2".into(), token: I1.into(), attached: true, title: "App".into() });
         h.put_files(I1, vec![("index.html".into(), "".into(), b"<p>".to_vec())]).unwrap();
         assert!(h.has_files(I1));
         assert_eq!(h.file(I1, "index.html").unwrap().mime, "text/html; charset=utf-8");
@@ -966,7 +968,7 @@ mod tests {
     fn an_app_window_is_closed_by_its_opener_alone() {
         let h = Hosts::new();
         let Opened::New(a) = h.open(I1) else { panic!() };
-        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false });
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false, title: "App".into() });
         assert!(h.may_close(&a, "main"));
         assert!(!h.may_close(&a, "main-2"));
         assert!(!h.may_close("main", "main"));
@@ -1211,13 +1213,13 @@ mod tests {
     }
 
     #[test]
-    fn an_app_window_is_granted_post_and_attach_and_nothing_else() {
+    fn an_app_window_is_granted_its_three_tokened_commands_and_nothing_else() {
         let caps = capabilities();
         let (_, app) = caps.iter().find(|(n, _)| n == "apphost.json").expect("capabilities/apphost.json");
         assert_eq!(strings(get(app, "webviews")), vec!["app-*".to_owned()]);
         let mut perms = strings(get(app, "permissions"));
         perms.sort();
-        assert_eq!(perms, vec!["allow-apphost-attach".to_owned(), "allow-apphost-post".to_owned()]);
+        assert_eq!(perms, vec!["allow-apphost-attach".to_owned(), "allow-apphost-post".to_owned(), "allow-apphost-window".to_owned()]);
         assert!(get(app, "windows").is_none(), "no window globs");
         assert!(get(app, "remote").is_none(), "no remote origins");
         // No other capability reaches an app window, by window or webview glob.
@@ -1230,7 +1232,7 @@ mod tests {
                     assert!(!glob(g, label), "{name}: {g} matches the app window {label}");
                 }
             }
-            assert!(!strings(get(cap, "permissions")).iter().any(|p| p == "allow-apphost-post" || p == "allow-apphost-attach"), "{name}");
+            assert!(!strings(get(cap, "permissions")).iter().any(|p| p == "allow-apphost-post" || p == "allow-apphost-attach" || p == "allow-apphost-window"), "{name}");
             // Every capability by webview label: a window label reaches any
             // child webview made in that window (an attached app in a page
             // window would get the page's capability).

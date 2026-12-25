@@ -239,7 +239,7 @@ pub async fn apphost_open(
         // The chrome's token: 128 random bits, in its address alone.
         let token = format!("{:032x}", rand::random::<u128>());
         let opener = webview.label().to_owned();
-        HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: opener.clone(), token: token.clone(), attached: attach.is_some() });
+        HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: opener.clone(), token: token.clone(), attached: attach.is_some(), title: title.clone() });
         // Its console and network for the log (Enable logging on): watched from its first load.
         if log == Some(true) {
             crate::apphost_log::start(&label, &opener, &title);
@@ -272,6 +272,8 @@ fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: 
         .inner_size(w, h)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
         .resizable(true);
+    // One header, the app's own, as the main window's (window_frame.rs).
+    let (builder, show) = crate::window_frame::dress_app(app, builder);
     let app_ = app.clone();
     let builder = sealed!(builder, app, kind, instance).on_page_load(move |w, payload| on_page_load(&app_, w.label(), payload.url().as_str()));
     let window = builder.build().map_err(|e| e.to_string())?;
@@ -283,6 +285,7 @@ fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: 
         crate::app::no_native_menu(&window, false);
         crate::app::own_file_chooser(&window);
     }
+    crate::window_frame::app_made(&window, show);
     // In front of the page window whose Open asked for it.
     present(app, &window);
     Ok(())
@@ -323,6 +326,20 @@ impl Rect {
 /// ([`place_child`]); Windows and macOS through Tauri's own bounds.
 #[cfg(desktop)]
 const ATTACHED_SUPPORTED: bool = cfg!(feature = "attached");
+
+/// Whether an app opens over its opener's page here (`ATTACHED_SUPPORTED`):
+/// where not, the page opens its window at once and offers no docking.
+#[tauri::command]
+pub fn apphost_docks() -> bool {
+    #[cfg(desktop)]
+    {
+        ATTACHED_SUPPORTED
+    }
+    #[cfg(mobile)]
+    {
+        false
+    }
+}
 
 /// An app's webview by label: a window's, or (attached) a child's.
 pub(crate) fn find_webview(app: &AppHandle, label: &str) -> Option<tauri::Webview> {
@@ -519,10 +536,9 @@ async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Optio
         } else if let Some(v) = find_webview(&app, &label) {
             let _ = v.close();
         }
-        let title = app.get_webview_window(&entry.opener).and_then(|w| w.title().ok()).unwrap_or_default();
         let made = match attach {
             Some(rect) => make_child(&app, &entry.opener, &new, entry.kind, &entry.instance, &frame, &token, rect),
-            None => make_window(&app, &new, entry.kind, &entry.instance, &frame, &token, &title, None, None),
+            None => make_window(&app, &new, entry.kind, &entry.instance, &frame, &token, &entry.title, None, None),
         };
         match made {
             Ok(()) => Ok(new),
@@ -883,6 +899,57 @@ pub async fn apphost_post(app: AppHandle, webview: Webview, token: String, messa
     }
     app.emit_to(tauri::EventTarget::webview_window(entry.opener), MESSAGE_EVENT, serde_json::json!({ "label": label, "message": message }))
         .map_err(|e| e.to_string())
+}
+
+/// What an app window's own header does with its window, as the main
+/// window's does with its own (window_frame.rs): `status` (the title bar the
+/// page draws, maximised, full screen), `desktop` (the buttons' order, the
+/// double click), `minimize`, `maximize` (or back), `drag`, `touch-drag`, and
+/// `resize:<direction>`. The chrome alone, by its token: one command rather
+/// than the core's window permissions, which take no token and which the
+/// app's frame would come under (`apphost_attach`). Closing is the opener's.
+#[tauri::command]
+pub async fn apphost_window(app: AppHandle, webview: Webview, token: String, act: String) -> Result<serde_json::Value, String> {
+    let label = webview.label().to_owned();
+    if !HOSTS.token_ok(&label, &token) {
+        return Err("not this app window's chrome".to_owned());
+    }
+    if HOSTS.entry(&label).is_none_or(|e| e.attached) {
+        return Err("not in a window of its own".to_owned());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, act);
+        Err("no window of its own here".to_owned())
+    }
+    #[cfg(desktop)]
+    {
+        let w = app.get_webview_window(&label).ok_or("the app is gone")?;
+        let done = match act.as_str() {
+            "status" => {
+                let frame = app.try_state::<crate::window_frame::WindowFrame>().ok_or("no frame")?;
+                return Ok(serde_json::json!({
+                    "frame": crate::window_frame::status_of(&w, &frame),
+                    "maximized": w.is_maximized().unwrap_or(false),
+                    "fullscreen": w.is_fullscreen().unwrap_or(false),
+                }));
+            }
+            "desktop" => return serde_json::to_value(crate::window_frame::window_frame_desktop()).map_err(|e| e.to_string()),
+            "minimize" => w.minimize(),
+            "maximize" if w.is_maximized().unwrap_or(false) => w.unmaximize(),
+            "maximize" => w.maximize(),
+            "drag" => w.start_dragging(),
+            "touch-drag" => {
+                crate::window_frame::window_touch_move(w);
+                Ok(())
+            }
+            _ => {
+                let direction = act.strip_prefix("resize:").and_then(|d| serde_json::from_value(d.into()).ok()).ok_or("no such act")?;
+                w.as_ref().window().start_resize_dragging(direction)
+            }
+        };
+        done.map(|()| serde_json::Value::Null).map_err(|e| e.to_string())
+    }
 }
 
 /// An app window is gone: forgotten with its files, and its opener told.

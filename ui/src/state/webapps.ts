@@ -48,6 +48,8 @@ interface Session {
     label: string;
     mode: 'pane' | 'window' | 'activity';
     shown?: boolean;
+    /** The shell can lay its chrome over the pane: asked as it opens. */
+    docks?: boolean;
     rect: PaneRect | null;
     waiting: Array<(r: PaneRect | null) => void>;
     instance: string;
@@ -77,6 +79,9 @@ function labels(site: string): ChromeLabels {
         from: site,
         failed: t('The app could not be loaded.'),
         attach: t('Dock window'),
+        minimize: t('Minimize'),
+        maximize: t('Maximize'),
+        restore: t('Restore'),
         ok: t('OK'),
         cancel: t('Cancel'),
         back: t('Back'),
@@ -297,6 +302,12 @@ export class WebAppsHost {
         if (kind === 'direct') {
             this.#bind(s, await this.#link.open(spec));
             this.#showPane(s, 'direct');
+            return;
+        }
+        s.docks = (await this.#link.docks?.()) === true;
+        if (!s.docks) {
+            s.mode = 'window';
+            this.#bind(s, await this.#link.open(spec));
             return;
         }
         this.#showPane(s, 'place');
