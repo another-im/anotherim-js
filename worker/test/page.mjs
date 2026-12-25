@@ -251,6 +251,11 @@ console.log('\n  files:');
     check('or a .part outside the data attachments', dbPart?.msg.error === 'not a sealed transfer path', JSON.stringify(dbPart?.msg));
     const cachePart = await W.file({ id: 'w3', op: 'write', path: '/store/cache/attachments/upload/1.part', data: new Uint8Array([1]).buffer });
     check('or into the cache, which only the backend writes', cachePart?.msg.error === 'not a sealed transfer path', JSON.stringify(cachePart?.msg));
+    // A Delta Chat mail by link lands in the cache, where libtacky makes its folder first (chatmail.tcl FetchNext): none here.
+    const mail = await W.file({ id: 'w4', op: 'write', path: '/store/cache/attachments/chatmail-in/chatmail-1-1.pgp', data: new Uint8Array([1]).buffer });
+    check('but a mail by link has its place there', !!mail && mail.msg.error !== 'not a sealed transfer path', JSON.stringify(mail?.msg));
+    const mailDb = await W.file({ id: 'w5', op: 'write', path: '/store/cache/attachments/chatmail-in/x.db', data: new Uint8Array([1]).buffer });
+    check('and nothing else does', mailDb?.msg.error === 'not a sealed transfer path', JSON.stringify(mailDb?.msg));
 }
 
 // ---------------------------------------------------------------------------

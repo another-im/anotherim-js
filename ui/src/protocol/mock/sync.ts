@@ -552,10 +552,9 @@ mockHandler('file.slot', (args, ctx) => {
     overLimit(st(ctx), size);
     const name = encodeURIComponent(String(args.name ?? 'file'));
     const origin = typeof location !== 'undefined' ? location.origin : 'http://localhost';
-    // Text, not an object, as libtacky's own answer is on the wire (its schema's reply is a string);
-    // `message upload_slot` answers an object.
+    // An object since libtacky 1.5.0-rc2 (`FileSlot`), as `message upload_slot` answers.
     const url = `${origin}/mock-upload/${name}`;
-    return `put_url ${url} get_url ${url} headers {Authorization {Bearer mock}} max_file_size ${10 * 1024 * 1024} content_type ${String(args.mime ?? '')}`;
+    return { put_url: url, get_url: url, headers: ['Authorization', 'Bearer mock'], max_file_size: 10 * 1024 * 1024, content_type: String(args.mime ?? '') };
 });
 
 mockHandler('mock.chatStyleRemote', (args, ctx) => {

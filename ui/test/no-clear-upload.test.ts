@@ -11,7 +11,7 @@ import { drafts } from '../src/state/drafts.js';
 import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
 import { roomWaitForTest, wordOf } from '../src/state/room-word.js';
 import { Store, uploadError } from '../src/state/store.js';
-import { failReasonText } from '../src/views/message-row.js';
+import { failReasonText, type AimMessageRow } from '../src/views/message-row.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -489,10 +489,22 @@ describe('a file for a room that has not answered yet', () => {
         expect(puts).toEqual([]);
     });
 
-    it("libtacky's own bound is said in the same words", () => {
+    it("libtacky's own bound is said in the same words", async () => {
         expect(uploadError(new Error('upload_slot: the room has not said {MESSAGE ROOM_UNKNOWN}'), text('a.txt'))).toBe('The room did not answer.');
         expect(uploadError(new Error('policy-violation: quota reached'), text('a.txt'))).toMatch(/quota reached/);
         expect(failReasonText('room_unknown')).toBe('The room did not answer.');
+        // libtacky 1.5.0-rc2 fails such a line in a room whose encryption is on too, with words of its own.
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = {
+            timestamp: 1, is_outgoing: true, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'unknown', server_status: 'failed', fail_reason: 'room_unknown',
+            error: 'the room did not say what it is, and encryption is switched on for this chat: switch it off to write there without',
+            content: { type: 'text', body: 'hi' },
+        };
+        document.body.append(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line .why')!.textContent).toBe('The room did not answer.');
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.failed')!.title).toBe('The room did not answer.');
+        el.remove();
     });
 });
 

@@ -152,8 +152,8 @@ export interface TransportFiles {
     take(path: string): Promise<Uint8Array>;
     /**
      * A sealed `file <Transfer>`'s file (the browser worker's libtacky,
-     * `-transfer-sealed`: a Megolm or Matrix file's ciphertext, never its
-     * key), which only the backend's tree holds: its bytes for the page's
+     * `-transfer-sealed`: a Megolm or Matrix file's ciphertext, or a Delta
+     * Chat mail's, never its key), which only the backend's tree holds: its bytes for the page's
      * PUT (`readSealed`), or a GET's body written there (`writeSealed`).
      * Absent where the backend moves its own files.
      */

@@ -9,7 +9,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
-import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { isNotice, isService, isTooLarge, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview, forwardedFrom } from '../state/forward.js';
 import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
@@ -49,6 +49,7 @@ import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
 import { clearFiles } from '../state/clear-files.js';
+import { ownChanges } from '../state/own-changes.js';
 import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { roomsAway, roomWaitLine } from '../state/room-away.js';
 import { muxVoice } from '../state/mux-voice.js';
@@ -2326,6 +2327,7 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
             clearFiles(store).subscribe(bump),
+            ownChanges(store).subscribe(bump),
             roomsAway(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
             // OpenPGP and Delta Chat (whose own changes tell of OpenPGP's).
@@ -3413,6 +3415,10 @@ export class AimChatView extends LitElement {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                             }}
+                            @edit-again=${(e: CustomEvent<{ key: MsgKey }>) => {
+                                const m = this.#find(e.detail.key);
+                                if (this.store && this.chat && m) drafts(this.store).edit(this.acc, this.chat.jid, m);
+                            }}
                             @choose-file=${() => this.composer?.pickFiles()}
                             @cancel-download=${this.#onRowAction}
                             @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
@@ -4095,11 +4101,11 @@ export class AimChatView extends LitElement {
         store.history.gotoTimestamp(ts, 'local');
     }
 
-    /** The picked messages a forward can carry, oldest first: not the retracted, not a call. */
+    /** The picked messages a forward can carry, oldest first: not the retracted, not a call, nor one too large to read. */
     #forwardable(rows: readonly Message[]): Message[] {
         // Nothing leaves a Telegram secret chat.
         if (isMtproto(this.chat) || isSecret(this.chat)) return [];
-        return rows.filter((m) => !m.retracted && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
+        return rows.filter((m) => !m.retracted && !isTooLarge(m) && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
     }
 
     // -- the feed --------------------------------------------------------
@@ -4130,6 +4136,7 @@ export class AimChatView extends LitElement {
         // (message-row.ts `exposed`).
         const secret = this.#lockOn() === true;
         // The row whose XEP-0439 responses are pressable; older rows' are dimmed.
+        const editing = store ? drafts(store).get(this.acc, chat.jid).editing : '';
         const responding = respondingRow(this.messages, chat.groupchat, this.hist?.atTail ?? true);
         // Each piece of the feed with its key (`#keyed`).
         const out: [string, unknown][] = [];
@@ -4370,6 +4377,7 @@ export class AimChatView extends LitElement {
                     leftOut: m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES,
                     pressed: store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : '',
                     liveResponses: m === responding,
+                    canEditAgain: editing !== mk,
                 }),
             );
         }

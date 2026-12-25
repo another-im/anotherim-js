@@ -5,7 +5,7 @@ import { saveCancelled } from '../protocol/transport.js';
 import type { Store } from '../state/store.js';
 import { mailChats } from '../state/chatmail.js';
 import { sealedKeys } from '../state/key-list.js';
-import { backedUp, keyRefusal, openPgp, type KeyedModule } from '../state/openpgp.js';
+import { backedUp, keyRefusal, notConnected, openPgp, type KeyedModule } from '../state/openpgp.js';
 import { holdSecure } from '../state/screen-protect.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -166,7 +166,7 @@ export class AimOpenpgpOwn extends LitElement {
     }
 
     #code() {
-        return html`<p class="what">${t('Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.')}</p>
+        return html`<p class="what">${t('This code opens all your OpenPGP messages, old ones too. Keep it safe.')}</p>
             <p class="code" aria-label=${t('Backup code')}>${this.code.split('-').map((g) => html`<span>${g}</span> `)}</p>
             <div class="buttons">
                 <button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copySecret(this.code)}>${t('Copy')}</button>
@@ -189,9 +189,10 @@ export class AimOpenpgpOwn extends LitElement {
         this.busy = true;
         this.error = '';
         let elsewhere = false;
+        let had = false;
         try {
             const s = await this.store.api.wire.ox.status({ acc: this.acc });
-            const had = s.state === 'ready' || s.state === 'unpublished';
+            had = s.state === 'ready' || s.state === 'unpublished';
             elsewhere = s.state === 'elsewhere' && !fresh;
             // A key this device had already may have its code in the user's drawer, made on
             // another device: a new one would end it, so that is only ever asked for.
@@ -200,7 +201,8 @@ export class AimOpenpgpOwn extends LitElement {
         } catch (err) {
             // Another device has the key, or may have one: libtacky says so for both.
             if (/another device/i.test(err instanceof Error ? err.message : '')) elsewhere = true;
-            else this.error = keyRefusal(err);
+            // Offline with the key here: libtacky publishes it once connected.
+            else if (!had || fresh || !notConnected(err)) this.error = keyRefusal(err);
         } finally {
             this.busy = false;
         }

@@ -464,6 +464,12 @@ export async function backedUp(store: Store, acc: string): Promise<boolean> {
     }
 }
 
+/** Refused for want of a connection: by libtacky's code, or by its text alone (`ox ensure` gives no code for it). */
+export function notConnected(err: unknown): boolean {
+    const code = errorCode(err);
+    return code ? code === 'OX OFFLINE' : /^not connected$/i.test(rawReason(err));
+}
+
 /** Why the key could not be made, backed up or taken over: by libtacky's code first, else by its text; its own words for the rest. */
 export function keyRefusal(err: unknown): string {
     const code = errorCode(err);
@@ -472,8 +478,8 @@ export function keyRefusal(err: unknown): string {
     if (is('NO_BACKUP', /no key backup/i)) return t('There is no backup of the key on the server.');
     if (is('KEY_KIND', /\(RSA\)/)) return t("This backup is another app's and can't be used here.");
     if (is('BAD_CODE', /backup code does not open/i)) return t('Wrong code. Check it and try again.');
-    if (is('OTHER_KEY', /this device holds another OpenPGP key/i)) return t('This device already has another OpenPGP key.');
-    if (is('OFFLINE', /^not connected$/i)) return t('Not connected.');
+    if (is('OTHER_KEY', /this device holds another OpenPGP key/i)) return t('This device keeps its own OpenPGP key. This code opens the older messages.');
+    if (notConnected(err)) return t('Not connected.');
     return reasonWords(text);
 }
 
