@@ -274,6 +274,37 @@ describe('Push', () => {
         }
     });
 
+    it('reads the server filter again as an account connects, its early read refused by a store not open yet', async () => {
+        seedFilter.unread = true;
+        const connected: Array<(acc: string) => void> = [];
+        const spy = vi.spyOn(Store.prototype, 'onConnected').mockImplementation((fn) => {
+            connected.push(fn);
+            return () => undefined;
+        });
+        try {
+            const { transport, push } = await setup({ enabled: { get: () => true, set: () => undefined } });
+            const reads = () => transport.calls('setting', 'get').filter(([a]) => a.key === SERVER_MUTE_LISTS).length;
+            expect(reads()).toBe(1);
+            transport.fail('setting', 'get', 'the store is not open');
+            await settle();
+            for (const fn of connected) fn('ann@another.im');
+            await settle();
+            expect(reads()).toBe(2);
+            transport.answerSettings();
+            answerDiscovery(transport);
+            await settle();
+            transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+            await settle();
+            transport.answer('disco', 'info', { features: [APUSH_NS] });
+            await settle();
+            expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(true);
+            expect(push.state.enabled).toBe(true);
+        } finally {
+            spy.mockRestore();
+            seedFilter.unread = false;
+        }
+    });
+
     it('says so when the server offers no web push service', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const { transport, push } = await setup();
@@ -618,10 +649,10 @@ describe('Push', () => {
             t.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value });
             for (const r of records) t.records.set(r.acc, { tag: 'TAG', privateKey: null, publicKey: 'X25519PUB=', node: 'fcm-token-1', service: 'push.another.im', module: 'androidFromDisco', ...r });
             /** One connect's registration; `features` the account's server's, null for no answer. Whether it asked the server. */
-            const connect = async (acc: string, features: string[] | null) => {
+            const connect = async (acc: string, features: string[] | null, registering?: Promise<void>) => {
                 const asked = () => t.transport.calls('disco', 'info').filter(([a]) => a.jid === acc).length;
                 const before = asked();
-                const done = t.push.register(acc);
+                const done = registering ?? t.push.register(acc);
                 await settle();
                 answerDiscovery(t.transport, [WEBPUSH_NS, FCM_NS]);
                 await settle();
@@ -669,8 +700,26 @@ describe('Push', () => {
             void w.push.setServerMuteLists(true);
             expect(w.transport.calls('setting', 'set').at(-1)![0]).toMatchObject({ key: SERVER_MUTE_LISTS, value: '' });
             await settle();
-            expect(w.shown()).toEqual({ on: true, servers: ['another.im'] });
+            expect(w.shown()).toEqual({ on: true, servers: [] });
+        });
+
+        it('says that none filters once the account whose server did is gone', async () => {
+            const w = await filtered('');
+            await w.connect(ANN, OURS);
+            await w.connect(BOB, TIGASE);
             await w.push.forget(ANN);
+            expect(w.shown()).toEqual({ on: false, servers: [], none: true });
+        });
+
+        it('turned on by hand it stays on until the server has said that it does not filter', async () => {
+            const w = await filtered('');
+            await w.connect(BOB, TIGASE);
+            expect(w.shown()).toEqual({ on: false, servers: [], none: true });
+            const none = w.push.setServerMuteLists(true);
+            expect(w.shown()).toEqual({ on: true, servers: [] });
+            await w.connect(BOB, null, none);
+            expect(w.shown()).toEqual({ on: true, servers: [] });
+            await w.connect(BOB, TIGASE);
             expect(w.shown()).toEqual({ on: false, servers: [], none: true });
         });
 

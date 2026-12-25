@@ -137,10 +137,11 @@ export function serverMuteListsChosen(store: Store): boolean | null {
  * account's server filters, with those servers named when others' do not.
  * `none`: no registered account's does, so there is nothing to turn on.
  */
-export function serverMuteListsShown(store: Store, push: Pick<PushState, 'enabled' | 'filters'>): { on: boolean; servers: string[]; none?: true } {
+export function serverMuteListsShown(store: Store, push: Pick<PushState, 'enabled' | 'filters' | 'filterAsked'>): { on: boolean; servers: string[]; none?: true } {
     const chosen = serverMuteListsChosen(store);
     if (chosen !== null) return { on: chosen, servers: [] };
     const all = push.enabled ? Object.entries(push.filters ?? {}) : [];
+    if (!all.length && push.filterAsked) return { on: true, servers: [] };
     const on = all.filter(([, yes]) => yes);
     if (all.length && !on.length) return { on: false, servers: [], none: true };
     return { on: on.length > 0, servers: on.length < all.length ? [...new Set(on.map(([acc]) => acc.slice(acc.indexOf('@') + 1)))] : [] };
@@ -172,6 +173,8 @@ export interface PushState {
     accounts: Record<string, AccountPush>;
     /** The accounts registered here and whether their registration carries the mute lists. */
     filters?: Record<string, boolean>;
+    /** The filter was turned on by hand, and no server has said yet whether it filters. */
+    filterAsked?: boolean;
     /**
      * Whose push service carries the pushes, where it is a third party's:
      * the browser vendor's (`pushVendor`), '' where unknown or none.
@@ -377,12 +380,15 @@ export class Push {
             this.#nudge();
         });
         store.onConnected((acc) => {
+            if (this.#state.enabled) this.#readMuteLists();
             if (this.#state.enabled && this.#env.permission() === 'granted' && this.#env.supported()) void this.register(acc);
         });
         if (decided === null && env.optIn && env.supported()) void this.#keepStanding();
         env.onSubscriptionChange?.(() => void this.reregister());
-        // Read once, early, where push is on: the first registration waits
-        // for a connect, by which time the answer is in.
+        // Read early, where push is on: the first registration waits for a
+        // connect, by which time the answer is in. Refused while the store is
+        // not open yet (every cold start of an app): read again as an account
+        // connects.
         if (this.#state.enabled) {
             void this.#env.keystore.all().then(
                 (recs) => {
@@ -392,10 +398,7 @@ export class Push {
                 },
                 () => undefined,
             );
-            void store.settings
-                .read(SERVER_MUTE_LISTS)
-                .then(() => this.#muteListsDrift())
-                .catch(() => '');
+            this.#readMuteLists();
         }
         if (env.mirror) this.#mirror = new PushMirror(store, env.mirror);
     }
@@ -445,6 +448,15 @@ export class Push {
         this.#store.backend.notify('conn', 'network_changed', {});
     }
 
+    /** The server filter's switch read, unless it is; the registrations then follow it. */
+    #readMuteLists(): void {
+        if (this.#store.settings.has(SERVER_MUTE_LISTS)) return;
+        void this.#store.settings
+            .read(SERVER_MUTE_LISTS)
+            .then(() => this.#muteListsDrift())
+            .catch(() => '');
+    }
+
     /**
      * The server filter's switch read at last: a registration declared
      * before with the other answer (made while it was unread, or kept from
@@ -479,7 +491,9 @@ export class Push {
      */
     async #muteLists(acc: string, before?: boolean): Promise<boolean> {
         if (!this.#store.settings.has(SERVER_MUTE_LISTS)) return before ?? false;
-        return serverMuteListsChosen(this.#store) ?? (await this.#ownModule(acc)) ?? before ?? false;
+        const said = serverMuteListsChosen(this.#store) ?? (await this.#ownModule(acc));
+        if (said !== null) this.#answered.add(acc);
+        return said ?? before ?? false;
     }
 
     /** Whether the account's own disco#info names our module; null without an answer. */
@@ -492,9 +506,12 @@ export class Push {
         return Array.isArray(info?.features) ? info.features.includes(APUSH_NS) : null;
     }
 
+    /** The accounts whose server said whether it runs our module, since the filter was last turned. */
+    #answered = new Set<string>();
+
     /** `acc` is registered with the mute lists or without; undefined: registered no more. */
     #filtering(acc: string, on: boolean | undefined): void {
-        if (this.#state.filters?.[acc] === on) return;
+        if (this.#state.filters?.[acc] === on || (on === false && this.#state.filterAsked && !this.#answered.has(acc))) return;
         const { [acc]: _was, ...rest } = this.#state.filters ?? {};
         this.#patch({ filters: on === undefined ? rest : { ...rest, [acc]: on } });
     }
@@ -532,6 +549,9 @@ export class Push {
      * touched: another server has no use for the lists and learns nothing.
      */
     async setServerMuteLists(on: boolean): Promise<void> {
+        // Who filters is asked anew: an earlier no says nothing until its server has answered.
+        this.#answered.clear();
+        this.#patch({ filterAsked: on, ...(on ? { filters: Object.fromEntries(Object.entries(this.#state.filters ?? {}).filter(([, yes]) => yes)) } : {}) });
         await this.#store.settings.set(SERVER_MUTE_LISTS, on ? '' : '0');
         await this.reregister();
     }
