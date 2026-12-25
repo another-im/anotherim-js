@@ -69,6 +69,9 @@ export LC_ALL=C.UTF-8
 : "${SOURCE_DATE_EPOCH:=$(git -C "$app" log -1 --format=%ct 2>/dev/null || echo 0)}"
 export SOURCE_DATE_EPOCH
 
+# Before the long build: an apk with a wrong code installs over nothing.
+node "$app/tools/android-version-code.mjs" --check
+
 echo "==> the UI"
 cd "$app/ui"
 npm ci --no-audit --no-fund
