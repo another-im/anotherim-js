@@ -2542,6 +2542,7 @@
   "This link has expired.": "See link on aegunud.",
   "This link has no room in it. Ask for the whole link.": "Selles lingis pole ruumi. Küsi terve link.",
   "This link is for another server's web app": "See link on teise serveri veebirakenduse jaoks",
+  "This message can't be read yet.": "Seda sõnumit ei saa veel lugeda.",
   "This message is long ({size}).": "See sõnum on pikk ({size}).",
   "This name is reserved or not allowed. Try another.": "See nimi on reserveeritud või pole lubatud. Proovi teist.",
   "This opens {number} in your phone or calling app.": "See avab {number} sinu telefoni- või kõnerakenduses.",

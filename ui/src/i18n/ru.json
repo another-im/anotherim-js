@@ -2628,6 +2628,7 @@
   "This link has expired.": "Срок ссылки истёк.",
   "This link has no room in it. Ask for the whole link.": "В этой ссылке нет комнаты. Попросите полную ссылку.",
   "This link is for another server's web app": "Эта ссылка для веб-приложения другого сервера",
+  "This message can't be read yet.": "Это сообщение пока нельзя прочитать.",
   "This message is long ({size}).": "Это длинное сообщение ({size}).",
   "This name is reserved or not allowed. Try another.": "Это имя зарезервировано или не разрешено. Попробуйте другое.",
   "This opens {number} in your phone or calling app.": "Это откроет {number} в приложении для звонков.",
