@@ -493,10 +493,10 @@ mockHandler('message.react', (args, ctx) => {
     const now = reactions[emoji];
     if (now?.mine) {
         const reactors = now.reactors.filter((r) => r !== ctx.acc);
-        if (reactors.length) reactions[emoji] = { reactors, mine: false };
+        if (reactors.length) reactions[emoji] = { ...now, reactors, mine: false };
         else delete reactions[emoji];
     } else {
-        reactions[emoji] = { reactors: [...(now?.reactors ?? []), ctx.acc], mine: true };
+        reactions[emoji] = { ...now, reactors: [...(now?.reactors ?? []), ctx.acc], mine: true };
     }
     m.reactions = reactions;
     ctx.emit('message', 'Reactions', {
@@ -505,6 +505,23 @@ mockHandler('message.react', (args, ctx) => {
         timestamp: m.timestamp,
         reactions: reactions as unknown as JsonValue,
     });
+    return null;
+});
+
+/**
+ * `mock.peerReacts {jid, who, emoji, unsealed?}`: `who` reacts to the chat's
+ * newest message; `unsealed` 1, in the clear on an encrypted one (libtacky
+ * 1.5.0-rc2 names them in the reaction's `unsealed`, left out when none).
+ */
+mockHandler('mock.peerReacts', (args, ctx) => {
+    const m = rows(ctx).at(-1);
+    if (!m) return null;
+    const emoji = String(args.emoji ?? '\u{1f44d}');
+    const who = String(args.who ?? ctx.jid);
+    const now = m.reactions[emoji];
+    const unsealed = [...(now?.unsealed ?? []), ...(args.unsealed && m.encryption ? [who] : [])];
+    m.reactions = { ...m.reactions, [emoji]: { reactors: [...(now?.reactors ?? []), who], mine: now?.mine ?? false, ...(unsealed.length ? { unsealed } : {}) } };
+    ctx.emit('message', 'Reactions', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, reactions: m.reactions as unknown as JsonValue });
     return null;
 });
 

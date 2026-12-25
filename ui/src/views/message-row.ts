@@ -36,6 +36,7 @@ import { linkStyles, type SpanLike } from './linkify.js';
 import { touchWords } from './pointer-words.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
+import { clearMark } from './clear-mark.js';
 import { icon, KIND_ICON } from './icon.js';
 import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, sealProfiles, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
@@ -1410,6 +1411,16 @@ export class AimMessageRow extends LitElement {
                 font-variant-numeric: tabular-nums;
                 direction: ltr;
                 unicode-bidi: isolate;
+            }
+
+            .state.clear {
+                display: inline-flex;
+                vertical-align: -2px;
+                opacity: 0.7;
+            }
+
+            .reaction .faces + .state.clear {
+                margin-inline-start: 5px;
             }
 
             /* A 1:1 chip's givers: small faces in the chip's height, each
@@ -4702,8 +4713,9 @@ export class AimMessageRow extends LitElement {
         // Named person by person, as the hover card lists them: no "; " between kinds.
         const people = this.#reactors(entries);
         const who = rest.length
-            ? people.map((p) => `${p.name} ${p.emojis.join(' ')}`).join(', ')
-            : `${emoji} ${people.map((p) => p.name).join(', ')}`;
+            ? people.map((p) => `${reactorWords(p)} ${p.emojis.join(' ')}`).join(', ')
+            : `${emoji} ${people.map(reactorWords).join(', ')}`;
+        const clear = clearMark(people.some((p) => p.clear), 11);
         const pill = rest.length
             ? html`<button
                   class="reaction reaction--folded ${mine ? 'reaction--mine' : ''}"
@@ -4722,7 +4734,7 @@ export class AimMessageRow extends LitElement {
                           this.#closeReactions(true);
                       }
                   }}
-              ><span class="emoji">${emoji}</span>${this.showNick ? nothing : this.#givers(top)}<span class="count">+${rest.length}</span></button>`
+              ><span class="emoji">${emoji}</span>${this.showNick ? nothing : this.#givers(top)}<span class="count">+${rest.length}</span>${clear}</button>`
             : html`<button
                   class="reaction ${top.mine ? 'reaction--mine' : ''}"
                   aria-label=${who}
@@ -4733,7 +4745,7 @@ export class AimMessageRow extends LitElement {
                       this.reactorsAt = null;
                       this.#react(e, emoji);
                   }}
-              ><span class="emoji">${emoji}</span>${this.#givers(top)}</button>`;
+              ><span class="emoji">${emoji}</span>${this.#givers(top)}${clear}</button>`;
         return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>${pill}</div>`;
     }
 
@@ -4778,14 +4790,14 @@ export class AimMessageRow extends LitElement {
             ${reactionKinds(this.message?.reactions).map(
                 ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
-                    title=${this.#reactors([[emoji, r]]).map((p) => p.name).join(', ')}
-                    aria-label=${`${emoji} ${this.#reactors([[emoji, r]]).map((p) => p.name).join(', ')}`}
+                    title=${this.#reactors([[emoji, r]]).map(reactorWords).join(', ')}
+                    aria-label=${`${emoji} ${this.#reactors([[emoji, r]]).map(reactorWords).join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
                     @click=${(e: Event) => {
                         this.#closeReactions(true);
                         this.#react(e, emoji);
                     }}
-                ><span class="emoji">${emoji}</span>${this.#givers(r)}</button>`,
+                ><span class="emoji">${emoji}</span>${this.#givers(r)}${clearMark(!!r.unsealed?.length, 11)}</button>`,
             )}
         </div>`;
     }
@@ -5394,7 +5406,7 @@ export class AimMessageRow extends LitElement {
      * the line's end, then "+N more"; over `at` (under it near the
      * window's top), in the top layer.
      */
-    #facesCard(at: DOMRect, id: string, head: string, all: ReadonlyArray<SeenFace & { emojis?: readonly string[] }>) {
+    #facesCard(at: DOMRect, id: string, head: string, all: ReadonlyArray<SeenFace & { emojis?: readonly string[]; clear?: boolean }>) {
         const shown = all.slice(0, SEEN_FACES);
         const more = all.length - shown.length;
         const above = at.top > window.innerHeight / 2;
@@ -5408,11 +5420,12 @@ export class AimMessageRow extends LitElement {
                     (f) =>
                         html`<li>
                             <aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar><span class="seen-name">${f.name}</span
-                            >${f.emojis ? html`<span class="seen-emoji">${f.emojis.join('')}</span>` : nothing}
+                            >${clearMark(!!f.clear, 12)}${f.emojis ? html`<span class="seen-emoji">${f.emojis.join('')}</span>` : nothing}
                         </li>`,
                 )}
             </ul>
             ${more > 0 ? html`<div class="seen-more">${tn('+{n} more', '+{n} more', more, { n: more })}</div>` : nothing}
+            ${all.some((f) => f.clear) ? html`<div class="seen-more seen-clear">${clearMark(true, 12)} ${t('Not end-to-end encrypted')}</div>` : nothing}
         </div>`;
     }
 
@@ -5420,11 +5433,12 @@ export class AimMessageRow extends LitElement {
      * Who reacted, person by person in the order the kinds are shown (most
      * given first), each with every emoji they gave: a room names them by
      * nick (a full occupant JID from some sources), its face the
-     * occupant's; a 1:1 by bare JID, named as the rows are.
+     * occupant's; a 1:1 by bare JID, named as the rows are. `clear`: theirs
+     * is among the `unsealed`.
      */
-    #reactors(entries: ReadonlyArray<readonly [string, Reaction]>): Array<SeenFace & { emojis: string[] }> {
+    #reactors(entries: ReadonlyArray<readonly [string, Reaction]>): Reactor[] {
         const room = this.showNick ? (this.message?.from_jid ?? '').split('/')[0] || '' : '';
-        const out = new Map<string, SeenFace & { emojis: string[] }>();
+        const out = new Map<string, Reactor>();
         for (const [emoji, r] of entries) {
             for (const who of r.reactors) {
                 let p = out.get(who);
@@ -5438,6 +5452,7 @@ export class AimMessageRow extends LitElement {
                     out.set(who, p);
                 }
                 if (!p.emojis.includes(emoji)) p.emojis.push(emoji);
+                if (r.unsealed?.includes(who)) p.clear = true;
             }
         }
         return [...out.values()];
@@ -5949,6 +5964,14 @@ export function silentMark() {
 }
 
 type Reaction = Message['reactions'][string];
+
+/** One who reacted: their face and name, their emoji, and whether it went in the clear on an encrypted message. */
+type Reactor = SeenFace & { emojis: string[]; clear?: boolean };
+
+/** Their name, and that theirs is not encrypted. */
+function reactorWords(p: Reactor): string {
+    return p.clear ? `${p.name} (${t('Not end-to-end encrypted')})` : p.name;
+}
 
 const NO_REACTOR_NAMES: Readonly<Record<string, string>> = {};
 

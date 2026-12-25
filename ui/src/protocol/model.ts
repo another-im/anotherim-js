@@ -65,7 +65,12 @@ export interface Message {
     reply_to_ts: number;
     /** The id of the row this one answers (XEP-0461), when it is stored here. */
     reply_to_id?: string;
-    reactions: Record<string, { reactors: string[]; mine: boolean }>;
+    /**
+     * `unsealed` (libtacky 1.5.0-rc2): those of `reactors` whose reaction to
+     * an encrypted message came, or ours went, in the clear, which the server
+     * could have written; absent when none did.
+     */
+    reactions: Record<string, { reactors: string[]; mine: boolean; unsealed?: string[] }>;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
     /**
