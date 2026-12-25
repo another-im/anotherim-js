@@ -356,7 +356,8 @@ mod tests {
 
     #[test]
     fn a_summary_that_is_not_json_says_nothing() {
-        assert_eq!(summary_of("<x/>"), Summary { count: 1, ..Default::default() });
+        // Of no kind known here: a wake with it is read for, as one that does not open.
+        assert_eq!(summary_of("<x/>"), Summary { count: 1, unknown: true, ..Default::default() });
         assert_eq!(summary_of(r#"{"kind":"message","chat":"a@b","count":0}"#).count, 1);
         assert_eq!(summary_of(r#"{"v":2,"kind":"message","account":"ann@example.org","chat":"a@b"}"#).account, "ann@example.org");
     }
