@@ -84,6 +84,7 @@ object NativeCalls {
         return
       }
     }
+    if ('.' !in name) runCatching { UnrungCalls.heard(name, JSONObject(json)) }
     // A chat read: a <Notify> of it still waiting for that worker goes too.
     if (name == SEALED_READ || name == OWN_READ) {
       try {

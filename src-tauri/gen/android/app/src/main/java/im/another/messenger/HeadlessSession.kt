@@ -130,26 +130,31 @@ class HeadlessSession(
   private var walking = false
 
   /**
-   * The pushes that named no chat, as a locked run leaves them
-   * (PushConnect.Run.sealedRun): those told of or found to be for nothing go,
-   * with the quiet notice an earlier run or a late one put up for them; one
-   * the next run is to read for stays kept and is answered; the rest are the
-   * fallback's.
+   * The pushes that named no chat, as a locked run leaves them (PushSilence):
+   * those that brought nothing go, with the quiet notice a late run or an
+   * earlier one put up; one the next run is to read for stays kept, and is
+   * answered; for the rest the quiet notice, beside a chat's own.
    */
   private fun sealedRun(now: Long): List<PushConnect.Pending> {
     val again = ArrayList<PushConnect.Pending>()
     for (p in PushConnect.pending(ctx).filter { it.senderless && it.at < now }) {
-      val v = run.sealedRun(p, SealedNotices.posted(p.acc), RoomsHeld.doubt(ctx, p.acc, now), PushNotices.noticeJid(p.acc) in cut)
-      PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: a push that named no chat: ${v.name.lowercase()} (${PushLog.chat(p.acc, "")})")
-      if (v == PushConnect.Sealed.SHOW) continue
-      if (v == PushConnect.Sealed.AGAIN) {
+      val seen = run.seen(p.acc, PushNotices.noticeJid(p.acc) in cut, !RoomsHeld.doubt(ctx, p.acc, now), !UnrungCalls.since(p.acc, run.start))
+      val v = PushSilence.of(seen, p.at, run.walkFrom(p.acc))
+      PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: a push that named no chat: ${v.name.lowercase()} (${PushLog.chat(p.acc, "")}) $seen")
+      if (v == PushSilence.Verdict.AGAIN) {
         again.add(p)
         continue
       }
       PushConnect.takeWhere(ctx) { it == p }
-      ShellNotifications.withdraw(ctx, p.key)
+      if (v == PushSilence.Verdict.NOTHING) ShellNotifications.withdraw(ctx, p.key)
+      // One a late run showed was taken down by the chat's notice this run put up: again, beside it.
+      else PushConnectWorker.fallback(ctx, listOf(if (SealedNotices.posted(p.acc) >= run.start) p.copy(shown = false) else p), beside = true)
     }
-    if (again.isNotEmpty()) PushConnectWorker.enqueue(ctx)
+    if (again.isNotEmpty()) {
+      PushConnectWorker.enqueue(ctx)
+      // The next run may be put off for long: the notice then, as for any push.
+      PushConnectWorker.watch(ctx)
+    }
     return again
   }
 
@@ -232,6 +237,11 @@ class HeadlessSession(
         lookTokens.remove(token)?.let { (acc, chat, count) ->
           run.awaiting.remove(token)
           looked(acc, chat, count, data as? JSONArray ?: JSONArray())
+          return
+        }
+        if (token.startsWith(PREFS)) {
+          run.awaiting.remove(token)
+          run.archive(token.removePrefix(PREFS), data as? JSONObject)
           return
         }
         toldTokens[token]?.let { (chat, ids) ->
@@ -421,7 +431,7 @@ class HeadlessSession(
       // a split store is then caught after the unlock (RESTATUS).
       INFO -> status()
       STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
-      else -> if (errandTokens.containsKey(token)) {
+      else -> if (token.startsWith(PREFS)) run.awaiting.remove(token) else if (errandTokens.containsKey(token)) {
         val e = errandTokens.remove(token)!!
         // Settled once: a mark's other frame, if still out, is not its answer now.
         errandTokens.entries.removeAll { it.value === e }
@@ -487,6 +497,11 @@ class HeadlessSession(
             val k = PushNotices.noticeJid(acc)
             connected.add(k)
             publicWaiting.remove(k)?.forEach(::declare)
+            // Whom the archive keeps messages of: what it does not keep, its walk does not find (PushSilence).
+            if (run.callOnly) {
+              run.awaiting.add(PREFS + acc)
+              send(PushConnect.request("mam", "prefs", JSONObject().put("acc", acc), PREFS + acc))
+            }
           }
         }
         "AuthError", "Disconnected" -> if (acc.isNotEmpty()) run.fail(acc)
@@ -577,6 +592,7 @@ class HeadlessSession(
     private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
     private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
+    private const val PREFS = PushConnect.TOKEN_PREFIX + "prefs-"
     private const val TOLD = PushConnect.TOKEN_PREFIX + "told-"
     private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
     private const val ERRAND = PushConnect.TOKEN_PREFIX + "errand-"

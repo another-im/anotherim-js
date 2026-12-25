@@ -77,6 +77,9 @@ class SenderlessPushTest {
   private fun event(module: String, name: String, args: JSONObject) = JSONArray().put("event").put(module).put("<$name>").put(args).toString()
   private fun result(token: String, data: Any?) = JSONArray().put("result").put(token).put(data ?: JSONObject.NULL).toString()
 
+  /** `mam prefs`' answer, null for a server that lets nobody ask. */
+  private var archiveRule: String? = """{"default":"always","always":[],"never":[]}"""
+
   /** libtacky behind the run: an unlocked store, `accounts` enabled, `events` after the chat lists. */
   private fun backend(accounts: List<String>, events: List<String>) {
     val left = ArrayList(events)
@@ -87,6 +90,7 @@ class SenderlessPushTest {
         "storage info" -> NativeFake.frames.add(result(token, JSONObject().put("status", "unlocked").put("split", false)))
         "storage status" -> NativeFake.frames.add(result(token, "unlocked"))
         "account list" -> NativeFake.frames.add(result(token, JSONArray(accounts)))
+        "mam prefs" -> archiveRule?.let { NativeFake.frames.add(result(token, JSONObject(it))) } ?: NativeFake.frames.add(JSONArray().put("error").put(token).put("mam").put("prefs").put("feature-not-implemented").toString())
         "chatlist get" -> {
           NativeFake.frames.add(result(token, JSONArray()))
           NativeFake.frames.addAll(left)
@@ -258,7 +262,7 @@ class SenderlessPushTest {
   }
 
   @Test fun aLockedRunsSealedMessageIsTheNotice() {
-    // Though a room's push could not be ruled out: the chat's own notice says that something came.
+    closedWell("ann@x")
     CallsShell.get(app)
     senderless()
     callTier(listOf("ann@x"), walk("ann@x", ""))
@@ -291,9 +295,8 @@ class SenderlessPushTest {
         }
       }
       val p = PushConnect.Pending("ann@x\u001f", "ann@x", "", "another.im", "", 1, true, 900)
-      assertEquals(why, PushConnect.Sealed.SHOW, run.sealedRun(p, 0, rooms = false))
-      // Told of by its chat's notice all the same.
-      assertEquals(why, PushConnect.Sealed.TOLD, run.sealedRun(p, 1_500, rooms = false))
+      run.archive("ann@x", JSONObject(archiveRule!!))
+      assertEquals(why, PushSilence.Verdict.SHOW, PushSilence.of(run.seen("ann@x", cut = false, noRoom = true, callsAnswered = true), p.at, run.walkFrom("ann@x")))
     }
   }
 
@@ -357,16 +360,61 @@ class SenderlessPushTest {
     run.state("ann@x", "connected", 1_500)
     run.catchup("ann@x", false, 2_000)
     run.catchup("ann@x", true, 3_000)
-    fun of(at: Long, posted: Long) = run.sealedRun(PushConnect.Pending("ann@x\u001f", "ann@x", "", "", "", 1, true, at), posted, rooms = false)
-    assertEquals(PushConnect.Sealed.NOTHING, of(1_900, 0))
-    assertEquals(PushConnect.Sealed.AGAIN, of(2_000, 0))
-    assertEquals(PushConnect.Sealed.AGAIN, of(2_500, 0))
-    // Another message's notice, up before this push came, is not its answer.
-    assertEquals(PushConnect.Sealed.AGAIN, of(2_500, 2_400))
-    assertEquals(PushConnect.Sealed.TOLD, of(2_500, 2_600))
-    assertEquals(PushConnect.Sealed.TOLD, of(900, 2_400))
-    // One of an earlier run is none.
-    assertEquals(PushConnect.Sealed.NOTHING, of(900, 950))
+    run.archive("Ann@x", JSONObject(archiveRule!!))
+    fun of(at: Long) = PushSilence.of(run.seen("ann@x", cut = false, noRoom = true, callsAnswered = true), at, run.walkFrom("ann@x"))
+    assertEquals(PushSilence.Verdict.NOTHING, of(1_900))
+    assertEquals(PushSilence.Verdict.AGAIN, of(2_000))
+    assertEquals(PushSilence.Verdict.AGAIN, of(2_500))
+  }
+
+  @Test fun silenceNeedsEveryLineKnownAndAnythingMissingIsTheNotice() {
+    val all = PushSilence.Seen(true, true, true, true, true, true)
+    assertEquals(PushSilence.Verdict.NOTHING, PushSilence.of(all, 1_000, 2_000))
+    // Left out, or plainly false: each line by its own, a line added later too.
+    assertEquals(PushSilence.Verdict.SHOW, PushSilence.of(PushSilence.Seen(), 1_000, 2_000))
+    val make = PushSilence.Seen::class.java.declaredConstructors.first { c -> c.parameterTypes.isNotEmpty() && c.parameterTypes.all { it == java.lang.Boolean::class.java } }
+    val lines = PushSilence.Seen::class.java.declaredFields.count { it.type == java.lang.Boolean::class.java }
+    assertEquals(lines, make.parameterCount)
+    for (i in 0 until lines) for (v in listOf(null, false)) {
+      val args = Array<Any?>(lines) { if (it == i) v else true }
+      assertEquals("line $i is $v", PushSilence.Verdict.SHOW, PushSilence.of(make.newInstance(*args) as PushSilence.Seen, 1_000, 2_000))
+    }
+    for (none in listOf(null, 0L)) {
+      assertEquals(PushSilence.Verdict.SHOW, PushSilence.of(all, none, 2_000))
+      assertEquals(PushSilence.Verdict.SHOW, PushSilence.of(all, 1_000, none))
+    }
+  }
+
+  @Test fun anArchiveThatDoesNotKeepAllIsNoAnswer() {
+    fun left(rule: String?): Boolean {
+      Robo.reset()
+      Robo.grantNotifications()
+      archiveRule = rule
+      closedWell("ann@x")
+      senderless()
+      callTier(listOf("ann@x"), walk("ann@x", ""))
+      run()
+      return posted().isNotEmpty()
+    }
+    assertFalse(left("""{"default":"always","always":["a@x"],"never":[]}"""))
+    assertTrue(left("""{"default":"always","always":[],"never":["bob@x"]}"""))
+    assertTrue(left("""{"default":"roster","always":[],"never":[]}"""))
+    assertTrue(left("""{"default":"never","always":[],"never":[]}"""))
+    assertTrue("a server that will not say", left(null))
+  }
+
+  @Test fun aCallThatRangOrThatAnotherDeviceTookLeavesNoNotice() {
+    UnrungCalls.forget()
+    fun ev(n: String, j: String, at: Long) = UnrungCalls.heard(n, JSONObject(j), at)
+    ev("Incoming", """{"acc":"ann@x","sid":"s1"}""", 10)
+    ev("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""", 20)
+    ev("Ended", """{"acc":"ann@x","sid":"s2","outcome":"other_device"}""", 20)
+    ev("Ended", """{"acc":"ann@x","sid":"s3","outcome":"declined"}""", 20)
+    ev("Ended", """{"acc":"ann@x","sid":"s4","outcome":"unanswered","direction":"out"}""", 20)
+    assertFalse(UnrungCalls.since("ann@x", 5))
+    ev("Ended", """{"acc":"Ann@x","sid":"s5","outcome":"missed","direction":"in"}""", 30)
+    assertTrue(UnrungCalls.since("ann@x", 5))
+    assertFalse("an earlier run's", UnrungCalls.since("ann@x", 31))
   }
 
   @Test fun aBurstAfterDozeIsOneRunAndNoNotice() {
@@ -466,4 +514,98 @@ class SenderlessPushTest {
       ShellNotifications.clock = { System.currentTimeMillis() }
     }
   }
+
+  private val roomsOn = """[{"jid":"team@muc.x","until":"","mentions":false,"all":true}]"""
+
+  /** The app: messages opened over a stream the call tier brought up, a lock, and opened again over the same stream. */
+  @Test fun roomsHeldAfterAnUnlockOverAKeptStream() {
+    PushMutes.save(app, "ann@x", roomsOn)
+    CallsShell.get(app)
+    NativeFake.appUp = true
+    var status = "unlocked"
+    NativeFake.reply = { m, n, _ -> when ("$m $n") { "storage status" -> """{"ok":"$status"}"""; "conn state" -> """{"ok":"connected"}"""; else -> """{"ok":null}""" } }
+    fun ev(n: String, j: String) { NativeCalls.onCallEvent(n, j); shadowOf(Looper.getMainLooper()).idle(); LiveNotices.drain() }
+    ev(NativeCalls.CONN_UP, """{"acc":"ann@x","state":"connected"}""")
+    status = "call"
+    ev(NativeCalls.LOCKED, """{"reason":"main"}""")
+    assertFalse("locked over a live line: left", RoomsHeld.doubt(app, "ann@x", System.currentTimeMillis()))
+    status = "unlocked"
+    // The stream is kept: libtacky says <Unlocked> and no second conn <State> connected.
+    ev(NativeCalls.UNLOCKED, "{}")
+    // The process dies with the messages open: the server holds the session, in its rooms.
+    NativeFake.appUp = false
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertTrue("a room's message may be behind this push", posted().isNotEmpty())
+  }
+
+  @Test fun aMissedCallFoundInTheArchiveIsTold() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    var said = false
+    NativeFake.onPoll = {
+      if (!said && NativeFake.sent.any { "chatlist" in it }) {
+        said = true
+        NativeCalls.onCallEvent("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed","direction":"in","duration_ms":0,"video":0}""")
+        shadowOf(Looper.getMainLooper()).idle()
+      }
+    }
+    run()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertTrue("something says a call was missed", posted().isNotEmpty())
+  }
+
+  @Test fun aQuietNoticeTakenDownDoesNotHoldBackTheNextOne() {
+    closedWell("ann@x")
+    senderless()
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
+    assertEquals(1, posted().size)
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertTrue(posted().isEmpty())
+    // A real message minutes later, and no network for its run.
+    online(false)
+    senderless()
+    run()
+    assertTrue("the second push is told of", posted().isNotEmpty())
+  }
+
+  @Test fun aPushDuringALongRunIsWatchedAfterIt() {
+    closedWell("ann@x")
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x"))
+    var came = false
+    NativeFake.onPoll = {
+      if (!came && NativeFake.frames.isEmpty() && NativeFake.sent.any { "chatlist" in it }) {
+        came = true
+        Thread.sleep(5)
+        senderless()
+        // The run is still at work 30 s on.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
+        NativeFake.frames.add(caughtUp("ann@x"))
+      }
+    }
+    run()
+    assertEquals(1, PushConnect.pending(app).size)
+    // The next run is put off by the system.
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(10))
+    assertTrue("the quiet notice after 30 s without a run", posted().isNotEmpty())
+  }
+
+  @Test fun aRoomsPushBesideAContactsMessage() {
+    PushMutes.save(app, "ann@x", roomsOn)
+    RoomsHeld.opened(app, "ann@x")
+    CallsShell.get(app)
+    senderless()
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    sealedOnce("ann@x", "bob@x")
+    run()
+    assertEquals("the contact's own, and the quiet one beside it", setOf(PushNotices.CHANNEL, PushNotices.QUIET_CHANNEL), posted().map { it.channelId }.toSet())
+    assertNotNull(Robo.chat("ann@x\u001f"))
+  }
+
 }

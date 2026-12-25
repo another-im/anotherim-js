@@ -252,6 +252,11 @@ the pushes:
   Linux connector in `push-told.tsv` (`push_told.rs`, the same page code).
   - A chat whose push notice still shows is not named: its `<Notify>` brings
     the words, which take that notice's place without a sound.
+  - By the archive's id alone where both sides have one: a sender may use an
+    own id again for another message.
+  - A push the mute list showed without a sound (a quiet room) is no telling
+    of a mention, which the server cannot see in an encrypted room: the
+    message rings if it names the person.
   - A burst is pushed as one or two and only the newest message is named. As
     many as the push counted and none named, stamped up to it, pass for told;
     a message after it is new and rings.
@@ -832,24 +837,40 @@ so no shell sounds on its word alone:
 
   A locked run (the call tier of a split store) reads no message, but its
   session walks the account's archive and tells each new one by `notify
-  <Sealed>`, mutes and mentions applied. So the push waits for the walk too
-  (`PushConnect.Run.sealedRun`): a chat's own notice of the account is the
-  answer; a walk that began and went to its end (`message <CatchupStarted>`,
-  then `<CatchupDone>` without a `reason`, both with an empty `jid`) with
-  nothing to tell shows nothing, and takes down a quiet notice that stood. A
-  push that came after the walk began is left to the next run. Whatever
-  leaves it open shows the quiet notice as before: no connection, no
-  sealing key yet (no walk begins), a full inbox, an archive the server has
-  not or refuses, a run cut short. And a run killed at its work: libtacky
-  takes a message for told as it says so, so where the process died before the
-  notice was up no later walk is an answer until the messages were open
-  (`PushConnect.walksBegin`).
+  <Sealed>`, mutes and mentions applied. So the push waits for the walk too,
+  and `PushSilence.kt` is the one place that says whether it may end in
+  silence. It asks what is *known*, not what is in doubt: every line below
+  has to be plainly so, and anything else, an answer that never came
+  included, is the quiet notice. A phantom is a nuisance, a message nobody
+  hears of a loss.
+
+  | Known | Else |
+  | --- | --- |
+  | the run stood and the account's session came up | no network, refused, out of time |
+  | a walk of the archive began, and the last one went to its end (`message <CatchupStarted>`, then `<CatchupDone>` without a `reason`, both with an empty `jid`) | no sealing key yet, a full inbox, the archive refused or cut short |
+  | no earlier locked run was killed at its work (`PushConnect.walksBegin`) | libtacky took a message for told before its notice was up; the messages open settle it |
+  | the archive keeps everybody's messages (`mam prefs`: `always`, nobody on `never`) | ejabberd's own default is `never`; `roster` leaves out strangers; a server that will not say |
+  | the push cannot be a room's (`RoomsHeld`) | see below |
+  | no call ended that never rang here and no other device took (`UnrungCalls`) | libtacky's `calls <Ended>` names no caller |
+  | when the push came, and when the walk began | |
+
+  With all of it known nothing is shown, a quiet notice that stood goes, and
+  a push that came after the walk began is left to the next run (watched like
+  any other, 30 s). A chat's own notice of the account does not answer for
+  another push: where a line is open the quiet notice stands beside it.
+
   Rooms are in no archive of the account's and the call tier is in none. The
   server pushes a room's message only to a session of the phone that is in
   the room, one left hanging where the process died with the messages open;
-  one that closes them over a live connection leaves its rooms. `RoomsHeld` remembers which it was:
-  where a full session may still hang (25 hours at most) and the page's list
-  names a room that alerts, the quiet notice is shown.
+  one that closes them over a live connection leaves its rooms. `RoomsHeld`
+  remembers which it was (an unlock over the kept stream counts as in the
+  rooms again): where a full session may still hang (7 days at most; ejabberd
+  holds one for a phone 72 hours by default) and the page's list names a room
+  that alerts, the push may be a room's.
+
+  Not covered: a message its sender asked not to be kept (`no-store`) and the
+  server pushed all the same is in no archive. Stock Prosody and ejabberd hand
+  it over only when the phone's old session has run out, and it is told then.
   A call's push naming no caller (an unsealed `kind: call`) is the same: it
   rings for the run's propose, never on its own word. A burst of pushes
   shares one run (`PushConnectWorker.enqueue` adds none while one is queued

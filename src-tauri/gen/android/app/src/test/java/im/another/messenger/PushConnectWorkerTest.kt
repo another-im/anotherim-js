@@ -107,6 +107,7 @@ class PushConnectWorkerTest {
             statusError?.let { error(token, it) } ?: result(token, if (statuses++ == 0) status else afterUnlock),
           )
           "storage unlock" -> NativeFake.frames.add(result(token, null))
+          "mam prefs" -> NativeFake.frames.add(result(token, JSONObject().put("default", "always").put("always", JSONArray()).put("never", JSONArray())))
           "account list" -> {
             NativeFake.frames.add(accountsError?.let { error(token, it) } ?: result(token, accounts))
             NativeFake.frames.addAll(early)
@@ -547,7 +548,7 @@ class PushConnectWorkerTest {
     b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
     b.install()
     run()
-    assertEquals(listOf("conn set_active", "storage info", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
+    assertEquals(listOf("conn set_active", "storage info", "storage status", "storage unlock", "storage status", "account list", "chatlist get", "mam prefs"), b.asked)
     assertEquals("K1", JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2).getString("key"))
     assertNotNull(chat("ann@x", "bob@x"))
     // Opened for everything: the accounts.
@@ -611,7 +612,7 @@ class PushConnectWorkerTest {
       install(text)
     }
     run()
-    assertEquals(listOf("conn set_active", "storage info", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
+    assertEquals(listOf("conn set_active", "storage info", "storage status", "storage unlock", "storage status", "account list", "chatlist get", "mam prefs"), b.asked)
     // K1 only: the messages' key is never asked for here.
     val unlock = JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2)
     assertEquals("K1", unlock.getString("key"))

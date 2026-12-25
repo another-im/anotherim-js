@@ -529,21 +529,6 @@ object PushConnect {
 
   // -- a run ------------------------------------------------------------------
 
-  /** What a locked run makes of a push that names no chat ([Run.sealedRun]). */
-  enum class Sealed {
-    /** The account's own notice of a chat says what came. */
-    TOLD,
-
-    /** The archive was read through and nothing of it alerts. */
-    NOTHING,
-
-    /** The next run, which the push has queued, reads for it. */
-    AGAIN,
-
-    /** Not known: the quiet notice. */
-    SHOW,
-  }
-
   /**
    * One run of the headless backend, from its start: the accounts it waits
    * for, how far each has come, and when it is over. Times are the caller's
@@ -560,7 +545,7 @@ object PushConnect {
    * once when it is broken (the store shut, no account, the backend
    * refusing).
    */
-  class Run(private val start: Long) {
+  class Run(val start: Long) {
     /** The enabled accounts, once `account list` has answered. */
     var expected: Set<String>? = null
       private set
@@ -573,7 +558,7 @@ object PushConnect {
      * The store opened to the call tier only ([PushConnect.callOnly]): the
      * run seals and reads nothing, so it settles no push's summary; they
      * are shown, at once rather than at the end. Not one that names no chat:
-     * the walk of the account's archive says whether anything came ([sealedRun]).
+     * the walk of the account's archive says whether anything came (PushSilence).
      */
     var callOnly = false
 
@@ -830,25 +815,30 @@ object PushConnect {
     fun succeeded(acc: String, now: Long): Boolean =
       broken == null && !callOnly && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
 
-    /**
-     * What a locked run ([callOnly]) makes of a push that names no chat, at
-     * its end. The call tier walks the account's archive and tells each new
-     * message by `notify <Sealed>`; `postedAt` is when one of the account's
-     * was last put up (SealedNotices.posted), `rooms` whether the push may be
-     * a room's, which the call tier does not see (RoomsHeld.doubt).
-     *
-     * Only a walk that began and went to its end proves that nothing came: no
-     * connection, no key to seal with, a full inbox, an archive that refused
-     * all leave it open, and then the quiet notice is shown. `cut`: an earlier
-     * run was killed at its work ([walksBegin]).
-     */
-    fun sealedRun(p: Pending, postedAt: Long, rooms: Boolean, cut: Boolean = false): Sealed {
-      val a = k(p.acc)
-      if (postedAt >= start && (postedAt >= p.at || p.at < (walkFrom[a] ?: 0L))) return Sealed.TOLD
-      if (broken != null || a in failed || a !in walkWhole || rooms || cut) return Sealed.SHOW
-      // It came as the walk went: its message may lie behind what was read.
-      return if (p.at < walkFrom.getValue(a)) Sealed.NOTHING else Sealed.AGAIN
+    /** Per account: whether its archive keeps all (`mam prefs`), as far as it answered. */
+    private val keepsAll = HashMap<String, Boolean>()
+
+    /** `mam prefs`' answer for `acc`: what is archived for whom. */
+    fun archive(acc: String, prefs: JSONObject?) {
+      val never = prefs?.optJSONArray("never") ?: return
+      keepsAll[k(acc)] = prefs.optString("default") == "always" && never.length() == 0
     }
+
+    /** What this locked run knows of `acc` for a push that named no chat (PushSilence). */
+    fun seen(acc: String, cut: Boolean, noRoom: Boolean?, callsAnswered: Boolean?): PushSilence.Seen {
+      val a = k(acc)
+      return PushSilence.Seen(
+        runStands = broken == null && a !in failed && a in connectedAt,
+        walkWhole = a in walkWhole,
+        earlierRunsEnded = !cut,
+        archiveKeepsAll = keepsAll[a],
+        noRoom = noRoom,
+        callsAnswered = callsAnswered,
+      )
+    }
+
+    /** When the last walk of `acc`'s archive began. */
+    fun walkFrom(acc: String): Long? = walkFrom[k(acc)]
 
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =

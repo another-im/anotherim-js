@@ -15,13 +15,16 @@ import android.content.Context
  * an account not seen yet, as after an update), [LEFT] once the messages
  * closed over a live connection (without one nothing tells the server), else when a locked run first met it left open: a server holds such a
  * session [HELD_MS] at most.
+ *
+ * After an unlock over the stream the call tier kept, no session comes up anew:
+ * the unlock itself says that every account may be in its rooms again.
  */
 object RoomsHeld {
   const val OPEN = 0L
   const val LEFT = -1L
 
-  /** The longest our servers hold a phone's session for a resume (mod_push_keepalive's 24 h), and an hour. */
-  const val HELD_MS = 25 * 3600_000L
+  /** Longer than servers hold a phone's session for a resume: ejabberd's default is 72 h (mod_push_keepalive), ours 24. */
+  const val HELD_MS = 7 * 24 * 3600_000L
 
   /** Whether a session left as `mark` may be in its rooms still at `now`. */
   fun may(mark: Long, now: Long): Boolean = mark == OPEN || (mark != LEFT && now - mark in 0 until HELD_MS)
@@ -32,9 +35,11 @@ object RoomsHeld {
 
   private fun prefs(context: Context) = context.getSharedPreferences("rooms_held", Context.MODE_PRIVATE)
 
-  /** A full session of `acc` is up. */
+  /** The messages are open, `acc`'s session up over them; "": every account kept here. */
   fun opened(context: Context, acc: String) {
-    if (acc.isNotEmpty()) prefs(context).edit().putLong(PushNotices.noticeJid(acc), OPEN).apply()
+    val e = prefs(context).edit()
+    for (k in if (acc.isEmpty()) prefs(context).all.keys else setOf(PushNotices.noticeJid(acc))) e.putLong(k, OPEN)
+    e.commit()
   }
 
   /** The messages closed: of each account whose session was `up` then, the rooms are left. */

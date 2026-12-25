@@ -17,6 +17,11 @@ new words: the end-to-end tests find controls by their English labels.
 - a call that rang as the connection changed rings on
 - Android, locked, with a server whose pushes name no chat: no more "New
   message" for a push that brought none
+- an encrypted group set to mentions only also rings for a mention that its
+  silent notice came before
+- files refused because they could not be encrypted keep their caption and
+  reply for Retry
+- Start over also forgets what the notices kept of your chats
 
 ## 0.11-rc2 — 2026-12-25
 
