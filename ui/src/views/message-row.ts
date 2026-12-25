@@ -1280,6 +1280,10 @@ export class AimMessageRow extends LitElement {
                 cursor: default;
             }
 
+            .own .quick-action:disabled {
+                opacity: 0.6;
+            }
+
             .quick-action:disabled:hover {
                 background: color-mix(in srgb, currentColor 8%, transparent);
             }

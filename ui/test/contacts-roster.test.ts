@@ -444,12 +444,31 @@ describe('the roster in the Contacts window', () => {
             pick('Move to group…');
             expect(menu().title).toBe('Move to group…');
             expect(menu().items.map((i) => i.label)).toEqual(['Friends', 'Telegram', 'Work', 'New group…']);
+            expect(menu().items.map((i) => i.checked)).toEqual([false, false, false, undefined]);
             pick('Work');
             expect(calls()).toEqual([
                 ['item', { acc: ACC, jid: 'alice@tg.example.net', groups: ['Work'] }],
                 ['item', { acc: ACC, jid: 'bob@tg.example.net', groups: ['Work'] }],
                 ['item', { acc: ACC, jid: 'carol@example.org', groups: ['Work'] }],
             ]);
+        });
+
+        it('the group all of them are in is ticked: alone there to move, there at all to add (issue #261)', async () => {
+            const m = await mounted();
+            const ticks = () => m.menu().items.map((i) => i.checked);
+            await select(m, 'carol@example.org', 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Move to group…');
+            // Carol is in Friends as well: a move to Work still does something.
+            expect(ticks()).toEqual([false, false, false, undefined]);
+            await actionsMenu(m);
+            m.pick('Add to group…');
+            expect(ticks()).toEqual([false, false, true, undefined]);
+            await m.click('.cancel');
+            await select(m, 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Move to group…');
+            expect(ticks()).toEqual([false, false, true, undefined]);
         });
 
         it('Add to group… puts it beside their groups; a contact already in it gets no call', async () => {

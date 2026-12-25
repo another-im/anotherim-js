@@ -1049,7 +1049,19 @@ export class AimContactsSheet extends LitElement {
      */
     #targetsMenu(sel: RosterItem[], how: 'move' | 'add', at: { x: number; y: number }) {
         const into = (g: string) => (how === 'move' ? () => [g] : (now: string[]) => [...now, g]);
-        const items: MenuItem[] = this.groups().map((g) => ({ label: g, icon: 'group', run: () => (this.setGroups(sel, into(g)), this.#leave()) }));
+        // Ticked where all of them are already: alone there for a move (issue #261).
+        const there = (g: string) =>
+            sel.every((r) => {
+                const now = this.#groupsOf(r);
+                return now.includes(g) && (how === 'add' || now.length === 1);
+            });
+        const items: MenuItem[] = this.groups().map((g) => ({
+            label: g,
+            icon: 'group',
+            checked: there(g),
+            toggle: how === 'add',
+            run: () => (this.setGroups(sel, into(g)), this.#leave()),
+        }));
         items.push({ label: t('New group…'), icon: 'add', separator: items.length > 0, run: () => void this.#newGroupFor(sel, how) });
         this.store.ui.menu({ ...at, title: how === 'move' ? t('Move to group…') : t('Add to group…'), subtitle: tn('{n} contact selected', '{n} contacts selected', sel.length), items });
     }

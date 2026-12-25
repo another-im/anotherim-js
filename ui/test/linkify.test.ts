@@ -356,6 +356,19 @@ describe('links over the markup and the styled tree', () => {
         expect(host.textContent).toBe(body);
     });
 
+    it('keeps a mention the search found part of one chip (issue #261)', () => {
+        const body = 'so ann, and ann again';
+        const host = draw(
+            markup(body, [{ offset: 3, length: 1 }], [
+                { begin: 3, end: 6, uri: 'xmpp:hike@conference.example.org/ann', nick: 'ann' },
+                { begin: 12, end: 15, uri: 'xmpp:hike@conference.example.org/ann', nick: 'ann' },
+            ]),
+        );
+        expect([...host.querySelectorAll('.mention')].map((c) => c.textContent)).toEqual(['ann', 'ann']);
+        expect(host.querySelector('.mention .m-match')!.textContent).toBe('a');
+        expect(host.textContent).toBe(body);
+    });
+
     it('links an address inside a bold span, and leaves the closing directive out of it', () => {
         const host = draw(
             styled([{ kind: 'plain', runs: [run('see '), run('*', ['bold'], true), run('https://example.com/x', ['bold']), run('*', ['bold'], true)] }]),

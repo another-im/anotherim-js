@@ -535,9 +535,10 @@ export class AimCallView extends LitElement {
                 background: linear-gradient(rgb(0 0 0 / 0%), rgb(0 0 0 / 55%));
             }
 
-            /* The settings panel at the side (desktop): the band and the row
-               keep to the part of the stage it leaves. */
+            /* The settings panel at the side (desktop): the picture, the band
+               and the row keep to the part of the stage it leaves. */
             @media (min-width: 601px) {
+                .stage.panel-side .center,
                 .stage.panel-side .band,
                 .stage.panel-side .controls {
                     right: min(372px, 50%);

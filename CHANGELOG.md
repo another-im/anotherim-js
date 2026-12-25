@@ -42,6 +42,9 @@ new words: the end-to-end tests find controls by their English labels.
   apps show it, is read too (#315)
 - web: a sign-in through your organisation that was refused says why at once
   (#310)
+- small faults of looks: the call's picture beside its settings, a contact's
+  wallpaper down to the foot, a mention the search found part of, blocked
+  notifications named, groups ticked where the chosen contacts are (#261)
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats

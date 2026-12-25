@@ -279,6 +279,12 @@ export class AimEncryptionInfo extends LitElement {
                 align-items: start;
             }
 
+            /* Under both columns: in the first alone it pushed the words off the lock (issue #261). */
+            .status .encrypt {
+                grid-column: 1 / -1;
+                justify-self: start;
+            }
+
             .status .glyph {
                 display: grid;
                 place-items: center;
