@@ -239,6 +239,7 @@ export class Threads extends Observable {
     #clearText(pane: ThreadPane | null = this.#pane): void {
         const k = this.#draftKey(pane);
         if (k) this.#texts.delete(k);
+        if (pane) fileWords(this.#store).threadSays(pane.acc, pane.jid, pane.thread, '');
     }
 
     get reply(): ReplyTarget | null {
@@ -525,6 +526,8 @@ export class Threads extends Observable {
         if (!k) return;
         if (text) this.#texts.set(k, text);
         else this.#texts.delete(k);
+        const { acc, jid, thread } = this.#pane!;
+        fileWords(this.#store).threadSays(acc, jid, thread, text);
     }
 
     /** Answer one of the thread's own rows rather than the root. */

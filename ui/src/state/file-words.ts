@@ -20,6 +20,10 @@ import type { Store } from './store.js';
  * entries of a page still open (another window of the app) are that page's:
  * each holds a Web Lock, and is waited for.
  *
+ * A thread's field is saved nowhere else, so its words stay in the settings
+ * after they were given back too, until they are sent, changed or emptied
+ * (`threadSays`).
+ *
  * In a browser a file handed over by a path (Megolm, Delta Chat, straight to
  * a device) lies in the backend's memory, which a reload empties as well:
  * there a row counts once its file is up.
@@ -39,11 +43,20 @@ export interface KeptWords {
     /** Where the chat's rows are looked through from (a row's timestamp), and the rows alike already there. */
     after: number;
     seen: string[];
+    /** Back in their thread's field: their file is no longer on its way. */
+    given?: boolean;
 }
 
 /** Rows a little older than the newest known are looked at too: our clock and the server's may differ. */
 const BACK_US = 600_000_000;
 const PAGE = 200;
+
+/** How long until rows that could not be read are asked for again. */
+let againMs = 30_000;
+/** The tests' seam. */
+export function readAgainForTest(ms = 30_000): void {
+    againMs = ms;
+}
 
 export class FileWords {
     #store: Store;
@@ -95,8 +108,6 @@ export class FileWords {
 
     /** Words whose `file` was just sent: kept until libtacky has it, given back should the person take its row away. */
     keep(file: File, w: Pick<KeptWords, 'acc' | 'jid' | 'text' | 'thread' | 'reply'>): void {
-        // No row of it: refused at once.
-        if (!this.#store.holdsUpload(file)) return this.#give({ ...w, id: '', page: '', after: 0, seen: [] });
         this.#hold();
         const { messages, chats } = this.#store.state;
         const newest = Math.max(0, Number(chats.find((c) => sameChat(c, w.acc, w.jid))?.last_message?.timestamp) || 0, Number(messages.at(-1)?.timestamp) || 0);
@@ -109,11 +120,11 @@ export class FileWords {
         };
         this.#kept.push(k);
         this.#write((all) => [...all, k]);
+        // No row of it: refused at once.
+        if (!this.#store.holdsUpload(file)) return this.#give(k);
         this.#store.whenFileEnds(file, (sent, memory) => {
-            if (!sent) {
-                this.#drop(k);
-                this.#give(k);
-            } else if (memory && !this.#isUp(memory)) this.#inMemory.set(k.id, memory);
+            if (!sent) this.#give(k);
+            else if (memory && !this.#isUp(memory)) this.#inMemory.set(k.id, memory);
             else this.#settle(k);
         });
     }
@@ -143,9 +154,13 @@ export class FileWords {
     /** The threads' fields are here to take their words back. */
     takeThreads(fn: (k: KeptWords) => void): void {
         this.#threadBack = fn;
-        for (const k of this.#homeless.splice(0)) {
-            this.#drop(k);
-            this.#give(k);
+        for (const k of this.#homeless.splice(0)) this.#give(k);
+    }
+
+    /** What a thread's field holds now: words given back are kept for as long as they stand in it. */
+    threadSays(acc: string, jid: string, thread: string, text: string): void {
+        for (const k of this.#kept) {
+            if (k.given && k.acc === acc && k.jid === jid && k.thread === thread && !text.includes(k.text)) this.#drop(k);
         }
     }
 
@@ -174,30 +189,36 @@ export class FileWords {
     async #takeUp(page: string): Promise<void> {
         // Another window may have been first: it took them out of the settings.
         await this.#store.settings.read(FILE_WORDS).catch(() => '');
-        const left = this.#kept.filter((k) => k.page === page);
+        const left = this.#kept.filter((k) => k.page === page && !this.#homeless.includes(k));
+        let again = false;
         for (const k of left) {
+            if (k.given) {
+                this.#give(k);
+                continue;
+            }
+            // An account not here (yet): nothing to ask, nowhere to give.
+            if (!this.#store.state.accounts.includes(k.acc)) continue;
             // Two alike in one chat are told apart by their number alone: not all there, all come back.
             const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && utf8Length(x.text) === utf8Length(k.text));
-            const went = this.#store.state.accounts.includes(k.acc) && (await this.#rows(k)) >= alike.length;
+            const rows = await this.#rows(k);
             if (!this.#kept.includes(k)) continue;
-            if (went) {
+            // Not read is not "not there": the words stay on their way until it is known.
+            if (rows === null) again = true;
+            else if (rows >= alike.length) {
                 const key = accChatKey(k.acc, k.jid);
                 if (!k.thread) this.#went.set(key, [...(this.#went.get(key) ?? []), k.text]);
                 this.#settle(k);
-            } else if (k.thread && !this.#threadBack) {
-                this.#homeless.push(k);
-            } else {
-                this.#drop(k);
-                this.#give(k);
-            }
+            } else this.#give(k);
         }
+        if (again) setTimeout(() => void whenGone(page, () => this.#takeUp(page)), againMs);
     }
 
-    /** How many rows of the chat carry `k`'s file, where it outlives the page. */
-    async #rows(k: KeptWords): Promise<number> {
+    /** How many rows of the chat carry `k`'s file, where it outlives the page; null where they could not be read. */
+    async #rows(k: KeptWords): Promise<number | null> {
         const found = new Set<string>();
         for (let at = k.after, pages = 0; pages < 50; pages++) {
-            const rows = await this.#store.api.messageHistory(k.acc, k.jid, { after: at, limit: PAGE }).catch(() => [] as Message[]);
+            const rows = await this.#store.api.messageHistory(k.acc, k.jid, { after: at, limit: PAGE }).catch(() => null);
+            if (!rows) return null;
             for (const m of rows) if (carries(m, k.text) && !k.seen.includes(keyOf(m)) && this.#safe(m)) found.add(keyOf(m));
             const next = Math.max(at, ...rows.map((m) => Number(m.timestamp) || 0));
             if (rows.length < PAGE || next === at) break;
@@ -239,15 +260,36 @@ export class FileWords {
     }
 
     #drop(k: KeptWords): void {
-        this.#kept = this.#kept.filter((x) => x !== k);
-        this.#inMemory.delete(k.id);
-        if (!this.#kept.length) this.#rowOf.clear();
+        this.#forget(k);
         this.#write((all) => all.filter((x) => x.id !== k.id));
     }
 
+    #forget(k: KeptWords): void {
+        this.#kept = this.#kept.filter((x) => x !== k);
+        this.#inMemory.delete(k.id);
+        if (!this.#kept.length) this.#rowOf.clear();
+    }
+
+    /** The words back in their field: a chat's saved as its draft before they leave the settings, a thread's stay there. */
     #give(k: KeptWords): void {
-        if (k.thread) this.#threadBack?.(k);
-        else this.back?.(k);
+        if (!k.thread) {
+            this.#forget(k);
+            this.back?.(k);
+            this.onChange?.(k.acc, k.jid);
+            this.#drop(k);
+            return;
+        }
+        if (!this.#threadBack) {
+            this.#homeless.push(k);
+            return;
+        }
+        // This page's now: the next one gives them back should it end.
+        this.#hold();
+        k.given = true;
+        k.page = this.#page;
+        this.#inMemory.delete(k.id);
+        this.#write((all) => [...all.filter((x) => x.id !== k.id), k]);
+        this.#threadBack(k);
     }
 
     #stored(): KeptWords[] {

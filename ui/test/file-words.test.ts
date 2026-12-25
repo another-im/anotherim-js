@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { messageAttachments } from '../src/protocol/model.js';
 import { drafts } from '../src/state/drafts.js';
-import { FILE_WORDS, fileWords } from '../src/state/file-words.js';
+import { FILE_WORDS, fileWords, readAgainForTest } from '../src/state/file-words.js';
 import { Store } from '../src/state/store.js';
 import { threads } from '../src/state/threads.js';
 import { USE_THREADS } from '../src/state/preferences.js';
@@ -48,6 +48,7 @@ afterEach(async () => {
     vi.restoreAllMocks();
     delete (navigator as { locks?: unknown }).locks;
     plainAnswer = null;
+    readAgainForTest();
     await running?.stop();
     running = null;
 });
@@ -467,5 +468,122 @@ describe('a draft no sync entry holds (state/draft-sync.ts LONG_DRAFTS)', () => 
         const q = await page(p.transport);
         await settle(300);
         expect(q.text()).toBe('');
+    });
+});
+
+describe('words given back, and another reload', () => {
+    const open = async (p: Awaited<ReturnType<typeof page>>) => {
+        const th = threads(p.store);
+        await th.open(p.store.state.messages.find((m) => m.own_id === 'oid-mallard')!);
+        return th;
+    };
+    async function given() {
+        never();
+        const p = await page(undefined, MIRA, true);
+        const th = await open(p);
+        th.setText(HUGE);
+        th.send([], undefined, 'file');
+        await settle();
+        return p.transport;
+    }
+
+    it('a thread\u2019s: there after every one, the thread opened or not, until they are changed', async () => {
+        const transport = await given();
+        // Threads made, this one never opened.
+        const q = await page(transport, MIRA, true);
+        threads(q.store);
+        await settle();
+        const r = await page(transport, MIRA, true);
+        const th = await open(r);
+        await waitUntil(() => th.text === HUGE);
+        // More words after them change nothing of that.
+        th.setText(`${HUGE} and more`);
+        const s = await page(transport, MIRA, true);
+        const again = await open(s);
+        await waitUntil(() => again.text === HUGE);
+        again.setText('other words');
+        await waitUntil(async () => !(await s.kept()));
+    });
+
+    it('a thread\u2019s: gone once they are sent, or their file is', async () => {
+        const transport = await given();
+        const q = await page(transport, MIRA, true);
+        const th = await open(q);
+        await waitUntil(() => th.text === HUGE);
+        gate = Promise.resolve();
+        th.send([], undefined, 'file');
+        await waitUntil(async () => (await q.files()).length === 1 && !(await q.kept()));
+        const r = await page(transport, MIRA, true);
+        const again = await open(r);
+        await settle(300);
+        expect(again.text).toBe('');
+    });
+
+    it('a thread\u2019s: given back by Remove, there after a reload', async () => {
+        const p = await page(undefined, MIRA, true);
+        const slot = failing(p);
+        const th = await open(p);
+        th.setText(HUGE);
+        th.send([], undefined, 'file');
+        await waitUntil(() => !!p.store.state.uploads[0]?.error);
+        p.store.cancelUpload(p.store.state.uploads[0]!.id);
+        expect(th.text).toBe(HUGE);
+        slot.mockRestore();
+        const q = await page(p.transport, MIRA, true);
+        const again = await open(q);
+        await waitUntil(() => again.text === HUGE);
+    });
+
+    it('a chat\u2019s too long for a sync entry: there after the second one, the page ended at once', async () => {
+        never();
+        const p = await page();
+        p.d.setText(ANN, PAVEL, HUGE);
+        p.d.send(ANN, PAVEL, [], {}, 'file');
+        await settle();
+        const q = await page(p.transport);
+        await waitUntil(() => q.text() === HUGE);
+        const r = await page(p.transport);
+        await waitUntil(() => r.text() === HUGE);
+    });
+});
+
+describe('rows that cannot be read at the start', () => {
+    async function sentAndGone(there: boolean) {
+        never();
+        const p = await page();
+        p.d.setText(ANN, PAVEL, LONG);
+        p.d.send(ANN, PAVEL, [], {}, 'file');
+        await settle();
+        if (there) await p.store.api.messageSendFile(ANN, PAVEL, { url: 'https://up.example/message.txt', name: 'message.txt', size: new TextEncoder().encode(LONG).length, mime: 'text/plain' }, true);
+        readAgainForTest(200);
+        // The start's own read of the chat is answered; the one for the words is not, twice.
+        const failed = { n: 0 };
+        const request = Backend.prototype.request;
+        vi.spyOn(Backend.prototype, 'request').mockImplementation(function (this: Backend, m: string, n: string, a: Record<string, unknown> = {}, ...more: never[]) {
+            if (m === 'message' && n === 'history' && a.after !== undefined && failed.n < 2) {
+                failed.n++;
+                return Promise.reject(new Error('busy')) as never;
+            }
+            return request.call(this, m, n, a as never, ...more) as never;
+        } as never);
+        const q = await page(p.transport);
+        await waitUntil(() => failed.n > 0);
+        // Not known: neither given back nor let go.
+        expect(q.text()).toBe('');
+        expect(await q.kept()).not.toBe('');
+        expect(await q.entry()).toBe(LONG);
+        return q;
+    }
+
+    it('are asked for again: the file had gone, and nothing comes back', async () => {
+        const q = await sentAndGone(true);
+        await waitUntil(async () => !(await q.kept()) && !(await q.entry()));
+        expect(q.text()).toBe('');
+        expect(await q.files()).toHaveLength(1);
+    });
+
+    it('are asked for again: it had not, and the words are back', async () => {
+        const q = await sentAndGone(false);
+        await waitUntil(() => q.text() === LONG);
     });
 });
