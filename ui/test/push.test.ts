@@ -618,10 +618,10 @@ describe('Push', () => {
             t.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value });
             for (const r of records) t.records.set(r.acc, { tag: 'TAG', privateKey: null, publicKey: 'X25519PUB=', node: 'fcm-token-1', service: 'push.another.im', module: 'androidFromDisco', ...r });
             /** One connect's registration; `features` the account's server's, null for no answer. Whether it asked the server. */
-            const connect = async (acc: string, features: string[] | null) => {
+            const connect = async (acc: string, features: string[] | null, registering?: Promise<void>) => {
                 const asked = () => t.transport.calls('disco', 'info').filter(([a]) => a.jid === acc).length;
                 const before = asked();
-                const done = t.push.register(acc);
+                const done = registering ?? t.push.register(acc);
                 await settle();
                 answerDiscovery(t.transport, [WEBPUSH_NS, FCM_NS]);
                 await settle();
@@ -669,8 +669,26 @@ describe('Push', () => {
             void w.push.setServerMuteLists(true);
             expect(w.transport.calls('setting', 'set').at(-1)![0]).toMatchObject({ key: SERVER_MUTE_LISTS, value: '' });
             await settle();
-            expect(w.shown()).toEqual({ on: true, servers: ['another.im'] });
+            expect(w.shown()).toEqual({ on: true, servers: [] });
+        });
+
+        it('says that none filters once the account whose server did is gone', async () => {
+            const w = await filtered('');
+            await w.connect(ANN, OURS);
+            await w.connect(BOB, TIGASE);
             await w.push.forget(ANN);
+            expect(w.shown()).toEqual({ on: false, servers: [], none: true });
+        });
+
+        it('turned on by hand it stays on until the server has said that it does not filter', async () => {
+            const w = await filtered('');
+            await w.connect(BOB, TIGASE);
+            expect(w.shown()).toEqual({ on: false, servers: [], none: true });
+            const none = w.push.setServerMuteLists(true);
+            expect(w.shown()).toEqual({ on: true, servers: [] });
+            await w.connect(BOB, null, none);
+            expect(w.shown()).toEqual({ on: true, servers: [] });
+            await w.connect(BOB, TIGASE);
             expect(w.shown()).toEqual({ on: false, servers: [], none: true });
         });
 
