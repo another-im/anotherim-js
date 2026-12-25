@@ -1719,7 +1719,7 @@
   "Only an https: link can be added.": "",
   "Only devices with modern encryption": "",
   "Only do this if your server's admin changed the server.": "",
-  "Only for {servers}": "",
+  "Only for {servers}. The server sees muted chats.": "",
   "Only mentions notify until the time is up.": "",
   "Only people given a voice can write. Newcomers are visitors until then.": "",
   "Only people made members can join. Off, anyone with the address can.": "",

@@ -504,11 +504,16 @@ export class AimNotificationSettings extends LitElement {
      * setting, so on this page; its line says what the server learns.
      */
     #serverMutesRow() {
-        const { on, servers } = serverMuteListsShown(this.store, pushOf(this.store).state);
+        const { on, servers, none } = serverMuteListsShown(this.store, pushOf(this.store).state);
         return toggleRow({
             title: t('Filter notifications on the server'),
-            subtitle: servers.length ? t('Only for {servers}', { servers: servers.join(', ') }) : t('Saves battery; the server sees muted chats'),
+            subtitle: none
+                ? t('Not supported by this server')
+                : servers.length
+                  ? t('Only for {servers}. The server sees muted chats.', { servers: servers.join(', ') })
+                  : t('Saves battery; the server sees muted chats'),
             checked: on,
+            disabled: none,
             cls: 'server-mute-lists',
             onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
         });

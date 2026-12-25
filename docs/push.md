@@ -202,8 +202,10 @@ the pushes:
   rules above (and the web worker's mirror, `push-mirror.ts`) are then the
   only filter, a room left on its default of mentions only included
   (`mute.ts` `pushMute`); on, the lists ride along and the server drops a
-  muted chat's push. The person's word, `1` or `0`, holds for every account.
-  Never touched (the setting is empty; only the switch writes it), each
+  muted chat's push. The device rules hold either way: a room muted for a
+  time and louder after it is on no list, which has no end for it, so the
+  server pushes it and the device leaves the push out until the end it knows. Turned off (`0`) it is off for every account.
+  Never touched, or turned on again (the setting is empty), each
   account is judged by itself: on where its own disco#info names our module
   (`https://ns.another.im/push/apush/0`), off on any other server, one with
   Prosody's `tigase:push:filter:muted:0` too, which would otherwise be given
@@ -211,8 +213,10 @@ the pushes:
   answer, and in the call tier, the registration stays as it was. A change
   registers the account again over the standing registration, and the shell
   keeps what was declared for a new token (`PushTargets`). The switch shows
-  what is in force, and names the servers when that is not for all accounts
-  (`serverMuteListsShown`).
+  what is in force, names the servers when that is not for all accounts, and
+  cannot be turned on where no account's server runs the module
+  (`serverMuteListsShown`). A `1` that an older version wrote is on for every
+  server, and stays until the switch is moved.
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.

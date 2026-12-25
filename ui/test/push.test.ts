@@ -215,16 +215,19 @@ describe('Push', () => {
         const { transport, store, push, records } = await setup({ enabled: { get: () => true, set: () => undefined } });
         records.set('ann@another.im', { acc: 'ann@another.im', tag: 'T', privateKey: null, publicKey: '', node: 'OLD', service: 'push.another.im', stale: false });
         void push.setServerMuteLists(true);
-        expect(transport.calls('setting', 'set').at(-1)?.[0]).toMatchObject({ key: 'push_server_mute_lists', value: '1' });
+        expect(transport.calls('setting', 'set').at(-1)?.[0]).toMatchObject({ key: 'push_server_mute_lists', value: '' });
         await settle();
         answerDiscovery(transport);
         await settle();
         transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
         await settle();
+        // On is where the account's server runs our module.
+        transport.answer('disco', 'info', { identities: [], features: [APUSH_NS], forms: [] });
+        await settle();
         expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(true);
         transport.answer('push', 'set_target', '');
         await settle();
-        expect(store.settings.get('push_server_mute_lists')).toBe('1');
+        expect(store.settings.get('push_server_mute_lists')).toBe('');
         // And off again: the next registration declines them.
         void push.setServerMuteLists(false);
         await settle();
@@ -649,7 +652,7 @@ describe('Push', () => {
                 expect(w.records.get(ANN)!.muteLists).toBe(on);
                 // What the shell declares a new token with (PushTargets.kt).
                 expect(w.shell.registered.mock.lastCall![0].muteLists).toBe(on);
-                expect(w.shown()).toEqual({ on, servers: [] });
+                expect(w.shown()).toEqual({ on, servers: [], ...(value === '' && !on ? { none: true } : {}) });
             }
         });
 
@@ -662,9 +665,13 @@ describe('Push', () => {
             // The person turns it off: both, and no server named.
             w.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '0' });
             expect(w.shown()).toEqual({ on: false, servers: [] });
+            // On again is by the server, as never touched: a foreign one learns nothing.
+            void w.push.setServerMuteLists(true);
+            expect(w.transport.calls('setting', 'set').at(-1)![0]).toMatchObject({ key: SERVER_MUTE_LISTS, value: '' });
+            await settle();
+            expect(w.shown()).toEqual({ on: true, servers: ['another.im'] });
             await w.push.forget(ANN);
-            w.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '' });
-            expect(w.shown()).toEqual({ on: false, servers: [] });
+            expect(w.shown()).toEqual({ on: false, servers: [], none: true });
         });
 
         it('an old installation is registered again with the lists at its first connect, the registration never withdrawn', async () => {

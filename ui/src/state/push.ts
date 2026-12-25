@@ -92,9 +92,10 @@ export type PushStatus =
  * every push registration, so the server drops a muted chat's push; `0`
  * keeps them off (`push set_target` `muteLists`), the user's own server
  * never learns whom they muted, and the device filters (`shell-mutes.ts`,
- * `push-mirror.ts`). Only the switch writes either. Unset, never touched, it
- * is on for an account whose server runs our module (APUSH_NS), which holds
- * such a push back and tells of a mention, and off for every other.
+ * `push-mirror.ts`). Unset, never touched, it is on for an account whose
+ * server runs our module (APUSH_NS), which holds such a push back and tells
+ * of a mention, and off for every other. The switch writes `0`, and turned
+ * on again it unsets it; `1`, on for every server, is an older version's.
  */
 export const SERVER_MUTE_LISTS = 'push_server_mute_lists';
 
@@ -125,7 +126,7 @@ export const APUSH_NS = 'https://ns.another.im/push/apush/0';
 /** How long a registration waits for that disco#info. */
 const APUSH_ASK_MS = 10_000;
 
-/** What the person said of the server filter; null while never touched, or not read yet. */
+/** What the person said of the server filter; null while never touched or turned on again, or not read yet. */
 export function serverMuteListsChosen(store: Store): boolean | null {
     const v = store.settings.get(SERVER_MUTE_LISTS);
     return v === '' ? null : v === '1';
@@ -134,12 +135,14 @@ export function serverMuteListsChosen(store: Store): boolean | null {
 /**
  * The switch as it stands: the person's word, else on where any registered
  * account's server filters, with those servers named when others' do not.
+ * `none`: no registered account's does, so there is nothing to turn on.
  */
-export function serverMuteListsShown(store: Store, push: Pick<PushState, 'enabled' | 'filters'>): { on: boolean; servers: string[] } {
+export function serverMuteListsShown(store: Store, push: Pick<PushState, 'enabled' | 'filters'>): { on: boolean; servers: string[]; none?: true } {
     const chosen = serverMuteListsChosen(store);
     if (chosen !== null) return { on: chosen, servers: [] };
     const all = push.enabled ? Object.entries(push.filters ?? {}) : [];
     const on = all.filter(([, yes]) => yes);
+    if (all.length && !on.length) return { on: false, servers: [], none: true };
     return { on: on.length > 0, servers: on.length < all.length ? [...new Set(on.map(([acc]) => acc.slice(acc.indexOf('@') + 1)))] : [] };
 }
 
@@ -383,7 +386,8 @@ export class Push {
         if (this.#state.enabled) {
             void this.#env.keystore.all().then(
                 (recs) => {
-                    const filters = Object.fromEntries(recs.filter((r) => r.node).map((r) => [r.acc, !!r.muteLists]));
+                    // One without them may only not have been asked yet: its connect says.
+                    const filters = Object.fromEntries(recs.filter((r) => r.node && r.muteLists).map((r) => [r.acc, true]));
                     this.#patch({ filters: { ...filters, ...this.#state.filters } });
                 },
                 () => undefined,
@@ -524,10 +528,11 @@ export class Push {
     /**
      * The server filter turned on or off: kept, then every account that is
      * registered goes again, so each registration carries the lists or
-     * stops carrying them at once.
+     * stops carrying them at once. On is where our module runs, as never
+     * touched: another server has no use for the lists and learns nothing.
      */
     async setServerMuteLists(on: boolean): Promise<void> {
-        await this.#store.settings.set(SERVER_MUTE_LISTS, on ? '1' : '0');
+        await this.#store.settings.set(SERVER_MUTE_LISTS, on ? '' : '0');
         await this.reregister();
     }
 
