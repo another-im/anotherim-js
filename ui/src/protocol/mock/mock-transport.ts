@@ -625,6 +625,8 @@ export class MockTransport implements Transport {
             findMockHandler(`${module}.${method}:before`)?.(args, this.#context(module, args));
             let result: JsonValue | typeof UNIMPLEMENTED | Promise<JsonValue> = this.#call(module, method, args);
             if (module === 'message' && method === 'upload_file') result = this.#uploadFile(args);
+            // The browser's worker moves no file itself: the slot is given and the PUT refused (libtacky's transfer.tcl). The page puts files up.
+            if (module === 'file' && method === 'upload' && !this.hostUploads) throw new Error('PUT: no transfer backend');
             // A send's `file upload` under the host's id (Saved messages on a server with no
             // personal storage, state/uploads.ts `transientUpload`): the same pretend upload.
             if (module === 'file' && method === 'upload' && Number(args.id ?? 0) < 0 && !wireBool(args.personal)) {

@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
-import { aesgcmUrl, encryptMedia } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { ACCOUNT_MAX, askWithoutCloud, CHAT_MAX, DELETE_AFTER, DRAFT_FILES, LEAVE_MS, readEntry, UP_MAX } from '../src/state/draft-files.js';
+import { ACCOUNT_MAX, askWithoutCloud, CHAT_MAX, DELETE_AFTER, DRAFT_FILES, fetchDraftFile, LEAVE_MS, readEntry, UP_MAX } from '../src/state/draft-files.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { drafts, type QueuedFile } from '../src/state/drafts.js';
 import { Store } from '../src/state/store.js';
@@ -33,15 +32,25 @@ let getting = 0;
 let together = 0;
 let down = false;
 let status = 0;
+/** The page's own PUTs: what was put where, and how; `hold` keeps them waiting, `refuse` fails them. */
+let bodies: Array<{ url: string; bytes: Uint8Array; headers: Record<string, string> }> = [];
+let hold: Promise<void> | null = null;
+let refuse: Error | null = null;
 const pathOf = (url: string) => url.replace(/^[a-z]+:\/\//, '').replace(/#.*$/, '');
 vi.mock('../src/protocol/thumbs.js', { spy: true });
 vi.mock('../src/protocol/http.js', async (orig) => {
     const m = await orig<typeof import('../src/protocol/http.js')>();
     return {
         ...m,
-        httpPut: vi.fn(async (url: string, body: ArrayBuffer | Blob) => {
+        httpPut: vi.fn(async (url: string, body: ArrayBuffer | Blob, o: { headers?: Record<string, string>; signal?: AbortSignal } = {}) => {
             puts++;
-            server.set(pathOf(url), new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body));
+            const bytes = new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body);
+            bodies.push({ url, bytes, headers: o.headers ?? {} });
+            const cut = new Promise<never>((_, no) => o.signal?.addEventListener('abort', () => no(new DOMException('cancelled', 'AbortError'))));
+            cut.catch(() => undefined);
+            if (hold) await Promise.race([hold, cut]);
+            if (refuse) throw refuse;
+            server.set(pathOf(url), bytes);
         }),
         httpGet: vi.fn(async (url: string, o: { onProgress?: (p: { loaded: number; total: number }) => void; signal?: AbortSignal } = {}) => {
             gets.push(url);
@@ -61,7 +70,7 @@ vi.mock('../src/protocol/http.js', async (orig) => {
 
 type Device = Awaited<ReturnType<typeof device>>;
 const running: Backend[] = [];
-/** The devices' `file upload`s: a stopped one's do nothing (its page's listeners outlive the test). */
+/** The devices' slots: a stopped one's are not counted (its page's listeners outlive the test). */
 const gates: Array<{ stopped?: boolean }> = [];
 
 async function device(transport = new MockTransport({ autoScript: false }), chat = PAVEL) {
@@ -70,19 +79,21 @@ async function device(transport = new MockTransport({ autoScript: false }), chat
     await backend.start();
     const uploads: Array<Record<string, unknown>> = [];
     const cancelled: unknown[] = [];
-    /** Holds `file upload` while set. */
+    /** Holds the slot while set. */
     const gate: { until: Promise<void> | null; stopped?: boolean } = { until: null };
     gates.push(gate);
     const request = backend.request.bind(backend);
     backend.request = (async (m: string, n: string, a: Record<string, unknown> = {}) => {
         if (m === 'file' && n === 'cancel') cancelled.push(a.id);
-        if (m === 'file' && n === 'upload' && !gate.stopped) {
+        // The page's way (a browser): a slot, then its own PUT.
+        if (m === 'file' && n === 'slot' && !gate.stopped) {
             uploads.push(a);
             if (gate.until) await gate.until;
-            const sealed = await encryptMedia(Uint8Array.from(atob(String(a.data)), (c) => c.charCodeAt(0)));
-            const url = `https://up.example/${uploads.length}-${Math.random().toString(36).slice(2)}`;
-            server.set(pathOf(url), new Uint8Array(sealed.bytes));
-            return aesgcmUrl(url, sealed);
+        }
+        // The shells': libtacky seals and puts up a path.
+        if (m === 'file' && n === 'upload' && transport.hostUploads) {
+            uploads.push(a);
+            return `aesgcm://up.example/${uploads.length}#${'ab'.repeat(44)}`;
         }
         return request(m, n, a as never);
     }) as typeof backend.request;
@@ -127,6 +138,9 @@ beforeEach(() => {
     server.clear();
     gets = [];
     puts = 0;
+    bodies = [];
+    hold = null;
+    refuse = null;
     down = false;
     status = 0;
     together = 0;
@@ -169,8 +183,8 @@ describe('one attaches, the other sees', () => {
         await a.store.openChat(PAVEL);
         await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
         expect(a.uploads).toHaveLength(1);
-        expect(a.uploads[0]).toMatchObject({ encrypt: true, hide: '1' });
-        expect(a.uploads[0]).not.toHaveProperty('name');
+        // The slot is for the sealed bytes, under a name that says nothing, with nobody named.
+        expect(a.uploads[0]).toEqual({ acc: ANN, name: expect.stringMatching(/^[0-9a-f]{16}$/), size: 24, mime: 'application/octet-stream' });
         expect(a.entry()!.link).toBe(false);
         expect(await (await b.d.files!.fetch(b.tray()[0]!.id)).text()).toBe('the trip');
         // Left once more: not again.
@@ -193,11 +207,12 @@ describe('one attaches, the other sees', () => {
         await vi.advanceTimersByTimeAsync(6000);
         await until(() => expect(a.uploads).toHaveLength(1));
         a.d.send(ANN, REED);
-        expect(a.cancelled.map(Number)).toContain(Number(a.uploads[0]!.id));
         go();
         await until(() => expect(a.entries()).toEqual([]));
         await settle();
         expect(a.entries()).toEqual([]);
+        // The slot came after the Send: nothing was put into it.
+        expect(bodies.map((x) => x.url)).not.toContainEqual(expect.stringContaining(String(a.uploads[0]!.name)));
     });
 
     it('a file attached on each: both show on both', async () => {
@@ -346,7 +361,15 @@ describe('a file attached here stays, whatever is tidied', () => {
         await until(() => expect(a.entry()?.url).toBeTruthy());
         const { request } = a.backend;
         a.backend.request = ((m: string, n: string, x: never) => (m === 'sync' && n === 'list' ? Promise.resolve({ entries: [], more: false, last: '' }) : request(m, n, x))) as typeof a.backend.request;
+        const [key, was] = a.entries()[0]!;
         await syncStore(a.store).load(ANN, true);
+        expect(a.entries()).toEqual([]);
+        await settle();
+        expect(states(a.tray())).toEqual(['trip.pdf:here']);
+        // And told once more, by whatever comes after that read: it is the file of here, not a second one.
+        a.backend.request = request;
+        a.backend.notify('mock', 'syncRemote', { acc: ANN, key, value: was.value } as never);
+        await until(() => expect(a.entries()).toHaveLength(1));
         await settle();
         expect(states(a.tray())).toEqual(['trip.pdf:here']);
     });
@@ -367,6 +390,92 @@ describe('a file attached here stays, whatever is tidied', () => {
     });
 });
 
+describe('how a draft\u2019s file goes up from a browser', () => {
+    /** The file on its way for the draft: attached in a chat in the clear, and the chat left. */
+    async function leave(a: Device, f = file('Letter to Reed.pdf', 'the very secret words of the letter')) {
+        a.d.attach(ANN, REED, [f]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await a.store.openChat(PAVEL);
+        return f;
+    }
+
+    it('no byte of it unsealed, and neither its name nor anybody\u2019s in what is asked or put', async () => {
+        const a = await device(undefined, REED);
+        const slots = vi.spyOn(a.store.api, 'messageUploadSlot');
+        const f = await leave(a);
+        await until(() => expect(a.entry()?.url).toBeTruthy());
+        expect(slots).not.toHaveBeenCalled();
+        expect(bodies).toHaveLength(1);
+        const [{ url, bytes, headers }] = bodies as [(typeof bodies)[0]];
+        const plain = new Uint8Array(await f.arrayBuffer());
+        expect(bytes).toHaveLength(plain.length + 16);
+        expect(new TextDecoder('latin1').decode(bytes)).not.toMatch(/secret|words|letter/);
+        // Nowhere in it does as much as four bytes of the file stand in a row.
+        const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+        for (let i = 0; i + 4 <= plain.length; i++) expect(hex(bytes)).not.toContain(hex(plain.slice(i, i + 4)));
+        expect(JSON.stringify([a.uploads, url, headers])).not.toMatch(/letter|reed|pdf|aesgcm|#/i);
+        expect(headers['Content-Type']).toBe('application/octet-stream');
+        // Opened with the entry's link, it is the file.
+        const got = await fetchDraftFile(ANN, a.entry()!);
+        expect(await got.text()).toBe('the very secret words of the letter');
+    });
+
+    it('never a slot of the chat\u2019s, nor the file as it is, whatever the slot says', async () => {
+        const a = await device(undefined, REED);
+        const real = a.store.api.wire.file.slot.bind(a.store.api.wire.file);
+        vi.spyOn(a.store.api.wire.file, 'slot').mockImplementation(async (x) => ({ ...((await real(x)) as object), encrypt: false, content_type: 'application/pdf' }) as never);
+        await leave(a);
+        await until(() => expect(bodies).toHaveLength(1));
+        expect(new TextDecoder('latin1').decode(bodies[0]!.bytes)).not.toContain('secret');
+        expect(bodies[0]!.headers['Content-Type']).toBe('application/octet-stream');
+    });
+
+    it('the connection cut on the way: said in the log, and up the next time the draft is left', async () => {
+        const a = await device(undefined, REED);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        refuse = new Error('the request failed');
+        await leave(a);
+        await until(() => expect(warn.mock.calls.flat().join(' ')).toContain('not put up: the request failed'));
+        expect(a.entry()!.url).toBe('');
+        refuse = null;
+        await a.store.openChat(REED);
+        await a.store.openChat(PAVEL);
+        await until(() => expect(a.entry()!.url).toBeTruthy());
+        expect(bodies).toHaveLength(2);
+        expect(states(a.tray())).toEqual(['Letter to Reed.pdf:here']);
+    });
+
+    it('signed out in the middle: broken off, nothing written, nothing thrown', async () => {
+        const a = await device(undefined, REED);
+        hold = new Promise(() => {});
+        await leave(a);
+        await until(() => expect(bodies).toHaveLength(1));
+        const writes = vi.spyOn(syncStore(a.store), 'put');
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        a.transport.emitForTest('account', 'Removed', { acc: ANN });
+        await settle();
+        expect(server.size).toBe(0);
+        expect(writes).not.toHaveBeenCalled();
+        expect(warn.mock.calls.flat().join(' ')).not.toContain('not put up');
+    });
+
+    it('the shells go on by a path, sealed by libtacky, no name told', async () => {
+        const a = await device(new MockTransport({ autoScript: false, hostUploads: true }), REED);
+        await leave(a);
+        await until(() => expect(a.entry()?.url).toMatch(/^aesgcm:/));
+        expect(a.uploads).toHaveLength(1);
+        expect(a.uploads[0]).toMatchObject({ acc: ANN, encrypt: true, hide: '1' });
+        expect(Object.keys(a.uploads[0]!).sort()).toEqual(['acc', 'encrypt', 'hide', 'id', 'path']);
+        expect(String(a.uploads[0]!.path)).not.toContain('Letter');
+        expect(bodies).toEqual([]);
+    });
+
+    it('the mock\u2019s worker moves no file itself, as the real one does not', async () => {
+        const a = await device();
+        await expect(a.store.api.wire.file.upload({ acc: ANN, id: '-1', data: 'AAAA', encrypt: true })).rejects.toThrow('no transfer backend');
+    });
+});
+
 describe('what a draft\u2019s upload costs', () => {
     it('several files left at once go up one at a time; one refused is tried twice', async () => {
         const a = await device(undefined, REED);
@@ -382,7 +491,8 @@ describe('what a draft\u2019s upload costs', () => {
         go();
         await until(() => expect(a.uploads).toHaveLength(3));
         await until(() => expect(a.entries().every(([, v]) => !!readEntry(v.value)!.url)).toBe(true));
-        const refused = vi.spyOn(a.store.api.wire.file, 'upload').mockRejectedValue(new Error('quota'));
+        const refused = vi.spyOn(a.store.api.wire.file, 'slot').mockRejectedValue(new Error('slot refused: resource-constraint'));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         await a.store.openChat(REED);
         a.d.attach(ANN, REED, [file('4.pdf')]);
         await until(() => expect(a.entries()).toHaveLength(4));
@@ -392,6 +502,11 @@ describe('what a draft\u2019s upload costs', () => {
             await a.store.openChat(REED);
         }
         expect(refused).toHaveBeenCalledTimes(2);
+        // Not swallowed: the log says why, and nothing of the file or the chat.
+        const said = warn.mock.calls.map((x) => x.join(' ')).filter((x) => x.includes('not put up'));
+        expect(said).toHaveLength(2);
+        expect(said[0]).toContain('slot refused: resource-constraint');
+        expect(said.join()).not.toMatch(/4\.pdf|reed|aesgcm|https/);
     });
 
     it('ten pictures picked together: one picture is made', async () => {
@@ -639,7 +754,8 @@ describe('Send, from the other device', () => {
         expect(await press(b, REED)).toBe(true);
         await until(() => expect(out).toHaveLength(1));
         expect(gets).toHaveLength(1);
-        expect(puts).toBe(1);
+        // The draft's, sealed, and the message's.
+        expect(puts).toBe(2);
         expect(out[0]!.urls[0]).toMatch(/^https?:/);
         expect(new TextDecoder().decode([...server.values()].at(-1))).toBe('the trip');
         await until(() => expect(a.tray()).toEqual([]));
@@ -850,19 +966,19 @@ describe('an upload is taken off the server', () => {
         expect(toast).not.toHaveBeenCalled();
     });
 
-    it('taken out as it goes up: at once, its link was never anywhere', async () => {
+    it('taken out as it goes up: broken off, and what may have landed is taken off at once', async () => {
         const a = await device(undefined, REED);
         const gone = vi.spyOn(a.store.api, 'fileDeleteUpload');
-        let go!: () => void;
-        a.gate.until = new Promise((r) => (go = r));
+        hold = new Promise(() => {});
         a.d.attach(ANN, REED, [file()]);
         await until(() => expect(a.entries()).toHaveLength(1));
         await a.store.openChat(PAVEL);
-        await until(() => expect(a.uploads).toHaveLength(1));
+        await until(() => expect(bodies).toHaveLength(1));
         a.d.unattach(ANN, REED, a.tray()[0]!.id);
-        go();
         await until(() => expect(gone).toHaveBeenCalledTimes(1));
-        expect(String(gone.mock.calls[0]![1])).toMatch(/^aesgcm:/);
+        // The address alone: its key was never anywhere, and is not told now.
+        expect(String(gone.mock.calls[0]![1])).toBe(bodies[0]!.url);
+        expect(server.size).toBe(0);
     });
 
     it('a device out of step sends its own early upload anew: it may be gone', async () => {

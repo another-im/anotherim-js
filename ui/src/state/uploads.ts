@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
-import { aesgcmUrl, encryptMedia, isAesgcmUrl, type MediaSecret } from '../protocol/media.js';
+import { aesgcmUrl, encryptMedia, isAesgcmUrl, TAG_BYTES, type MediaSecret } from '../protocol/media.js';
 import { messageAttachments, slotHeaders, type Message, type UploadSlot } from '../protocol/model.js';
 import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -319,6 +319,29 @@ export async function uploadOnly(
      */
     const url = secret ? aesgcmUrl(used.get_url, secret) : used.get_url;
     return { url, mime, thumb, durationMs, sent: body, hash };
+}
+
+/**
+ * A file put up sealed for nobody in particular (a draft's,
+ * state/draft-files.ts): the page's own slot and PUT, for a browser, whose
+ * worker moves no file itself. Always encrypted, whatever any chat is; the
+ * slot is the account's own service's, under a random name, and names no
+ * chat. `onSlot` is told where the bytes go. Its `aesgcm://` link and the
+ * file's SHA-256.
+ */
+export async function uploadSealed(api: TackyApi, acc: string, file: File, signal: AbortSignal, onSlot?: (url: string) => void): Promise<{ url: string; hash: string }> {
+    const plain = await file.arrayBuffer();
+    const hash = await sha256Base64(plain);
+    if (!hash) throw new Error('no hash');
+    const sealed = 'application/octet-stream';
+    const slot = await api.wire.file.slot<UploadSlot>({ acc, name: hiddenSlotName(''), size: plain.byteLength + TAG_BYTES, mime: sealed });
+    if (signal.aborted) throw new DOMException('cancelled', 'AbortError');
+    onSlot?.(slot.get_url);
+    // Sealed by our word, never the slot's.
+    const up = await putInto({ ...slot, encrypt: true, content_type: sealed }, file, plain, sealed, { signal, sealedOnly: true, noClear: true }, acc);
+    if (!up.ok) throw up.error;
+    if (!up.secret) throw new NotEncrypted();
+    return { url: aesgcmUrl(slot.get_url, up.secret), hash };
 }
 
 /** How long the page's PUT may move no byte before it is given up (libtacky's TIMEOUT_MS). */
