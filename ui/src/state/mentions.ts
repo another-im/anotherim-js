@@ -702,8 +702,8 @@ class MentionRooms extends Observable {
                     // A gateway's room shows us alone: who is not in it is not said to be offline.
                     const unsaid = throughGateway(this.#store, acc, room) && !!parent();
                     for (const o of absent) {
-                        // Our own lines are not somebody away.
-                        if ((own && o.occupant_id === own) || (!!o.jid && roomOf(o.jid).toLowerCase() === acc.toLowerCase())) continue;
+                        // Our own lines are not somebody away, nor is whoever a member list has under our nick.
+                        if ((!!o.nick && o.nick === myNick) || (own && o.occupant_id === own) || (!!o.jid && roomOf(o.jid).toLowerCase() === acc.toLowerCase())) continue;
                         const c = candidateOf(o);
                         // A member the lists name without a nick goes by their
                         // address's name, and is mentioned by address -- only
