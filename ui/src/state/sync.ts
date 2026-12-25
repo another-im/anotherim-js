@@ -18,6 +18,7 @@ import { onAccountRemoved } from './per-account.js';
  * - `msgpin/<chat>/<id>` {"at", "also"} | {"off", "also"}   state/message-pins.ts
  * - `workspaces` {...}                 state/tags.ts
  * - `wspin/<workspace>/<chat>` {"weight"} | {"off"}   state/workspace-pins.ts
+ * - `wsmute/<chat>`, `wsraise/<chat>` a word   state/workspace-mutes.ts
  * - `chatstyle/<chat>`, `chatstyle`, `style-publish`   state/chat-style.ts
  * - `hide/<room>/<who>` {"nick", "at"} state/hidden-senders.ts
  *
@@ -45,7 +46,8 @@ export interface SyncValue {
 /** Someone listening for keys under a prefix. */
 /**
  * `read`: told by a whole read of the store (what it holds), not by a change.
- * `was`: the value before; `ts`: the change's stamp, a deletion's too (0 when not known).
+ * `was`: the value before; `ts`: the change's stamp, a deletion's too, 0 for a write of this
+ * page's own (one of another window of this device has its stamp, and `remote` false).
  */
 type Listener = (acc: string, key: string, value: SyncValue | null, remote: boolean, read: boolean, was: SyncValue | undefined, ts: number) => void;
 
@@ -60,7 +62,7 @@ export class SyncStore extends Observable {
     #reading = new Map<string, Promise<void>>();
     #listeners = new Set<{ prefix: string; fn: Listener }>();
     /** acc -> key -> the value written here and not answered yet: a read answered meanwhile does not put the older one back. */
-    #pending = new Map<string, Map<string, string | null>>();
+    #pending = new Map<string, Map<string, { text: string | null }>>();
     /** Every change taken here takes the next number; acc -> key -> the number of its last change. */
     #seq = 0;
     #changedAt = new Map<string, Map<string, number>>();
@@ -174,8 +176,8 @@ export class SyncStore extends Observable {
         }
         const pending = this.#pending.get(acc);
         for (const [k, v] of pending ?? []) {
-            if (v === null) got.delete(k);
-            else got.set(k, { value: v, ts: got.get(k)?.ts ?? 0 });
+            if (v.text === null) got.delete(k);
+            else got.set(k, { value: v.text, ts: got.get(k)?.ts ?? 0 });
         }
         this.#data.set(acc, got);
         this.#loaded.add(acc);
@@ -189,11 +191,9 @@ export class SyncStore extends Observable {
     }
 
     #take(acc: string, key: string, v: SyncValue | null, remote: boolean, ts = v?.ts ?? 0): void {
-        const pending = this.#pending.get(acc);
-        if (!remote && pending?.has(key)) {
-            const want = pending.get(key);
-            if ((want ?? null) === (v ? v.value : null)) pending.delete(key);
-        }
+        // Told before the answer to our newest write of the key: that one came after it.
+        const mine = this.#pending.get(acc)?.get(key);
+        if (!remote && ts && mine && mine.text !== (v?.value ?? null)) return;
         let m = this.#data.get(acc);
         if (!m) {
             m = new Map();
@@ -271,17 +271,18 @@ export class SyncStore extends Observable {
             pending = new Map();
             this.#pending.set(acc, pending);
         }
-        pending.set(key, text);
+        const mine = { text };
+        pending.set(key, mine);
         this.#take(acc, key, text === null ? null : { value: text, ts: 0 }, false);
         const { sync } = this.#store.api.wire;
         try {
             const e = text === null ? await sync.delete<SyncEntry>({ acc, ns: SHARED_NS, key }) : await sync.set<SyncEntry>({ acc, ns: SHARED_NS, key, value: text });
-            if (pending.get(key) === text) pending.delete(key);
+            if (pending.get(key) === mine) pending.delete(key);
             if (e && text !== null && this.get(acc, key)?.value === text) {
                 this.#data.get(acc)?.set(key, { value: text, ts: Number(e.ts) || 0 });
             }
         } catch (err) {
-            if (pending.get(key) === text) pending.delete(key);
+            if (pending.get(key) === mine) pending.delete(key);
             // Not taken: what was there before stands here again (told to nobody: a listener writing again
             // on every change would go round and round with a backend refusing it), so a later write of the
             // same words goes out; the read below tells what the store really holds.

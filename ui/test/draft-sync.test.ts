@@ -249,6 +249,9 @@ describe('a secret chat (U1-1, U1-5)', () => {
         const { transport, d, sync } = await synced({
             [ANN]: [chatRow({ jid: REED }), chatRow({ jid: OTR, kind: 'secret', peer: REED }), chatRow({ jid: TG, kind: 'mtproto' })],
         });
+        // What is kept there is read first, or it would be written over.
+        transport.answerSettings();
+        await flush();
         d.setText(ANN, OTR, 'quiet words');
         d.setText(ANN, TG, 'other words');
         sync.flushAll();
@@ -282,6 +285,8 @@ describe("a secret chat's entry in the sync store (R8 review D5)", () => {
         await heard();
         // The first delete refused: the entry stays in the store.
         transport.fail('sync', 'delete', 'offline');
+        await flush();
+        transport.answerSettings();
         await flush();
         d.setText(ANN, TG, 'new words');
         sync.flushAll();

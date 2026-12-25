@@ -596,6 +596,8 @@ export class Drafts extends Observable {
             this.#drafts.delete(k);
             for (const q of d.tray) dropQueued(this.#store, q);
         }
+        // The words an edit parked or left behind, too.
+        for (const m of [this.#stash, this.#kept, this.#edits]) for (const k of [...m.keys()]) if (k.startsWith(`${acc}\n`)) m.delete(k);
         this.changed();
     }
 

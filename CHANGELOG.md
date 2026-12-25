@@ -39,6 +39,10 @@ new words: the end-to-end tests find controls by their English labels.
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
+- a workspace set to Off gives its chats their sound back when it is turned on
+  again, however many they are
+- a message sent in one window leaves no draft of it in the other
+- a start with many pinned messages is quicker
 
 ## 0.11-rc2 — 2026-12-25
 

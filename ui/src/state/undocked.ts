@@ -102,7 +102,14 @@ export function dockThisWindow(store: Store): void {
 export async function newWindow(store: Store): Promise<void> {
     if (!canOpenWindows()) return;
     const records = tags(store);
-    if (!records.loaded) await records.refresh();
+    if (!records.loaded) {
+        try {
+            await records.refresh();
+        } catch {
+            store.ui.toast(t('Try again'));
+            return;
+        }
+    }
     if (!records.enabled) await records.setEnabled(true);
     await records.save({ name: t('Window {n}', { n: records.list.length + 1 }), filter: {}, docked: false, acc: store.state.activeAccount });
 }
