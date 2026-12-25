@@ -182,22 +182,42 @@ object PushNotices {
   private enum class Told { LIVE, PUSH, READ }
 
   private val toldIds = object : LinkedHashMap<String, Told>(64, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Told>): Boolean = size > TOLD_KEPT
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Told>): Boolean = (size > TOLD_KEPT).also { if (it) archived.remove(eldest.key) }
   }
 
   private fun toldKey(key: String, id: String) = ChatNotices.key(key) + "\u001f" + id
 
+  /** The archive id each of [toldIds]' own ids came with, where it had one. */
+  private val archived = HashMap<String, String>()
+
+  /** The archive id among a message's `ids` (its own, then the archive's, as every caller lists them), "" where it names one alone: which that is, is not said. */
+  fun archiveId(ids: List<String>): String = if (ids.size > 1) ids.last() else ""
+
+  /**
+   * The ids of `ids` to find a message told of by: with an archive id on both
+   * sides that alone tells, since a sender may use an own id again for another
+   * message (some bots count from 1 at each start).
+   */
+  private fun known(key: String, ids: List<String>): List<Told> {
+    val sid = archiveId(ids)
+    return ids.mapNotNull { id ->
+      val k = toldKey(key, id)
+      val was = archived[k].orEmpty()
+      if (id != sid && sid.isNotEmpty() && was.isNotEmpty() && was != sid) null else toldIds[k]
+    }
+  }
+
   /** Whether any of `ids` was told of for the chat `key`, by a push or the live session, or read since. */
   @Synchronized
-  fun told(key: String, ids: List<String>): Boolean = ids.any { toldIds.containsKey(toldKey(key, it)) }
+  fun told(key: String, ids: List<String>): Boolean = known(key, ids).isNotEmpty()
 
   /** Whether a push told of any of `ids` for the chat `key` (and the chat was not read since). */
   @Synchronized
-  fun toldByPush(key: String, ids: List<String>): Boolean = ids.any { toldIds[toldKey(key, it)] == Told.PUSH }
+  fun toldByPush(key: String, ids: List<String>): Boolean = Told.PUSH in known(key, ids)
 
   /** Whether any of `ids` of the chat `key` was read elsewhere ([noteRead]): never posted again. */
   @Synchronized
-  fun wasRead(key: String, ids: List<String>): Boolean = ids.any { toldIds[toldKey(key, it)] == Told.READ }
+  fun wasRead(key: String, ids: List<String>): Boolean = Told.READ in known(key, ids)
 
   /**
    * `ids` told of for `key`, by a push or a sealed notice of the call tier
@@ -206,9 +226,12 @@ object PushNotices {
    */
   @Synchronized
   fun noteTold(key: String, ids: List<String>, byPush: Boolean) {
+    val sid = archiveId(ids)
     for (id in ids) {
       val k = toldKey(key, id)
-      val was = toldIds[k]
+      // The own id of another message told of before is this one's now.
+      val was = if (id != sid && sid.isNotEmpty() && archived[k].let { it != null && it != sid }) null else toldIds[k]
+      if (id != sid && sid.isNotEmpty()) archived[k] = sid
       toldIds[k] = when {
         was == Told.READ -> Told.READ
         byPush && (was == null || was == Told.PUSH) -> Told.PUSH
@@ -234,6 +257,7 @@ object PushNotices {
   @Synchronized
   fun forgetTold() {
     toldIds.clear()
+    archived.clear()
   }
 
   /** The channel of the chats' notices: new messages, with sound and a heads-up. */

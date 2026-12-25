@@ -182,7 +182,10 @@ object ShellNotifications {
     // already (a new process's or a rebuilt client's catch-up names no ids).
     val seen = NoticeMarks.seen(NoticeMarks.load(context)[key], ts, unnamed = ids.isNotEmpty() && !named && NoticeTold.names(context, key))
     val pushed = PushNotices.toldByPush(key, ids) || (named && seen != NoticeMarks.Seen.SHOWN && !PushNotices.told(key, ids))
-    val act = NoticeMarks.decide(seen, pushed, read, shade[key])
+    // Its push made no sound, for a room that is quiet but for mentions, and
+    // the message names the person after all: news (the review of LT15, M4).
+    val hushed = !silent && !quietChannel && !read && NoticeTold.hushed(context, key, ids) && !PushNotices.told(key, ids)
+    val act = if (hushed) NoticeMarks.Act.POST else NoticeMarks.decide(seen, pushed, read, shade[key])
     if (act == NoticeMarks.Act.SKIP) {
       if (read || seen == NoticeMarks.Seen.READ) PushLog.say("notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
       else PushLog.say("notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
@@ -247,6 +250,7 @@ object ShellNotifications {
     PushLog.say("notice: a chat's notice tells of what the account's senderless push did, that one withdrawn")
     cancelChat(context, senderless)
     PushNotices.forgetAlert(senderless)
+    PushConnectWorker.senderlessGone(context, senderless.removeSuffix("\u001f"))
     summarize(context, shade)
   }
 
@@ -314,9 +318,9 @@ object ShellNotifications {
     sealing = false
   }
 
-  /** The chats whose notice shows no words: a push's, or one sealed by the lock; their keys. */
+  /** The chats whose notice waits for words -- a push's or one sealed by the lock, and one that shows some and counts more (ChatNotices.Notice.more) -- by key. */
   @Synchronized
-  fun wordless(context: Context): Set<String> = shade(context, clock()).filterValues { !it.readable }.keys
+  fun waiting(context: Context): Set<String> = shade(context, clock()).filterValues { !it.readable || it.more > 0 }.keys
 
   /** The wordless notices of chats' messages showing now, for their words ([reworded]). */
   @Synchronized
@@ -395,6 +399,7 @@ object ShellNotifications {
   fun showSealed(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), t: Long = 0,
+    hushed: Boolean = false, beside: Boolean = false,
   ): Boolean {
     if (!allowed(context)) return false
     NoticeWords.install(context)
@@ -408,7 +413,7 @@ object ShellNotifications {
     // The live session (or an earlier push) told of this message already
     // (PushNotices.told): nothing to add, whether its notice still shows,
     // was read, or was swiped away.
-    if (PushNotices.told(key, ids)) {
+    if (PushNotices.told(key, ids) || (hushed && NoticeTold.has(context, key, ids))) {
       PushLog.say("push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
       // A sealed notice that could name the chat only by its address takes
       // the push's name, quietly (ChatNotices.named).
@@ -424,7 +429,7 @@ object ShellNotifications {
     // A push naming no chat just after a chat's notice of the account
     // told of a message (the connected session had it as the push woke
     // the phone): that message's, said already.
-    if (isSenderless(key) && chatToldLately(key, now)) {
+    if (!beside && isSenderless(key) && chatToldLately(key, now)) {
       PushLog.say("push: a senderless push just after the account's chat notice, not shown (${PushLog.chat(acc, jid)})")
       return false
     }
@@ -432,9 +437,10 @@ object ShellNotifications {
     val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return false
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
-    PushNotices.noteTold(key, ids, byPush = true)
+    // A hushed one is kept on disk alone, where it is known for one (NoticeTold).
+    if (!hushed) PushNotices.noteTold(key, ids, byPush = true)
     // A call's push (`count` 0) names the call.
-    if (count > 0) NoticeTold.shown(context, acc, jid, ids)
+    if (count > 0) NoticeTold.shown(context, acc, jid, ids, hushed)
     // Every message stamped up to now, or up to the push's server time
     // where the phone's clock is behind, is one this push announced
     // (NoticeMarks; the push review, M14).
@@ -679,6 +685,7 @@ object ShellNotifications {
     val key = ChatNotices.key(rawKey)
     PushLog.say("notice: withdrawn (${PushLog.chat(key.substringBefore('\u001f'), key.substringAfter('\u001f', ""))})")
     PushNotices.forgetAlert(key)
+    if (isSenderless(key)) PushConnectWorker.senderlessGone(context, key.removeSuffix("\u001f"))
     SealedNotices.forget(key)
     cancelChat(context, key)
     val shade = shade(context, clock())

@@ -294,7 +294,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
      * (account)" on the quiet channel, at most once per account in
      * [SENDERLESS_EVERY_MS] -- it says only that something may have come.
      */
-    private fun senderless(context: Context, p: PushConnect.Pending) {
+    private fun senderless(context: Context, p: PushConnect.Pending, beside: Boolean) {
       val now = System.currentTimeMillis()
       val prefs = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
       val name = "senderless_at:" + PushNotices.noticeJid(p.acc)
@@ -304,23 +304,31 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         return
       }
       // One not shown (a chat's own notice told of it a moment ago) does not use up the quarter hour.
-      if (ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = true, quietChannel = true)) {
+      if (ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = true, quietChannel = true, beside = beside)) {
         prefs.edit().putLong(name, now).apply()
       }
     }
 
-    fun fallback(context: Context, pending: List<PushConnect.Pending>) {
+    /** `acc`'s senderless notice was taken down by the shell: the quarter hour was that notice's, the next one is not held back by it. */
+    fun senderlessGone(context: Context, acc: String) {
+      val prefs = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
+      val name = "senderless_at:" + PushNotices.noticeJid(acc)
+      if (prefs.contains(name)) prefs.edit().remove(name).apply()
+    }
+
+    /** `beside`: a push that named no chat is shown though a chat's notice of the account went up just now. */
+    fun fallback(context: Context, pending: List<PushConnect.Pending>, beside: Boolean = false) {
       for (p in PushConnect.unshown(pending)) {
         if (p.sealed) {
           if (p.any) MentionNotices.show(context, p.key, p.title, p.acc, p.jid, p.ids, p.t)
           continue
         }
         if (p.jid.isEmpty()) {
-          senderless(context, p)
+          senderless(context, p, beside)
           continue
         }
         val repeat = !PushNotices.alerts(p.key, System.currentTimeMillis())
-        ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat, quietChannel = p.silent)
+        ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat, quietChannel = p.silent, hushed = p.quiet)
       }
     }
   }

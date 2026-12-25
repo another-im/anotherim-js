@@ -131,7 +131,8 @@ object NoticeMarks {
    */
   fun told(marks: Map<String, Mark>, key: String, now: Long, serverT: Long = 0, ts: Long = 0): Map<String, Mark> {
     val m = marks[key] ?: Mark()
-    val stamp = if (ts > 0) ts else if (serverT > 0) serverT else now
+    // By this phone's clock, as messages are stamped here: where it is behind the server's, now.
+    val stamp = if (ts > 0) ts else if (serverT > 0) minOf(serverT, now) else now
     return trim(marks + (key to m.copy(toldAt = maxOf(m.toldAt, now, serverT), toldTs = maxOf(m.toldTs, stamp), touched = now)))
   }
 

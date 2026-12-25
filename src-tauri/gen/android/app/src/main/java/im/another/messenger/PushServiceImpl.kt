@@ -272,6 +272,7 @@ class PushServiceImpl : PushService() {
         quietChannel = push.silent,
         ids = push.ids,
         t = push.t,
+        hushed = decision == PushMutes.Decision.SILENT,
       )
       if (shown) PushLog.say("push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
       // No activity and no backend in this process: connect and fetch, and

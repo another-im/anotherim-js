@@ -222,4 +222,36 @@ class NoticeToldTest {
     NoticeTold.forgetAccount(app, "Ann@x")
     assertFalse(NoticeTold.has(app, bob, listOf("A1")))
   }
+
+  @Test fun aNewMessageUnderAnOwnIdUsedBeforeRings() {
+    // A bot counts its ids from 1 at each start: another message, another archive id.
+    push(bob, "bob@x", "A1")
+    swipe()
+    now += 24 * 3600_000L
+    newProcess()
+    opens()
+    MainActivity.inFront = false
+    NativeCalls.onCallEvent(NativeCalls.NOTIFY, JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("nick", "bob").put("body", "disk full")
+      .put("timestamp", now * 1000).put("unread", 1).put("id", "o-A1").put("server_id", "A77").toString())
+    LiveNotices.drain()
+    assertEquals(listOf("disk full"), texts(bob))
+  }
+
+  @Test fun aMentionInAQuietRoomIsNotToldByItsSilentPush() {
+    PushMutes.save(app, "ann@x", """[{"jid":"team@muc.x","until":"","mentions":true,"quiet":true}]""")
+    NativeFake.opened = JSONObject().put("acc", "ann@x").put("jid", "team@muc.x").put("chat", "team@muc.x?join").put("title", "Team").put("count", 1).put("ids", JSONArray(listOf("o-R9", "R9"))).toString()
+    NativeFake.appUp = true
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertTrue("shown silently", quiet(Robo.chat(team)!!))
+    swipe()
+    opens()
+    assertTrue("not told as naming us: " + told(), told().isEmpty())
+    // libtacky says it names us: news, though the push's ids are known.
+    MainActivity.inFront = false
+    NativeCalls.onCallEvent(NativeCalls.NOTIFY, JSONObject().put("acc", "ann@x").put("jid", "team@muc.x").put("nick", "cy").put("body", "ann: look").put("mention", 1)
+      .put("timestamp", now * 1000).put("unread", 1).put("id", "o-R9").put("server_id", "R9").toString())
+    LiveNotices.drain()
+    assertFalse("it rings", quiet(Robo.chat(team)!!))
+  }
+
 }

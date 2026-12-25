@@ -170,7 +170,8 @@ object SealedNotices {
   /** The most messages [again] remembers. */
   const val TOLD_KEPT = 512
 
-  private val toldIds = LinkedHashSet<String>()
+  /** By chat and id, the archive id it came with, "" for none. */
+  private val toldIds = LinkedHashMap<String, String>()
 
   /**
    * Whether a `<Sealed>` naming any of `ids` was told for the chat
@@ -182,10 +183,14 @@ object SealedNotices {
    */
   @Synchronized
   fun again(key: String, ids: List<String>): Boolean {
-    val keys = ids.map { key + "\u001f" + it }
-    val was = keys.any { it in toldIds }
-    toldIds.addAll(keys)
-    while (toldIds.size > TOLD_KEPT) toldIds.remove(toldIds.first())
+    val sid = PushNotices.archiveId(ids)
+    // With an archive id on both sides that alone tells (PushNotices.known).
+    val was = ids.any { id -> toldIds[key + "\u001f" + id]?.let { id == sid || sid.isEmpty() || it.isEmpty() || it == sid } == true }
+    for (id in ids) {
+      toldIds.remove(key + "\u001f" + id)
+      toldIds[key + "\u001f" + id] = sid
+    }
+    while (toldIds.size > TOLD_KEPT) toldIds.remove(toldIds.keys.first())
     return was
   }
 
