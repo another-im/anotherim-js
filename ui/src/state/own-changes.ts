@@ -2,14 +2,16 @@ import { wireStr } from '../protocol/coerce.js';
 import { eventKey, type MsgKey } from '../protocol/message-key.js';
 import { roomOf } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
-import { localJson, localSetJson } from './local.js';
+import { localGet, localJson, localSetJson } from './local.js';
+import { CHANGES_KEY, CHANGES_TAKEN_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
 import type { Store } from './store.js';
+import { isMainWindow } from './windows.js';
 
 /*
  * What we changed on a message with no connection -- a correction, a
- * reaction, a retraction -- and corrections that came back refused.
+ * reaction, a retraction -- and those that came back refused.
  *
  * libtacky (since 1.5.0-rc2) keeps such a change, over a restart too, and
  * sends it once; the row shows it at once and says nowhere that it has not
@@ -18,40 +20,72 @@ import type { Store } from './store.js';
  * `reactionWaits`) while nothing can go (room-away.ts `waitingWords`). A note
  * is dropped once the chat's catch-up is over, which is when libtacky sends
  * what waited, or once the account has been connected for a while, where a
- * resumed session has no catch-up.
+ * resumed session has no catch-up. In a room (and a private chat of one) it
+ * stays till the room has us, or as long as libtacky waits for that.
  */
 
 export type ChangeKind = 'edit' | 'reaction' | 'retraction';
 
-const KEPT = 'aim.changes.waiting';
-
 /** How long a connection stands before what waited is taken to have gone. */
 const GONE_MS = 30_000;
 
+/** How long libtacky keeps a change for a room that does not take us (its message.tcl: twice RoomWaitMs), and a little. */
+const ROOM_MS = 65 * 60_000;
+
+/** One row's changes that wait: their kinds, as MARK's letters, and since when its room has kept them, ms. */
+interface Note {
+    m: string;
+    out?: number;
+}
+
+/** Per account and chat (`accChatKey`), by row. */
+type Notes = Record<string, Record<MsgKey, Note>>;
+
 const MARK: Record<ChangeKind, string> = { edit: 'e', reaction: 'r', retraction: 'x' };
 
-/** Why a correction was refused, in words: libtacky's own for these two name devices and sizes. */
-export function editRefusal(condition: string, error: string): string {
+/** Why a change was refused, in words: libtacky's own for these name devices, sizes and rooms. */
+function refusalReason(condition: string, error: string): string {
     if (condition === 'encrypt') return t('Could not encrypt');
     if (condition === 'too-large') return t('Too long for your server');
+    if (condition === 'not-in-room') return t('You are not in this room.');
+    if (condition === 'delivery' && (!error || error === condition)) return t('Could not deliver');
     return error || condition;
+}
+
+/** A change of ours that came back refused: which, and what is said of it. */
+export interface Refusal {
+    change: ChangeKind;
+    words: string;
+}
+
+/**
+ * What a `message <EditRefused>` says. Its `change` (libtacky 1.5.0-rc2):
+ * `edit`, `retract` or `reaction`; without one it is a correction, as before.
+ */
+export function refusalOf(args: Record<string, unknown>): Refusal {
+    const reason = refusalReason(wireStr(args.condition), wireStr(args.error));
+    switch (wireStr(args.change)) {
+        case 'retract':
+            return { change: 'retraction', words: t('Message not deleted: {reason}', { reason }) };
+        case 'reaction':
+            return { change: 'reaction', words: t('Reaction not sent: {reason}', { reason }) };
+        default:
+            return { change: 'edit', words: t('Edit not sent: {reason}', { reason }) };
+    }
 }
 
 export class OwnChanges extends Observable {
     #store: Store;
-    /** Per account and chat (`accChatKey`), the rows with a change that waits: which kinds, as MARK's letters. */
-    #waiting = new Map<string, Map<MsgKey, string>>();
-    /** Per account, chat and row: why its last correction did not go. In memory. */
-    #refused = new Map<string, string>();
+    /** The notes as last read or written, and the text they are of: every window writes them, and Start over drops them. */
+    #notes: Notes = {};
+    #text: string | null = null;
+    /** Per account, chat and row: the last change of ours that did not go. In memory. */
+    #refused = new Map<string, Refusal>();
     #timers = new Map<string, ReturnType<typeof setTimeout>>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
-        const held = (localJson(KEPT) ?? {}) as Record<string, unknown>;
-        for (const [k, rows] of Object.entries(held)) {
-            if (rows && typeof rows === 'object') this.#waiting.set(k, new Map(Object.entries(rows).map(([key, v]) => [key, String(v)])));
-        }
         const { backend } = store;
         backend.on('conn', 'State', (a) => this.#conn(wireStr(a.acc), wireStr(a.state) === 'connected'));
         backend.on('message', 'CatchupDone', (a) => {
@@ -61,41 +95,41 @@ export class OwnChanges extends Observable {
         backend.on('message', 'EditRefused', (a) => {
             const [acc, jid, key] = [wireStr(a.acc), wireStr(a.jid), eventKey(a)];
             if (!acc || !jid || !key) return;
-            this.#drop(acc, jid, key, 'edit');
-            this.#refused.set(rowKey(acc, jid, key), editRefusal(wireStr(a.condition), wireStr(a.error)));
+            const r = refusalOf(a);
+            this.#drop(acc, jid, key, r.change);
+            this.#refused.set(rowKey(acc, jid, key), r);
             this.changed();
         });
         onAccountRemoved(backend, (acc) => {
-            for (const k of [...this.#waiting.keys()]) if (k.startsWith(`${acc}\n`)) this.#waiting.delete(k);
+            this.#write((notes) => {
+                for (const k of Object.keys(notes)) if (k.startsWith(`${acc}\n`)) delete notes[k];
+            });
             for (const k of [...this.#refused.keys()]) if (k.startsWith(`${acc}\n`)) this.#refused.delete(k);
             this.#stop(acc);
-            this.#keep();
         });
         for (const [acc, state] of Object.entries(store.state.connState)) this.#conn(acc, state === 'connected');
     }
 
     /** libtacky took a change of ours; with no connection it waits. */
     made(acc: string, jid: string, key: MsgKey, kind: ChangeKind): void {
-        if (kind !== 'reaction') this.settle(acc, jid, key);
+        // A correction's word was seen to as it was sent (drafts.ts); a refusal may have come since.
+        if (kind !== 'edit') this.settle(acc, jid, key);
         if (!key || this.#store.state.connState[acc] === 'connected') return;
-        const k = accChatKey(acc, jid);
-        const rows = this.#waiting.get(k) ?? new Map<MsgKey, string>();
-        const was = rows.get(key) ?? '';
-        if (was.includes(MARK[kind])) return;
-        rows.set(key, was + MARK[kind]);
-        this.#waiting.set(k, rows);
-        this.#keep();
+        this.#write((notes) => {
+            const row = ((notes[accChatKey(acc, jid)] ??= {})[key] ??= { m: '' });
+            if (!row.m.includes(MARK[kind])) row.m += MARK[kind];
+        });
     }
 
     /** Whether one of these changes of the row waits to go. */
     waits(acc: string, jid: string, key: MsgKey, ...kinds: ChangeKind[]): boolean {
-        const marks = this.#waiting.get(accChatKey(acc, jid))?.get(key);
+        const marks = this.#read()[accChatKey(acc, jid)]?.[key]?.m;
         return !!marks && kinds.some((x) => marks.includes(MARK[x]));
     }
 
-    /** Why the row's last correction did not go; '' when none was refused, or it was seen to. */
-    refused(acc: string, jid: string, key: MsgKey): string {
-        return this.#refused.size ? (this.#refused.get(rowKey(acc, jid, key)) ?? '') : '';
+    /** The row's last change that did not go; null when none was refused, or it was seen to. */
+    refused(acc: string, jid: string, key: MsgKey): Refusal | null {
+        return this.#refused.size ? (this.#refused.get(rowKey(acc, jid, key)) ?? null) : null;
     }
 
     /** A refusal told of the row `from` (a caption's own) is of `to`, the row that shows it. */
@@ -106,20 +140,33 @@ export class OwnChanges extends Observable {
         this.changed();
     }
 
-    /** The refused correction was seen to: sent anew, or let go. */
+    /** The refused change was seen to: made anew, or let go. */
     settle(acc: string, jid: string, key: MsgKey): void {
         if (this.#refused.delete(rowKey(acc, jid, key))) this.changed();
     }
 
+    /**
+     * Whether another window has just put the words of this refused
+     * correction up (`take`): the one it was sent from.
+     */
+    taken(acc: string, jid: string, key: MsgKey): boolean {
+        const t = localJson(CHANGES_TAKEN_KEY) as { row?: unknown; at?: unknown } | null;
+        return t?.row === rowKey(acc, jid, key) && Date.now() - Number(t.at) < 10_000;
+    }
+
+    /** This window puts them up: said to the main one, which else finds them in the message's history. */
+    take(acc: string, jid: string, key: MsgKey): void {
+        if (!isMainWindow()) localSetJson(CHANGES_TAKEN_KEY, { row: rowKey(acc, jid, key), at: Date.now() });
+    }
+
     #drop(acc: string, jid: string, key: MsgKey, kind: ChangeKind): void {
         const k = accChatKey(acc, jid);
-        const rows = this.#waiting.get(k);
-        const left = (rows?.get(key) ?? '').replace(MARK[kind], '');
-        if (!rows?.has(key)) return;
-        if (left) rows.set(key, left);
-        else rows.delete(key);
-        if (!rows.size) this.#waiting.delete(k);
-        this.#keep();
+        if (!this.waits(acc, jid, key, kind)) return;
+        this.#write((notes) => {
+            const row = notes[k]![key]!;
+            row.m = row.m.replace(MARK[kind], '');
+            if (!row.m) delete notes[k]![key];
+        });
     }
 
     #conn(acc: string, up: boolean): void {
@@ -140,27 +187,49 @@ export class OwnChanges extends Observable {
     }
 
     #any(acc: string): boolean {
-        return [...this.#waiting.keys()].some((k) => k.startsWith(`${acc}\n`));
+        return Object.keys(this.#read()).some((k) => k.startsWith(`${acc}\n`));
     }
 
-    /** What waited in the account's chats has gone (`jid` '' for its own archive: every chat but the rooms), or in one room. */
+    /** The room `chat` is, or is a private chat of, and whether it has us; null for a person's chat. */
+    #room(chat: string): { jid: string; in: boolean } | null {
+        const jid = roomOf(chat).split('/')[0]!;
+        const c = this.#store.state.chats.find((x) => x.groupchat && roomOf(x.jid) === jid);
+        return c || chat.endsWith('?join') ? { jid, in: c?.room_state === 'joined' } : null;
+    }
+
+    /** What waited in the account's chats has gone (`jid` '' for its own archive: every chat, but where a room is to take us first), or in one room. */
     #gone(acc: string, jid: string): void {
-        if (!acc || this.#store.state.connState[acc] !== 'connected') return;
-        let any = false;
-        for (const k of [...this.#waiting.keys()]) {
-            if (!k.startsWith(`${acc}\n`)) continue;
-            const chat = k.slice(acc.length + 1);
-            const room = this.#store.state.chats.find((c) => c.groupchat && c.jid === chat);
-            // A room's waits for the room to have us, whatever the account's archive says.
-            const over = jid ? chat === jid || (!!room && roomOf(chat) === roomOf(jid)) : !room || room.room_state === 'joined';
-            if (over) any = this.#waiting.delete(k) || any;
-        }
-        if (any) this.#keep();
+        if (!acc || this.#store.state.connState[acc] !== 'connected' || !this.#any(acc)) return;
+        const now = Date.now();
+        this.#write((notes) => {
+            for (const [k, rows] of Object.entries(notes)) {
+                if (!k.startsWith(`${acc}\n`)) continue;
+                const chat = k.slice(acc.length + 1);
+                const room = this.#room(chat);
+                if (jid ? chat === jid || room?.jid === roomOf(jid) : !room || room.in) delete notes[k];
+                else if (!jid) for (const [key, row] of Object.entries(rows)) if (now - (row.out ??= now) > ROOM_MS) delete rows[key];
+            }
+        });
         if (this.#any(acc)) this.#conn(acc, true);
     }
 
-    #keep(): void {
-        localSetJson(KEPT, Object.fromEntries([...this.#waiting].map(([k, rows]) => [k, Object.fromEntries(rows)])));
+    #read(): Notes {
+        const text = localGet(CHANGES_KEY);
+        if (text !== this.#text) {
+            this.#text = text;
+            const v = localJson(CHANGES_KEY);
+            this.#notes = v && typeof v === 'object' && !Array.isArray(v) ? (v as Notes) : {};
+        }
+        return this.#notes;
+    }
+
+    /** The notes read anew, changed and kept; in memory alone where the browser keeps nothing. */
+    #write(change: (notes: Notes) => void): void {
+        const notes = this.#read();
+        change(notes);
+        for (const [k, rows] of Object.entries(notes)) if (!Object.keys(rows).length) delete notes[k];
+        localSetJson(CHANGES_KEY, notes);
+        this.#text = localGet(CHANGES_KEY);
         this.changed();
     }
 }

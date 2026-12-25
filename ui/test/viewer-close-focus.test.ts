@@ -205,7 +205,10 @@ async function page() {
         await wait(30);
     };
     // Up in the history, but not so far up that the older-page threshold asks for more.
+    // By the wheel, which lets go of the bottom at once: a bare scroll does only in the
+    // next frame, and a redraw of the opening still under way put the feed back before it.
     const up = async () => {
+        el.dispatchEvent(new WheelEvent('wheel', { deltaY: -1, bubbles: true }));
         el.scrollTop = Math.max(0, el.scrollHeight - VIEW - 2 * ROW);
         el.dispatchEvent(new Event('scroll'));
         await wait(30);

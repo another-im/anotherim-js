@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { isDark, messageBody, messagePreview, noticeWords, placeholderWords, type Message } from '../src/protocol/model.js';
 import { canEdit } from '../src/views/chat-actions.js';
+import { menuItems } from '../src/views/menus.js';
 import '../src/views/chat-view.js';
 import { ANN, page, settle, until, world } from './sealed-rig.js';
 
@@ -47,6 +48,11 @@ describe('a message too large to read', () => {
         expect(el.querySelector('.too-large')!.textContent).toBe(WORDS);
         expect(el.querySelector('.time')).not.toBeNull();
         expect(el.querySelector('.omemo, .danger-line, .bubble--danger, .failed-line, .show-keys')).toBeNull();
+        // Nothing of it is here to pass on.
+        const chat = store.state.chats.find((c) => c.jid === ROMEO)!;
+        const menu = (m: Message) => menuItems('message', { acc: ANN, chat, message: m } as never, store).map((i) => i.label);
+        expect(menu(row()!.message!)).not.toContain('Forward…');
+        expect(menu({ ...row()!.message!, encryption: '' })).toContain('Forward…');
         expect(root.querySelector('aim-unreadable-row, aim-matrix-utd-row')).toBeNull();
         expect(store.state.activeAccount).toBe(ANN);
     });

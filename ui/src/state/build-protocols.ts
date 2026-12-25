@@ -2,6 +2,7 @@ import { setMissing } from '../protocol/missing.js';
 import { sameChat, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { localJson, localSetJson } from './local.js';
+import { PLAIN_CHATS_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
@@ -26,9 +27,6 @@ const ALL: readonly BuildProtocol[] = ['omemo', 'olm', 'otr', 'mtproto', 'liveki
 /** The protocols a stored chat may be sealed with, as its composer's line names them. */
 const NAMES: Partial<Record<BuildProtocol, string>> = { omemo: 'OMEMO', olm: 'Megolm', otr: 'OTR', mtproto: 'MTProto' };
 
-/** The chats without OMEMO here that the user said to write in unencrypted. */
-const PLAIN = 'aim.build.plain-chats';
-
 /** What seals a row, as far as this module names it: its `encryption`, or the notice for one this build cannot read. */
 function sealOf(m: Pick<Message, 'encryption'> | null | undefined): BuildProtocol | '' {
     const e = m?.encryption ?? '';
@@ -51,7 +49,7 @@ export class BuildProtocols extends Observable {
         });
         onAccountRemoved(store.backend, (acc) => {
             const kept = this.#plain().filter((k) => !k.startsWith(`${acc}\n`));
-            if (kept.length !== this.#plain().length) localSetJson(PLAIN, kept);
+            if (kept.length !== this.#plain().length) localSetJson(PLAIN_CHATS_KEY, kept);
         });
     }
 
@@ -115,13 +113,13 @@ export class BuildProtocols extends Observable {
     }
 
     #plain(): string[] {
-        const v = localJson(PLAIN);
+        const v = localJson(PLAIN_CHATS_KEY);
         return Array.isArray(v) ? v.map(String) : [];
     }
 
     /** The user's word that an OMEMO chat of before goes unencrypted from now on. */
     writePlain(acc: string, jid: string): void {
-        localSetJson(PLAIN, [...new Set([...this.#plain(), accChatKey(acc, jid)])]);
+        localSetJson(PLAIN_CHATS_KEY, [...new Set([...this.#plain(), accChatKey(acc, jid)])]);
         this.changed();
     }
 }

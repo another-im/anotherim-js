@@ -1789,7 +1789,7 @@
   "Portable document (.xml), for other XMPP software": "Переносимый документ (.xml) для других XMPP-программ",
   "Postcode": "Почтовый индекс",
   "This channel was made without end-to-end encryption": "Этот канал создан без сквозного шифрования",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "Этот код открывает все ваши сообщения OpenPGP, и старые тоже. Берегите его.",
+  "This code brings your OpenPGP key to a new device and opens messages encrypted to it. Keep it safe.": "Этот код переносит ваш ключ OpenPGP на новое устройство и открывает зашифрованное им. Берегите его.",
   "This device keeps its own OpenPGP key. This code opens the older messages.": "Это устройство сохраняет свой ключ OpenPGP. Этот код открывает старые сообщения.",
   "This device may still be on {acc}'s encryption list": "Это устройство могло остаться в списке шифрования {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "На этом телефоне нет разблокировки отпечатком или лицом. Используйте блокировку экрана.",

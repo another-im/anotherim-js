@@ -64,7 +64,7 @@ import { UploadLimits } from './upload-limit.js';
 import { anyOtherCall, oneCallAtATime } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
-import { editRefusal } from './own-changes.js';
+import { refusalOf } from './own-changes.js';
 import { rowAtGateway, rowIsMegolm } from '../protocol/megolm.js';
 import { signInProtocolError } from './sign-in-protocol.js';
 import { notePhase } from '../long-tasks.js';
@@ -3246,12 +3246,12 @@ export class Store {
             this.#uploadNeeded(wireStr(args.acc), wireStr(args.chat), eventKey(args), wireStr(args.path));
         });
 
-        // A correction of ours refused after it went, or that never could: the
-        // row is back as it was (its <Edited>), and the edit was not sent
+        // A correction (a retraction, a reaction) of ours refused after it went, or that never could: the
+        // row is back as it was (its <Edited>, its <Reactions>), and it was not sent
         // (its words come back in drafts.ts).
         this.#backend.on('message', 'EditRefused', (args) => {
             if (wireStr(args.acc) && wireStr(args.acc) !== this.#state.activeAccount) return;
-            this.ui.toast(t('Edit not sent: {reason}', { reason: editRefusal(wireStr(args.condition), wireStr(args.error)) }), 4000);
+            this.ui.toast(refusalOf(args).words, 4000);
         });
 
         // A failed upload the contact's device could take instead: asked,

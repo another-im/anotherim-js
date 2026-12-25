@@ -139,6 +139,7 @@ export function messageRow(
     const shown = o.shown ?? m;
     const mk = keyOf(m);
     const from = m.from_jid ?? '';
+    const refused = store && !m.retracted ? ownChanges(store).refused(acc, jid, mk) : null;
     return html`<aim-message-row
         data-key=${mk}
         data-ts=${m.timestamp}
@@ -194,8 +195,8 @@ export function messageRow(
         ?liveResponses=${o.liveResponses ?? false}
         .queued=${store && m.is_outgoing && (m.server_status === 'pending' || ownChanges(store).waits(acc, jid, mk, 'edit', 'retraction')) ? waitingWords(store, acc, jid) : ''}
         .reactionWaits=${store && ownChanges(store).waits(acc, jid, mk, 'reaction') ? waitingWords(store, acc, jid) : ''}
-        .editRefused=${store && m.is_outgoing && !m.retracted ? ownChanges(store).refused(acc, jid, mk) : ''}
-        ?canEditAgain=${o.canEditAgain ?? false}
+        .refused=${refused?.words ?? ''}
+        ?canEditAgain=${(o.canEditAgain ?? false) && refused?.change === 'edit'}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
         .pendingAction=${store && !m.is_outgoing && m.actions?.length ? quickPending(store).pending(acc, jid, mk) : ''}
     ></aim-message-row>`;
