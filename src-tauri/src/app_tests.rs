@@ -764,13 +764,20 @@ fn backend_and_frames(cx: &Ctx) {
     // An event goes to every page window.
     ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["[\"event\",\"presence\",\"a@b\"]"]}]"# }));
     assert_eq!(next(&frames), json!([["event", "presence", "a@b"]]));
-    // A run larger than one event's bytes goes as several events, in order.
+    // More than one event's bytes goes as several events, in order: cut by
+    // size, and by time too, so how many there are is the machine's (under
+    // coverage each frame came by itself).
     let big = |n: usize| json!(["event", "big", n, "x".repeat(200 * 1024)]).to_string();
     let emit = json!(["fake", "emit", { "frames": [big(1), big(2), big(3)] }]).to_string();
     ok(&main, "tacky_send", json!({ "frame": emit }));
-    let (first, second) = (next(&frames), next(&frames));
-    let order = |run: &Value| run.as_array().unwrap().iter().map(|f| f[2].as_u64().unwrap()).collect::<Vec<_>>();
-    assert_eq!((order(&first), order(&second)), (vec![1, 2], vec![3]));
+    let (mut order, mut runs) = (Vec::new(), 0);
+    while order.len() < 3 {
+        let run = next(&frames);
+        runs += 1;
+        order.extend(run.as_array().unwrap().iter().map(|f| f[2].as_u64().unwrap()));
+    }
+    assert_eq!(order, vec![1, 2, 3]);
+    assert!(runs > 1, "three frames of 200 KiB in one event");
     // A frame that is not JSON reaches the page as a JSON string in its run.
     ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["not json"]}]"# }));
     assert_eq!(next(&frames), json!(["not json"]));

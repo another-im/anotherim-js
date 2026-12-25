@@ -8,6 +8,7 @@ import type { Transport } from '../src/protocol/transport.js';
 import { vi } from 'vitest';
 import { bootLanded } from './timing.js';
 import { STEADY_MS, frameTimer, microtask, setBatchSchedule } from '../src/state/batch.js';
+import { accountAppearance } from '../src/state/account-appearance.js';
 import { Store } from '../src/state/store.js';
 import { Notifications, type Notifier } from '../src/state/notifications.js';
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -187,6 +188,8 @@ export async function replay(opts: ReplayOptions): Promise<ReplayResult> {
     const backend = new Backend(transport, { timeoutMs: 5000 });
     const store = new Store(backend);
     const landed = bootLanded(backend, ACCOUNT);
+    // Its look at our public appearance comes ten seconds after a connect: into the replay, on a slow machine. Now, with the rest of the boot.
+    accountAppearance(store).setSettle(0);
     let notices = 0;
     const notifier: Notifier = {
         ready: () => true,

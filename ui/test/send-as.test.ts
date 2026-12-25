@@ -7,7 +7,7 @@ import { chatActions } from '../src/state/chat-actions.js';
 import { accountsState } from '../src/state/accounts.js';
 import { drafts } from '../src/state/drafts.js';
 import { keyOf } from '../src/protocol/message-key.js';
-import { WAIT } from './timing.js';
+import { WAIT, waitUntil } from './timing.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
 import '../src/views/features.js';
@@ -118,13 +118,12 @@ describe('send as', () => {
     });
 
     it('leaves out an account that is switched off or not connected', async () => {
-        const { backend, store, view, face, settle } = await page();
+        const { backend, store, view, face } = await page();
         const twin = store.state.chats.find((c) => c.acc === TEST)!.jid;
         await store.openChat(twin, ANN);
         expect((await face())!.localName).toBe('button');
         await backend.request('mock', 'emit', { module: 'conn', name: 'State', args: { acc: TEST, state: 'disconnected' } });
-        await settle();
-        expect(store.state.connState[TEST]).not.toBe('connected');
+        await waitUntil(() => store.state.connState[TEST] !== 'connected');
         // The list is read at the tap: with the account not connected none is left, and no menu of one opens.
         (await face())!.click();
         expect(store.ui.state.menu).toBeNull();
