@@ -4085,5 +4085,6 @@
   "Remove {name} from the group? Everyone in it is told.": "Вилучити {name} з групи? Про це дізнаються всі учасники.",
   "Your new backup code was not shown. Make another in My keys.": "Новий резервний код не було показано. Створіть інший у «Моїх ключах».",
   "The key known so far could not be read.": "Відомий досі ключ прочитати не вдалося.",
-  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Старі повідомлення OpenPGP тут лишаться нечитабельними, а попередній резервний код перестане діяти."
+  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Старі повідомлення OpenPGP тут лишаться нечитабельними, а попередній резервний код перестане діяти.",
+  "Megolm encryption is off in Settings. You can only read this chat.": "Шифрування Megolm вимкнено в налаштуваннях. Цей чат можна лише читати."
 }

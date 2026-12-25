@@ -186,6 +186,24 @@ describe('a chat sealed with what the build lacks', () => {
         expect(transport.sent.filter((f) => f[0] === 'matrix')).toEqual([]);
     });
 
+    it('Matrix: read-only too where only its switch in Settings is off, and written in again once it is on', async () => {
+        const { store, transport } = await world({});
+        const last = { timestamp: 9, from_jid: MATRIX_BOB, encryption: 'matrix', content: { type: 'text', body: 'hi' } };
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: MATRIX_BOB, last_message: last as unknown as Message }) as never });
+        await until(() => store.state.chats.some((c) => c.jid === MATRIX_BOB));
+        const b = buildProtocols(store);
+        await until(() => b.told);
+        expect(b.gone(ANN, MATRIX_BOB)).toBe('');
+        store.settings.set('matrix_e2e_enabled', '0');
+        expect(b.gone(ANN, MATRIX_BOB)).toBe('olm');
+        const { words } = await drawn(store, MATRIX_BOB);
+        expect(words).toBe('Megolm encryption is off in Settings. You can only read this chat.');
+        await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(GONE);
+        expect(transport.sent.filter((f) => f[0] === 'message' && f[1] === 'send')).toEqual([]);
+        store.settings.set('matrix_e2e_enabled', '1');
+        expect(b.gone(ANN, MATRIX_BOB)).toBe('');
+    });
+
     it('OMEMO: unencrypted from the user’s word on, and not before', async () => {
         const sealed = { timestamp: 1, from_jid: 'romeo@example.net', encryption: 'omemo', content: { type: 'text', body: 'hi' } } as unknown as Message;
         const rows = { [ANN]: [chatRow({ jid: 'romeo@example.net', acc: ANN, last_message: sealed }), chatRow({ jid: 'plain@example.net', acc: ANN, last_message: { ...sealed, encryption: '' } })] };

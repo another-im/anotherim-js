@@ -3957,5 +3957,6 @@
   "Remove {name} from the group? Everyone in it is told.": "¿Quitar a {name} del grupo? Lo sabrán todos sus miembros.",
   "Your new backup code was not shown. Make another in My keys.": "Tu nuevo código de respaldo no se mostró. Crea otro en Mis claves.",
   "The key known so far could not be read.": "No se pudo leer la clave conocida hasta ahora.",
-  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Los mensajes OpenPGP antiguos seguirán ilegibles aquí y el código de respaldo anterior dejará de servir."
+  "Older OpenPGP messages stay unreadable here, and the earlier backup code stops working.": "Los mensajes OpenPGP antiguos seguirán ilegibles aquí y el código de respaldo anterior dejará de servir.",
+  "Megolm encryption is off in Settings. You can only read this chat.": "El cifrado Megolm está desactivado en Ajustes. Este chat solo se puede leer."
 }

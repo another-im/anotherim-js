@@ -6228,7 +6228,7 @@ export class AimChatView extends LitElement {
     #lockButton() {
         const gone = this.store && this.chat && !isPm(this.chat) && !isMtproto(this.chat) ? buildProtocols(this.store).gone(this.acc, this.chat.jid) : '';
         // Encrypted with what this build has not: nothing to open or to choose, and never "not encrypted".
-        if (gone) return html`<button class="tool lock gone" title=${goneLine(gone)} aria-disabled="true">${icon('lock', 18)}<span class="sr-only">${goneLine(gone)}</span></button>`;
+        if (gone) return html`<button class="tool lock gone" title=${goneLine(this.store!, gone)} aria-disabled="true">${icon('lock', 18)}<span class="sr-only">${goneLine(this.store!, gone)}</span></button>`;
         const on = this.#lockOn();
         if (on === null) return this.#lookingButton();
         const chat = this.chat;

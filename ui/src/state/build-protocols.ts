@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import { localJson, localSetJson } from './local.js';
 import { Observable } from './observable.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
+import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { notHere, refusedAs } from './reason.js';
 import { isMtprotoJid } from './secret-chat.js';
 import { onStoreOpen, type Store } from './store.js';
@@ -45,6 +46,9 @@ export class BuildProtocols extends Observable {
         this.#store = store;
         setMissing([]);
         store.api.refusal = (acc, jid) => (this.gone(acc, jid) ? notHere() : '');
+        store.settings.subscribe((k) => {
+            if (k === MATRIX_E2E_ENABLED) this.changed();
+        });
         onAccountRemoved(store.backend, (acc) => {
             const kept = this.#plain().filter((k) => !k.startsWith(`${acc}\n`));
             if (kept.length !== this.#plain().length) localSetJson(PLAIN, kept);
@@ -88,13 +92,15 @@ export class BuildProtocols extends Observable {
     }
 
     /**
-     * The protocol a chat is sealed with that this build lacks, '' for none:
+     * The protocol a chat is sealed with that this build lacks, or Megolm where
+     * its switch in Settings is off, '' for none:
      * it can be read, and nothing is sent into it, least of all in the clear.
      * libtacky says no more of a Matrix or an OMEMO chat then, so its messages
      * do: any Megolm one (such a chat stays so), the newest for OMEMO.
      */
     gone(acc: string, jid: string): BuildProtocol | '' {
-        if (!this.#carries || ALL.every((p) => this.#carries!.has(p))) return '';
+        const noMegolm = this.lacks('olm') || !matrixE2eEnabled(this.#store.settings);
+        if (!noMegolm && (!this.#carries || ALL.every((p) => this.#carries!.has(p)))) return '';
         const s = this.#store.state;
         const row = s.chats.find((c) => sameChat(c, acc, jid));
         const lacks = (p: BuildProtocol) => (this.lacks(p) ? p : '');
@@ -102,7 +108,7 @@ export class BuildProtocols extends Observable {
         if (row?.kind === 'mtproto' || isMtprotoJid(jid)) return lacks('mtproto');
         const open = s.openChat === jid && s.activeAccount === acc ? s.messages : [];
         const last = open.findLast((m) => m.from_jid || m.is_outgoing) ?? row?.last_message;
-        if (this.lacks('olm') && (row?.matrix?.encrypted || [last, ...open].some((m) => sealOf(m) === 'olm'))) return 'olm';
+        if (noMegolm && (row?.matrix?.encrypted || [last, ...open].some((m) => sealOf(m) === 'olm'))) return 'olm';
         return this.lacks('omemo') && sealOf(last) === 'omemo' && !this.#plain().includes(accChatKey(acc, jid)) ? 'omemo' : '';
     }
 
@@ -118,8 +124,9 @@ export class BuildProtocols extends Observable {
     }
 }
 
-/** In a chat's composer's place where its protocol is not in the build. */
-export function goneLine(p: BuildProtocol): string {
+/** In a chat's composer's place where its protocol is not in the build, or switched off. */
+export function goneLine(store: Store, p: BuildProtocol): string {
+    if (p === 'olm' && !buildProtocols(store).lacks('olm')) return t('Megolm encryption is off in Settings. You can only read this chat.');
     return t('This app has no {protocol}. You can only read this chat.', { protocol: NAMES[p] ?? p });
 }
 
