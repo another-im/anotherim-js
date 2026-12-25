@@ -39,6 +39,14 @@ new words: the end-to-end tests find controls by their English labels.
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
+- a stranger's notice shows their address beside the name they give, or the
+  address alone; on a phone the end of the address stays in sight
+- a link that creates an account asks before it connects to the server
+- one more account starts on the route your others use: Tor, I2P or a proxy
+- a contact link, a contact request and Add contact spell out a domain that
+  has letters outside the English alphabet
+- log out takes the account's notices off the screen (browser)
+- browser: a tapped notice opens its chat without naming it to the web server
 
 ## 0.11-rc2 — 2026-12-25
 

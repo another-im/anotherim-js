@@ -1,4 +1,6 @@
 import { t } from '../i18n/index.js';
+import { asciiDomain } from '../protocol/jid.js';
+import { parseXmppUri } from '../protocol/xmpp-uri.js';
 import { androidShell } from './android-shell.js';
 import type { Store } from './store.js';
 
@@ -220,9 +222,10 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
  */
 export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolean> {
     if (/^xmpp:/iu.test(url)) {
+        const ascii = asciiDomain(parseXmppUri(url)?.jid ?? '');
         return store.ui.confirm({
             title: t('Open link?'),
-            text: t('This opens {uri} in this app.', { uri: url }),
+            text: t('This opens {uri} in this app.', { uri: ascii ? `${url} (${ascii})` : url }),
             confirm: t('Open'),
         });
     }

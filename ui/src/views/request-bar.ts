@@ -7,6 +7,7 @@ import { gateways, networkName } from '../state/gateways.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { sameChat } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
+import { spelledJid } from '../protocol/jid.js';
 import { confirmDecline } from './quiet-actions.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatBarStyles } from './chat-bar-styles.js';
@@ -124,7 +125,8 @@ export class AimRequestBar extends LitElement {
         const claimed = r.name || this.name;
         // A Delta Chat contact's by their mail address, as everywhere.
         const address = mailChats(this.store).carries(this.acc, r.jid) ? mailAddress(r.jid) : r.jid;
-        const who = claimed && claimed !== r.jid && claimed !== address ? `${claimed} · ${address}` : address;
+        const spelled = address === r.jid ? spelledJid(r.jid) : address;
+        const who = claimed && claimed !== r.jid && claimed !== address ? `${claimed} · ${spelled}` : spelled;
         const line = gateway
             ? t('The {network} gateway you linked asks to see your status.', { network })
             : t('{name} wants to be your contact', { name: who });

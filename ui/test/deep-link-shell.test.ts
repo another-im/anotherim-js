@@ -530,8 +530,22 @@ describe('a deep link that would act for the user', () => {
         }
     });
 
+    it('asks before a register link connects to its server, and does nothing on no', async () => {
+        const { backend, store, shell, asked, sent } = await boot('#xmpp:example.net?register');
+        const register = () => [...asked, ...sent].filter((f) => f[0] === 'register');
+        await answer(store, 'Create an account on example.net?', false);
+        await wait(100);
+        expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeNull();
+        expect(register()).toEqual([]);
+        shell.followUri('xmpp:example.net?register');
+        await answer(store, 'Create an account on example.net?');
+        await until(() => expect(register()[0]).toMatchObject(['register', 'connect', { domain: 'example.net' }]));
+        await backend.stop();
+    });
+
     it('opens the sign-up on the server a register link names', async () => {
-        const { backend, shell } = await boot('#xmpp:example.net?register', { accounts: [] });
+        const { backend, store, shell } = await boot('#xmpp:example.net?register', { accounts: [] });
+        await answer(store, 'Create an account on example.net?');
         const sheet = await vi.waitFor(async () => {
             await shell.updateComplete;
             const el = shell.shadowRoot!.querySelector('aim-add-account') as (HTMLElement & { stage: string; server: string }) | null;
