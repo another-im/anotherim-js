@@ -29,8 +29,6 @@ export const CONFLICTS_KEY = 'aim.mux.conflicts';
 export const AWAY_KEY = 'aim.mux.away';
 /** The channels joined by themselves that nobody read here yet (mux.ts `begin`): "acc jid" -> the stamp they start read at. */
 export const BEGUN_KEY = 'aim.mux.begun';
-/** Where the count of a channel we are not in begins, for a service that asks to be told (mux.ts `refreshUnread`): "acc jid" -> an archive id. */
-export const SINCE_KEY = 'aim.mux.since';
 /** The rows with a change of ours that waits for the connection (own-changes.ts): "acc\njid" -> by row; and the refused edit another window put up. */
 export const CHANGES_KEY = 'aim.changes.waiting';
 export const CHANGES_TAKEN_KEY = 'aim.changes.taken';
@@ -43,7 +41,7 @@ export const MAIL_GATEWAYS_KEY = 'aim.chatmail.gateway';
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, SINCE_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -74,7 +72,7 @@ export function forgetLocal(acc?: string): void {
     if (views && typeof views === 'object' && !Array.isArray(views)) {
         localSetJson(ROOM_VIEW_KEY, Object.fromEntries(Object.entries(views).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
     }
-    for (const key of [FOLDS_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, SINCE_KEY]) {
+    for (const key of [FOLDS_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY]) {
         const byRoom = localJson(key);
         if (!byRoom || typeof byRoom !== 'object' || Array.isArray(byRoom)) continue;
         localSetJson(key, Object.fromEntries(Object.entries(byRoom).filter(([k]) => !k.startsWith(`${acc.toLowerCase()} `))));

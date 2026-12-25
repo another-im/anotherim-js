@@ -6,6 +6,7 @@ import type { MuxJoined } from '../protocol/mux.js';
 import { t } from '../i18n/index.js';
 import { chatActions } from './chat-actions.js';
 import { gatewayChats, gatewayOf } from './gateway-chat.js';
+import { gateways } from './gateways.js';
 import { isGuestAccount } from './guest-link.js';
 import { localJson, localSetJson } from './local.js';
 import { AWAY_KEY } from './local-keys.js';
@@ -23,6 +24,10 @@ export const WAIT_MS = [2_000, 6_000, 20_000];
 /** How many channels of one room are joined by themselves, and of all the account's rooms in one stream: more are joined as they are opened. */
 export const ROOM_MAX = 30;
 export const STREAM_MAX = 100;
+/** How long a first join waits for the account's archive to be read at most, and from when a stream that began no reading of it does none. */
+export const CATCHUP_MAX_MS = 120_000;
+export const NO_CATCHUP_MS = 15_000;
+const BEAT_MS = 5_000;
 /** The page a channel starts with: what its archive holds before we came, read. */
 const FIRST_PAGE = 50;
 
@@ -69,8 +74,8 @@ interface Job {
 export function watchNamedChannels(store: Store): void {
     gatewayChats(store);
     const m = mux(store);
-    /** Account -> its jobs to come, how many of its lanes are at work, and the channels joined by themselves in this stream. */
-    const lines = new Map<string, { queue: Job[]; busy: number; joined: number }>();
+    /** Account -> its jobs to come, and how many of its lanes are at work. */
+    const lines = new Map<string, { queue: Job[]; busy: number }>();
     /** `acc room` -> the run under way; one begun later ends it. */
     const runs = new Map<string, object>();
     /** `acc channel` -> its room, joined (or being joined) since we last got into its lobby; the lobby itself too. */
@@ -95,9 +100,51 @@ export function watchNamedChannels(store: Store): void {
         if (!room) lines.delete(acc);
     };
 
+    /** How many channels stand joined (or being joined) by themselves: of the account, or of one room of it. */
+    const standing = (acc: string, room = ''): number => {
+        let n = 0;
+        for (const [k, r] of within) if (k.startsWith(`${acc} `) && k !== key(acc, r) && (!room || r === room)) n++;
+        return n;
+    };
+
+    /** Whom something told below may let go on. */
+    const waiting = new Set<() => void>();
+    const poke = () => {
+        for (const w of [...waiting]) w();
+    };
+    /** HOLDS come true, or MS gone where there is a limit. */
+    const until = (holds: () => boolean, ms = 0) =>
+        new Promise<void>((done) => {
+            if (holds()) return done();
+            const end = () => {
+                clearTimeout(timer);
+                clearInterval(beat);
+                waiting.delete(again);
+                done();
+            };
+            const again = () => void (holds() && end());
+            const timer = ms ? setTimeout(end, ms) : undefined;
+            // What nothing tells of (a list with no gateway in it, a run that was ended) is looked at now and then.
+            const beat = setInterval(again, BEAT_MS);
+            waiting.add(again);
+        });
+    /** Account -> when its stream came up; the accounts whose archive is being read, and was read, in this stream. */
+    const since = new Map<string, number>();
+    const reading = new Set<string>();
+    const caught = new Set<string>();
+    /** Whether it is known which of our server's services are gateways: a room's number is asked of those alone. */
+    const listed = (acc: string, room: string): boolean => throughGateway(store, acc, room) || gateways(store).known(acc);
+    /**
+     * Whether the account's archive has been read in this stream, so that a
+     * mention's copy in it is here before the channel's page and alerts as
+     * itself. A stream that was resumed reads none: none begun in a while
+     * is none to come.
+     */
+    const archived = (acc: string): boolean => caught.has(acc) || (!reading.has(acc) && Date.now() - (since.get(acc) ?? 0) >= NO_CATCHUP_MS);
+
     const line = (acc: string) => {
         let l = lines.get(acc);
-        if (!l) lines.set(acc, (l = { queue: [], busy: 0, joined: 0 }));
+        if (!l) lines.set(acc, (l = { queue: [], busy: 0 }));
         return l;
     };
     const lane = async (l: { queue: Job[]; busy: number }) => {
@@ -163,6 +210,16 @@ export function watchNamedChannels(store: Store): void {
         return !missingFeatures(store, acc, row ?? listed).length;
     };
 
+    /** Whether this device has something of a channel: messages, or a read point. */
+    const knownHere = async (acc: string, ch: string): Promise<boolean> => {
+        if (rowOf(acc, ch)?.last_message) return true;
+        const read = await store.backend.request<{ timestamp?: number; unread?: number }>('message', 'own_read', { acc, chat: `${ch}?join` });
+        return Number(read?.timestamp) > 0 || Number(read?.unread) > 0;
+    };
+
+    /** `acc channel` whose first page is out -> the oldest line that came by itself meanwhile. */
+    const came = new Map<string, number>();
+
     /**
      * What was written before we came is read: the newest page of a channel
      * with nothing on this device is fetched and passed by our read point
@@ -173,10 +230,10 @@ export function watchNamedChannels(store: Store): void {
      */
     const startRead = async (acc: string, ch: string): Promise<boolean> => {
         const chat = `${ch}?join`;
-        if (rowOf(acc, ch)?.last_message) return true;
-        const read = await store.backend.request<{ timestamp?: number; unread?: number }>('message', 'own_read', { acc, chat });
-        if (Number(read?.timestamp) > 0 || Number(read?.unread) > 0) return true;
+        if (await knownHere(acc, ch)) return true;
         let page: Message[];
+        const x = key(acc, ch);
+        came.set(x, Infinity);
         m.starting(acc, ch, true);
         try {
             page = await store.backend.request<Message[]>('message', 'history', { acc, chat, limit: FIRST_PAGE });
@@ -185,15 +242,69 @@ export function watchNamedChannels(store: Store): void {
             // Refused by the room, which keeps no archive for us then: nothing of it comes at the join either.
             return err instanceof BackendError && !!err.condition;
         }
-        const newest = (Array.isArray(page) ? page : []).reduce<Message | null>((a, x) => (!a || x.timestamp > a.timestamp ? x : a), null);
-        m.begin(acc, ch, newest?.timestamp ?? 0);
+        // Not past a line that came meanwhile, which is new, nor behind a read point that came (another device's).
+        const read = await store.backend.request<{ timestamp?: number }>('message', 'own_read', { acc, chat });
+        const old = (Array.isArray(page) ? page : []).filter((p) => p.timestamp < came.get(x)! && p.timestamp > (Number(read?.timestamp) || 0));
+        const newest = old.reduce<Message | null>((a, p) => (!a || p.timestamp > a.timestamp ? p : a), null);
+        m.begin(acc, ch, newest?.timestamp ?? (Number(read?.timestamp) || 0));
         if (newest) await store.backend.request('message', 'mark_own_read', { acc, chat, ...keyArgs(keyOf(newest)) });
         return true;
     };
-    const readFrom = (acc: string, ch: string): Promise<boolean> => startRead(acc, ch).finally(() => m.starting(acc, ch, false));
+    const readFrom = (acc: string, ch: string): Promise<boolean> => startRead(acc, ch).finally(() => {
+            came.delete(key(acc, ch));
+            m.starting(acc, ch, false);
+        });
 
     const enter = (acc: string, room: string, ch: string) =>
         store.backend.request('muc', 'join', { acc, jid: ch, nick: nicks.get(key(acc, room)) || acc.split('@')[0]!, history: { maxstanzas: 0 } });
+
+    /** The channels JOINED names joined: those known on this device, or (FIRST) the others too, which start read. */
+    const enterAll = async (acc: string, room: string, joined: MuxJoined, hosted: boolean, at: number, stands: () => boolean, first: boolean) => {
+        const k = key(acc, room);
+        const said = (joined.subscriptions ?? []).filter((s) => hosted || s.level !== 'none').map((s) => low(s.channel));
+        const mine = [...opened].filter(([x, r]) => r === room && x.startsWith(`${acc} `)).map(([x]) => x.slice(acc.length + 1));
+        const all = [...new Set([...mine, ...said])].filter((ch) => ch !== room && domainOf(ch) === domainOf(room));
+        if (said.some((ch) => ch !== room)) bare.delete(k);
+        else bare.add(k);
+        if (!all.length) return;
+        const order = m.order(acc, room);
+        if (!order || all.some((ch) => !order.includes(ch))) await m.refreshChannels(acc, room);
+        // The room's numbers first: they are for what the first page brings too.
+        await m.unreadSettled(acc, room);
+        if (!stands()) return;
+        const queue = all.filter((ch) => wanted(acc, room, ch)).slice(0, Math.max(0, ROOM_MAX - standing(acc, room)));
+        for (const ch of queue) named.add(key(acc, ch));
+        let began = false;
+        await Promise.all(
+            queue.map(async (ch, rank) => {
+                const x = key(acc, ch);
+                if (!first && !(await knownHere(acc, ch))) return;
+                await patiently(
+                    acc,
+                    rank,
+                    at,
+                    async () => {
+                        if (!stands() || within.has(x) || !wanted(acc, room, ch) || (standing(acc) >= STREAM_MAX && !opened.has(x))) return;
+                        within.set(x, room);
+                        try {
+                            const was = m.begun(acc, ch);
+                            if (await readFrom(acc, ch)) await enter(acc, room, ch);
+                            else within.delete(x);
+                            if (!was && m.begun(acc, ch)) began = true;
+                        } catch (err) {
+                            within.delete(x);
+                            throw err;
+                        }
+                        await nap(JOIN_GAP_MS);
+                    },
+                    stands,
+                    // Refused: left alone, with no word of it, until it is opened.
+                ).catch(() => undefined);
+            }),
+        );
+        // A line that came between the room's count and a first join is read with the rest: counted by asking once more.
+        if (began && hosted && stands()) await m.refreshUnread(acc, room);
+    };
 
     const join = async (acc: string, room: string) => {
         const k = key(acc, room);
@@ -218,53 +329,19 @@ export function watchNamedChannels(store: Store): void {
                 );
             if (!stands() || !joined) return;
             if (joined.nick) nicks.set(k, joined.nick);
-            const hosted = !!(await gatewayOf(store, acc, room));
-            if (hosted) roomFollow(store).recheck(acc, room);
-            const said = (joined.subscriptions ?? []).filter((s) => hosted || s.level !== 'none').map((s) => low(s.channel));
-            const mine = [...opened].filter(([x, r]) => r === room && x.startsWith(`${acc} `)).map(([x]) => x.slice(acc.length + 1));
-            const all = [...new Set([...mine, ...said])].filter((ch) => ch !== room && domainOf(ch) === domainOf(room));
-            if (said.some((ch) => ch !== room)) bare.delete(k);
-            else bare.add(k);
-            if (!all.length) return;
-            const order = m.order(acc, room);
-            if (!order || all.some((ch) => !order.includes(ch))) await m.refreshChannels(acc, room);
-            // The room's numbers first: they are for what the first page brings too.
-            await m.unreadSettled(acc, room);
+            // What is on this device already goes in at once; the rest starts read, which waits for two things.
+            const sure = !!(await gatewayOf(store, acc, room));
+            if (sure) roomFollow(store).recheck(acc, room);
+            await enterAll(acc, room, joined, sure, at, stands, false);
+            await until(() => !stands() || listed(acc, room));
+            await until(() => !stands() || archived(acc), CATCHUP_MAX_MS);
             if (!stands()) return;
-            const queue = all.filter((ch) => wanted(acc, room, ch)).slice(0, ROOM_MAX);
-            for (const ch of queue) named.add(key(acc, ch));
-            let began = false;
-            await Promise.all(
-                queue.map((ch, rank) => {
-                    const x = key(acc, ch);
-                    return patiently(
-                        acc,
-                        rank,
-                        at,
-                        async () => {
-                            const l = line(acc);
-                            if (!stands() || within.has(x) || !wanted(acc, room, ch) || (l.joined >= STREAM_MAX && !opened.has(x))) return;
-                            within.set(x, room);
-                            l.joined++;
-                            try {
-                                const was = m.begun(acc, ch);
-                                if (await readFrom(acc, ch)) await enter(acc, room, ch);
-                                else within.delete(x);
-                                if (!was && m.begun(acc, ch)) began = true;
-                            } catch (err) {
-                                l.joined--;
-                                within.delete(x);
-                                throw err;
-                            }
-                            await nap(JOIN_GAP_MS);
-                        },
-                        stands,
-                        // Refused: left alone, with no word of it, until it is opened.
-                    ).catch(() => undefined);
-                }),
-            );
-            // A line that came between the room's count and a first join is read with the rest: counted by asking once more.
-            if (began && hosted && stands()) await m.refreshUnread(acc, room);
+            const hosted = sure || !!(await gatewayOf(store, acc, room));
+            if (hosted && !sure) {
+                roomFollow(store).recheck(acc, room);
+                void m.refreshUnread(acc, room);
+            }
+            await enterAll(acc, room, joined, hosted, at, stands, true);
         } catch {
             // The room refused, or the stream went: the next time in its lobby asks again.
         } finally {
@@ -345,7 +422,31 @@ export function watchNamedChannels(store: Store): void {
     store.backend.on('mux', 'ChannelsChanged', (a: Record<string, JsonValue>) => {
         if (Array.isArray(a.removed) && a.removed.length) putAway(String(a.acc ?? ''), low(String(a.room ?? '')), a.removed.map((j) => low(String(j))));
     });
+    store.backend.on('message', 'New', (a: Record<string, JsonValue>) => {
+        const x = key(String(a.acc ?? ''), String(a.jid ?? ''));
+        const at = came.get(x);
+        if (at !== undefined) came.set(x, Math.min(at, Number((a.message as { timestamp?: number } | undefined)?.timestamp) || 0));
+    });
+    store.backend.on('message', 'CatchupStarted', (a: Record<string, JsonValue>) => {
+        if (!a.jid) reading.add(String(a.acc ?? ''));
+    });
+    // However it ended: what it did not bring now does not come in this stream.
+    store.backend.on('message', 'CatchupDone', (a: Record<string, JsonValue>) => {
+        if (a.jid) return;
+        reading.delete(String(a.acc ?? ''));
+        caught.add(String(a.acc ?? ''));
+        poke();
+    });
+    gateways(store).subscribe(poke);
     store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
-        if (a.state !== 'connected') over(String(a.acc ?? ''));
+        const acc = String(a.acc ?? '');
+        if (a.state === 'connected') {
+            since.set(acc, Date.now());
+            setTimeout(poke, NO_CATCHUP_MS);
+            return;
+        }
+        for (const x of [reading, caught]) x.delete(acc);
+        over(acc);
+        poke();
     });
 }

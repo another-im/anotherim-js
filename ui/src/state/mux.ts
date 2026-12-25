@@ -61,7 +61,7 @@ import type { Store } from './store.js';
 import { localJson, localSet, localSetJson } from './local.js';
 import { BackendError } from '../protocol/backend.js';
 import type { MsgKey } from '../protocol/message-key.js';
-import { BEGUN_KEY, CONFLICTS_KEY, FOLDS_KEY, SINCE_KEY, UNFOLDED_KEY } from './local-keys.js';
+import { BEGUN_KEY, CONFLICTS_KEY, FOLDS_KEY, UNFOLDED_KEY } from './local-keys.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
@@ -261,11 +261,6 @@ export class Mux extends Observable {
         store.backend.on('muc', 'Joined', (a: Record<string, JsonValue>) => {
             const acc = String(a.acc ?? '');
             const ch = low(String(a.jid ?? ''));
-            const from = strings(SINCE_KEY);
-            if (foldKey(acc, ch) in from) {
-                delete from[foldKey(acc, ch)];
-                localSetJson(SINCE_KEY, from);
-            }
             if (this.#begunAt(acc, ch) !== undefined) return;
             for (const said of this.#accounts.get(acc)?.said.values() ?? []) said.delete(ch);
         });
@@ -1612,9 +1607,8 @@ export class Mux extends Observable {
      * itself, as the room says it (`mux summary`, one question for all of
      * them): in a channel we are not in, whose lines do not reach us, and
      * in one that was joined by itself and started read (`begin`), until
-     * somebody reads it here. A gateway tells what its network has unread;
-     * a MUX service counts from the message named: the newest here, else
-     * the newest there was when the channel was first heard of.
+     * somebody reads it here. Asked of a gateway's room alone, which tells
+     * what its network has unread.
      */
     refreshUnread(acc: string, room: string): Promise<void> {
         const k = low(room);
@@ -1655,59 +1649,28 @@ export class Mux extends Observable {
 
     async #readUnread(acc: string, k: string, s: Account): Promise<'known' | 'old' | 'unknown'> {
         try {
+            if (!(await gatewayBehind(this.#store, acc, k))) return 'known';
+            const rows = await this.#ask<Array<{ channel?: string; last?: string; unread?: number; mentions?: number }>>('summary', { acc, room: k });
+            if (!Array.isArray(rows)) return 'known';
             const mine = new Map(this.rowsOf(acc, k).map((c) => [low(c.jid), c]));
             const begunHere = numbers(BEGUN_KEY);
-            const hosted = !!(await gatewayBehind(this.#store, acc, k));
-            const since: Record<string, string> = {};
-            const from = strings(SINCE_KEY);
-            if (!hosted) {
-                if (!s.channels.has(k)) await this.refreshChannels(acc, k);
-                for (const c of s.channels.get(k) ?? []) {
-                    const ch = low(c.jid);
-                    const row = mine.get(ch);
-                    if (ch === k || (c.kind ?? 'text') !== 'text' || row?.room_state === 'joined' || (row?.source === 'bookmarks' && !row.autojoin)) continue;
-                    since[ch] = row?.last_message?.server_id || from[foldKey(acc, ch)] || '';
-                }
-                if (!Object.keys(since).length) return 'known';
-            }
-            const rows = await this.#ask<Array<{ channel?: string; last?: string; unread?: number; mentions?: number }>>('summary', { acc, room: k, ...(hosted ? {} : { since }) });
-            if (!Array.isArray(rows)) return 'known';
-            // As they are now: lines may have come while it was asked.
-            for (const c of this.rowsOf(acc, k)) mine.set(low(c.jid), c);
-            let old = false;
-            const was = s.said.get(k);
             const said = new Map<string, MuxUnread>();
-            let first = false;
+            let old = false;
             for (const r of rows) {
                 const ch = low(String(r.channel ?? ''));
+                if (ch === k) continue;
                 const row = mine.get(ch);
                 const begun = foldKey(acc, ch) in begunHere;
                 const last = String(r.last ?? '');
-                if (ch === k) continue;
-                if (!hosted) {
-                    // In it: what was missed before is known from before, and the row counts the rest.
-                    if (row?.room_state === 'joined') {
-                        if (begun && was?.has(ch)) said.set(ch, was.get(ch)!);
-                        continue;
-                    }
-                    if (!(ch in since)) continue;
-                    if (!since[ch]) {
-                        if (last) {
-                            from[foldKey(acc, ch)] = last;
-                            first = true;
-                        }
-                        continue;
-                    }
-                } else if (!begun && (row?.room_state === 'joined' || (row?.last_message && !row.unread && row.last_message.server_id === last))) continue;
+                if (!begun && (row?.room_state === 'joined' || (row?.last_message && !row.unread && row.last_message.server_id === last))) continue;
                 // The room had not seen the newest line here yet when it counted, or had more: its number is of another moment.
-                if (hosted && begun && row?.unread && last && row.last_message?.server_id && row.last_message.server_id !== last) old = true;
+                if (begun && row?.unread && last && row.last_message?.server_id && row.last_message.server_id !== last) old = true;
                 const more = {
-                    unread: Math.max(0, (Number(r.unread) || 0) - (hosted ? (row?.unread ?? 0) : 0)),
-                    mentions: Math.max(0, (Number(r.mentions) || 0) - (hosted ? (row?.unread_mentions ?? 0) : 0)),
+                    unread: Math.max(0, (Number(r.unread) || 0) - (row?.unread ?? 0)),
+                    mentions: Math.max(0, (Number(r.mentions) || 0) - (row?.unread_mentions ?? 0)),
                 };
                 if (more.unread) said.set(ch, more);
             }
-            if (first) localSetJson(SINCE_KEY, from);
             s.said.set(k, said);
             this.changed();
             return old ? 'old' : 'known';
@@ -1821,7 +1784,6 @@ function kept<T>(key: string, is: (v: unknown) => v is T): Record<string, T> {
     return Object.fromEntries(Object.entries(all).filter((e): e is [string, T] => is(e[1])));
 }
 const numbers = (key: string) => kept(key, (v): v is number => typeof v === 'number');
-const strings = (key: string) => kept(key, (v): v is string => typeof v === 'string' && !!v);
 
 /** How long what a room said of its unread is good for, as the window is looked at again. */
 export const SAID_MS = 60_000;

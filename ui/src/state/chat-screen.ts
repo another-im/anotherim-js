@@ -206,7 +206,8 @@ export class ChatScreen extends Observable {
         this.#viewed = timestamp;
         const k = keyOf(m);
         const send = scope ? () => this.#store.api.threadMarkRead(acc, jid, k, scope) : () => this.#store.api.chatView(acc, jid, k);
-        this.#store.peekFeature<Mux>('mux')?.viewed(acc, jid, k);
+        // The whole chat's alone: a thread read leaves the others unread.
+        if (!scope) this.#store.peekFeature<Mux>('mux')?.viewed(acc, jid, k);
         const now = Date.now();
         if (!this.#heldTimer && now - this.#viewSent >= VIEW_EVERY_MS) {
             this.#viewSent = now;
