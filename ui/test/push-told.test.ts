@@ -144,3 +144,11 @@ describe('a message a push told of', () => {
         expect(w.src.left()).toEqual(['A1']);
     });
 });
+
+it('a new message on a computer whose clock is three minutes slow rings', async () => {
+    const T = 10_000_000;
+    // One push of a burst of four, by the server's clock; the notice swiped away.
+    const w = await start([toldRow(ANN, BOB, 'A4', T, 4, T - 180_000)]);
+    await w.notify(ANN, BOB, 'new, a minute later', T + 60_000 - 180_000, 'N1');
+    expect(w.n.log).toEqual(['ring new, a minute later']);
+});

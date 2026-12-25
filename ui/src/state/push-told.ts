@@ -37,7 +37,7 @@ export class PushTold {
     /** The pushes known, by the chat's notice key and the message's id. */
     readonly #named = new Map<string, Map<string, ToldRow>>();
     /** Per chat, the newest push and how many it counted that no push named. */
-    readonly #counted = new Map<string, { t: number; left: number }>();
+    readonly #counted = new Map<string, { t: number; at: number; left: number }>();
     #open = false;
 
     constructor(store: Store, source: ToldSource) {
@@ -102,7 +102,7 @@ export class PushTold {
         if (r.t <= (last?.t ?? 0)) return;
         // The count is of all since the chat was last read: one that did not grow began again.
         const named = [...ids.values()].filter((x) => x.t <= r.t).length;
-        this.#counted.set(key, { t: r.t, left: Math.max(0, r.count - named) });
+        this.#counted.set(key, { t: r.t, at: r.at, left: Math.max(0, r.count - named) });
     }
 
     #forget(r: ToldRow): void {
@@ -126,9 +126,18 @@ export class PushTold {
             return true;
         }
         const counted = this.#counted.get(key);
-        if (!counted || counted.left <= 0 || !(at > 0) || at > counted.t) return false;
+        // Its stamp is this computer's clock, which may be behind the server's:
+        // no newer than the push by either.
+        if (!counted || counted.left <= 0 || !(at > 0) || at > counted.t || at > counted.at) return false;
         counted.left--;
         return true;
+    }
+
+    /** The store was started over: nothing kept names its accounts and chats. */
+    async forgetAll(): Promise<void> {
+        this.#named.clear();
+        this.#counted.clear();
+        await this.#source.drop((await this.#source.rows()).map((r) => r.key));
     }
 
     /** Whether the chat's notice is on screen, for the words to take its place. */

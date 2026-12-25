@@ -7,6 +7,7 @@ import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import { startMark } from '../startup-trace.js';
 import type { RoomMirror } from './room-mirror.js';
+import type { PushTold } from './push-told.js';
 import { accountFiles } from './account-files.js';
 import { forgetLocal } from './local-keys.js';
 import { forgetGifs } from './gif-shelf.js';
@@ -1052,6 +1053,9 @@ export class StorageControl extends Observable {
             // The page's own entries naming accounts and chats go too.
             this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
             forgetLocal();
+            // What the pushes told of (state/push-told.ts), and the Android shell's own notes of it.
+            void this.#store.peekFeature<PushTold>('push-told')?.forgetAll().catch(() => undefined);
+            androidShell()?.storeGone?.();
             // The saved GIFs too (state/gifs.ts): every account's bytes cached here, and the installation's GIFs of before.
             const saved = this.#store.peekFeature<GifStore>('gifs');
             if (saved) void saved.clear();

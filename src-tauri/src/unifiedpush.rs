@@ -501,7 +501,9 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if call && shown.is_ok() {
         notices.call_shown(&key);
     }
-    if kind == crate::push_notice::PushKind::Message && shown.is_ok() {
+    // One the mute list kept silent is no telling: the message may name the
+    // person, which the server cannot see in an encrypted room.
+    if kind == crate::push_notice::PushKind::Message && shown.is_ok() && decision != Decision::Silent {
         app.state::<crate::push_told::PushTold>().shown(crate::push_told::Row { acc, chat: jid, id, t, count, at: now_ms() });
         let _ = app.emit(TOLD_EVENT, ());
     }

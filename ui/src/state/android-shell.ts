@@ -141,6 +141,8 @@ export interface AndroidShell {
     accountName?(acc: string, name: string): void;
     /** An account was removed here: the shell forgets its chats' addresses; absent on an older shell. */
     accountGone?(acc: string): void;
+    /** The store was started over: the shell forgets every chat it kept; absent on an older shell. */
+    storeGone?(): void;
     // -- the log (views/sheets/log-view.ts) --
     /**
      * Write the log's text to a file in the app's cache (the earlier one

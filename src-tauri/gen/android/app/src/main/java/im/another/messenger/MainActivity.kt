@@ -1215,6 +1215,14 @@ class MainActivity : TauriActivity() {
      * its handed to another app go too. Said again at the next start when
      * something of its was left (ui/src/state/account-files.ts).
      */
+    /** The store was started over (the page's storage.ts): nothing the shell kept about messages told of names its accounts and chats. */
+    @JavascriptInterface
+    fun storeGone() {
+      NoticeTold.forget(this@MainActivity)
+      NoticeMarks.forget(this@MainActivity)
+      RoomsHeld.forget(this@MainActivity)
+    }
+
     @JavascriptInterface
     fun accountGone(acc: String) {
       NoticeMarks.forgetAccount(this@MainActivity, acc)
