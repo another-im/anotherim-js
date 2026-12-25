@@ -1,5 +1,5 @@
-import { DEFAULT_SERVER } from '../build-config.js';
 import { certificatesByBrowser } from './certificates.js';
+import { site } from './site.js';
 
 /*
  * A conference link opened in the browser by someone with no account
@@ -163,7 +163,7 @@ export function overrideGuestServer(server: string): void {
  * says another's is for that server's web app (`foreign`). The build's
  * `VITE_GUEST_SERVER` when named; else the deployment WEB_APPS has at this
  * page's origin (web.another.im → another.im); else the server a sign-in
- * names by default (DEFAULT_SERVER). Never the link's: a link names any
+ * names by default (`site.server`). Never the link's: a link names any
  * server, and a guest's session is the web app's to give.
  */
 export function guestServer(g: { location?: { origin?: string } } & object = globalThis): string {
@@ -174,7 +174,7 @@ export function guestServer(g: { location?: { origin?: string } } & object = glo
     if (named) return named;
     const origin = g.location?.origin;
     if (origin) for (const [server, base] of Object.entries(WEB_APPS)) if (new URL(base).origin === origin) return server;
-    return DEFAULT_SERVER;
+    return site.server;
 }
 
 /** Whether this page offers guests a way in: a browser tab, never the desktop or Android app. */

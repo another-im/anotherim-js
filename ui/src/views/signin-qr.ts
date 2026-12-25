@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { accountInvitationFromUri, deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type InvitationUri } from '../protocol/xmpp-uri.js';
+import { siteLogin } from '../state/site.js';
 import { signUpHere } from '../state/account-invite.js';
 import { uriInText } from '../state/deep-link.js';
 import { sharedStyles } from './shared-styles.js';
@@ -200,7 +201,7 @@ export class AimSignInQr extends LitElement {
         }
         const login: DeviceLoginUri | null = deviceLoginFromUri(text);
         if (login) {
-            return this.#took('qr-login', { ...login, uri: text });
+            return this.#took('qr-login', siteLogin(login, text));
         }
         const invite: InvitationUri | null = invitationFromUri(text);
         if (invite) {

@@ -188,6 +188,7 @@ welcome.
   Join as guest: then it signs in anonymously on the web app's own server
   (`guestServer`: the build's `VITE_GUEST_SERVER`, `make GUEST_SERVER=`,
   else the `WEB_APPS` deployment at the page's origin, else
+  the first domain of the deployment's `site.json`, else
   `DEFAULT_SERVER`), which must be the room's own (the room service's
   domain without its first label): a guest is bound to the room's own
   server (the user's ruling of 2026-11-23), and a link for another

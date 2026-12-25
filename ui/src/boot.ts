@@ -11,6 +11,7 @@ import type { Transport } from './protocol/transport.js';
 import { Store, onStoreOpen } from './state/store.js';
 import { oauthSignIn } from './state/oauth-signin.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
+import { site } from './state/site.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
 import { installWindowClose, tauriClose } from './state/window-close.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
@@ -219,6 +220,8 @@ export async function main(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
     bootPhase('transport');
+    // The deployment's own servers (state/site.ts), a browser tab's alone; nothing below waits for them.
+    if (transport instanceof WorkerTransport && !TauriTransport.available()) void site.ask();
     // The page's warnings and errors into the backend's log (console-sink.ts),
     // where its stderr is not this console: held until the backend is up.
     if (transport instanceof TauriTransport) forwardConsole();

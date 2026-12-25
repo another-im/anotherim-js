@@ -347,6 +347,11 @@ export class OAuthSignIn extends Observable {
         return this.#acc;
     }
 
+    /** Whether it failed before the server had named its page. */
+    get pageless(): boolean {
+        return this.#stage === 'error' && !this.#url && !this.#resumed;
+    }
+
     /** Whether this sign-in is one a redirect back brought to this load (`resume`). */
     get resumed(): boolean {
         return this.#resumed;

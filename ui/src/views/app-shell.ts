@@ -72,6 +72,7 @@ import { guest } from '../state/guest.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { guestServer, guestsHere, isGuestAccount } from '../state/guest-link.js';
 import './guest.js';
+import { siteLogin } from '../state/site.js';
 import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
 import './scrollbars.js';
@@ -896,7 +897,7 @@ export class AimAppShell extends LitElement {
                 // code scanned or pasted on the sign-in card is the user's own act.
                 this.#deepLink = null;
                 void this.#askDeepLink(link).then((yes) => {
-                    if (yes) void this.#signInFromCode({ ...link.login, uri: link.uri });
+                    if (yes) void this.#signInFromCode(siteLogin(link.login, link.uri));
                 });
             } else if (link.kind === 'invite') {
                 this.#deepLink = null;

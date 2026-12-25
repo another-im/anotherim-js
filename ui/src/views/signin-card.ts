@@ -16,7 +16,8 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
-import { DEFAULT_SERVER, buildConfig, modules, type AuthSource } from '../build-config.js';
+import { buildConfig, modules, type AuthSource } from '../build-config.js';
+import { site } from '../state/site.js';
 import logo from './anotherim-logo.svg';
 import './data-form.js';
 import './signin-qr.js';
@@ -537,7 +538,7 @@ export class AimSignInCard extends LitElement {
     /** The menu's address field: an address, a name at the provider, or a server. */
     @state() private address = '';
     @state() private addressProblem = '';
-    @state() private server = DEFAULT_SERVER;
+    @state() private server = site.server;
     @state() private otherServer = false;
     @state() private serverText = '';
     @state() private password = '';
@@ -572,6 +573,9 @@ export class AimSignInCard extends LitElement {
     @state() private formComplete = false;
     @state() private rev = 0;
 
+    /** The server was chosen here or came with a link: the deployment's list no longer changes it. */
+    #serverPicked = false;
+    #offSite: (() => void) | undefined;
     #offAccounts: (() => void) | undefined;
     #offInvites: (() => void) | undefined;
     #offCerts: (() => void) | undefined;
@@ -635,11 +639,13 @@ export class AimSignInCard extends LitElement {
         // A provider with no sign-in page of its own: back to the menu, with the password field.
         const o = this.#oauth;
         if (this.stage === 'oauth' && o?.stage === 'unsupported' && !this.pending) {
+            this.#toPassword(o, o.account.slice(o.account.indexOf('@') + 1));
+        }
+        // No page found, on a domain whose address the deployment gives (state/site.ts): `oauth_begin` takes no
+        // address and asked the domain itself; the password sign-in goes by the address.
+        if (this.stage === 'oauth' && o?.pageless && !this.pending) {
             const domain = o.account.slice(o.account.indexOf('@') + 1);
-            this.#noPage.add(domain);
-            o.cancel();
-            this.open('menu');
-            this.notice = t('{server} has no sign-in page of its own. Sign in with your password.', { server: domain });
+            if (site.websocketFor(domain)) this.#toPassword(o, domain);
         }
         // The sign-in window closed before the server sent it back: the menu again.
         if (this.stage === 'oauth' && o?.stage === 'idle' && !this.pending) this.open('menu');
@@ -652,6 +658,7 @@ export class AimSignInCard extends LitElement {
             if (kept?.token) this.#chooseServer(kept.host);
             this.#takeWay(invites.for(this.chosenServer));
         }
+        this.#offSite ??= site.subscribe(() => this.#siteKnown());
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
         // An answer to the certificate prompt moves a sign-in that waits on it.
         if (this.store && !this.#offCerts) this.#offCerts = certificates(this.store).subscribe(() => this.#watch());
@@ -678,6 +685,8 @@ export class AimSignInCard extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offSite?.();
+        this.#offSite = undefined;
         this.#offAccounts?.();
         this.#offAccounts = undefined;
         this.#offInvites?.();
@@ -692,6 +701,31 @@ export class AimSignInCard extends LitElement {
         this.#offOAuth = undefined;
         this.#offOAuthDone?.();
         this.#offOAuthDone = undefined;
+        this.#dropRegistration();
+    }
+
+    #toPassword(o: OAuthSignIn, domain: string): void {
+        this.#noPage.add(domain);
+        o.cancel();
+        this.open('menu');
+        this.notice = t('{server} has no sign-in page of its own. Sign in with your password.', { server: domain });
+    }
+
+    /** The deployment's list came with the card up: its first server is the one offered, unless one was chosen or is in use. */
+    #siteKnown() {
+        this.rev++;
+        const reg = this.#reg?.state;
+        if (this.#serverPicked || this.pending || reg === 'submitting' || reg === 'registered') {
+            // Chosen by its row, which the list has not: kept, as a server typed.
+            if (!this.otherServer && !site.servers.includes(this.server)) {
+                this.serverText = this.server;
+                this.otherServer = true;
+            }
+            return;
+        }
+        if (this.otherServer || this.server === site.server) return;
+        this.server = site.server;
+        // The other server's form goes; the sign-up asks this one (`updated`).
         this.#dropRegistration();
     }
 
@@ -716,7 +750,8 @@ export class AimSignInCard extends LitElement {
     }
 
     #chooseServer(host: string) {
-        this.otherServer = host !== DEFAULT_SERVER;
+        this.#serverPicked = true;
+        this.otherServer = !site.servers.includes(host);
         if (this.otherServer) this.serverText = host;
         else this.server = host;
     }
@@ -737,7 +772,7 @@ export class AimSignInCard extends LitElement {
         e.stopPropagation();
         if (!this.store) return;
         const { uri, token } = e.detail;
-        const kept = accountInvites(this.store).take(uri || `xmpp:${this.chosenServer || DEFAULT_SERVER}?register;preauth=${token}`, true);
+        const kept = accountInvites(this.store).take(uri || `xmpp:${this.chosenServer || site.server}?register;preauth=${token}`, true);
         if (kept) this.useInvite(kept);
     };
 
@@ -800,6 +835,9 @@ export class AimSignInCard extends LitElement {
                             // whether or not it has connected yet (a sign-in's
                             // watch would remove an account that cannot).
                             e.stopPropagation();
+                            // One new here has no address; the deployment may give it (state/site.ts).
+                            const ws = this.store && conversationsImport(this.store).result?.created ? site.websocketFor(e.detail.acc) : '';
+                            if (ws) this.store!.api.accountSet(e.detail.acc, { websocket_url: ws });
                             this.#emit('signed-in', { acc: e.detail.acc });
                         }}
                     ></aim-signin-conversations>`,
@@ -837,7 +875,7 @@ export class AimSignInCard extends LitElement {
         const has = (m: SignInMethod) => ways.includes(m);
         // The restore and the sign-up are the welcome's own buttons; the password is the form's.
         const others = ways.filter((m) => m === 'qr' || m === 'sso' || m === 'conversations' || (m === 'restore' && !this.intro));
-        const provider = this.chosenServer || DEFAULT_SERVER;
+        const provider = this.chosenServer || site.server;
         const busy = !!this.pending;
         const target = addressTarget(this.address, provider);
         // The server the address names, which may not be the provider's.
@@ -946,7 +984,7 @@ export class AimSignInCard extends LitElement {
 
     /** The provider, its mark and Change: the menu's and the sign-up's first row. */
     #providerRow() {
-        const p = this.chosenServer || DEFAULT_SERVER;
+        const p = this.chosenServer || site.server;
         return html`<div class="provider-row">
             ${this.#mark(p)}
             <span class="pname"><b class="provider-name">${p}</b><small>${t('Provider')}</small></span>
@@ -978,7 +1016,7 @@ export class AimSignInCard extends LitElement {
         e.preventDefault();
         const o = this.#oauth;
         if (!o) return;
-        const provider = this.chosenServer || DEFAULT_SERVER;
+        const provider = this.chosenServer || site.server;
         const target = addressTarget(this.address, provider);
         if (target.kind !== 'account') {
             this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });
@@ -1063,7 +1101,8 @@ export class AimSignInCard extends LitElement {
     // ---- Provider ------------------------------------------------------------
 
     /**
-     * The provider for sign-in and sign-up: another.im or any server typed,
+     * The provider for sign-in and sign-up: another.im (in a web deployment
+     * with a list of its own, that: state/site.ts) or any server typed,
      * and the connection by hand (host, port, STARTTLS or direct TLS, a
      * WebSocket URL), all optional, of which a browser tab, which reaches
      * the server only by a WebSocket, shows the URL alone (`webSocketOnly`);
@@ -1075,7 +1114,7 @@ export class AimSignInCard extends LitElement {
         const ok = !this.otherServer || validServer(this.serverText);
         // Another server is named only once its name is one: never another.im
         // in its place (a host typed below is not the server's name).
-        const go = !this.otherServer ? t('Use {server}', { server: this.server || DEFAULT_SERVER }) : ok ? t('Use {server}', { server: this.chosenServer }) : t('Use this provider');
+        const go = !this.otherServer ? t('Use {server}', { server: this.server || site.server }) : ok ? t('Use {server}', { server: this.chosenServer }) : t('Use this provider');
         const nameNeeded = this.otherServer && !this.serverText.trim() && !!(this.serverHost.trim() || this.websocketUrl.trim());
         return html`<form
             class="card provider"
@@ -1087,20 +1126,23 @@ export class AimSignInCard extends LitElement {
             }}
         >
             <div class="choices" role="radiogroup" aria-label=${t('Provider')}>
-                <label class="choice">
-                    ${this.#mark(DEFAULT_SERVER)}
-                    <span class="pname"><b>${DEFAULT_SERVER}</b></span>
-                    <input
-                        type="radio"
-                        name="provider"
-                        class="pick-default"
-                        .checked=${!this.otherServer}
-                        @change=${() => {
-                            this.otherServer = false;
-                            this.server = DEFAULT_SERVER;
-                        }}
-                    />
-                </label>
+                ${site.servers.map(
+                    (server) => html`<label class="choice">
+                        ${this.#mark(server)}
+                        <span class="pname"><b>${server}</b></span>
+                        <input
+                            type="radio"
+                            name="provider"
+                            class="pick-default"
+                            .checked=${!this.otherServer && this.server === server}
+                            @change=${() => {
+                                this.#serverPicked = true;
+                                this.otherServer = false;
+                                this.server = server;
+                            }}
+                        />
+                    </label>`,
+                )}
                 <label class="choice custom">
                     ${this.#mark(this.serverText.trim())}
                     <span class="pname">
@@ -1117,14 +1159,14 @@ export class AimSignInCard extends LitElement {
                             aria-invalid=${nameNeeded || (this.serverText.trim() && !validServer(this.serverText)) ? 'true' : 'false'}
                             aria-describedby=${nameNeeded ? 'name-needed' : nothing}
                             .value=${this.serverText}
-                            @focus=${() => (this.otherServer = true)}
+                            @focus=${() => (this.otherServer = this.#serverPicked = true)}
                             @input=${(e: Event) => {
                                 this.serverText = (e.target as HTMLInputElement).value;
                                 this.otherServer = true;
                             }}
                         />
                     </span>
-                    <input type="radio" name="provider" class="pick-other" aria-label=${t('Custom server')} .checked=${this.otherServer} @change=${() => (this.otherServer = true)} />
+                    <input type="radio" name="provider" class="pick-other" aria-label=${t('Custom server')} .checked=${this.otherServer} @change=${() => (this.otherServer = this.#serverPicked = true)} />
                 </label>
             </div>
             ${nameNeeded ? html`<p class="hint name-needed" id="name-needed">${t("Type the server's name: the part of your address after @.")}</p>` : nothing}
@@ -1301,7 +1343,7 @@ export class AimSignInCard extends LitElement {
     #onPassword = (e: Event) => {
         e.preventDefault();
         if (this.pending || !this.store) return;
-        const provider = this.chosenServer || DEFAULT_SERVER;
+        const provider = this.chosenServer || site.server;
         const target = addressTarget(this.address, provider);
         if (target.kind !== 'account') {
             this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });

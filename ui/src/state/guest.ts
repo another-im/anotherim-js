@@ -6,6 +6,7 @@ import { roomOf, type ChatEntry } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { mux } from './mux.js';
+import { site } from './site.js';
 import { roomRow } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
 import { gridKey, groupCallGrid } from './group-call-grid.js';
@@ -178,6 +179,12 @@ export class Guest extends Observable {
                 this.changed();
             }
         });
+        // Which server this web app is of may be known only now (state/site.ts).
+        site.subscribe(() => {
+            if (this.phase !== 'page' || this.acc || (this.problem !== '' && this.problem !== 'foreign')) return;
+            this.problem = this.#foreign();
+            this.changed();
+        });
         // The files a closed tab's guest left in the caches go at the next start.
         // A closed tab's name goes at the next start, as its files do.
         forgetName();
@@ -225,12 +232,16 @@ export class Guest extends Observable {
         this.phase = 'page';
         // A guest is bound to the room's own server: this page signs guests in on its own server alone, so a
         // room of another is that server's web app's to take (the page says so).
-        this.problem = roomServer(this.link.room) === guestServer() ? '' : 'foreign';
+        this.problem = this.#foreign();
         this.preview = null;
         // Nothing is asked of the link's server before Join as guest (a
         // link names any server, and the proof of work costs the visitor's
         // machine): the page shows what the link says.
         this.changed();
+    }
+
+    #foreign(): GuestProblem {
+        return this.link && roomServer(this.link.room) !== guestServer() ? 'foreign' : '';
     }
 
     setName(name: string): void {
@@ -287,7 +298,8 @@ export class Guest extends Observable {
             // libtacky's anonymous account: no password,
             // nothing kept past the session; the nick, required, is every
             // join's (a placeholder until a name is typed: the join names it).
-            this.#store.api.wire.account.add({ acc, anonymous: 1, nick: this.name.trim() || GUEST_PLACEHOLDER_NICK });
+            const url = site.websocketFor(acc);
+            this.#store.api.wire.account.add({ acc, anonymous: 1, nick: this.name.trim() || GUEST_PLACEHOLDER_NICK, ...(url ? { websocket_url: url } : {}) });
             clearTimeout(this.#timer);
             this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
             // Asked, not told: a client libtacky cannot build (its store refused:

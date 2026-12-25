@@ -142,6 +142,36 @@ Put a TLS proxy in front: the store, the service worker, the camera and the
 microphone need https. The client finds the XMPP WebSocket through the
 domain's host-meta, else at `wss://<domain>/xmpp-websocket`.
 
+A deployment of its own names its servers in `site.json` beside the page
+(`ui/src/state/site.ts`), its own domain first:
+
+```json
+[{"domain": "chat.example.org", "websocket": "wss://chat.example.org:5443/websocket"}]
+```
+
+The image serves the file mounted at `/usr/share/nginx/web/site.json`
+(`-v ./site.json:/usr/share/nginx/web/site.json:ro`; in the Quadlet,
+`Volume=/etc/another/site.json:/usr/share/nginx/web/site.json:ro`) and
+answers 404 without one; another web server should too, and send it as
+`application/json`: any other type is not read. The page asks for it
+once a load, for at most 3 seconds, and starts meanwhile. A browser tab only;
+the apps never ask.
+
+- The first domain takes another.im's place as the provider of the sign-in
+  and the sign-up; the further ones are in the provider's list.
+- A new account of exactly one of these domains is given that address, so
+  the domain needs no host-meta. An address the person typed, one in a
+  sign-in code, `sso_websocket_url` and `SSO_WEBSOCKET_URL` go before it;
+  it goes before host-meta. The account keeps it: when the file goes or
+  changes, accounts already made stay at the old address, which can be
+  changed in the account's settings. So keep an old address answering.
+- The server's own sign-in page (OAuth) is looked for at the domain itself.
+  Where that cannot be reached, the password is asked for instead.
+- `GUEST_SERVER` goes before the first domain on the guest page.
+- 20 entries at most, `wss://` addresses only. `ws://localhost` is taken too,
+  but the image's Content-Security-Policy stops it on any port but the
+  page's own.
+
 `make web` leaves a gzip copy (`x.gz`) beside each text and wasm file. The
 image's nginx sends those as they are (`gzip_static`); another server should
 do the same, or compress `tacky/tacky.data` itself: it is 9 MB of text.

@@ -27,6 +27,7 @@ import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSen
 import { isWebxdc } from '../protocol/webxdc.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
+import { site } from './site.js';
 import { language, t } from '../i18n/index.js';
 import { Attachments, localUrl, tickSchedule } from './attachments.js';
 import { routeFields, routeKind, routeOf, routesByBrowser, sameRoute, type Route } from './route.js';
@@ -1003,7 +1004,8 @@ export class Store {
      * `websocketUrl`, when given, is stored as the account's `websocket_url`:
      * the RFC 7395 endpoint the backend dials instead of the domain's TCP
      * port. In a browser it is the only way to connect at all, so the sign-in
-     * sheet asks for it. `server` names a TCP endpoint by hand -- a host in
+     * sheet asks for it, and one left empty is the deployment's own for
+     * that domain (`state/site.ts`). `server` names a TCP endpoint by hand -- a host in
      * place of the domain, its port, direct TLS instead of STARTTLS -- for
      * the desktop shell, where the backend can dial one. Each is left out
      * rather than sent when empty or default, so re-adding an account keeps
@@ -1014,7 +1016,8 @@ export class Store {
         // another case, else the normalised one the server will bind.
         acc = knownSpelling(this.#state.accounts, acc.trim());
         const fields: Parameters<TackyApi['accountAdd']>[0] = { acc, password };
-        const url = websocketUrl.trim();
+        // A new account of a domain the deployment lists (state/site.ts) gets its address there; one already here keeps what it has.
+        const url = websocketUrl.trim() || (this.#state.accounts.includes(acc) ? '' : site.websocketFor(acc));
         if (url) fields.websocket_url = url;
         const host = server.host?.trim() ?? '';
         if (host) fields.host = host;

@@ -1,6 +1,7 @@
 import { buildConfig } from '../build-config.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from '../state/store.js';
+import { site } from '../state/site.js';
 import { ssoLogin, type SsoAccount } from '../state/sso.js';
 import { routeFields } from '../state/route.js';
 import { profileSetup } from '../state/profile-setup.js';
@@ -20,7 +21,8 @@ onStoreOpen((store) => {
     void sso.refresh();
     // A browser tab back from the broker finishes here, once the store can
     // take the account; the desktop shell is called back on its own port.
-    if (!TauriTransport.available()) void sso.resume();
+    // The deployment's address for its domain (state/site.ts) is waited for, a few seconds at most.
+    if (!TauriTransport.available()) void site.settled.then(() => sso.resume());
 });
 
 /** Once per store: the sign-in's two consequences. */

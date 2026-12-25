@@ -68,6 +68,13 @@ frame '/x' iframe 403 ''
 frame '/xdc-frame.html' iframe 200 "^content-security-policy:.*sandbox allow-scripts allow-forms allow-modals"
 frame '/xdc-frame.html' iframe 200 "^content-security-policy:.*frame-ancestors 'self'"
 frame '/' '' 200 "^content-security-policy:.*frame-src 'self'"
+# The deployment's own servers: a 404 without the file, never the app; the file as JSON, revalidated.
+frame '/site.json' '' 404 ''
+echo '[{"domain":"chat.example.org","websocket":"wss://chat.example.org:5443/ws"}]' > "$root/site.json"; chmod 644 "$root/site.json"
+frame '/site.json' '' 200 '^content-type: application/json'
+frame '/site.json' '' 200 '^cache-control: no-cache'
+frame '/site.json' iframe 403 ''
+frame '/' '' 200 '^content-security-policy:.*connect-src [^;]* wss:'
 
 # tools/serve.py's rule, the same probes as it sees them (undecoded).
 python3 - "$here/tools/serve.py" <<'PY' || failures=$((failures + 1))

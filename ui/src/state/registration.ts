@@ -4,6 +4,7 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { certificates } from './certificates.js';
 import { DIRECT, routeFields, type Route } from './route.js';
+import { site } from './site.js';
 
 /** `RegistrationController::State`, by name. */
 export type RegistrationState = 'idle' | 'connecting' | 'ready' | 'submitting' | 'registered' | 'failed';
@@ -217,7 +218,8 @@ export class Registration extends Observable {
     /**
      * Ask a server what it needs. Whatever this sign-up was doing goes:
      * another server asks its own questions. `url` is the WebSocket endpoint
-     * to reach it by, which a browser cannot do without. `route` is the way
+     * to reach it by, which a browser cannot do without; left out, the
+     * deployment's own for that server (`state/site.ts`). `route` is the way
      * there (state/route.ts): the sign-up goes the way the account then will.
      * `invite`: the invitation's token for this server, and its name.
      */
@@ -225,7 +227,7 @@ export class Registration extends Observable {
         if (!host) return;
         this.cancel();
         this.#host = host;
-        this.#url = url.trim();
+        this.#url = url.trim() || site.websocketFor(host);
         this.#route = { ...route, proxy: route.proxy.trim() };
         this.#preauth = invite?.token ?? '';
         this.#user = invite?.user ?? '';
