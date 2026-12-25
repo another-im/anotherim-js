@@ -8,6 +8,8 @@ import { writeFile } from '../protocol/transport.js';
 import type { Drafts, QueuedFile } from './drafts.js';
 import { isGuestAccount } from './guest-link.js';
 import { heldFile, heldOf } from './held-file.js';
+import { photoOut, toClean } from './photo-out.js';
+import { cleansPhotos } from './preferences.js';
 import { onAccountRemoved } from './per-account.js';
 import { isSecretChatJid } from './secret-chat.js';
 import type { StagedShare } from './staging.js';
@@ -103,6 +105,8 @@ export interface DraftFile {
     hash: string;
     /** The link is what the chat's own upload gave (OMEMO): Send may send it. */
     link: boolean;
+    /** What is up went as a photo does: without the place, time and camera written in it (state/photo-out.ts). */
+    clean: boolean;
     /** The link was found dead: `dev` puts the file up again. */
     gone: boolean;
     thumb: string;
@@ -152,6 +156,7 @@ export function readEntry(value: string): DraftFile | null {
         url: good ? url : '',
         hash: good ? hash : '',
         link: good && o.link === true,
+        clean: good && o.clean === true,
         gone: !good && o.gone === true,
         thumb: /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(thumb) ? thumb : '',
         w: num(o.w, 65535),
@@ -318,7 +323,7 @@ export class DraftFiles {
             jid,
             tile: q.id,
             file: q.file,
-            entry: { name: plainName(q.name), size: q.size, type: q.mime || 'application/octet-stream', at: Date.now() + (++this.#seq % 1000), dev: this.#mine, url: '', hash: '', link: false, gone: false, thumb: '', w: 0, h: 0 },
+            entry: { name: plainName(q.name), size: q.size, type: q.mime || 'application/octet-stream', at: Date.now() + (++this.#seq % 1000), dev: this.#mine, url: '', hash: '', link: false, clean: false, gone: false, thumb: '', w: 0, h: 0 },
             kept: false,
             apart: false,
             up: 0,
@@ -353,7 +358,7 @@ export class DraftFiles {
         if (!o) return;
         if (share?.encrypt && isAesgcmUrl(share.url) && share.hash && o.entry.size <= UP_MAX) {
             o.upAt = Date.now();
-            Object.assign(o.entry, { url: share.url, hash: share.hash, link: true, gone: false });
+            Object.assign(o.entry, { url: share.url, hash: share.hash, size: share.size ?? o.entry.size, clean: share.clean === true, link: true, gone: false });
             this.#write(o);
             return;
         }
@@ -458,7 +463,9 @@ export class DraftFiles {
     /** A link is sent only while this device is in step with the others: they may have taken the file out. */
     #byLink(c: Cloud): boolean {
         const sync = syncStore(this.#store);
-        return c.entry.link && sync.synced(c.acc) && this.#store.state.connState[c.acc] === 'connected' && sync.get(c.acc, keyFor(c.jid, c.id)) !== undefined;
+        // A photo another device put up as it was: fetched, and cleaned here.
+        const clean = c.entry.clean || !c.entry.type.startsWith('image/') || !cleansPhotos(this.#store.settings);
+        return clean && c.entry.link && sync.synced(c.acc) && this.#store.state.connState[c.acc] === 'connected' && sync.get(c.acc, keyFor(c.jid, c.id)) !== undefined;
     }
 
     /** Whether Send can take the tile's file: `ready` found its link good, or fetched it. */
@@ -518,7 +525,7 @@ export class DraftFiles {
             return file;
         } catch (err) {
             if (err instanceof DraftFileError && err.why === 'gone' && c.entry.url === url && this.#cloud.has(c.id)) {
-                Object.assign(c.entry, { url: '', hash: '', link: false, gone: true });
+                Object.assign(c.entry, { url: '', hash: '', link: false, clean: false, gone: true });
                 this.#put(c);
             }
             this.#show(c);
@@ -677,17 +684,21 @@ export class DraftFiles {
         this.#going = false;
     }
 
-    async #upload(o: Own, up: number): Promise<{ url: string; hash: string }> {
+    async #upload(o: Own, up: number): Promise<{ url: string; hash: string; size: number; clean: boolean }> {
         const { backend, api } = this.#store;
+        // Cleaned as a photo that is sent, before it is sealed (state/photo-out.ts).
+        const clean = toClean(o.file, cleansPhotos(this.#store.settings));
+        const { file } = await photoOut(o.file, clean);
+        if (o.up !== up) throw new Error('broken off');
         const files = backend.files;
         if (!backend.hostUploads || !files) {
             // A browser's worker moves no file itself (libtacky's transfer.tcl).
             o.abort = new AbortController();
-            return uploadSealed(api, o.acc, o.file, o.abort.signal, (at) => (o.slot = at));
+            return { ...(await uploadSealed(api, o.acc, file, o.abort.signal, (at) => (o.slot = at))), size: file.size, clean };
         }
-        const hash = await sha256Base64(await o.file.arrayBuffer());
+        const hash = await sha256Base64(await file.arrayBuffer());
         if (o.up !== up || !hash) throw new Error('no hash');
-        const path = await writeFile(files, 'xfer', 'file', o.file);
+        const path = await writeFile(files, 'xfer', 'file', file);
         let url: string;
         try {
             if (o.up !== up) throw new Error('broken off');
@@ -696,7 +707,7 @@ export class DraftFiles {
             void files.drop?.(path)?.catch(() => undefined);
         }
         if (!isAesgcmUrl(url)) throw new Error('not sealed');
-        return { url, hash };
+        return { url, hash, size: file.size, clean };
     }
 
     #dev(): Promise<string> {

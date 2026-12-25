@@ -11,6 +11,7 @@ import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 import { heldOf } from './held-file.js';
+import { asOriginal, isPicture } from './photo-out.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import { attachDraftFiles, type CloudState, type DraftFiles } from './draft-files.js';
@@ -637,7 +638,8 @@ export class Drafts extends Observable {
      * `plainNickBody`, and `mentions` index those words); an edit always
      * sends the field's text.
      */
-    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}, long?: LongWay, words?: string): void {
+    send(acc: string, jid: string, mentions: Mention[] = [], given: ComposerSend = {}, long?: LongWay, words?: string): void {
+        const { original, ...opts } = given;
         const d = this.get(acc, jid);
         let body = (d.editing && !d.caption) || words === undefined ? d.text.trim() : words;
         if (d.editing && d.caption) {
@@ -679,7 +681,8 @@ export class Drafts extends Observable {
         // Long words (state/long-message.ts), as the reader chose: a text
         // file among the files, its first line the caption; or numbered
         // parts after the files, the reply on the first thing sent.
-        const files = tray.map((q) => this.files?.fileOf(q) ?? q.file);
+        const files = asPicked(tray, tray.map((q) => this.files?.fileOf(q) ?? q.file), original);
+        // The tiles' entries are told what goes for them.
         const from = [...files];
         let sent: { file: File; text: string } | null = null;
         let parts: ReturnType<typeof splitMessage> = [];
@@ -871,6 +874,25 @@ export function dropQueued(store: Store, q: QueuedFile): void {
     if (q.preview.startsWith('blob:')) URL.revokeObjectURL(q.preview);
     store.unlendFile(localUrl('tray', q.id));
     store.unstageFile(q.id);
+}
+
+/** What a composer's Send menu asks for: a message's options, and its pictures sent as files (`asPicked`). */
+export interface ComposerSend extends SendOptions {
+    original?: boolean;
+}
+
+/** Whether "Send as a file" is offered: a picture of this device's in the tray. */
+export function holdsPicture(tray: readonly QueuedFile[]): boolean {
+    return tray.some((q) => !q.cloud && isPicture(q.file));
+}
+
+/**
+ * What goes for each tile of `tray` (`files`, in its order): with
+ * `original` ("Send as a file") each picture of this device's as it was
+ * picked, whatever went up of it already (state/photo-out.ts).
+ */
+export function asPicked(tray: readonly QueuedFile[], files: readonly File[], original = false): File[] {
+    return files.map((f, i) => (original && !tray[i]!.cloud && isPicture(f) ? asOriginal(f) : f));
 }
 
 /**

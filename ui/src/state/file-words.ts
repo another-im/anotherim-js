@@ -1,5 +1,5 @@
 import { eventKey, keyOf } from '../protocol/message-key.js';
-import { messageAttachments, sameChat, type Message } from '../protocol/model.js';
+import { messageAttachments, sameChat, type Attachment, type Message } from '../protocol/model.js';
 import type { ReplyTarget } from './drafts.js';
 import { TEXT_FILE, utf8Length } from './long-message.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
@@ -215,7 +215,7 @@ export class FileWords {
             // An account not here (yet): nothing to ask, nowhere to give.
             if (!this.#store.state.accounts.includes(k.acc)) continue;
             // Two alike in one chat are told apart by their number alone: not all there, all come back.
-            const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && nameOf(x) === nameOf(k) && sizeOf(x) === sizeOf(k));
+            const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && nameOf(x) === nameOf(k) && (sizeOf(x) === sizeOf(k) || (!!k.entry && !!x.entry && sizeOf(x) < sizeOf(k))));
             if (!k.thread) await this.heard?.(k.acc);
             const rows = await this.#rows(k);
             if (!this.#kept.includes(k)) continue;
@@ -357,13 +357,14 @@ async function whenGone(page: string, fn: () => Promise<void>): Promise<void> {
     await navigator.locks.request(lockName(page), fn).catch(() => undefined);
 }
 
-type Known = Pick<KeptWords, 'text' | 'name' | 'size'>;
+type Known = Pick<KeptWords, 'text' | 'name' | 'size' | 'entry'>;
 const nameOf = (k: Known) => k.name ?? TEXT_FILE;
 const sizeOf = (k: Known) => k.size ?? utf8Length(k.text);
 
-/** Whether the row is ours and carries the file. */
+/** Whether the row is ours and carries the file. A draft's picture may have gone smaller than it was picked, cleaned (state/photo-out.ts). */
 function carries(m: Message, k: Known): boolean {
-    return m.is_outgoing && messageAttachments(m).some((a) => a.name === nameOf(k) && Number(a.size) === sizeOf(k));
+    const fits = (a: Attachment) => Number(a.size) === sizeOf(k) || (!!k.entry && !!a.mime?.startsWith('image/') && Number(a.size) > 0 && Number(a.size) < sizeOf(k));
+    return m.is_outgoing && messageAttachments(m).some((a) => a.name === nameOf(k) && fits(a));
 }
 
 /** What follows `head` in `text`; null where it does not begin with it. */

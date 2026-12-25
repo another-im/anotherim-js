@@ -29,7 +29,13 @@ export interface HeldFile {
     /** An image that moves. */
     animated?: boolean;
     /** Where `adopt` put it, once it has: a second send of the same stand-in sends from there. */
-    adopted?: string;
+    adopted?: string | undefined;
+    /** Its type is a picture's. */
+    picture?: boolean;
+    /** What was put there is a copy, of a picture: the file itself is with the shell still, to go the other way (`clean`). */
+    left?: boolean | undefined;
+    /** The copy is without what is written in the picture (state/photo-out.ts). */
+    clean?: boolean;
 }
 
 const held = new WeakMap<File, HeldFile>();
@@ -39,6 +45,7 @@ export function heldFile(name: string, type: string, h: HeldFile): File {
     const file = new File([], name, { type });
     // The tray, the pending row and the send all read `size`.
     Object.defineProperty(file, 'size', { value: h.size, enumerable: true });
+    if (type.startsWith('image/')) h.picture = true;
     held.set(file, h);
     return file;
 }
@@ -46,4 +53,9 @@ export function heldFile(name: string, type: string, h: HeldFile): File {
 /** The shell's record for a stand-in, or undefined for a file with its own bytes. */
 export function heldOf(file: File): HeldFile | undefined {
     return held.get(file);
+}
+
+/** Whether the shell has nothing left of it: moved to where the backend sends it from. */
+export function movedOut(h: HeldFile): boolean {
+    return !!h.adopted && !h.left;
 }

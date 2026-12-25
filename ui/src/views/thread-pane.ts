@@ -32,8 +32,8 @@ import { hiddenSenders } from '../state/hidden-senders.js';
 import { menuItems } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
 import { blocking } from '../state/blocking.js';
-import type { ComposerBanner } from './composer.js';
-import { label } from '../state/drafts.js';
+import type { ComposerBanner, SendMenuDetail } from './composer.js';
+import { holdsPicture, label } from '../state/drafts.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
@@ -798,7 +798,7 @@ async function sendLong(store: Store, pane: ThreadPane, detail: MentionsDetail):
     const way = await askLongWay(store, pane.acc, detail.body);
     if (!way || !still()) return;
     if (way === 'file' && !th.tray.length && !(await askPlainRoomFiles(store, pane.acc, pane.jid, 1))) return;
-    if (still()) th.send(detail.mentions, detail.body, way === 'message' ? undefined : way);
+    if (still()) th.send(detail.mentions, detail.body, way === 'message' ? undefined : way, detail.original);
 }
 
 /**
@@ -842,13 +842,19 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         .hold=${sendHold(store, pane.acc)}
         .sendGate=${() => askOfflineSend(store, pane.acc)}
         .fileGate=${(n: number) => askPlainRoomFiles(store, pane.acc, pane.jid, n)}
+        ?sendMenu=${holdsPicture(th.tray)}
+        @send-menu=${(e: CustomEvent<SendMenuDetail>) => {
+            e.stopPropagation();
+            const { x, y, send } = e.detail;
+            store.ui.menu({ x, y, items: [{ label: t('Send as a file'), icon: 'attachFile', run: () => send({ original: true }) }] });
+        }}
         ?doubleEnter=${doubleEnter(store)}
         ?newlineEnter=${newlineEnter(store)}
         .mentionSource=${mentionSource(store, pane.acc, pane)}
         @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
         @compose=${(e: CustomEvent<MentionsDetail>) => {
             e.stopPropagation();
-            th.send(e.detail?.mentions, e.detail?.body);
+            th.send(e.detail?.mentions, e.detail?.body, undefined, e.detail?.original);
         }}
         .longAt=${paneTextOnly(store, pane) ? 0 : longThreshold(learnedLimit(pane.acc))}
         @long-compose=${(e: CustomEvent<MentionsDetail>) => {

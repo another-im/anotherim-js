@@ -129,6 +129,18 @@ export const FILE_DIRECT_FALLBACK = 'file_direct_fallback';
  */
 export const FILE_NEVER_PLAIN = 'file_never_plain';
 
+/**
+ * "Clean photo metadata" (the app's own; unset is on): a picture sent as a
+ * photo goes without the place, time, camera and author written in it
+ * (state/photo-out.ts, issue #308); `0` sends it byte for byte.
+ */
+export const CLEAN_PHOTO_METADATA = 'clean_photo_metadata';
+
+/** Whether photos are cleaned before they go (unset is on, and so is not read yet). */
+export function cleansPhotos(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(CLEAN_PHOTO_METADATA, '1') !== '0';
+}
+
 /** Whether a failed upload goes direct by itself (unset is on). */
 export function directFallback(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(FILE_DIRECT_FALLBACK, '1') !== '0';
@@ -390,6 +402,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_TRANSFER_P2P]: '0',
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
+    [CLEAN_PHOTO_METADATA]: '1',
     [PROFILE_STYLES]: '1',
     [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',

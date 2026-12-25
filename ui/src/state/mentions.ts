@@ -377,6 +377,8 @@ export interface MentionsDetail {
     /** Sent as a spoiler (XEP-0382), with its hint (the Send button's menu). */
     spoiler?: boolean;
     spoilerHint?: string;
+    /** The tray's pictures as files, all their data with them (the Send button's menu). */
+    original?: boolean;
     /** `long-compose` alone: the field is shut until the promise has run, its words being asked about. */
     until?: (asked: Promise<unknown>) => void;
 }

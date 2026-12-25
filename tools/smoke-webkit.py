@@ -7473,6 +7473,25 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.database .file-never-plain').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
+    # Privacy and security's Encryption card, "Clean photo metadata"
+    # (clean_photo_metadata, unset is on; #308): one short line under it.
+    ('settings clean photos', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.database .clean-photo-metadata').scrollIntoView()",
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.database .clean-photo-metadata').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.database .clean-photo-metadata').closest('.row').textContent.includes('Clean photo metadata') && {PREFS}.querySelector('.database .clean-photo-metadata').closest('.row').textContent.includes('Place, time and camera are removed before sending')"),
+        f"{PREFS}.querySelector('.database .clean-photo-metadata').click()",
+        "",
+        ('off writes 0', f"{PREFS}.querySelector('.database .clean-photo-metadata').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('clean_photo_metadata') === '0'"),
+        f"{PREFS}.querySelector('.database .clean-photo-metadata').click()",
+        "",
+        ('on again writes 1', f"{PREFS}.querySelector('.database .clean-photo-metadata').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('clean_photo_metadata') === '1'"),
+    ]),
+    ('settings clean photos phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.database .clean-photo-metadata').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.database .clean-photo-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
     # "If the upload fails, send directly" (libtacky's file_direct_fallback,
     # unset is on) last on Privacy and security's "What sites and servers
     # see" (the owner, 2026-12-14): it is about who sees our IP address.

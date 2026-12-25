@@ -5,7 +5,7 @@ import { androidCallbacks, type AndroidShell } from './android-shell.js';
 import { blocking } from './blocking.js';
 import { drafts } from './drafts.js';
 import { typeOf } from './file-drop.js';
-import { heldFile, heldOf } from './held-file.js';
+import { heldFile, heldOf, movedOut } from './held-file.js';
 import type { Store } from './store.js';
 
 /**
@@ -294,7 +294,7 @@ export class ShareIn {
         for (const [id, files] of this.#open) {
             const done = files.every((f) => {
                 const h = heldOf(f);
-                return !h || !!h.adopted || (!d.holds(f) && !this.#store.holdsUpload(f));
+                return !h || movedOut(h) || (!d.holds(f) && !this.#store.holdsUpload(f));
             });
             if (!done) continue;
             this.#open.delete(id);

@@ -908,6 +908,32 @@ fn files(cx: &Ctx) {
     assert_eq!(err(&main, "file_adopt", json!({ "path": k1, "name": "x" })), "not a shared file");
     std::fs::remove_file(&adopted).unwrap();
 
+    // file_adopt_photo: a copy of the picture without what is written beside it, or as it is; the picture itself stays.
+    let cases: Value = serde_json::from_str(include_str!("../../ui/test/fixtures/photo-meta.json")).unwrap();
+    let case = |name: &str, of: &str| {
+        use base64::Engine;
+        let c = cases.as_array().unwrap().iter().find(|c| c["name"] == name).unwrap();
+        base64::engine::general_purpose::STANDARD.decode(c[of].as_str().unwrap()).unwrap()
+    };
+    for (name, clean, out, unread) in [
+        ("a phone jpeg on its side", true, "out", false),
+        ("a phone jpeg on its side", false, "in", false),
+        ("a clean png", true, "in", false),
+        ("a heic with exif", true, "in", true),
+        ("a heic with exif", false, "in", false),
+    ] {
+        std::fs::write(share.join("1"), case(name, "in")).unwrap();
+        let got = ok(&main, "file_adopt_photo", json!({ "path": share.join("1"), "name": "IMG 1.jpg", "clean": clean }));
+        let path = std::path::PathBuf::from(got["path"].as_str().unwrap());
+        assert_eq!(path.parent(), Some(outbox.as_path()));
+        assert!(std::fs::read(&path).unwrap() == case(name, out), "{name}, clean {clean}");
+        assert_eq!((&got["size"], &got["unread"]), (&json!(case(name, out).len()), &json!(unread)));
+        assert!(std::fs::read(share.join("1")).unwrap() == case(name, "in"), "the picture stays");
+        std::fs::remove_file(&path).unwrap();
+    }
+    assert_eq!(err(&main, "file_adopt_photo", json!({ "path": k1, "name": "x", "clean": true })), "not a shared file");
+    std::fs::remove_file(share.join("1")).unwrap();
+
     // A download: a scratch path, the backend writes it, file_take collects and removes.
     let scratch = ok(&main, "file_scratch", json!({ "name": "dl.bin" }));
     let scratch = std::path::PathBuf::from(scratch.as_str().unwrap());

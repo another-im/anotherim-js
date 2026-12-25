@@ -125,17 +125,19 @@ export const LONG_PRESS_MS = 500;
  * `send` sends what the field and the tray hold then, its mentions
  * included, exactly as Send would.
  */
-/** What the Send button's menu adds to a send: no sound, a spoiler (XEP-0382) with its hint. */
+/** What the Send button's menu adds to a send: no sound, a spoiler (XEP-0382) with its hint, the pictures as files with all their data. */
 export interface SendExtras {
     silent?: boolean;
     spoiler?: boolean;
     spoilerHint?: string;
+    original?: boolean;
 }
 
 /** The extras a `compose` event carries, each only when set. */
 function sendExtras(o: SendExtras): SendExtras {
     return {
         ...(o.silent ? { silent: true } : {}),
+        ...(o.original ? { original: true } : {}),
         ...(o.spoiler ? { spoiler: true, ...(o.spoilerHint?.trim() ? { spoilerHint: o.spoilerHint.trim() } : {}) } : {}),
     };
 }

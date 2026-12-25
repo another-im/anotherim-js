@@ -18,7 +18,7 @@ import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, dropEdit, label, type Draft, type LongWay } from '../state/drafts.js';
+import { drafts, dropEdit, holdsPicture, label, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
@@ -5461,6 +5461,7 @@ export class AimChatView extends LitElement {
         const words = drafts(store).get(this.acc, jid).text.trim();
         const opts = {
             ...(detail?.silent ? { silent: true } : {}),
+            ...(detail?.original ? { original: true } : {}),
             ...(detail?.spoiler ? { spoiler: true, ...(detail.spoilerHint ? { spoilerHint: detail.spoilerHint } : {}) } : {}),
             ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
         };
@@ -5540,8 +5541,8 @@ export class AimChatView extends LitElement {
 
     /**
      * Send held, or right-clicked: "Send without sound" anywhere (silent
-     * passes through a room and a secret chat alike), and "Send as
-     * spoiler…" where a spoiler can go.
+     * passes through a room and a secret chat alike), "Send as a file" with
+     * a picture in the tray, and "Send as spoiler…" where a spoiler can go.
      * The send itself is the composer's, so what goes is what Send would
      * have sent, its mentions included.
      */
@@ -5558,6 +5559,8 @@ export class AimChatView extends LitElement {
             y: d.y,
             items: [
                 { label: t('Send without sound'), icon: 'notificationsOff', run: () => d.send({ silent: true }) },
+                // A picture goes without its place, time and camera (state/photo-out.ts), unless sent so.
+                ...(holdsPicture(drafts(store).get(acc, jid).tray) ? [{ label: t('Send as a file'), icon: 'attachFile' as const, run: () => d.send({ original: true }) }] : []),
                 // XEP-0382: the whole message veiled until tapped, with an
                 // optional hint; a secret chat or an encrypted Matrix one
                 // has no such thing, and no such item.
