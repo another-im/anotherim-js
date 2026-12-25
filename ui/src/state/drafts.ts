@@ -16,6 +16,7 @@ import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, tex
 import type { OmemoChats } from './omemo-chat.js';
 import { ownChanges } from './own-changes.js';
 import { accChatKey } from './per-account.js';
+import { isMainWindow } from './windows.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -186,10 +187,13 @@ export class Drafts extends Observable {
         const k = keptKey(accChatKey(acc, jid), key);
         let was = this.#edits.get(k);
         this.#edits.delete(k);
-        if (!was) {
+        if (was) ownChanges(this.#store).take(acc, jid, key);
+        else {
+            // Another window's words are not here: the main one alone looks for them, unless that window is there.
+            if (!isMainWindow()) return;
             const forms = await this.#store.api.messageRevisions(acc, jid, key).catch(() => []);
             const [refused, back] = forms.slice(-2);
-            if (!refused?.body || back?.kind !== 'edit') return;
+            if (!refused?.body || back?.kind !== 'edit' || ownChanges(this.#store).taken(acc, jid, key)) return;
             // A caption is a row of its own, folded into its file's.
             const media = this.#store.state.messages.find((m) => captionKey(m) === key);
             was = { key: media ? keyOf(media) : key, text: refused.body, orig: back.body, ...(media ? { caption: true } : {}) };
@@ -204,13 +208,19 @@ export class Drafts extends Observable {
         } else this.#unsent(acc, jid, was);
     }
 
-    /** Our correction went to libtacky: its words kept a while, and its row noted should it wait. */
-    #edited(acc: string, jid: string, e: EditDraft, id: MsgKey): void {
+    /** Our correction goes to libtacky: its words kept a while, before the answer, which a refusal may overtake; and its row noted should it wait. */
+    #editing(acc: string, jid: string, e: EditDraft, id: MsgKey, sent: Promise<unknown>): Promise<void> {
         const k = keptKey(accChatKey(acc, jid), id);
         this.#edits.delete(k);
         this.#edits.set(k, e);
         if (this.#edits.size > EDITS_HELD) this.#edits.delete(this.#edits.keys().next().value!);
-        ownChanges(this.#store).made(acc, jid, e.key, 'edit');
+        return sent.then(
+            () => ownChanges(this.#store).made(acc, jid, e.key, 'edit'),
+            (err: unknown) => {
+                this.#edits.delete(k);
+                throw err;
+            },
+        );
     }
 
     /** Replies whose row <Removed> took, by chat: the id it may come back under, until the chat's next event. */
@@ -597,7 +607,8 @@ export class Drafts extends Observable {
             const was = this.editDraft(acc, jid)!;
             // A refusal names the caption's own row, once there is one.
             const media = this.#store.state.messages.find((m) => keyOf(m) === d.editing);
-            this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) }).then(() => this.#edited(acc, jid, was, (media && captionKey(media)) || was.key)).catch((err: unknown) => {
+            const sent = this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) });
+            this.#editing(acc, jid, was, (media && captionKey(media)) || was.key, sent).catch((err: unknown) => {
                 this.#store.ui.toast(errorText(err), 4000);
                 this.#unsent(acc, jid, was);
             });
@@ -609,7 +620,7 @@ export class Drafts extends Observable {
             // An edit that did not go says so, never nothing, and its words
             // come back to be sent again.
             const was = this.editDraft(acc, jid)!;
-            this.#store.api.messageEdit(acc, jid, d.editing, body).then(() => this.#edited(acc, jid, was, was.key)).catch((err: unknown) => {
+            this.#editing(acc, jid, was, was.key, this.#store.api.messageEdit(acc, jid, d.editing, body)).catch((err: unknown) => {
                 this.#store.ui.toast(t('Edit not sent: {reason}', { reason: reason(err) }), 4000);
                 this.#unsent(acc, jid, was);
             });

@@ -6,6 +6,7 @@ import { wireBool, wireStr } from '../protocol/coerce.js';
 import { domainOf, escapeNode, unescapeNode } from '../protocol/jid.js';
 import { drafts } from './drafts.js';
 import { localJson, localSetJson } from './local.js';
+import { MAIL_GATEWAYS_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { openPgp } from './openpgp.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
@@ -24,9 +25,6 @@ import { onStoreOpen, type Store } from './store.js';
  * Off, nothing of the module is asked (openpgp.ts `on`). A chat that was
  * carried stays, readable, with `carries()` true and `ready()` false.
  */
-
-/** The gateway each account was last told of, kept on this device: what tells its chats while the module is off. */
-const GATEWAYS = 'aim.chatmail.gateway';
 
 /** How often, and how far apart, a send waits for the gateway to be known after sign-in. */
 const SETTLE_TRIES = 6;
@@ -110,7 +108,7 @@ export class MailChats extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        const held = (localJson(GATEWAYS) ?? {}) as Record<string, unknown>;
+        const held = (localJson(MAIL_GATEWAYS_KEY) ?? {}) as Record<string, unknown>;
         for (const [acc, d] of Object.entries(held)) {
             if (typeof d !== 'string' || !d) continue;
             const all = d.split(' ');
@@ -173,7 +171,7 @@ export class MailChats extends Observable {
     }
 
     #keepGateways(): void {
-        localSetJson(GATEWAYS, Object.fromEntries([...this.#gateways].filter(([, all]) => all.length).map(([acc, all]) => [acc, all.join(' ')])));
+        localSetJson(MAIL_GATEWAYS_KEY, Object.fromEntries([...this.#gateways].filter(([, all]) => all.length).map(([acc, all]) => [acc, all.join(' ')])));
     }
 
     /** The account has Delta Chat on, in a build that has it. */
