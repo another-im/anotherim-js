@@ -66,7 +66,7 @@ object PushRoute {
    * Whether a push's body is a wake's: [wakeBody]'s, or the sealed one a
    * push app brings (apushd's `{"v":2,"kind":"sealed","t","enc"}`). Its
    * summary alone says whether it is for the encrypted rooms; one that says
-   * otherwise, or does not open, shows nothing.
+   * otherwise shows nothing, and one that does not open is read for.
    */
   fun isWake(content: ByteArray): Boolean = kindIs(content, "wake") || kindIs(content, "sealed")
 

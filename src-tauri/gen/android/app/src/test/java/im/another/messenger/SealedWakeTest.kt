@@ -137,7 +137,6 @@ class SealedWakeTest {
     fcm("apushKind" to "wake", "apushEncrypted" to "BOX")
     NativeFake.opened = JSONObject().put("error", "a sealed wake for no account here").toString()
     fcm("apushKind" to "wake", "apushEncrypted" to "BOX")
-    PushServiceImpl.deliver(app, """{"v":2,"kind":"sealed","t":"TAG","enc":"garbage"}""".toByteArray())
     assertEquals(0, queued())
     assertTrue(PushConnect.pending(app).isEmpty())
     assertTrue(posted().isEmpty())
@@ -394,6 +393,59 @@ class SealedWakeTest {
     PushMutes.save(app, "ann@x", """[{"jid":"$room","until":"never","mentions":false}]""")
     wake(any = true)
     assertEquals(0, queued())
+  }
+
+  // -- a wake that does not open -----------------------------------------------
+
+  private fun unopened(kind: String = "wake") {
+    NativeFake.opened = """{"acc":"","kind":"sealed"}"""
+    PushServiceImpl.deliver(app, """{"v":2,"kind":"$kind","t":"","enc":"garbage"}""".toByteArray(), fcm = true)
+  }
+
+  @Test fun aWakeThatDoesNotOpenIsReadForAndShowsNothing() {
+    // It may have taken a sealed wake's place in Doze.
+    assertTrue(asksForARun { unopened() })
+    assertTrue(posted().isEmpty())
+    online(false)
+    run()
+    assertTrue("nor when the run fails", posted().isEmpty())
+    online(true)
+    unopened("sealed")
+    backend(
+      listOf(connected(), connected("bob@y"), catchup(true), catchup(true, acc = "bob@y"), notify("$room?join", "bob, look", "m1", mention = true, acc = "bob@y")),
+      accounts = listOf("ann@x", "bob@y"),
+    )
+    run()
+    assertNotNull("read for every account", Robo.chat(PushNotices.keyOf("bob@y", room)))
+  }
+
+  @Test fun wakesThatDoNotOpenWaitWhateverTheChatsAre() {
+    screen(false)
+    PushMutes.save(app, "ann@x", "[]")
+    assertTrue(asksForARun { unopened() })
+    emptyRun()
+    assertFalse(asksForARun { repeat(5) { unopened() } })
+    assertEquals(1, planned().size)
+    // The rooms' own wakes do not wait for it, and their run takes it along.
+    assertTrue(asksForARun { wake() })
+    emptyRun()
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertTrue(PushWait.delay(app, "", System.currentTimeMillis()) in 55_000L..60_000L)
+    unopened()
+    emptyRun(notify("bob@x", "hi", "d1"))
+    assertEquals(0L, PushWait.delay(app, "", System.currentTimeMillis()))
+  }
+
+  @Test fun theRunPlannedIsForTheWaitThatEndsFirst() {
+    screen(false)
+    PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"never","mentions":false}]""")
+    val now = System.currentTimeMillis()
+    PushWait.ended(app, "", false, now)
+    PushWait.ended(app, "", false, now)
+    PushWait.ended(app, "ann@x", false, now)
+    senderless()
+    unopened()
+    assertTrue("${planned().single().initialDelayMillis}", planned().single().initialDelayMillis <= PushWait.FIRST_MS)
   }
 
   // -- the wait ----------------------------------------------------------------

@@ -146,8 +146,8 @@ class PushServiceImpl : PushService() {
         PushLog.say("push: a call's end naming no call, dropped")
         return
       }
-      // A wake that is not for the encrypted rooms (the keepalive's), or
-      // that did not open: nothing to show, and no run.
+      // A wake that is not for the encrypted rooms (the keepalive's, by its
+      // summary): nothing to show, and no run.
       if (PushRoute.isWake(content) && push?.sealed != true) {
         PushLog.say("push: a wake with nothing to read, the running backend looks")
         wake(context)
@@ -310,9 +310,11 @@ class PushServiceImpl : PushService() {
       }
       if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
         PushConnect.remember(context, push, true, now)
-        PushConnectWorker.enqueue(context)
+        // One that did not open may be anybody's: under a wait (PushWait).
+        val wait = if (push.acc.isEmpty()) PushWait.delay(context, "", now) else 0L
+        if (wait > 0) PushConnectWorker.later(context, wait) else PushConnectWorker.enqueue(context)
         if (push.any) PushConnectWorker.watch(context)
-        PushLog.say("push: a sealed wake, a headless run reads the encrypted rooms ($who)")
+        PushLog.say("push: a sealed wake, a headless run reads the encrypted rooms${if (wait > 0) " in ${(wait + 999) / 1000} s" else ""} ($who)")
         return
       }
       PushLog.say("push: a sealed wake, the running backend looks ($who)")

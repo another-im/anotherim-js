@@ -99,7 +99,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 /// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
 /// a call over elsewhere, whose sid is `ids`' first and `reason` why,
 /// `subscribe` for a contact request, `status` the line it carried, `sealed`
-/// for the wake for encrypted rooms on mentions only, `any` its flag, else `alert`), or
+/// for the wake for encrypted rooms on mentions only, `any` its flag, and `acc` "" for a wake that did not open, else `alert`), or
 /// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
 /// you"), never a message's text; `mention` the summary's flag, which
 /// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
@@ -122,6 +122,9 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
                 .as_deref()
                 .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
                 .map(|json| summary_of(&json));
+            if crate::push_notice::unopened_wake(&body.kind, body.enc.as_deref(), summary.is_some()) {
+                return ret(&env, serde_json::json!({ "acc": "", "kind": crate::push_notice::PushKind::Sealed.android_word() }).to_string());
+            }
             // The tag names the account over UnifiedPush; an FCM push has no
             // tag (one token for every account), and the sealed summary's
             // `account` says it instead, lower-cased as the server keeps it:

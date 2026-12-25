@@ -18,6 +18,10 @@ import android.os.PowerManager
  * its chat, a call's and a sealed wake never wait, and their run takes what
  * is kept along.
  *
+ * A wake whose envelope did not open (PushConnect.Pending.unopened) names no
+ * account that can be believed, and anybody who has the token can send one:
+ * it has a wait of its own, under the empty account, whatever the chats are.
+ *
  * Kept per account in the `push_connect` preferences: Android may end the
  * process between two pushes.
  */
@@ -35,6 +39,8 @@ object PushWait {
   fun applies(rules: Map<String, PushMutes.Rule>, now: Long): Boolean =
     rules.values.any { PushMutes.holds(it.until, now) && !it.quiet && (!it.mentions || it.sealed) }
 
+  private fun applies(context: Context, acc: String, now: Long): Boolean = acc.isEmpty() || applies(PushMutes.rules(context, acc), now)
+
   private fun prefs(context: Context) = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
   private fun name(acc: String) = "wait:" + PushNotices.noticeJid(acc)
 
@@ -42,7 +48,7 @@ object PushWait {
   @Synchronized
   fun delay(context: Context, acc: String, now: Long): Long {
     val kept = prefs(context).getString(name(acc), null) ?: return 0L
-    if (screenOn(context) || !applies(PushMutes.rules(context, acc), now)) return 0L
+    if (screenOn(context) || !applies(context, acc, now)) return 0L
     val until = kept.substringBefore(':').toLongOrNull() ?: return 0L
     return left(until, kept.substringAfter(':').toLongOrNull() ?: 0L, now)
   }
@@ -51,7 +57,7 @@ object PushWait {
   @Synchronized
   fun ended(context: Context, acc: String, told: Boolean, now: Long) {
     val p = prefs(context)
-    if (told || !applies(PushMutes.rules(context, acc), now)) {
+    if (told || !applies(context, acc, now)) {
       p.edit().remove(name(acc)).apply()
       return
     }

@@ -139,7 +139,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       halted = { if (isStopped) "stopped by the system" else null },
       over = { run, now, ringing ->
         val kept = PushConnect.pending(ctx)
-        if (pushesOnly) run.only(kept.map { it.acc })
+        if (pushesOnly) run.only(if (kept.any { it.unopened }) emptyList() else kept.map { it.acc })
         run.look(kept)
         run.over(now, ringing)
       },
@@ -231,14 +231,18 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     }
 
     /**
-     * Run the job in `delay` ms for a push kept in a wait (PushWait): one,
-     * for every push the wait brings. Ordinary work, since Android delays no
+     * Run the job in `delay` ms for a push kept in a wait (PushWait), or
+     * sooner where another's wait ends first: one, for every push kept
+     * meanwhile. Ordinary work, since Android delays no
      * expedited job; it neither holds back nor spends what a push's own run
      * may use.
      */
     fun later(context: Context, delay: Long) {
+      val now = System.currentTimeMillis()
+      val soonest = PushConnect.pending(context).filter { (it.senderless || it.unopened) && !it.shown }
+        .map { PushWait.delay(context, it.acc, now) }.filter { it > 0 }.minOrNull() ?: delay
       val work = OneTimeWorkRequest.Builder(PushConnectWorker::class.java)
-        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+        .setInitialDelay(minOf(delay, soonest), TimeUnit.MILLISECONDS)
         .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MS, TimeUnit.MILLISECONDS)
         .build()
       WorkManager.getInstance(context).enqueueUniqueWork(WORK_LATER, ExistingWorkPolicy.REPLACE, work)
@@ -246,7 +250,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     /** The screen is on (DeviceLock): what is kept in a wait runs now. */
     fun screenOn(context: Context) {
-      if (PushConnect.pending(context).none { it.senderless && !it.shown }) return
+      if (PushConnect.pending(context).none { (it.senderless || it.unopened) && !it.shown }) return
       if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) enqueue(context)
     }
 

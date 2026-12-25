@@ -57,7 +57,7 @@ class HeadlessSession(
 
   private val startedAt = now()
 
-  /** The accounts a push that named no chat was kept for: what this run finds settles how soon the next one's may be (PushWait). */
+  /** The accounts a push that named no chat was kept for, "" for a wake that did not open: what this run finds settles how soon the next one's may be (PushWait). */
   private val senderless = HashSet<String>()
   private var rang = false
 
@@ -127,7 +127,7 @@ class HeadlessSession(
     PushConnectWorker.fallback(ctx, run.fallback(taken, decidedAt))
     senderless(taken)
     for (acc in senderless) {
-      if (run.succeeded(acc, decidedAt) || run.callOnly) PushWait.ended(ctx, acc, rang || ShellNotifications.toldSince(acc, startedAt), now())
+      if (run.callOnly || (if (acc.isEmpty()) run.succeededAny(decidedAt) else run.succeeded(acc, decidedAt))) PushWait.ended(ctx, acc, rang || ShellNotifications.toldSince(acc, startedAt), now())
     }
     return true
   }
@@ -257,7 +257,7 @@ class HeadlessSession(
   }
 
   private fun senderless(kept: List<PushConnect.Pending>) {
-    for (p in kept) if (p.senderless && p.acc.isNotEmpty()) senderless.add(PushNotices.noticeJid(p.acc))
+    for (p in kept) if (p.senderless || p.unopened) senderless.add(PushNotices.noticeJid(p.acc))
   }
 
   private val targetTokens = HashMap<String, PushTargets.Change>()

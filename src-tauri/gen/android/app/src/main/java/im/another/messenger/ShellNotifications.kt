@@ -250,9 +250,10 @@ object ShellNotifications {
     chatToldAt.clear()
   }
 
-  /** Whether a chat of `acc` was told of by a notice at or after `since` (PushWait: a run that found something). */
+  /** Whether a chat of `acc` ("" for any account's) was told of by a notice at or after `since` (PushWait: a run that found something). */
   @Synchronized
-  fun toldSince(acc: String, since: Long): Boolean = (chatToldAt[senderlessKey(PushNotices.keyOf(acc, ""))] ?: Long.MIN_VALUE) >= since
+  fun toldSince(acc: String, since: Long): Boolean =
+    if (acc.isEmpty()) chatToldAt.values.any { it >= since } else (chatToldAt[senderlessKey(PushNotices.keyOf(acc, ""))] ?: Long.MIN_VALUE) >= since
 
   /** Whether the chat `key` has a notice of its own showing. */
   @Synchronized

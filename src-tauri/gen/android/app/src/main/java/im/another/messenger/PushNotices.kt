@@ -54,7 +54,7 @@ object PushNotices {
      * The wake for the encrypted rooms on mentions only (mod_apush's
      * `kind: "sealed"`): nothing to show, a run reads them. [any]: the
      * sender said that somebody is mentioned; [jid] and [title] are then
-     * the room's (MentionNotices).
+     * the room's (MentionNotices). With [acc] "" a wake that did not open.
      */
     val sealed: Boolean = false,
     val any: Boolean = false,

@@ -123,6 +123,9 @@ object PushConnect {
   ) {
     /** What the senderless notice stands for: no chat named, and no sealed wake. */
     val senderless: Boolean get() = jid.isEmpty() && !sealed
+
+    /** A wake whose envelope did not open: every account is read for it, and nothing of it is shown. */
+    val unopened: Boolean get() = sealed && acc.isEmpty()
   }
 
   private fun prefs(context: Context) = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
@@ -558,6 +561,8 @@ object PushConnect {
         if (ids.isNotEmpty()) looked[acc] = looked[acc].orEmpty() + ids
         if (mine.all { it.sealed }) onlySealed.add(acc) else onlySealed.remove(acc)
       }
+      // What it was for is not known: nothing of any account is read early.
+      if (pending.any { it.unopened }) onlySealed.clear()
     }
 
     /** Whether a sealed wake of `acc` has messages not read yet. */
@@ -724,6 +729,9 @@ object PushConnect {
     /** Whether this run did the job for `acc`'s pushes: connected and settled, tacky then said what alerts. */
     fun succeeded(acc: String, now: Long): Boolean =
       broken == null && !callOnly && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
+
+    /** Whether the run did the job for any account ([Pending.unopened]). */
+    fun succeededAny(now: Long): Boolean = expected.orEmpty().any { succeeded(it, now) }
 
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =
