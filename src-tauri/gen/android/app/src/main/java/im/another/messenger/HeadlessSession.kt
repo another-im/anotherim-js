@@ -73,12 +73,15 @@ class HeadlessSession(
   }
 
   private fun loop(): Boolean {
-    // `storage info` first: a split store runs in the call tier
-    // (PushConnect.callOnly), then `storage status` as before.
-    send(PushConnect.request("storage", "info", JSONObject(), INFO))
-    // Nobody is looking (XEP-0352): the server may hold presence and chat
-    // states back. Never answered, so no token.
+    // Nobody is looking (XEP-0352), before anything else: libtacky takes
+    // the person for present until told, and an account signed in as active
+    // would have the server send every presence, and end its long wait
+    // between two wakes. The activity says 1 (NetworkWatch.foreground),
+    // nothing here does. Never answered, so no token.
     send(PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
+    // `storage info`: a split store runs in the call tier
+    // (PushConnect.callOnly), then `storage status`.
+    send(PushConnect.request("storage", "info", JSONObject(), INFO))
     var why: String? = null
     while (why == null) {
       // A call that is up outlasts the job's time and its service: the end

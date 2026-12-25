@@ -139,9 +139,9 @@ class PushConnectWorkerTest {
     b.events.addAll(listOf(connected(), catchup(false), notify("bob@x", "hi"), notify("room@muc.x?join", "yo", nick = "mira"), catchup(true)))
     b.install()
     assertEquals(ListenableWorker.Result.success(), run())
-    // The frames in order: storage info, set_active 0, status, the accounts, a chat list each.
-    assertEquals(listOf("storage info", "conn set_active", "storage status", "account list", "chatlist get"), b.asked)
-    assertEquals("""{"active":0}""", JSONArray(NativeFake.sent[1]).getJSONObject(2).toString())
+    // The frames in order: set_active 0, storage info, status, the accounts, a chat list each.
+    assertEquals(listOf("conn set_active", "storage info", "storage status", "account list", "chatlist get"), b.asked)
+    assertEquals("""{"active":0}""", JSONArray(NativeFake.sent[0]).getJSONObject(2).toString())
     assertEquals(1, NativeFake.attached)
     assertEquals(1, NativeFake.mediaLoads)
     assertEquals(1, NativeFake.stopped)
@@ -547,7 +547,7 @@ class PushConnectWorkerTest {
     b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
     b.install()
     run()
-    assertEquals(listOf("storage info", "conn set_active", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
+    assertEquals(listOf("conn set_active", "storage info", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
     assertEquals("K1", JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2).getString("key"))
     assertNotNull(chat("ann@x", "bob@x"))
     // Opened for everything: the accounts.
@@ -611,7 +611,7 @@ class PushConnectWorkerTest {
       install(text)
     }
     run()
-    assertEquals(listOf("storage info", "conn set_active", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
+    assertEquals(listOf("conn set_active", "storage info", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
     // K1 only: the messages' key is never asked for here.
     val unlock = JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2)
     assertEquals("K1", unlock.getString("key"))

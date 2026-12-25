@@ -188,6 +188,9 @@ class StayConnectedTest {
     Thread.sleep(300)
     assertTrue(t!!.isAlive)
     assertEquals(0, NativeFake.stopped)
+    // Nobody is looking, said before anything else and never taken back here.
+    assertEquals("""["conn","set_active",{"active":0}]""", NativeFake.sent.first())
+    assertEquals(1, NativeFake.sent.count { it.contains("set_active") })
     c.destroy()
     t!!.join(TimeUnit.SECONDS.toMillis(5))
     assertFalse(t!!.isAlive)
