@@ -3633,6 +3633,8 @@ export class AimMessageRow extends LitElement {
             // A room's private message from outside the room: our words, not
             // the room's refusal.
             (m.fail_reason === 'not-in-room' ? failReasonText(m.fail_reason) : '') ||
+            // Nor libtacky's of a room that never said how it is encrypted.
+            (m.fail_reason === 'room_unknown' ? failReasonText(m.fail_reason) : '') ||
             // libtacky's words for these name addresses and modules: ours.
             (m.encryption === 'openpgp' && (m.fail_reason === 'encrypt' || m.fail_reason === 'openpgp' || m.fail_reason === 'key') ? failReasonText(m.fail_reason === 'encrypt' ? 'openpgp' : m.fail_reason) : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
@@ -5358,7 +5360,7 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if ((server === 'pending' || server === '') && this.queued) {
             const words = this.queued;
