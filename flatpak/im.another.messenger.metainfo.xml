@@ -46,10 +46,24 @@
       <description>
         <p>
           The second release candidate of 0.11, on libtacky 1.5.0-rc2,
-          for testing. Chat apps open beside the chat, and a button moves
-          them to a window of their own and back. An app's window has
-          one header, the app's own. A file for somebody whose encryption
-          is not known yet is asked about when offline too.
+          for testing. WebXDC apps and Telegram mini apps open beside the
+          chat, and a button moves them to a window and back. Files
+          attached to an unsent message are on all your devices. A
+          Telegram group's topics ring for mentions without being opened
+          first. A file of an encrypted chat goes encrypted or not at all.
+        </p>
+      </description>
+    </release>
+    <release version="0.10.6" date="2026-12-25" type="stable">
+      <description>
+        <p>
+          A patch of the 0.10 line, please update: another.im 0.10.6, on
+          libtacky 1.4.6. In rare cases the key of a file in an
+          encrypted chat could be sent along without encryption; that
+          can no longer happen. Your verified devices share what you
+          decide also beside one you have not verified, and on Android
+          a new message rings again also when the chat has an older
+          unread one.
         </p>
       </description>
     </release>

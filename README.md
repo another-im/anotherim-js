@@ -5,7 +5,7 @@ TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
 Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
 shell, plus Kotlin for push, calls and files).
 
-Version 0.11-rc2, a release candidate; the release is 0.10.5. Data of the 0.9 betas (before 0.9.0-rc1) is not migrated.
+Version 0.11-rc2, a release candidate; the release is 0.10.6. Data of the 0.9 betas (before 0.9.0-rc1) is not migrated.
 Licence MPL-2.0.
 
 ![The desktop window in the Night theme over a wallpaper: the chat list with pictures, pins, unread and muted rooms, Telegram contacts; a 1:1 chat with OMEMO, a photo, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
@@ -21,7 +21,7 @@ backend.
 - Several accounts; sign in by password, OAuth or an SSO broker; sign up with CAPTCHA or proof-of-work
 - 1:1 and group chats with server history, replies, edits, reactions, threads, pins and search
 - Delivery ticks and read markers; retracted messages kept, with edit history
-- Albums with captions, silent messages, polls, places, stickers; a long text offered as a file
+- Albums with captions, silent messages, polls, places, stickers; a long text offered as a file; unsent words and files on all your devices
 - Chat apps (webxdc) and a Telegram bot's mini apps, sealed off: beside the chat on Linux and in a browser, on Linux moved to a window of their own by a button; a window elsewhere
 - @-mentions, rooms on "mentions only", roles and moderation
 - OMEMO in chats and private rooms, keys verified by QR code; OpenPGP for one-to-one chats and Delta Chat contacts (experimental), both off until you turn them on
@@ -43,9 +43,9 @@ servers.
 Builds of each release are on the
 [releases page](https://dev.another.im/another-im/anotherim-js/releases):
 the Android apk (Google push or UnifiedPush; the `-gms` one is the same file), the Linux AppImage
-and Flatpak, the Windows installer and portable zip. The browser client is a
-container image, `dev.another.im/another-im/anotherim-js-web`, or a tarball
-you build to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
+and Flatpak, the Windows installer and portable zip, and the browser client
+as a tarball to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client));
+it is also a container image, `dev.another.im/another-im/anotherim-js-web`.
 
 On Linux the Flatpak also comes from our repository, which keeps it up to
 date. Its beta branch is the way to test betas; its stable branch starts

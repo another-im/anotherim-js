@@ -8,107 +8,140 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 0.11-rc2 — 2026-12-25
 
-Built on libtacky 1.5.0-rc2. The second release candidate of 0.11, for
-testing; 0.10.5 stays the release. It lists what changed since 0.11-rc1;
-"Update every device" there holds for this one too.
+Built on libtacky 1.5.0-rc2. A release candidate, for testing; 0.10.6 is the
+release. It lists what changed since 0.11-rc1.
+
+### Upgrading
+
+- update every device of an account: 0.11 does not share mutes, pins, trust
+  and keys with 0.9
+- 0.10 and 0.11-rc1 are updated in place, their messages and settings are kept
+- in encrypted groups, members on 0.10 or older cannot read some first words
+  of new members
+- Linux: `flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`,
+  or the AppImage
+- building it: libtacky's protocols are named in the Makefile
+  (`BACKEND_PROTOCOLS`), Android's version code is 10952
+- server side: 202612.1 for the push changes, MUX 0.4.0-rc2, Telegram
+  gateway 0.7.0-rc2
+
+### Security
+
+- files: a file of an encrypted chat goes encrypted or not at all; its key
+  could be sent along when encryption was switched off during the upload
+- files: "Send without encryption…" is gone for a file that failed in an
+  encrypted chat; Retry sends it anew
+- delta chat: a stranger who writes through the mail gateway is asked about,
+  not let in
+- sync: a device you have not verified no longer keeps the verified ones
+  apart on trust, encryption and privacy choices
+- megolm: with Megolm switched off in Settings, its chats are read-only
+- reactions: one that came in the clear on an encrypted message wears an
+  open padlock
+- apps: an app opened from a chat never takes the keyboard from the page
+  beside it
 
 ### New
 
-- Linux: chat apps and a bot's web apps open beside the chat. A button in
-  their header moves them to a window of their own and back, and they go on
-  where they were. Opening a profile or a room's members moves them there
-  too.
-- An app you downloaded, saved or sent once needs no new download in
-  another chat or account you send it to.
-- Android: with the app closed, a mention in an encrypted room rings also
-  when the room is set to "Mentions only", where your server and its push
-  service can do that. If the message cannot be read then, a quiet line
-  says in which room somebody was mentioned. <!-- VERIFY AND -->
-- A text over 10,000 characters: Send offers it as a text file, as one
-  message, or Cancel. The words are kept on your device until the file has
-  gone.
-- The topics of a group behind Telegram gateway 0.7 count their unread
-  messages and ring for mentions and replies without being opened first.
-  The group's row shows a mention in any of them, and its People button
-  the number of members. "@" in a channel finds every member of the room by
-  name. <!-- VERIFY TOP -->
-- A mention in a channel of a room that you never opened shows up in it, with
-  its message. <!-- VERIFY MUXMEN -->
+Chats:
 
-### Encryption
+- files attached to an unsent message are on all your devices, and any of
+  them can send it
+- a file taken out of a draft is deleted from the server ten minutes later,
+  where the server offers it
+- a text over 10,000 characters can go as one text file; splitting one takes
+  half a second, was minutes
 
-- A file of an encrypted chat is sent encrypted or not at all. If
-  encryption is switched off while it goes up, it says "Could not
-  encrypt", and Retry sends it anew.
-- For a file that failed in an encrypted chat "Send without encryption…"
-  is no longer offered; Retry is.
-- Your verified devices keep in step on trust, encryption and privacy
-  choices, also when the account has a device you have not verified: each
-  puts its own copy back when it connects, or when you verify a device.
-- Where those shared keys cannot be read, no new ones are made over them.
-  Verify the other device or remove it, and they are.
+Apps:
 
-### Changed
+- Linux: WebXDC apps and Telegram mini apps open beside the chat; a button
+  moves them to a window and back, with their state
+- an app you downloaded, saved or sent once needs no new download in another
+  chat or account you send it to
+- one header, the app's own, with the window's buttons in it
 
-- "Filter notifications on the server" is on by itself now, where your own
-  server has our push module: your phone is woken less, and mentions in
-  encrypted rooms can ring with the app closed. Your server then knows
-  which chats you muted and which rooms only tell of mentions. A choice you
-  made yourself stays; the switch is in Settings, Notifications.
-- An app's window has one header, the app's own, with the window's buttons
-  in it. With "Use the system title bar" on it has the system's.
-- Not connected, a file for a contact or a room whose encryption is not
-  known yet is asked about before it is sent.
-- While Megolm is switched off in Settings, a chat encrypted with it can
-  only be read. The line in the message field's place says so.
-- A reaction that came unencrypted to an encrypted message has a small open
-  padlock.
-- A message too large to show stands as a short notice.
-- A message by mail that cannot be read yet says just that: it may wait for
-  its key or for its content.
+Telegram:
 
-### Fixed
+- a group's topics count unread messages and ring for mentions without being
+  opened first
+- the group's row shows a mention in any topic, its People button the
+  number of members
+- "@" finds every member by name
 
-- Edits, reactions and retractions made offline are kept when the app is
-  closed, show a clock, and go once it is online again, encrypted chats
-  included. An edit that could not be sent says so on the message and gives
-  your words back. <!-- VERIFY EDITS -->
-- "Filter notifications on the server" holds from the start; it could wait
-  until Settings was opened.
-- Android: a new message rings also when the chat has an older unread one,
-  after a push without content.
-- A phone is told of your rooms again while a desktop is online too. This
-  needs server 20261225.2.
-- Somebody unknown who writes through a Delta Chat gateway is asked about,
-  by their mail address, and not let in unasked.
-- Add contact, on somebody whose request is waiting, answers the request
-  too.
-- My keys no longer says "Not connected." when your OpenPGP key is already
-  there.
-- OpenPGP: a device that got your key opens the older messages too, by
-  itself, a few at a time. <!-- VERIFY OPGOLD -->
-- OpenPGP: a device you verified shows the key it was given without a
-  restart. <!-- VERIFY OPGDEV -->
-- Delta Chat: a message or file over about 48 kB opens in a browser, and
-  yours goes. <!-- VERIFY DCBIG -->
-- Delta Chat: in a group you see what members write who are not your
-  contacts. <!-- VERIFY DCMEM -->
-- A room you leave while its server is away is not joined again by itself.
-- Signing in is quicker for an account with dozens of devices.
+Push:
 
-### Known limits
+- Android: with the app closed, a mention rings in an encrypted room set to
+  "Mentions only"
+- "Filter notifications on the server" is on by itself where your server has
+  our push module; it then knows what you muted
 
-- What is listed under 0.11-rc1 still holds, but for: mentions with the app
-  closed, OpenPGP's older messages, OpenPGP's second device, the topics of
-  a Telegram group, changes made offline.
-- Apps open beside the chat on Linux only; on Windows and macOS they keep a
-  window of their own.
-- An app somebody sends you is downloaded once, even if you have it already.
+### Fixes
 
-For packagers: the backend's protocols are named in the Makefile now
-(`BACKEND_PROTOCOLS`), since libtacky's own default is OMEMO alone. What a
-build leaves out is not offered in the app, and chats kept from before can
-still be read. The Android version code is 10952.
+Notifications:
+
+- Android: no more silent notice when the chat, or its locked notice, has an
+  older unread message
+- the server's filter was never on before Settings was opened
+- a phone is told of its rooms while a desktop is online (server 202612.1)
+
+Names:
+
+- a chat has one name everywhere, the chat list's: forwards, notices and
+  menus showed the whole address (#250, in part)
+
+Offline:
+
+- edits, reactions and deletions wait with a clock, survive a restart and go
+  once
+- a refused edit gives your words back
+- not connected, a file for a chat not known to be encrypted is asked about
+  first
+- drafts: words typed after a send, and drafts over 16 kB, survive a restart
+
+Rooms:
+
+- topics are joined again after the gateway restarts or the link is resumed
+- a room left while its server was away is not joined again
+- a mention in a channel you never opened shows up in it
+- adding somebody whose request waits answers it, on Openfire too
+
+OpenPGP, Delta Chat (experimental):
+
+- a device that got your key opens the older messages
+- a verified device shows its key without a restart
+- messages and files over 48 kB open in a browser
+- a group shows what members write who are not your contacts
+
+### Known problems
+
+- group calls: Android loses the microphone when you leave the app
+- topics: on the very first join "General" can show a few old messages as
+  unread
+- apps beside the chat: Linux only
+- a file sent from a draft by link has a preview for the first picture alone
+- the lock screen after "Lock now" shows two "Unlock" buttons (#313); wide
+  gaps in some settings on a phone (#312)
+- a deletion that the room refuses still looks deleted to you, while others
+  have the message
+- the Windows build is unsigned; there is no macOS build
+- the PIN cannot be recovered
+
+## 0.10.6 — 2026-12-25
+
+Built on libtacky 1.4.6 (60c1aabd7). A patch of the 0.10 line: please update.
+
+- Files in encrypted chats: in rare cases a file's key could be sent
+  along without encryption. That can no longer happen. Please update.
+- A file that failed to go in an encrypted chat can be retried; sending it
+  without encryption from there is no longer offered.
+- Android: a new message rings again also when the chat has an older
+  unread one.
+- Your verified devices share what you decide (whom you trust, which chats
+  are encrypted, your privacy choices) also when the account has a device
+  you have not verified. That device could keep them apart before.
+- When a device of yours that is not verified has put up keys nobody here
+  can read, no new ones are made over them. Verify that device or remove
+  it, and all goes on.
 
 ## 0.11-rc1 — 2026-12-24
 

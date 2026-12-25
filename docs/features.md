@@ -29,6 +29,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Albums with captions
 - Silent messages (long press on Send)
 - Past 10,000 characters Send offers the words as a text file; they are kept on the device until the file has gone
+- Files attached to an unsent message on all of one's own devices, sent from any of them; one taken out is deleted from the server ten minutes later where it offers that (not tried on two real devices)
 - What is written, edited, reacted to or deleted offline waits with a clock and goes by itself, after a restart too; an edit that is refused gives its words back
 - Places, contact cards
 - Polls in Fluux Messenger's format (urn:fluux:poll:0): Poll in the paperclip's menu of a chat or a room; a tap votes, results as bars with who chose what; Close poll and Results in the message menu
