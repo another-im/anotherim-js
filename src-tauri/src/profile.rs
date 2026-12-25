@@ -169,7 +169,7 @@ impl Os {
 }
 
 /// The directory taco itself uses for `which` with `-app-name app`
-/// (libtacky's `tacky/xmpp/modules/appdirs.tcl`), from the environment
+/// (libtacky's `appdirs.tcl`), from the environment
 /// `var` reads. None when the variable it starts from is not there.
 pub fn taco_dir(which: Which, os: Os, app: &str, var: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
     let var = |k: &str| var(k).filter(|v| !v.is_empty()).map(PathBuf::from);

@@ -51,7 +51,9 @@ fail() {
 # tree, which is the pinned commit with nothing changed by now.
 pins=$checkout/LIBTACKY_VERSION
 want() { sed -n "s/^$1 *= *//p" "$pins" 2>/dev/null; }
-has_version=$(sed -n 's/^namespace eval ::tacky { variable LibraryVersion \([^ }]*\) }.*/\1/p' "$sub/tacky/xmpp/modules/disco.tcl" 2>/dev/null | head -n 1)
+# disco.tcl: xmpp/discovery/ since 1.5-rc3, xmpp/modules/ before.
+has_version=$(sed -n 's/^namespace eval ::tacky { variable LibraryVersion \([^ }]*\) }.*/\1/p' \
+    "$sub/tacky/xmpp/discovery/disco.tcl" "$sub/tacky/xmpp/modules/disco.tcl" 2>/dev/null | head -n 1)
 has_abi=$(sed -n 's/^#define TACKY_ABI_VERSION *\([0-9][0-9]*\).*/\1/p' "$sub/embed/tacky.h" 2>/dev/null)
 [ -n "$has_abi" ] || has_abi=1
 has_wire=$(sed -n 's/^  "version": *\([0-9][0-9]*\).*/\1/p' "$sub/schema/tacky.schema.json" 2>/dev/null | head -n 1)

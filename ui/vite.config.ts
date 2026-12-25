@@ -588,11 +588,10 @@ function buildInfo(): { commit: string; tacky: string; date: string } {
  */
 function tackyVersion(dir: string, describe: string): string {
     let version = '';
-    try {
-        const disco = readFileSync(join(dir, 'tacky/xmpp/modules/disco.tcl'), 'utf8');
-        version = /^namespace eval ::tacky \{ variable LibraryVersion ([^\s}]+) \}/m.exec(disco)?.[1] ?? '';
-    } catch {
-        // No libtacky tree here: the describe alone.
+    // xmpp/discovery/ since 1.5-rc3, xmpp/modules/ before; in neither, no libtacky tree here: the describe alone.
+    for (const at of ['discovery', 'modules']) {
+        const file = join(dir, 'tacky/xmpp', at, 'disco.tcl');
+        if (!version && existsSync(file)) version = /^namespace eval ::tacky \{ variable LibraryVersion ([^\s}]+) \}/m.exec(readFileSync(file, 'utf8'))?.[1] ?? '';
     }
     const m = /^v?(.+)-\d+-g([0-9a-f]{7,}(?:-dirty)?)$/.exec(describe);
     const hash = m ? m[2]! : /^[0-9a-f]{7,}(-dirty)?$/.test(describe) ? describe : '';

@@ -358,7 +358,7 @@ EmitCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
 
 /*
  * `tacky_idbfs_sync`, for the persistence loop below. Not `tacky_sync`:
- * libtacky 1.3 names its sync store's type so (xmpp/modules/sync.tcl), and
+ * libtacky 1.3 names its sync store's type so (sync.tcl), and
  * the embed script could not create it beside a command of that name.
  *
  * Errors are reported, not raised: a browser that will not store anything is a

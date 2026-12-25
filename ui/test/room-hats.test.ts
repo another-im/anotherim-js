@@ -61,7 +61,7 @@ describe('a hat pill', () => {
 
 describe("a hat's colour (XEP-0317 3.1 hue, XEP-0392)", () => {
     it('reads the hue as a XEP-0392 angle, drawn in HSLuv as libtacky draws the angle of a text', () => {
-        // libtacky's color::hsluv_to_rgb at S 100, L 50 (tacky/xmpp/modules/color.tcl).
+        // libtacky's color::hsluv_to_rgb at S 100, L 50 (color.tcl).
         expect(hsluvHex(0)).toBe('#ea0064');
         expect(hsluvHex(120)).toBe('#3f8700');
         expect(hsluvHex(327.255249)).toBe('#dd00af');

@@ -16,13 +16,18 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 g() { git -c commit.gpgsign=false -c protocol.file.allow=always -c init.defaultBranch=main "$@"; }
 
 g init -q "$tmp/backend"
-mkdir -p "$tmp/backend/tacky/xmpp/modules" "$tmp/backend/schema"
-echo 'namespace eval ::tacky { variable LibraryVersion 1.0.0 }' > "$tmp/backend/tacky/xmpp/modules/disco.tcl"
+mkdir -p "$tmp/backend/tacky/xmpp/discovery" "$tmp/backend/schema"
+echo 'namespace eval ::tacky { variable LibraryVersion 1.0.0 }' > "$tmp/backend/tacky/xmpp/discovery/disco.tcl"
 printf '{\n  "about": "",\n  "version": 1,\n' > "$tmp/backend/schema/tacky.schema.json"
 echo one > "$tmp/backend/f" && g -C "$tmp/backend" add . && g -C "$tmp/backend" commit -qm one
 first=$(g -C "$tmp/backend" rev-parse HEAD)
 echo two > "$tmp/backend/f" && g -C "$tmp/backend" commit -qam two
 second=$(g -C "$tmp/backend" rev-parse HEAD)
+# The same release laid out as before 1.5-rc3.
+g -C "$tmp/backend" checkout -q -b before "$first"
+mkdir -p "$tmp/backend/tacky/xmpp/modules"
+g -C "$tmp/backend" mv tacky/xmpp/discovery/disco.tcl tacky/xmpp/modules/disco.tcl && g -C "$tmp/backend" commit -qm before
+before=$(g -C "$tmp/backend" rev-parse HEAD)
 g init -q "$tmp/app"
 g -C "$tmp/app" submodule -q add "$tmp/backend" libtacky
 g -C "$tmp/app" -C libtacky checkout -q "$first"
@@ -64,6 +69,9 @@ sed -i 's/= 1.0.1/= 1.0.0/; s/^LIBTACKY_ABI = 1/LIBTACKY_ABI = 2/' "$tmp/app/LIB
 expect fail "abi" "" "another abi in LIBTACKY_VERSION"
 sed -i 's/^LIBTACKY_ABI = 2/LIBTACKY_ABI = 1/' "$tmp/app/LIBTACKY_VERSION"
 expect ok "1.0.0" "" "LIBTACKY_VERSION put back"
+g -C "$tmp/app/libtacky" checkout -q "$before"
+expect ok "1.0.0" "ANOTHER_IM_TACKY_PIN=$before" "disco.tcl where it was before 1.5-rc3"
+g -C "$tmp/app/libtacky" checkout -q "$first"
 # No git to ask (a worktree's git directory the container cannot see).
 mv "$tmp/app/libtacky/.git" "$tmp/app/libtacky/.git-away"
 expect fail "cannot" "" "no git for libtacky/"
