@@ -40,6 +40,8 @@ export interface MuteShell {
     withdraw(key: string): void;
     /** The chat in front of the reader, by its notice's key, '' for none (Android, MentionNotices.kt). */
     opened?(key: string): void;
+    /** Its list names the rooms on every message too (`all`): what rings while the messages are locked (Android, SealedNotices.kt). */
+    readonly loudRooms?: boolean;
     /** The backend caught up with messages of `acc`'s room (Android, MentionNotices.kt). */
     caughtUp?(acc: string, jid: string): void;
 }
@@ -52,15 +54,20 @@ export interface MuteRow {
     mentions: boolean;
     /** A quiet chat (every message, no sound): a push flagged a mention rings, any other is shown silent. */
     quiet?: true;
+    /** No mute: a room on every message, for a shell that asks for them (`MuteShell.loudRooms`). */
+    all?: true;
 }
 
-/** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order. */
-export function muteRows(chats: readonly ChatEntry[], now = Date.now()): MuteRow[] {
+/** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order; with `loud` the rooms on every message as well (`all`). */
+export function muteRows(chats: readonly ChatEntry[], now = Date.now(), loud = false): MuteRow[] {
     const rows = new Map<string, MuteRow>();
     for (const c of chats) {
         const m = pushMute(c, now);
-        if (!m) continue;
         const jid = roomOf(c.jid);
+        if (!m) {
+            if (loud && (c.groupchat || c.jid.endsWith('?join'))) rows.set(jid, { jid, until: '', mentions: false, all: true });
+            continue;
+        }
         rows.set(jid, { jid, ...m });
     }
     return [...rows.values()].sort((a, b) => (a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0));
@@ -136,7 +143,7 @@ export class ShellMuteSync {
     }
 
     #send(acc: string, chats: readonly ChatEntry[]): void {
-        const json = JSON.stringify(muteRows(chats));
+        const json = JSON.stringify(muteRows(chats, Date.now(), this.#shell.loudRooms));
         if (this.#sent.get(acc) === json) return;
         this.#sent.set(acc, json);
         const failed = (err: unknown) => {
@@ -158,7 +165,7 @@ export class ShellMuteSync {
  */
 export function muteShell(android: AndroidShell | null, inTauri: boolean): MuteShell | null {
     if (android) {
-        return { pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key), opened: (key) => android.chatOpened?.(key), caughtUp: (acc, jid) => android.roomCaughtUp?.(acc, jid) };
+        return { loudRooms: true, pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key), opened: (key) => android.chatOpened?.(key), caughtUp: (acc, jid) => android.roomCaughtUp?.(acc, jid) };
     }
     if (!inTauri) return null;
     const call = async (cmd: string, args: Record<string, unknown>) => {

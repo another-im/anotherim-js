@@ -172,6 +172,14 @@ class HeadlessSession(
       ACCOUNTS -> {
         val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
         run.expect(list)
+        if (!run.callOnly) {
+          for ((chat, ids) in NoticeTold.owed(ctx)) {
+            if (chat.first !in list) continue
+            val token = "$TOLD${toldTokens.size}"
+            toldTokens[token] = chat to ids
+            send(PushConnect.request("notify", "told", NoticeTold.args(chat.first, chat.second, ids), token))
+          }
+        }
         declareTargets()
         errands(list)
         list.forEachIndexed { i, acc ->
@@ -191,6 +199,10 @@ class HeadlessSession(
         lookTokens.remove(token)?.let { (acc, chat, count) ->
           run.awaiting.remove(token)
           looked(acc, chat, count, data as? JSONArray ?: JSONArray())
+          return
+        }
+        toldTokens[token]?.let { (chat, ids) ->
+          NoticeTold.taken(ctx, chat.first, chat.second, ids)
           return
         }
         targetTokens.remove(token)?.let { c ->
@@ -280,6 +292,9 @@ class HeadlessSession(
     if (readable) others.addAll(ids)
     return true
   }
+
+  /** What the pushes told of, sent to the backend, by token. */
+  private val toldTokens = HashMap<String, Pair<Pair<String, String>, List<String>>>()
 
   private val targetTokens = HashMap<String, PushTargets.Change>()
 
@@ -528,6 +543,7 @@ class HeadlessSession(
     private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
     private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
+    private const val TOLD = PushConnect.TOKEN_PREFIX + "told-"
     private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
     private const val ERRAND = PushConnect.TOKEN_PREFIX + "errand-"
     private const val LOOK = PushConnect.TOKEN_PREFIX + "look-"

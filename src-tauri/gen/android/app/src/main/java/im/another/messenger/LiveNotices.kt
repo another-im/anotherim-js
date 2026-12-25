@@ -229,6 +229,89 @@ object LiveNotices {
     return n
   }
 
+  /**
+   * The messages opened, or an account's session is up over open ones: the
+   * app's backend is told what the pushes told of (NoticeTold), and the
+   * notices that show no words get them. libtacky tells a message once: one
+   * the call tier or a push told of comes in no `<Notify>` after the unlock.
+   */
+  fun opened(context: Context) {
+    if (!appsOwn()) return
+    val app = context.applicationContext ?: context
+    worker().execute {
+      try {
+        val status = answer("storage", "status", JSONObject()) as? String ?: return@execute
+        if (PushConnect.gated(status)) return@execute
+        NoticeTold.tell(app)
+        reword(app)
+      } catch (e: RuntimeException) {
+        PushLog.warn(tag = TAG, text = "the notices of before were not settled: ${e.message}")
+      }
+    }
+  }
+
+  private fun answer(module: String, method: String, args: JSONObject): Any? =
+    runCatching { JSONObject(NativeCalls.requestOrError(module, method, args.toString())).opt("ok") }.getOrNull()
+
+  private fun reword(context: Context) {
+    for ((acc, notices) in ShellNotifications.wordlessChats(context).groupBy { it.acc }) {
+      val list = answer("chatlist", "get", JSONObject().put("acc", acc)) as? org.json.JSONArray ?: continue
+      val known = PushConnect.chats(list)
+      chats.answered(acc, known, clock())
+      val unread = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.associate { it.optString("jid") to it.optInt("unread") }
+      for (n in notices) {
+        val chat = listOf(n.jid, n.jid + "?join", n.jid.removeSuffix("?join")).firstOrNull { it in known } ?: continue
+        val count = unread[chat] ?: 0
+        if (count <= 0) continue
+        val rows = answer("message", "history", JSONObject().put("acc", acc).put("chat", chat).put("limit", minOf(count + 10, REWORD_ROWS))) as? org.json.JSONArray ?: continue
+        reword(context, n.key, acc, chat, known, count, (0 until rows.length()).mapNotNull { rows.optJSONObject(it) })
+      }
+    }
+  }
+
+  private fun reword(context: Context, key: String, acc: String, chat: String, known: Map<String, PushConnect.Chat>, count: Int, rows: List<JSONObject>) {
+    NoticeWords.install(context)
+    val rules = PushMutes.rules(context, acc)
+    val told = rows.filter { !flag(it.opt("is_outgoing")) && !flag(it.opt("retracted")) && it.optString("unreadable") != "run" }
+      .sortedBy { it.optLong("timestamp") }.takeLast(count)
+      .mapNotNull { m -> PushConnect.notice(asNotify(acc, chat, m, count), known, rules, clock(), PushConnect.mediaWord(m))?.let { m to it } }
+    val title = told.lastOrNull()?.second?.title ?: return
+    ShellNotifications.reworded(
+      context, key, title,
+      told.map { (m, x) ->
+        ShellNotifications.Said(
+          ChatNotices.Line(x.sender, x.text.take(ChatNotices.MAX_TEXT), m.optLong("timestamp") / 1000), PushNotices.idsOf(asNotify(acc, chat, m, count)), x.row,
+        )
+      },
+      count,
+    )
+  }
+
+  /**
+   * A row of the history as its `notify <Notify>` names it. Words under a
+   * spoiler stay covered: such a message says its hint, or only that it came.
+   */
+  internal fun asNotify(acc: String, chat: String, m: JSONObject, unread: Int): JSONObject {
+    val c = m.optJSONObject("content") ?: JSONObject()
+    val words = c.optString("body").ifEmpty { c.optString("caption") }
+    val nick = m.optString("nick")
+    val covered = flag(m.opt("spoiler")) || (m.optJSONArray("spans")?.toString()?.contains("spoiler") ?: false)
+    val body = when {
+      covered -> m.optString("spoiler_hint")
+      words.startsWith("/me ") -> "* $nick ${words.removePrefix("/me ")}"
+      else -> words
+    }
+    return JSONObject().put("acc", acc).put("jid", chat).put("nick", nick).put("body", body).put("unread", unread)
+      .put("mention", flag(m.opt("mentions_me"))).put("silent", flag(m.opt("silent"))).put("timestamp", m.optLong("timestamp"))
+      .put("unreadable", m.optString("unreadable")).put("id", m.optString("origin_id")).put("server_id", m.optString("server_id"))
+      .put("message_id", m.optString("id"))
+  }
+
+  private fun flag(v: Any?): Boolean = v == true || (v is Number && v.toInt() == 1) || v == "1" || v == "true"
+
+  /** The most rows read for one notice's words. */
+  private const val REWORD_ROWS = 40
+
   /** For the tests: wait until what was queued is told. */
   internal fun drain() {
     worker().submit { }.get(10, TimeUnit.SECONDS)

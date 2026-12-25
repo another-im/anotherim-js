@@ -44,7 +44,7 @@ object PushMutes {
       for (i in 0 until a.length()) {
         val o = a.optJSONObject(i) ?: continue
         val jid = o.optString("jid").trim().lowercase()
-        if (jid.isEmpty()) continue
+        if (jid.isEmpty() || o.optBoolean("all", false)) continue
         out[jid] = Rule(o.optString("until"), o.optBoolean("mentions", false), o.optBoolean("quiet", false))
       }
     } catch (_: org.json.JSONException) {
@@ -52,6 +52,21 @@ object PushMutes {
     }
     return out
   }
+
+  /**
+   * The rooms the page's list names as on every message (`all`): no rule of
+   * a mute, and what the call tier's word of a room's message rings by
+   * (SealedNotices): the room's setting lies in the closed tier.
+   */
+  fun loud(json: String?): Set<String> = try {
+    val a = JSONArray(json ?: "[]")
+    (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optBoolean("all", false) }.map { it.optString("jid").trim().lowercase() }.toSet()
+  } catch (_: org.json.JSONException) {
+    emptySet()
+  }
+
+  fun loud(context: Context, acc: String, room: String): Boolean =
+    room.lowercase() in loud(prefs(context).getString(PushNotices.noticeJid(acc), null))
 
   /** Whether a mute that runs `until` still holds at `now` (ms); an unreadable stamp holds, as the page reads it. */
   fun holds(until: String, now: Long): Boolean {

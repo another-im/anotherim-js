@@ -1218,6 +1218,7 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun accountGone(acc: String) {
       NoticeMarks.forgetAccount(this@MainActivity, acc)
+      NoticeTold.forgetAccount(this@MainActivity, acc)
       PushStamps.forgetAccount(this@MainActivity, acc)
       ChatShortcuts.forgetAccount(this@MainActivity, acc)
       MentionNotices.withdrawWhere(this@MainActivity) { it.startsWith(PushNotices.keyOf(acc, "")) }

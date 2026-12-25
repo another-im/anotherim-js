@@ -80,12 +80,17 @@ object NoticeMarks {
   /** What to do with it. */
   enum class Act { POST, QUIET, SKIP }
 
-  /** What a message stamped `ts` (ms; 0: not known) is to the chat whose mark is `mark`. */
-  fun seen(mark: Mark?, ts: Long): Seen = when {
+  /**
+   * What a message stamped `ts` (ms; 0: not known) is to the chat whose mark
+   * is `mark`. `unnamed`: the chat's pushes name their messages and none
+   * named this one, so only one stamped up to the newest told, which that
+   * push counted, passes for told; one that came just after it is new.
+   */
+  fun seen(mark: Mark?, ts: Long, unnamed: Boolean = false): Seen = when {
     ts <= 0 || mark == null -> Seen.NEW
     ts <= mark.readTs -> Seen.READ
     ts <= mark.shownTs -> Seen.SHOWN
-    mark.toldAt > 0 && ts <= mark.toldAt + SKEW_MS -> Seen.TOLD
+    mark.toldAt > 0 && ts <= (if (unnamed && mark.toldTs > 0) mark.toldTs else mark.toldAt + SKEW_MS) -> Seen.TOLD
     else -> Seen.NEW
   }
 

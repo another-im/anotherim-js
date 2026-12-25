@@ -174,12 +174,14 @@ object ShellNotifications {
     // push's, quietly, while that notice still shows; one withdrawn as read,
     // cancelled or swiped away is not put back (the owner's Pixel, rc3: a
     // message read on the computer came back from the unlock's catch-up).
-    val pushed = PushNotices.toldByPush(key, ids)
+    // By a process gone since too (NoticeTold).
+    val named = NoticeTold.has(context, key, ids)
     // Read elsewhere, by its ids or by the chat's read point: never posted.
     val read = PushNotices.wasRead(key, ids)
     // By its stamp: read, told of by a push or a sealed notice, or shown
     // already (a new process's or a rebuilt client's catch-up names no ids).
-    val seen = NoticeMarks.seen(NoticeMarks.load(context)[key], ts)
+    val seen = NoticeMarks.seen(NoticeMarks.load(context)[key], ts, unnamed = ids.isNotEmpty() && !named && NoticeTold.names(context, key))
+    val pushed = PushNotices.toldByPush(key, ids) || (named && seen != NoticeMarks.Seen.SHOWN && !PushNotices.told(key, ids))
     val act = NoticeMarks.decide(seen, pushed, read, shade[key])
     if (act == NoticeMarks.Act.SKIP) {
       if (read || seen == NoticeMarks.Seen.READ) PushLog.say("notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
@@ -312,6 +314,45 @@ object ShellNotifications {
     sealing = false
   }
 
+  /** The chats whose notice shows no words: a push's, or one sealed by the lock; their keys. */
+  @Synchronized
+  fun wordless(context: Context): Set<String> = shade(context, clock()).filterValues { !it.readable }.keys
+
+  /** The wordless notices of chats' messages showing now, for their words ([reworded]). */
+  @Synchronized
+  fun wordlessChats(context: Context): List<ChatNotices.Notice> =
+    shade(context, clock()).values.filter { !it.readable && it.acc.isNotEmpty() && it.jid.isNotEmpty() && it.sealed > 0 && it.key != requestsKey(it.acc) }
+
+  /**
+   * The words of the messages a wordless notice stands for, read from the
+   * store as the messages open: over that notice, without a sound, and for
+   * nothing where it went meanwhile. libtacky tells each message once, so no
+   * `<Notify>` brings them again. Only the messages told of already: a new
+   * one among `said` (oldest first) has its own `<Notify>` coming, which
+   * rings. `unread` the chat's count.
+   */
+  @Synchronized
+  fun reworded(context: Context, key: String, title: String, said: List<Said>, unread: Int) {
+    if (!allowed(context) || sealing || locked(context)) return
+    val now = clock()
+    val shade = shade(context, now)
+    val prev = shade[key] ?: return
+    if (prev.readable) return
+    val upTo = NoticeMarks.newest(NoticeMarks.load(context)[key])
+    val told = said.filter { it.line.at in 1..upTo || PushNotices.told(key, it.ids) || NoticeTold.has(context, key, it.ids) }
+    if (told.isEmpty()) return
+    val n = ChatNotices.Notice(
+      key, prev.acc, prev.jid, title, told.map { it.line }.takeLast(ChatNotices.MAX_LINES), maxOf(unread - (said.size - told.size), told.size), 0, "", now, now,
+      rung = maxOf(prev.rung, prev.count), rungAt = prev.rungAt, row = told.last().row,
+    )
+    post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
+    PushNotices.noteTold(key, told.flatMap { it.ids }, byPush = false)
+    NoticeMarks.markShown(context, key, told.last().line.at, now)
+  }
+
+  /** One message for [reworded]: its line (`at` its stamp, ms), its ids and its id in the store. */
+  data class Said(val line: ChatNotices.Line, val ids: List<String>, val row: String)
+
   /** The title of the chat's notice showing now, or null (SealedNotices: the name the page gave it). */
   @Synchronized
   fun titleOf(context: Context, rawKey: String): String? =
@@ -392,6 +433,8 @@ object ShellNotifications {
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = true)
+    // A call's push (`count` 0) names the call.
+    if (count > 0) NoticeTold.shown(context, acc, jid, ids)
     // Every message stamped up to now, or up to the push's server time
     // where the phone's clock is behind, is one this push announced
     // (NoticeMarks; the push review, M14).

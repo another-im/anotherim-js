@@ -82,6 +82,15 @@ describe('the mute list for the shell', () => {
         invoked.fail = false;
     });
 
+    it('names the rooms on every message to a shell that asks for them (Android, while the messages are locked)', () => {
+        const chats = [chat({ jid: `${ROOM}?join`, groupchat: true, notify: 'all' }), chat({ jid: TEAM, groupchat: true, notify: 'mentions' }), chat({ jid: REED })];
+        expect(muteRows(chats, Date.now(), true)).toEqual([
+            { jid: ROOM, until: '', mentions: false, all: true },
+            { jid: TEAM, until: 'never', mentions: true },
+        ].sort((a, b) => (a.jid < b.jid ? -1 : 1)));
+        expect(muteRows(chats)).toEqual([{ jid: TEAM, until: 'never', mentions: true }]);
+    });
+
     it('lists the muted chats with their expiry and whether a mention gets through', () => {
         const rows = muteRows([
             chat({ jid: REED }),

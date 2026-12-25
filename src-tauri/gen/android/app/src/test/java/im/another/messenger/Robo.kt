@@ -101,6 +101,7 @@ object Robo {
     ReadStart.gone()
     ReadStart.clock = { android.os.SystemClock.elapsedRealtime() }
     NoticeMarks.forget(app)
+    NoticeTold.forget(app)
     ShellNotifications.clock = { System.currentTimeMillis() }
     NoticeWords.current = NoticeWords.English
     SealedNotices.forget()

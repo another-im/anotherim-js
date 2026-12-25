@@ -992,4 +992,28 @@ class PushConnectWorkerTest {
     assertTrue("$polls polls", polls >= 20)
     assertEquals(1, NativeFake.stopped)
   }
+
+  /** What an earlier push told of and was swiped away: the run tells the backend first, so it tells of the new message alone (NoticeTold). */
+  @Test fun aRunTellsTheBackendWhatWasSwipedAwayBeforeTheArchiveIsRead() {
+    ShellNotifications.showSealed(app, PushNotices.keyOf("ann@x", "bob@x"), "bob", "1 new message", "ann@x", "bob@x", 1, ids = listOf("o1", "A1"))
+    Robo.nm.cancelAll()
+    ShellNotifications.clock = { System.currentTimeMillis() + 60_000 }
+    pushFor("mira@x")
+    val told = ArrayList<String>()
+    val backend = Backend().apply { events.addAll(listOf(connected(), catchup(false), catchup(true))) }
+    backend.install()
+    val answer = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      val f = JSONArray(text)
+      if (f.getString(1) == "told") {
+        told.add("after ${backend.asked.last()}: ${f.getJSONObject(2)}")
+        NativeFake.frames.add(result(f.getString(3), 1))
+      }
+      answer(text)
+    }
+    run()
+    assertEquals(1, told.size)
+    assertTrue(told[0], told[0].startsWith("after account list") && "\"ids\":[\"A1\"]" in told[0])
+    assertTrue(NoticeTold.owed(app).isEmpty())
+  }
 }

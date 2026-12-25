@@ -240,6 +240,32 @@ the pushes:
   (`NoticeMarks`) either way round and neither rings twice nor puts back
   a notice swiped away. A chat read meanwhile (`message <OwnRead>`)
   withdraws the notice, and drops one still waiting for its name.
+- **Told once.** What the person was told once -- by a push, the call tier,
+  the service worker, an earlier run -- does not ring again when the app
+  opens; it stays unread (the owner, 2026-12-25). libtacky (1.5) keeps by
+  message what its `<Notify>` and `<Sealed>` told, over restarts. What a push
+  alone showed it is told: `notify told {acc, chat, ids}`, each message by
+  its archive id, else its own, once the messages are open and before the
+  archive is read. Android keeps the ids in `NoticeTold.kt` (told by
+  `LiveNotices.opened`, or by a push's run as it lists the accounts), the
+  browser in IndexedDB (`push/told.ts`, told by `state/push-told.ts`), the
+  Linux connector in `push-told.tsv` (`push_told.rs`, the same page code).
+  - A chat whose push notice still shows is not named: its `<Notify>` brings
+    the words, which take that notice's place without a sound.
+  - A burst is pushed as one or two and only the newest message is named. As
+    many as the push counted and none named, stamped up to it, pass for told;
+    a message after it is new and rings.
+  - Not counted as told: a push that names no message or did not open, a
+    muted chat's in a browser (shown only because the browser wants a
+    notice), "Somebody was mentioned", a call.
+  - The words behind a notice sealed by the lock, or of the call tier's, come
+    with no `<Notify>` after the unlock any more. On Android the shell reads
+    them from the store (`LiveNotices.reword`) and puts them over the notices
+    that still show, of messages told of already. The desktops leave "2 new
+    messages" as it is.
+  - libtacky takes a room's `<Sealed>` for told whatever the host did with it.
+    So the page names the rooms on every message to the Android shell
+    (`muteRows`, `all`), and they ring while the messages are locked.
 - **Connected by a push.** When a push comes and there is no activity and
   no backend in the process (`PushConnect.canTry`), the summary is not
   shown at once. It is kept (`PushConnect.Pending`, the `push_connect`

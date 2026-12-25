@@ -6,6 +6,16 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+### Changed
+
+- a message a push told you of does not ring again when you open the app; it
+  stays unread
+- Android: a group set to all messages also rings while your messages are
+  locked with the phone
+- a call that rang as the connection changed rings on
+
 ## 0.11-rc2 — 2026-12-25
 
 Built on libtacky 1.5.0-rc2 (2e482bd18). A release candidate, for testing; 0.10.6 is the

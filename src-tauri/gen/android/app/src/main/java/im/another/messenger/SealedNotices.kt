@@ -18,9 +18,9 @@ import org.json.JSONObject
  * As the page words it, with what the shell knows: the chat's name as a
  * notice showing for it has it, else the address's local part; "N new
  * messages", N counted since the lock (or the chat's notice went). A
- * room's message only where it names us (libtacky 1.5.0's `mention`):
- * whether a room alerts at every message is the room's setting, which
- * lives in the closed tier, and the shell knows nothing of it; a mention
+ * room's message only where it names us (libtacky 1.5.0's `mention`) or the
+ * page's list has the room on every message (PushMutes.loud): libtacky takes
+ * what it says here for told, so nothing rings for it after the unlock; a mention
  * alerts unless the page's mute list silences the room outright (the push
  * review of 2026-12-22, M13). A room's private
  * message and a one-to-one are, unless the page's mute list (PushMutes)
@@ -96,10 +96,10 @@ object SealedNotices {
   }
 
   /** Whether and how it shows, by the page's mute list for the account. */
-  fun decide(s: Sealed, rules: Map<String, PushMutes.Rule>, now: Long): PushMutes.Decision {
+  fun decide(s: Sealed, rules: Map<String, PushMutes.Rule>, now: Long, loud: Boolean = false): PushMutes.Decision {
     if (s.kind == "groupchat") {
-      if (!s.mention) return PushMutes.Decision.DROP
-      return PushMutes.decide(rules, s.chat, false, now, mention = true)
+      if (!s.mention && !loud) return PushMutes.Decision.DROP
+      return PushMutes.decide(rules, s.chat, false, now, mention = s.mention)
     }
     if (s.kind == "secret") {
       // Quiet where the page muted the secret chat or the contact's
@@ -199,7 +199,7 @@ object SealedNotices {
   fun show(context: Context, args: JSONObject, now: Long = System.currentTimeMillis()) {
     val s = parse(args) ?: return
     NoticeWords.install(context)
-    val decision = decide(s, PushMutes.rules(context, s.acc), now)
+    val decision = decide(s, PushMutes.rules(context, s.acc), now, PushMutes.loud(context, s.acc, s.chat.removeSuffix("?join")))
     if (decision == PushMutes.Decision.DROP) return
     val key = ChatNotices.key(s.key)
     val ids = PushNotices.idsOf(args)
