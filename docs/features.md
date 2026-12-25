@@ -69,7 +69,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Encryption
 
 - OMEMO in chats and private group chats; a new private MUX group or team is encrypted from its first message where the service can (MUX 0.4), and a text channel can be made without encryption for good
-- OpenPGP (XEP-0373, XEP-0374) for one-to-one chats, off by default: a switch in My keys, a backup code for the next device; older messages may stay closed there (tried in the browser client only)
+- OpenPGP (XEP-0373, XEP-0374) for one-to-one chats, off by default: a switch in My keys, a backup code for the next device, which opens the older messages there too (tried in the browser client only)
 - Delta Chat contacts through a mail gateway, experimental, off by default (tried on examples only, not with a real account)
 - My keys, and a contact's keys window: one row per key with its versions, last seen and a
   colour-coded fingerprint; Verified, Accepted or Not trusted from the

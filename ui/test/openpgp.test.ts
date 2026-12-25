@@ -166,7 +166,7 @@ describe('the switch and the key, in our own keys window', () => {
         expect(transport.calls('ox', 'ensure')).toHaveLength(1);
         expect(transport.calls('ox', 'backup')).toHaveLength(1);
         expect(q('.code')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(PGP_CODE.replace(/-/g, ' '));
-        expect(q('.what')!.textContent).toBe('Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.');
+        expect(q('.what')!.textContent).toBe('This code opens all your OpenPGP messages, old ones too. Keep it safe.');
         const copied: string[] = [];
         store.ui.copySecret = async (text) => void copied.push(text);
         const saved: string[] = [];
@@ -243,6 +243,22 @@ describe('the switch and the key, in our own keys window', () => {
         await until(() => q('aim-trust-list.pgp'));
         expect(openPgp(store).status(ANN)).toMatchObject({ fpr: PGP_OWN, state: 'ready' });
         expect(q('.pgp-error')).toBeNull();
+    });
+
+    it('switched on offline with the key here says nothing in red; a key that is to be made says why it cannot', async () => {
+        const { store, el, q } = await own();
+        const status = vi.spyOn(store.api.wire.ox, 'status').mockResolvedValue({ fpr: PGP_OWN, state: 'unpublished', backup: false } as never);
+        // As `ox ensure` refuses offline: its words, and no code.
+        const ensure = vi.spyOn(store.api.wire.ox, 'ensure').mockRejectedValue(new BackendError('ox', 'ensure', 'not connected', ''));
+        q('.openpgp-enabled')!.click();
+        await until(() => ensure.mock.calls.length && q<HTMLButtonElement>('.backup')?.disabled === false);
+        expect(q('aim-trust-list.pgp')).not.toBeNull();
+        expect(q('.pgp-error')).toBeNull();
+        status.mockResolvedValue({ fpr: '', state: 'none', backup: false } as never);
+        el.remove();
+        const again = await mount<AimOpenpgpOwn>('aim-openpgp-own', { store, acc: ANN, setup: true });
+        await until(() => again.shadowRoot!.querySelector('.pgp-error'));
+        expect(again.shadowRoot!.querySelector('.pgp-error')!.textContent!.trim()).toBe('Not connected.');
     });
 
     it('a switch libtacky did not take goes back to what it holds', async () => {
@@ -401,7 +417,7 @@ describe('the switch and the key, in our own keys window', () => {
             ['OX NO_BACKUP', 'no key backup on the server', 'There is no backup of the key on the server.'],
             ['OX BAD_CODE', 'the backup code does not open the key backup', 'Wrong code. Check it and try again.'],
             ['OX KEY_KIND', 'the backup holds a kind of OpenPGP key this library does not use (RSA)', "This backup is another app's and can't be used here."],
-            ['OX OTHER_KEY', `this device holds another OpenPGP key (${PGP_OWN})`, 'This device already has another OpenPGP key.'],
+            ['OX OTHER_KEY', `this device holds another OpenPGP key (${PGP_OWN})`, 'This device keeps its own OpenPGP key. This code opens the older messages.'],
             ['OX OFFLINE', 'not connected', 'Not connected.'],
         ];
         for (const [code, text, words] of both) {
