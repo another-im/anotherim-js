@@ -125,6 +125,21 @@ export class SubscriptionRequests extends Observable {
         this.#remove(acc, jid);
     }
 
+    /**
+     * Add contact pressed on somebody whose own request waits here: adding
+     * them is the answer to it too. `roster add` grants theirs only where
+     * the server holds pre-approvals (RFC 6121 3.4), which Openfire does
+     * not: there it ended one way, the request still waiting. The question
+     * back is `add`'s own, so nothing is asked a second time.
+     */
+    added(acc: string, jid: string): void {
+        const r = this.#asking.get(acc)?.get(jid);
+        if (!r) return;
+        this.#store.backend.notify('roster', 'approve', { acc, jid, reciprocate: false });
+        this.#accepted.set(acc, [...this.accepted(acc).filter((x) => x.jid !== jid), r]);
+        this.#remove(acc, jid);
+    }
+
     /** One way: we let them see us, and ask nothing back (the contact sheet's "Share my status"). */
     share(acc: string, jid: string): void {
         if (!jid) return;
