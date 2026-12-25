@@ -219,6 +219,19 @@ describe('a retraction or a reaction that came back refused', () => {
         react(w.store, ANN, PAVEL, keyOf(two!), '\u{1f525}');
         await until(() => !rowOf(p, two!).querySelector('.refused'));
     });
+
+    it('says so on a row that stays drawn as deleted, its words gone with a restart', async () => {
+        const w = await world();
+        const p = await said(w, 'first');
+        const one = find(w.store, 'first')!;
+        await w.store.api.messageRetract(ANN, PAVEL, keyOf(one));
+        await until(() => rowOf(p, one).querySelector('.retracted'));
+        // Nothing to put back: the event alone.
+        w.backend.notify('mock', 'emit', { module: 'message', name: 'EditRefused', args: { acc: ANN, jid: PAVEL, id: keyOf(one), change: 'retract', condition: 'encrypt', error: 'no key' } });
+        await until(() => rowOf(p, one).querySelector('.refused'));
+        expect(rowOf(p, one).querySelector('.retracted')).not.toBeNull();
+        expect(rowOf(p, one).querySelector('.refused .why')!.textContent).toBe('Message not deleted: Could not encrypt');
+    });
 });
 
 describe('a change made with no connection', () => {

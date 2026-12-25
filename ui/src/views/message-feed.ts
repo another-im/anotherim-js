@@ -139,7 +139,9 @@ export function messageRow(
     const shown = o.shown ?? m;
     const mk = keyOf(m);
     const from = m.from_jid ?? '';
-    const refused = store && !m.retracted ? ownChanges(store).refused(acc, jid, mk) : null;
+    const change = store ? ownChanges(store).refused(acc, jid, mk) : null;
+    // A row still drawn as deleted (its words are gone) says it where the others have the message yet.
+    const refused = !m.retracted || change?.change === 'retraction' ? change : null;
     return html`<aim-message-row
         data-key=${mk}
         data-ts=${m.timestamp}
