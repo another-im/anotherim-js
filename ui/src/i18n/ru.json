@@ -212,6 +212,7 @@
   "If your keyring is locked, unlock it and try again.": "Если связка ключей заблокирована, разблокируйте её и попробуйте снова.",
   "Import messages only, keep my key here": "Импортировать только сообщения, оставить мой ключ здесь",
   "Link {network} under Service discovery to add its contacts.": "Привяжите {network} в разделе «Обзор сервисов», чтобы добавлять оттуда контакты.",
+  "Message too large to show": "Сообщение слишком большое, его не показать",
   "No fingerprint or face is set up. Use your screen lock.": "Отпечаток или лицо не настроены. Используйте блокировку экрана.",
   "Replace my key with the backup’s": "Заменить мой ключ ключом из резервной копии",
   "Set a screen lock on the phone, then try again.": "Включите блокировку экрана на телефоне и попробуйте снова.",

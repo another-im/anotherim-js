@@ -204,6 +204,7 @@
   "If your keyring is locked, unlock it and try again.": "Kui võtmehoidla on lukus, ava see ja proovi uuesti.",
   "Import messages only, keep my key here": "Impordi ainult sõnumid, jäta minu võti siia",
   "Link {network} under Service discovery to add its contacts.": "Kontaktide lisamiseks seo {network} jaotises Teenuste avastamine.",
+  "Message too large to show": "Sõnum on kuvamiseks liiga suur",
   "No fingerprint or face is set up. Use your screen lock.": "Sõrmejälge ega nägu pole seadistatud. Kasuta ekraanilukku.",
   "Replace my key with the backup’s": "Asenda minu võti varukoopia omaga",
   "Set a screen lock on the phone, then try again.": "Sea telefonile ekraanilukk ja proovi uuesti.",

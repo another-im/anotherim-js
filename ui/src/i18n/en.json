@@ -1362,6 +1362,7 @@
   "Message disappeared": "",
   "Message not deleted: {reason}": "",
   "Message retracted": "",
+  "Message too large to show": "",
   "Message {name}": "",
   "Messages": "",
   "Messages arrive by push while another.im is closed.": "",

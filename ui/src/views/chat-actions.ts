@@ -1,6 +1,6 @@
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
-import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { isCard, isNotice, isReply, isTooLarge, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -108,8 +108,9 @@ function isSealedAlbum(m: Message): boolean {
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
 export function canEdit(m: Message): boolean {
     // A card (a place, a contact, a die, a poll) is no words to correct, nor
-    // a sticker; a file's words are its caption (`isCaptioned`).
-    return m.is_outgoing && !m.retracted && !isCard(m) && !isNotice(m) && !m.sticker;
+    // a sticker, nor what stands for a message too large to read; a file's
+    // words are its caption (`isCaptioned`).
+    return m.is_outgoing && !m.retracted && !isTooLarge(m) && !isCard(m) && !isNotice(m) && !m.sticker;
 }
 
 /**

@@ -4,7 +4,7 @@ import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-clo
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, QuickAction, QuickResponse, TextRange, Transfer } from '../protocol/model.js';
-import { attachmentMediaKind, isAnimation, isAudio, isCard, isReply, isSpoiler, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
+import { attachmentMediaKind, isAnimation, isAudio, isCard, isReply, isSpoiler, isTooLarge, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import type { AimVoiceNote } from './voice-note.js';
@@ -581,7 +581,8 @@ export class AimMessageRow extends LitElement {
                 text-decoration: underline;
             }
 
-            .retracted {
+            .retracted,
+            .too-large {
                 font-style: italic;
                 color: var(--text-dim);
             }
@@ -3003,6 +3004,7 @@ export class AimMessageRow extends LitElement {
     #body(m: Message, caption = false) {
         const whole = messageBody(m);
         if (!whole) return nothing;
+        if (isTooLarge(m)) return html`<div class="body too-large" role="note">${whole}</div>`;
         // XEP-0245: an action draws the sender's name where `/me` stood (the
         // nick in a room), then its words, as Gajim and Dino draw it; tacky
         // parsed `styled` from those words, and every range moves past `/me `.

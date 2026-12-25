@@ -208,6 +208,7 @@
   "If your keyring is locked, unlock it and try again.": "Si tu llavero está bloqueado, desbloquéalo y vuelve a intentarlo.",
   "Import messages only, keep my key here": "Importar solo los mensajes y conservar mi clave aquí",
   "Link {network} under Service discovery to add its contacts.": "Vincula {network} en Explorar servicios para añadir sus contactos.",
+  "Message too large to show": "Mensaje demasiado grande para mostrarlo",
   "No fingerprint or face is set up. Use your screen lock.": "No hay huella ni cara configuradas. Usa el bloqueo de pantalla.",
   "Replace my key with the backup’s": "Sustituir mi clave por la de la copia de seguridad",
   "Set a screen lock on the phone, then try again.": "Configura un bloqueo de pantalla en el teléfono y vuelve a intentarlo.",

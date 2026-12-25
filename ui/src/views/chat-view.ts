@@ -9,7 +9,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
-import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { isNotice, isService, isTooLarge, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview, forwardedFrom } from '../state/forward.js';
 import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
@@ -4095,11 +4095,11 @@ export class AimChatView extends LitElement {
         store.history.gotoTimestamp(ts, 'local');
     }
 
-    /** The picked messages a forward can carry, oldest first: not the retracted, not a call. */
+    /** The picked messages a forward can carry, oldest first: not the retracted, not a call, nor one too large to read. */
     #forwardable(rows: readonly Message[]): Message[] {
         // Nothing leaves a Telegram secret chat.
         if (isMtproto(this.chat) || isSecret(this.chat)) return [];
-        return rows.filter((m) => !m.retracted && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
+        return rows.filter((m) => !m.retracted && !isTooLarge(m) && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
     }
 
     // -- the feed --------------------------------------------------------
