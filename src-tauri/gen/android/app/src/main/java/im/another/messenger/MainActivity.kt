@@ -360,6 +360,7 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     inFront = true
+    MentionNotices.front(this)
     // In front, the page draws a ringing call itself; away, the native
     // surface does (CallCoordinator.inFront).
     calls.coordinator.inFront = true
@@ -997,6 +998,10 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun withdraw(key: String) = ShellNotifications.withdraw(this@MainActivity, key)
 
+    /** The chat on the page, by its notice's key, "" for none: "Somebody was mentioned" goes for it (MentionNotices). */
+    @JavascriptInterface
+    fun chatOpened(key: String) = MentionNotices.opened(this@MainActivity, key)
+
     /** The xmpp: URI the app was opened with, once, or "". */
     @JavascriptInterface
     fun takeDeepLink(): String {
@@ -1211,6 +1216,7 @@ class MainActivity : TauriActivity() {
       NoticeMarks.forgetAccount(this@MainActivity, acc)
       PushStamps.forgetAccount(this@MainActivity, acc)
       ChatShortcuts.forgetAccount(this@MainActivity, acc)
+      MentionNotices.withdrawWhere(this@MainActivity) { it.startsWith(PushNotices.keyOf(acc, "")) }
       FileHandout.forgetAccount(cacheDir, acc)
     }
 

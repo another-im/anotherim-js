@@ -138,7 +138,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       ctx, CallsShell.get(ctx),
       halted = { if (isStopped) "stopped by the system" else null },
       over = { run, now, ringing ->
-        if (pushesOnly) run.only(PushConnect.pending(ctx).map { it.acc })
+        val kept = PushConnect.pending(ctx)
+        if (pushesOnly) run.only(kept.map { it.acc })
+        run.look(kept)
         run.over(now, ringing)
       },
     ).go()
@@ -182,7 +184,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     for (e in NoticeActions.take(ctx)) NoticeActions.done(ctx, e, NoticeActions.send(e))
     // A push that named no chat too, quietly: nothing here says the
     // running backend reads (a held session opens the call tier only).
-    val left = PushConnect.take(ctx, Long.MAX_VALUE)
+    // A sealed wake is left to that backend, unless the messages are shut with the phone.
+    val left = PushConnect.take(ctx, Long.MAX_VALUE).filter { !it.sealed || ShellNotifications.shut(ctx) }
     if (!MainActivity.inFront) fallback(ctx, left)
   }
 
@@ -192,6 +195,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     /** The periodic catch-up's run, apart ([enqueue]). */
     const val WORK_CATCH_UP = "push-connect-catch-up"
+
+    /** The run at the end of a wait ([later]). */
+    const val WORK_LATER = "push-connect-later"
 
     /** How long a run waits that found the other chain's going (WorkManager's least). */
     const val RETRY_MS = 10_000L
@@ -225,6 +231,26 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     }
 
     /**
+     * Run the job in `delay` ms for a push kept in a wait (PushWait): one,
+     * for every push the wait brings. Ordinary work, since Android delays no
+     * expedited job; it neither holds back nor spends what a push's own run
+     * may use.
+     */
+    fun later(context: Context, delay: Long) {
+      val work = OneTimeWorkRequest.Builder(PushConnectWorker::class.java)
+        .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+        .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MS, TimeUnit.MILLISECONDS)
+        .build()
+      WorkManager.getInstance(context).enqueueUniqueWork(WORK_LATER, ExistingWorkPolicy.REPLACE, work)
+    }
+
+    /** The screen is on (DeviceLock): what is kept in a wait runs now. */
+    fun screenOn(context: Context) {
+      if (PushConnect.pending(context).none { it.senderless && !it.shown }) return
+      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) enqueue(context)
+    }
+
+    /**
      * The push's own summaries, as PushServiceImpl showed them before
      * connect-on-push: those it did not show at once already (a summary
      * an older build kept for the run).
@@ -239,7 +265,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     /** How long a queued request counts as coming. */
     const val QUEUED_STALE_MS = 10 * 60_000L
 
-    /** How long a push that names no chat waits for its run to start before its notice shows. */
+    /** How long a push that names no chat, or a sealed wake whose sender mentioned somebody, waits for its run to start before its notice shows. */
     const val LATE_MS = 30_000L
 
     /** How often an account's senderless notice may go up: at most once in this long. */
@@ -266,18 +292,19 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
      * shows ([fallback]) and it is kept as shown, so the run, whenever the
      * system starts it, still connects for it and shows it no second time.
      * In this process only: one that dies meanwhile leaves it to the run.
+     * `wait`: how long the run itself is put off (PushWait).
      */
-    fun watch(context: Context) {
+    fun watch(context: Context, wait: Long = 0L) {
       val app = context.applicationContext ?: context
       val armed = System.currentTimeMillis()
-      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ late(app, armed) }, LATE_MS)
+      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ late(app, armed) }, LATE_MS + wait)
     }
 
     private fun late(context: Context, armed: Long) {
       if (running || startedAt >= armed) return
-      val late = PushConnect.showWhere(context) { !it.shown && it.jid.isEmpty() && it.at <= armed }
+      val late = PushConnect.showWhere(context) { !it.shown && (it.senderless || it.any) && it.at <= armed }
       if (late.isEmpty()) return
-      Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the senderless notice shown")
+      Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the quiet notice shown")
       fallback(context, late)
     }
 
@@ -303,6 +330,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {
       for (p in PushConnect.unshown(pending)) {
+        if (p.sealed) {
+          if (p.any) MentionNotices.show(context, p.key, p.title, p.acc, p.jid, p.ids, p.t)
+          continue
+        }
         if (p.jid.isEmpty()) {
           senderless(context, p)
           continue

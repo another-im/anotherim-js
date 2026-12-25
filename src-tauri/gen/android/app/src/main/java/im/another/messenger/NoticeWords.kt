@@ -20,6 +20,8 @@ interface NoticeWords {
   fun moreNewMessages(count: Int): String
   /** A mention's body: "Mentioned you", "Mentioned you · 3 new messages". */
   fun mentioned(count: Int): String
+  /** The quiet notice of a mention whose name cannot be read (MentionNotices). */
+  fun somebodyMentioned(room: String): String
   /** A senderless push's body. */
   fun newMessage(): String
   /** A message this device cannot read (`notify <Notify>`'s `unreadable`). */
@@ -63,6 +65,7 @@ interface NoticeWords {
     override fun newMessages(count: Int) = if (count <= 1) "1 new message" else "$count new messages"
     override fun moreNewMessages(count: Int) = if (count <= 1) "1 more new message" else "$count more new messages"
     override fun mentioned(count: Int) = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
+    override fun somebodyMentioned(room: String) = "Somebody was mentioned in $room"
     override fun newMessage() = "New message"
     override fun unreadable() = "Encrypted message you can't read on this device"
     override fun picture() = "Picture"
@@ -95,6 +98,7 @@ interface NoticeWords {
     override fun moreNewMessages(count: Int) = res.getQuantityString(R.plurals.notice_more_new_messages, count.coerceAtLeast(1), count.coerceAtLeast(1))
     override fun mentioned(count: Int) =
       if (count <= 1) res.getString(R.string.notice_mentioned) else res.getString(R.string.notice_mentioned_count, newMessages(count))
+    override fun somebodyMentioned(room: String) = res.getString(R.string.notice_somebody_mentioned, room)
     override fun newMessage() = res.getString(R.string.notice_new_message)
     override fun unreadable() = res.getString(R.string.notice_unreadable)
     override fun picture() = res.getString(R.string.notice_picture)

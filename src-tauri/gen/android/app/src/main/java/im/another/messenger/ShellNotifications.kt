@@ -250,6 +250,17 @@ object ShellNotifications {
     chatToldAt.clear()
   }
 
+  /** Whether a chat of `acc` was told of by a notice at or after `since` (PushWait: a run that found something). */
+  @Synchronized
+  fun toldSince(acc: String, since: Long): Boolean = (chatToldAt[senderlessKey(PushNotices.keyOf(acc, ""))] ?: Long.MIN_VALUE) >= since
+
+  /** Whether the chat `key` has a notice of its own showing. */
+  @Synchronized
+  fun showing(context: Context, key: String): Boolean = ChatNotices.key(key) in shade(context, clock())
+
+  /** Whether the messages are shut with the phone, as far as the notices know: what comes cannot be read here now. */
+  fun shut(context: Context): Boolean = sealing || locked(context)
+
   /**
    * The messages lock with the phone (DeviceLock's close): every chat's notice that shows messages is
    * posted again sealed -- the chat and how many, never what -- without a
@@ -541,6 +552,8 @@ object ShellNotifications {
     PushLog.say("notice: posted (${if (silent || quietChannel) "quiet" else "alert"}, ${if (n.readable) "readable" else "sealed"}, ${PushLog.chat(n.acc, n.jid)})")
     // An older build's notice of the chat (untagged), replaced by this one.
     cancelLegacy(context, n.key)
+    // The chat's own notice says more than "Somebody was mentioned".
+    MentionNotices.withdraw(context, n.key)
     posted[n.key] = n
     shade[n.key] = n
     summarize(context, shade)
@@ -611,8 +624,13 @@ object ShellNotifications {
     post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
   }
 
-  @Synchronized
   fun withdraw(context: Context, rawKey: String) {
+    MentionNotices.withdraw(context, rawKey)
+    withdrawChat(context, rawKey)
+  }
+
+  @Synchronized
+  private fun withdrawChat(context: Context, rawKey: String) {
     val key = ChatNotices.key(rawKey)
     PushLog.say("notice: withdrawn (${PushLog.chat(key.substringBefore('\u001f'), key.substringAfter('\u001f', ""))})")
     PushNotices.forgetAlert(key)
@@ -662,6 +680,7 @@ object ShellNotifications {
     if (acc.isEmpty() || chat.isEmpty()) return
     val key = PushNotices.keyOf(acc, chat)
     val k0 = ChatNotices.key(key)
+    MentionNotices.read(context, k0, t)
     if (!NoticeMarks.readCovers(NoticeMarks.load(context)[k0], t)) {
       PushLog.say("notice: read elsewhere up to an older message, the notice kept (${PushLog.chat(acc, chat)})")
       PushNotices.noteRead(k0, ids, told = false)
@@ -669,8 +688,8 @@ object ShellNotifications {
       return
     }
     PushLog.say("notice: read elsewhere (${PushLog.chat(acc, chat)})")
-    withdraw(context, key)
-    PushConnect.forget(context, key)
+    withdrawChat(context, key)
+    PushConnect.forget(context, key, t)
     val k = ChatNotices.key(key)
     val now = clock()
     PushNotices.noteRead(k, ids)
@@ -804,6 +823,7 @@ object ShellNotifications {
     if (acc.isEmpty() || jid.isEmpty()) return
     val key = ChatNotices.key(PushNotices.keyOf(acc, jid))
     cancelChat(context, key)
+    MentionNotices.withdraw(context, key)
     posted.remove(key)
     val shade = shade(context, clock())
     shade.remove(key)
@@ -816,6 +836,7 @@ object ShellNotifications {
    */
   @Synchronized
   fun withdrawWhere(context: Context, drop: (String) -> Boolean) {
+    MentionNotices.withdrawWhere(context, drop)
     val shade = shade(context, clock())
     val gone = shade.keys.filter(drop)
     for (key in gone) {

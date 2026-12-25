@@ -32,10 +32,10 @@ import java.time.OffsetDateTime
 object PushMutes {
   enum class Decision { SHOW, SILENT, DROP }
 
-  /** One muted chat: until "" or `never` (no end) or an RFC 3339 stamp; `quiet` a chat on every message without sound. */
-  data class Rule(val until: String, val mentions: Boolean, val quiet: Boolean = false)
+  /** One muted chat: until "" or `never` (no end) or an RFC 3339 stamp; `quiet` a chat on every message without sound; `sealed` an encrypted room on mentions only (PushWait). */
+  data class Rule(val until: String, val mentions: Boolean, val quiet: Boolean = false, val sealed: Boolean = false)
 
-  /** The page's list, `[{"jid","until","mentions","quiet"}]`, by lower-cased bare JID; junk reads as no rules. */
+  /** The page's list, `[{"jid","until","mentions","quiet","sealed"}]`, by lower-cased bare JID; junk reads as no rules. */
   fun parse(json: String?): Map<String, Rule> {
     if (json.isNullOrEmpty()) return emptyMap()
     val out = HashMap<String, Rule>()
@@ -45,7 +45,7 @@ object PushMutes {
         val o = a.optJSONObject(i) ?: continue
         val jid = o.optString("jid").trim().lowercase()
         if (jid.isEmpty()) continue
-        out[jid] = Rule(o.optString("until"), o.optBoolean("mentions", false), o.optBoolean("quiet", false))
+        out[jid] = Rule(o.optString("until"), o.optBoolean("mentions", false), o.optBoolean("quiet", false), o.optBoolean("sealed", false))
       }
     } catch (_: org.json.JSONException) {
       return emptyMap()

@@ -50,6 +50,14 @@ object PushNotices {
      * none): a message's, or the read's for a [read] push (PushStamps).
      */
     val t: Long = 0L,
+    /**
+     * The wake for the encrypted rooms on mentions only (mod_apush's
+     * `kind: "sealed"`): nothing to show, a run reads them. [any]: the
+     * sender said that somebody is mentioned; [jid] and [title] are then
+     * the room's (MentionNotices).
+     */
+    val sealed: Boolean = false,
+    val any: Boolean = false,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
@@ -111,7 +119,7 @@ object PushNotices {
   fun chatOf(jid: String, chat: String): String = if (chat == jid || chat == "$jid?join") chat else jid
 
   /**
-   * PushCrypto.open's JSON: `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`; `kind` `voip`, `read`, `callend`, `subscribe` or `alert`.
+   * PushCrypto.open's JSON: `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t","any"}`; `kind` `voip`, `read`, `callend`, `subscribe`, `sealed` or `alert`.
    * `names` is an account's name, "" for none (AccountNames.of): a push naming no chat says it rather than the JID.
    */
   fun fromOpen(out: JSONObject, names: (String) -> String = { "" }): Push {
@@ -124,6 +132,7 @@ object PushNotices {
     val read = !call && jid.isNotEmpty() && out.optString("kind") == "read"
     // A contact request: only from someone, as push_notice.rs words it.
     val subscribe = !call && jid.isNotEmpty() && out.optString("kind") == "subscribe"
+    val sealed = !call && out.optString("kind") == "sealed"
     // Only a JSON `true` is a mention, as the summary's own flag.
     val mention = !call && out.opt("mention") == true
     // Sent quietly: only a JSON `true` again, and never a call, which rings.
@@ -142,7 +151,7 @@ object PushNotices {
     val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
     return Push(out.optString("acc"), jid, call, title, body, count, mention, silent, ids, read,
       callEnd, callEnd && out.optString("reason") == "retracted", subscribe, chatOf(jid, out.optString("chat")),
-      out.optLong("t", 0L).coerceAtLeast(0L))
+      out.optLong("t", 0L).coerceAtLeast(0L), sealed, sealed && jid.isNotEmpty() && out.opt("any") == true)
   }
 
   /**
