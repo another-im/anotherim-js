@@ -436,3 +436,36 @@ describe('between the choice and the send (chat-view.ts #composeLong)', () => {
         expect(v.text()).toBe(LONG);
     });
 });
+
+describe('a draft no sync entry holds (state/draft-sync.ts LONG_DRAFTS)', () => {
+    const blur = () => window.dispatchEvent(new Event('blur'));
+
+    it('is kept whole on this device, no part of it on the others, and is an ordinary one again once shorter', async () => {
+        const p = await page();
+        p.d.setText(ANN, PAVEL, 'Title');
+        blur();
+        await waitUntil(async () => (await p.entry()) === 'Title');
+        p.d.setText(ANN, PAVEL, HUGE);
+        blur();
+        await waitUntil(async () => (await p.entry()) === '');
+        const q = await page(p.transport);
+        await waitUntil(() => q.text() === HUGE);
+        q.d.setText(ANN, PAVEL, 'short');
+        blur();
+        await waitUntil(async () => (await q.entry()) === 'short');
+        const r = await page(p.transport);
+        await waitUntil(() => r.text() === 'short');
+    });
+
+    it('goes when it is sent', async () => {
+        const p = await page();
+        p.d.setText(ANN, PAVEL, HUGE);
+        blur();
+        await settle();
+        p.d.send(ANN, PAVEL, [], {}, 'split');
+        await settle();
+        const q = await page(p.transport);
+        await settle(300);
+        expect(q.text()).toBe('');
+    });
+});

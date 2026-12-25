@@ -48,11 +48,18 @@ import { isSecretChatJid } from './secret-chat.js';
  *
  * Words sent as a text file are the chat's draft too, before the field's
  * own, until libtacky has the file (state/file-words.ts).
+ *
+ * A draft longer than an entry holds is kept on this device alone
+ * (`LONG_DRAFTS`), its entry deleted: a part of it would come back as the
+ * whole.
  */
 export const DRAFT_SYNC_MS = 3000;
 
 /** The installation setting holding the secret chats' drafts: JSON {"acc\u001fjid": text}. */
 export const SECRET_DRAFTS = 'secret_drafts';
+
+/** The installation setting holding the drafts no sync entry holds: JSON {"acc\u001fjid": text}. */
+export const LONG_DRAFTS = 'long_drafts';
 
 /** The installation setting holding the edits in progress: JSON {"acc\u001fjid": EditDraft}. */
 export const EDIT_DRAFTS = 'edit_drafts';
@@ -134,20 +141,19 @@ export class DraftSync {
         }
     }
 
-    /** The secret chats' drafts of the last run, once the settings answer. */
+    /** The drafts this device alone keeps, secret chats' and long ones, of the last run, once the settings answer. */
     async #readSecret(): Promise<void> {
         if (this.#secretRead) return;
         this.#secretRead = true;
-        let raw = '';
         try {
-            raw = await this.#store.settings.read(SECRET_DRAFTS);
+            for (const setting of [SECRET_DRAFTS, LONG_DRAFTS]) {
+                for (const [k, text] of Object.entries(secretMap(await this.#store.settings.read(setting)))) {
+                    const [acc, jid] = k.split('\u001f') as [string, string];
+                    if (acc && jid && text) this.#heard(acc, jid, text, '');
+                }
+            }
         } catch {
             this.#secretRead = false;
-            return;
-        }
-        for (const [k, text] of Object.entries(secretMap(raw))) {
-            const [acc, jid] = k.split('\u001f') as [string, string];
-            if (acc && jid && text) this.#heard(acc, jid, text, '');
         }
     }
 
@@ -241,7 +247,7 @@ export class DraftSync {
     /** An account removed: its words and chats do not stay in this device's settings. */
     #forgetAccount(acc: string): void {
         this.#drafts.forgetAccount(acc);
-        for (const setting of [SECRET_DRAFTS, EDIT_DRAFTS, BAR_DRAFTS, SECRET_PINS]) {
+        for (const setting of [SECRET_DRAFTS, LONG_DRAFTS, EDIT_DRAFTS, BAR_DRAFTS, SECRET_PINS]) {
             void this.#store.settings.read(setting).then(
                 (raw) => {
                     const m = secretMap(raw);
@@ -319,7 +325,7 @@ export class DraftSync {
     /** What the chat's draft is saved as: the words on their way in a file, where the entry holds them too, then the field's. */
     #saved(acc: string, jid: string, words = this.#drafts.words(acc, jid)): string {
         const all = [this.#files.waiting(acc, jid), words].filter(Boolean).join('\n');
-        return all === words || utf8Length(JSON.stringify({ text: all })) > ENTRY_MAX ? words : all;
+        return fits(all) ? all : words;
     }
 
     /** The chat's saved draft written again, whatever was last heard or published of it. */
@@ -360,23 +366,31 @@ export class DraftSync {
     /** The chat's draft into the store (a secret chat's into this device's settings); '' deletes it. */
     #write(acc: string, jid: string, text: string): void {
         if (this.#secret(acc, jid)) {
-            const m = secretMap(this.#store.settings.get(SECRET_DRAFTS, ''));
-            const k = key(acc, jid);
-            if ((m[k] ?? '') === text) return;
-            if (text) m[k] = text;
-            else delete m[k];
-            try {
-                this.#store.settings.set(SECRET_DRAFTS, Object.keys(m).length ? JSON.stringify(m) : '');
-            } catch {
-                // The backend stopped (a lock, a quit): asked again at the next flush.
-                this.#published.delete(key(acc, jid));
-            }
-            this.#dropStored(acc, jid);
+            if (this.#writeHere(SECRET_DRAFTS, acc, jid, text)) this.#dropStored(acc, jid);
             return;
         }
+        const long = !fits(text);
+        this.#writeHere(LONG_DRAFTS, acc, jid, long ? text : '');
+        if (long) text = '';
         const sync = syncStore(this.#store);
         if ((sync.get(acc, PREFIX + jid) === undefined) && !text) return;
         sync.set(acc, PREFIX + jid, text ? { text } : null).catch(() => this.#published.delete(key(acc, jid)));
+    }
+
+    /** A draft into one of this device's settings, '' out of it; false when it stood so already. */
+    #writeHere(setting: string, acc: string, jid: string, text: string): boolean {
+        const m = secretMap(this.#store.settings.get(setting, ''));
+        const k = key(acc, jid);
+        if ((m[k] ?? '') === text) return false;
+        if (text) m[k] = text;
+        else delete m[k];
+        try {
+            this.#store.settings.set(setting, Object.keys(m).length ? JSON.stringify(m) : '');
+        } catch {
+            // The backend stopped (a lock, a quit): asked again at the next flush.
+            this.#published.delete(k);
+        }
+        return true;
     }
 
     /** A secret chat's draft moved here from libtacky 1.2's settings (state/secret-carry.ts): shown as a draft of the last run is. */
@@ -474,6 +488,12 @@ export function stampMs(ts: string): number {
     }
     const at = Date.parse(ts);
     return Number.isNaN(at) ? 0 : at;
+}
+
+/** Whether a sync entry holds the draft. */
+function fits(text: string): boolean {
+    // Three bytes a unit at most, but for what JSON escapes: the short need no count.
+    return text.length < 2000 || utf8Length(JSON.stringify({ text })) <= ENTRY_MAX;
 }
 
 /** A stored draft's words; '' for a deleted or unreadable one. */
