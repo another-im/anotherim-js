@@ -34,6 +34,16 @@ export function errorCondition(err: unknown): string {
     return c === 'unknown' || c === 'undefined-condition' ? '' : c;
 }
 
+/** Whether the failure is that this build of libtacky has no such protocol ({TACKY NOT_BUILT <protocol>}): no fault, and nothing to try again. */
+export function notBuilt(err: unknown): boolean {
+    return refusedAs(err, { code: /^TACKY NOT_BUILT\b/, text: NOT_BUILT });
+}
+
+/** What needs a protocol this build has not. */
+export function notHere(): string {
+    return t('Not available in this app');
+}
+
 /** Whether the error came with a code or a condition, one that says nothing too: its text may be a server's. */
 export function detailed(err: unknown): boolean {
     return err instanceof BackendError && !!(err.code || err.condition);
@@ -108,8 +118,12 @@ export function roomSilentLine(): string {
     return t('The room did not answer.');
 }
 
+/** libtacky's own words for it (tacky/core/build.tcl), as a failed row keeps them. */
+const NOT_BUILT = /: this build has no .+ \(libtacky built with WITH_\w+=0\)/;
+
 /** The words for a failure the app itself, or a libtacky without codes, put in its own text; '' for any other. */
 function ownWords(s: string): string {
+    if (NOT_BUILT.test(s)) return notHere();
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
     // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
@@ -166,6 +180,7 @@ export function reason(err: unknown): string {
     const code = errorCode(err);
     if (/^TACKY TIER call\b/.test(code)) return t('Your messages are locked');
     if (code === 'MESSAGE ROOM_UNKNOWN') return roomSilentLine();
+    if (notBuilt(err)) return notHere();
     return reasonWords(rawReason(err), errorCondition(err), detailed(err));
 }
 
@@ -176,5 +191,6 @@ export function reason(err: unknown): string {
  * goes back by libtacky's own `message <Reactions>`.
  */
 export function reactionReason(err: unknown): string {
+    if (notBuilt(err)) return notHere();
     return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err), detailed(err));
 }

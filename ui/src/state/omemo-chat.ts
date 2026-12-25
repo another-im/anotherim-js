@@ -8,6 +8,7 @@ import { openPgp } from './openpgp.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
+import { buildProtocols } from './build-protocols.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
@@ -82,6 +83,9 @@ const LOOKING: OmemoChatState = { ...UNKNOWN, reason: 'looking' };
 
 /** The same, but the chat's newest messages went in the clear (`lastClear`): drawn as that, which promises nothing the answer could take back. */
 const LAST_CLEAR: OmemoChatState = { ...UNKNOWN, known: true, reason: 'last_clear' };
+
+/** A build without OMEMO: no chat has it. */
+const NOT_BUILT: OmemoChatState = { ...UNKNOWN, known: true, peerSupports: 'no', reason: 'peer_unsupported' };
 
 /** How many of an open chat's newest messages tell how it goes. */
 const TELLING = 20;
@@ -218,6 +222,7 @@ export class OmemoChats extends Observable {
         });
         // Chosen for OpenPGP, or found to be Delta Chat's (which tells of OpenPGP's changes too).
         mailChats(store).subscribe(() => this.changed());
+        buildProtocols(store).subscribe(() => this.changed());
         // A page going away sends what it holds, as it would have at once.
         if (typeof window !== 'undefined') window.addEventListener('pagehide', () => [...this.#held.keys()].forEach((k) => this.#release(k)));
         // A chat found to be a gateway's reads as off from then on.
@@ -415,6 +420,7 @@ export class OmemoChats extends Observable {
 
     /** libtacky's own word on the chat, asked for on first use. */
     #read(acc: string, jid: string): OmemoChatState {
+        if (buildProtocols(this.#store).lacks('omemo')) return NOT_BUILT;
         const k = accChatKey(acc, jid);
         const s = this.#state.get(k);
         if (s) return s;

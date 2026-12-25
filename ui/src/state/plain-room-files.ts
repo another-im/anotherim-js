@@ -54,10 +54,10 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     const room = row ? !!row.groupchat : /\?join$/.test(jid);
     if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
     // A yes is the file's own: one that waits for the network after it is not asked about again.
-    const ask = async () => {
+    const ask = async (known = true) => {
         const yes = await store.ui.confirm({
             title: tn('Send this file unencrypted?', 'Send these files unencrypted?', count),
-            text: tn(
+            text: !known ? t('Whether {chat} is encrypted is not known yet: the server may be able to read this.', { chat: row?.name || shownJid(jid) }) : tn(
                 '{chat} is not end-to-end encrypted: the file can be read by the server.',
                 '{chat} is not end-to-end encrypted: the files can be read by the server.',
                 count,
@@ -74,11 +74,12 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     const soon = <T, F>(p: Promise<T>, busy: F): Promise<T | F> => (whole ? p : orAfter(p, GATE_MS, busy));
     if ((await soon((room ? roomWord : chatWord)(store.api, acc, jid).catch(() => 'clear'), 'unknown')) === 'unknown') {
         // A contact's chat drawn as "Not encrypted" by what was last written in it is asked about at once, as ever; a yes holds whatever is heard then.
-        if (room || omemoChats(store).get(acc, jid).reason !== 'last_clear') {
+        // Not connected in an app, the file is libtacky's at once and no row could ask later: now.
+        if ((!whole || late) && (room || omemoChats(store).get(acc, jid).reason !== 'last_clear')) {
             mark(true);
             return true;
         }
-        return ask();
+        return ask(!whole || !!late);
     }
     const plain = await soon(plainTargets(store, acc, [{ jid, name: row?.name ?? '', groupchat: room }]), null);
     if (!plain) mark(true);

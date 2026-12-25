@@ -14,6 +14,7 @@ import { icon } from './icon.js';
 import { below } from './menus.js';
 import { badge, badgeStyles } from './badge.js';
 import './avatar.js';
+import { notHere } from '../state/reason.js';
 
 /*
  * A MUX room's voice channel on its page (the MUX design §7): the
@@ -377,10 +378,11 @@ export class AimMuxVoiceChannel extends LitElement {
         const v = muxVoice(this.store);
         const info = v.info(this.acc, c.jid);
         const occupants = v.occupants(this.acc, c.jid);
-        const off = info?.transport === 'none';
+        const none = v.none;
+        const off = none || info?.transport === 'none';
         const here = !!groupCallGrid(this.store).call(gridKey(this.acc, c.jid));
         const n = occupants?.length ?? info?.participants ?? 0;
-        const line = off ? t('Unavailable') : here ? t('You are in this call') : n ? tn('{n} in voice', '{n} in voice', n) : '';
+        const line = none ? notHere() : off ? t('Unavailable') : here ? t('You are in this call') : n ? tn('{n} in voice', '{n} in voice', n) : '';
         const may = mayModerate(this.store, this.acc, c.jid);
         const moderator = may.mute || may.move;
         // Its chat (mux-voice-0 §12): read and written in the call or not, opened beside it.

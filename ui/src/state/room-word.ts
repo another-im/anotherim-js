@@ -3,7 +3,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { Backend } from '../protocol/backend.js';
 import { roomOf } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
-import { rawReason, roomSilentLine } from './reason.js';
+import { notBuilt, rawReason, roomSilentLine } from './reason.js';
 
 /*
  * How what is written in a room travels, by libtacky's word alone (`omemo
@@ -60,7 +60,7 @@ function hopeless(err: unknown): boolean {
 }
 
 /**
- * The room's word now. One that failed for now (no answer in time, the
+ * The room's word now, `clear` in a build without OMEMO. One that failed for now (no answer in time, the
  * messages closed) is no word yet; one that never can be answered throws,
  * in the backend's own words, rather than have a file wait for nothing.
  */
@@ -68,6 +68,7 @@ export async function roomWord(api: TackyApi, acc: string, chat: string): Promis
     try {
         return wordOf(await api.omemoRoomStatus(acc, roomOf(chat)));
     } catch (err) {
+        if (notBuilt(err)) return 'clear';
         if (hopeless(err)) throw err;
         return 'unknown';
     }
@@ -80,6 +81,7 @@ export async function chatWord(api: TackyApi, acc: string, chat: string): Promis
         if (!wireBool(s?.enabled)) return 'clear';
         return !wireBool(s.explicit) && s.peer_supports === 'unknown' ? 'unknown' : 'sealed';
     } catch (err) {
+        if (notBuilt(err)) return 'clear';
         if (hopeless(err)) throw err;
         return 'unknown';
     }

@@ -320,7 +320,7 @@ describe('the row menu', () => {
             }
             await flush();
         }
-        expect(transport.sent).toEqual([['roster', 'item', { acc: ACC, jid: 'p@x', name: 'Pasha' }]]);
+        expect(transport.sent.filter((f) => f[0] !== 'setting')).toEqual([['roster', 'item', { acc: ACC, jid: 'p@x', name: 'Pasha' }]]);
     });
 
     // The user, 2026-11-27: "deleting a bookmark should also close the chat".

@@ -6,9 +6,11 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
  * A store begun over the fake transport on `lists`' accounts, the first in
  * front, each account answered its own chat list; what was sent while it
  * began is cleared. The same walk as multi-account-list.test.ts's `seeded`.
+ * `protocols`: what the build carries, all by default.
  */
-export async function seededStore(lists: Record<string, ChatEntry[]>) {
+export async function seededStore(lists: Record<string, ChatEntry[]>, protocols?: string[]) {
     const { transport, backend } = await fakeBackend();
+    if (protocols) transport.auto.set('library.version', () => ({ protocols }));
     const store = new Store(backend);
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');

@@ -87,6 +87,30 @@ describe('askPlainRoomFiles', () => {
         expect(confirm).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['a contact never written to', 'new@example.net'],
+        ['a room that has not said', ROOM],
+    ])('asks at once in an app that is not connected, where the word is unknown: %s', async (_n, jid) => {
+        const store = await seeded();
+        vi.spyOn(store.api, 'omemoChatState').mockResolvedValue({ enabled: true, explicit: false, peer_supports: 'unknown' } as never);
+        vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue({ enabled: true, reasons: ['unknown'] } as never);
+        const owe = vi.spyOn(store, 'oweAsk');
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        // Connected, a row asks once it is known: it goes, the question owed.
+        Object.defineProperty(store.backend, 'hostUploads', { value: true });
+        store.state.connState[ACC] = 'connected';
+        expect(await askPlainRoomFiles(store, ACC, jid, 1)).toBe(true);
+        expect(owe).toHaveBeenLastCalledWith(ACC, jid, true, false);
+        expect(confirm).not.toHaveBeenCalled();
+        store.state.connState[ACC] = 'disconnected';
+        expect(await askPlainRoomFiles(store, ACC, jid, 1)).toBe(false);
+        expect(confirm.mock.calls[0]![0].text).toMatch(/^Whether .+ is encrypted is not known yet: the server may be able to read this\.$/);
+        expect(owe).toHaveBeenLastCalledWith(ACC, jid, false, false);
+        confirm.mockResolvedValue(true);
+        expect(await askPlainRoomFiles(store, ACC, jid, 1)).toBe(true);
+        expect(owe).toHaveBeenLastCalledWith(ACC, jid, false, true);
+    });
+
     it('does not ask in a secret chat or a gateway contact\'s chat', async () => {
         const store = await seeded();
         omemo(store, false);

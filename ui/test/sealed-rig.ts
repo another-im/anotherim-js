@@ -23,13 +23,16 @@ export async function until(ok: () => unknown, ms = 3000): Promise<void> {
     }
 }
 
+/** The modules a build option carries (libtacky client.tcl PROTOCOL_MODULES). */
+const MODULES: Record<string, string> = { omemo: 'omemo', otr: 'otr', mtproto: 'mtproto', matrix: 'olm', ox: 'openpgp', chatmail: 'chatmail' };
+
 export class Tapped implements Transport {
     #inner = new MockTransport({ autoScript: false });
     #onFrame: ((f: InboundFrame) => void) | null = null;
     sent: OutboundFrame[] = [];
     /** The transfer folder a browser's worker has. */
     readonly files = this.#inner.files;
-    /** `library version` without the two, as an older library or a build without them answers. */
+    /** `library version` without these, as a build without them answers, and their modules' methods refused as it refuses them. */
     constructor(readonly without: readonly string[] = []) {}
     start(onFrame: (f: InboundFrame) => void) {
         this.#onFrame = (f) => {
@@ -42,6 +45,12 @@ export class Tapped implements Transport {
     }
     send(frame: OutboundFrame) {
         this.sent.push(frame);
+        const gone = MODULES[frame[0]];
+        if (gone && this.without.includes(gone) && !frame[1].startsWith('webapp_')) {
+            const said = `${frame[0]} ${frame[1]}: this build has no ${gone} (libtacky built with WITH_${gone.toUpperCase()}=0)`;
+            if (frame[3] !== undefined) queueMicrotask(() => this.#onFrame?.(['error', frame[3]!, said, { code: `TACKY NOT_BUILT ${gone}` }]));
+            return;
+        }
         this.#inner.send(frame);
     }
     stop() {

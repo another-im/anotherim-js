@@ -25,6 +25,7 @@ import { localJson, localSetJson } from './local.js';
 import { MEGOLM_OFFER_CLOSED_KEY } from './local-keys.js';
 import { rosterName } from './member-name.js';
 import { crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
+import { buildProtocols } from './build-protocols.js';
 
 /*
  * Megolm in the app (megolm/0, libtacky's docs/protocol/megolm-0.md; before
@@ -469,6 +470,7 @@ export class MatrixChats extends Observable {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}\n`)) this.#failed.delete(k);
             for (const k of [...this.#switching]) if (k.startsWith(`${acc}\n`)) this.#switching.delete(k);
         });
+        buildProtocols(store).subscribe(() => this.changed());
         // The experimental switch moved: every Matrix piece is drawn again, or put away.
         store.settings.subscribe((k) => {
             if (k === MATRIX_E2E_ENABLED) this.changed();
@@ -478,13 +480,13 @@ export class MatrixChats extends Observable {
     /**
      * Whether the app shows Matrix end-to-end encryption at all: the
      * installation setting `matrix_e2e_enabled` (experimental, on unless
-     * `0`; state/preferences.ts). Off, no chat is a Matrix chat here
+     * `0`; state/preferences.ts), in a build that has Olm. Off, no chat is a Matrix chat here
      * (`entry` null, `isMatrix` false), nothing waits for the user and no
      * emoji verification is drawn or taken in: a Matrix contact is an
      * ordinary gateway contact.
      */
     get enabled(): boolean {
-        return matrixE2eEnabled(this.#store.settings);
+        return matrixE2eEnabled(this.#store.settings) && !buildProtocols(this.#store).lacks('olm');
     }
 
     /** The chat list's row for the chat (a room's under `?join`). */

@@ -13,6 +13,8 @@ import { sharedStyles } from './shared-styles.js';
 import { chatBarStyles } from './chat-bar-styles.js';
 import { kindLock, secretLockStyles } from './secret-lock.js';
 import './e2e-key-sheet.js';
+import { buildProtocols } from '../state/build-protocols.js';
+import { notHere } from '../state/reason.js';
 
 /**
  * A Telegram secret chat's bar under the chat header (design §5): the
@@ -108,10 +110,10 @@ export class AimE2eBar extends LitElement {
         const ctl = mtproto(this.store);
         const info = ctl.info(this.acc, this.chat.jid);
         const state = info.state;
-        const ready = state === 'ready';
+        const ready = state === 'ready' && !buildProtocols(this.store).lacks('mtproto');
         // The device of ours that owns it, by its client's name (state/device-names.ts).
         const owner = info.owner ? deviceNames(this.store).name(this.acc, `${this.acc.split('/')[0]}/${info.owner}`) || info.owner : '';
-        const words = stateText(state, this.name, owner, info.reason);
+        const words = buildProtocols(this.store).lacks('mtproto') ? notHere() : stateText(state, this.name, owner, info.reason);
         return html`<div class="bar" role="status" data-state=${state || 'unknown'}>
             <span class="glyph">${kindLock('telegram', 16, '', ready)}</span>
             <span class="what"
@@ -149,7 +151,7 @@ export class AimE2eBar extends LitElement {
  * that ended (Delete chat). Nothing goes out until it is ready.
  */
 registerComposerGate(({ store, acc, chat }) => {
-    if (!isMtproto(chat)) return null;
+    if (!isMtproto(chat) || buildProtocols(store).lacks('mtproto')) return null;
     const state = mtproto(store).info(acc, chat.jid).state;
     if (state === 'ready' || state === '') return null;
     return html`<aim-e2e-gate .store=${store} .acc=${acc} .chat=${chat}></aim-e2e-gate>`;
@@ -220,7 +222,7 @@ export class AimE2eGate extends LitElement {
 
 /** What a Telegram secret chat's header and row menus offer. */
 function secretEntries(acc: string, chat: ChatEntry, store: Store, header: boolean) {
-    if (!isMtproto(chat)) return [];
+    if (!isMtproto(chat) || buildProtocols(store).lacks('mtproto')) return [];
     const ctl = mtproto(store);
     const info = ctl.info(acc, chat.jid);
     const name = chat.name || mtprotoPeer(chat);

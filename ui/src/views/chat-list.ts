@@ -100,6 +100,7 @@ import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { shownJid } from '../protocol/jid.js';
 import { ListPull, REVEAL_AT, type PullEnd } from './list-pull.js';
+import { notHere } from '../state/reason.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -2856,7 +2857,9 @@ export class AimChatList extends LitElement {
         const lacks = missingFeatures(this.store!, g.acc, g);
         const text = g.kind === 'text' && !lacks.length;
         const voice = g.kind === 'voice' && !lacks.length;
-        const live = text || voice;
+        // Its call is not in this build: greyed, its chat as before.
+        const none = voice && muxVoice(this.store!).none;
+        const live = text || (voice && !none);
         const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         // A voice channel's chat (mux-voice-0 §12): its unread on the channel's line, its button beside it.
         const chat = voice ? g.chat : undefined;
@@ -2872,7 +2875,7 @@ export class AimChatList extends LitElement {
                 aria-label=${`${g.name}, ${line}`}
                 @click=${() => {
                     if (text) void mux(this.store!).openChannel(g.acc, g.jid);
-                    else if (voice) this.#joinVoice(g);
+                    else if (voice && !none) this.#joinVoice(g);
                 }}
                 @contextmenu=${(e: MouseEvent) => {
                     if (!channelManageItems(this.store!, g.acc, g.room, g.jid).length) return;
@@ -2940,8 +2943,9 @@ export class AimChatList extends LitElement {
         const line = lacks.length ? needsAppText(lacks) : this.#voiceLine(v);
         const open = gridKey(v.acc, v.jid) === gridKey(this.selectedAcc || this.acc, this.selected);
         const chat = lacks.length ? undefined : v.chat;
-        return html`<li class="mux-voice ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
-            <button class="row" aria-disabled=${lacks.length ? 'true' : 'false'} aria-label=${`${name}, ${line}`} @click=${() => !lacks.length && this.#joinVoice(v)}>
+        const off = !!lacks.length || muxVoice(this.store!).none;
+        return html`<li class="mux-voice ${off ? 'needs' : ''} ${chat ? 'voice-chat' : ''}" data-jid=${v.jid} aria-current=${open ? 'true' : 'false'}>
+            <button class="row" aria-disabled=${off ? 'true' : 'false'} aria-label=${`${name}, ${line}`} @click=${() => !off && this.#joinVoice(v)}>
                 <span class="face voice-face">${icon('volumeUp', 22)}</span>
                 <span class="who">
                     <span class="line"
@@ -2963,6 +2967,7 @@ export class AimChatList extends LitElement {
     #inVoice(v: MuxGhost) {
         if (groupCallGrid(this.store!).call(gridKey(v.acc, v.jid))) return html`<span class="in-voice">· ${t('You are in this call')}</span>`;
         const mv = muxVoice(this.store!);
+        if (mv.none) return html`<span class="in-voice">· ${notHere()}</span>`;
         // Who is in it listed under it once known (`#voicePeople`); before, how many its #info said.
         if (mv.occupants(v.acc, v.jid)) return nothing;
         const n = mv.peekInfo(v.acc, v.jid)?.participants ?? 0;
@@ -3125,6 +3130,7 @@ export class AimChatList extends LitElement {
     #voiceLine(v: MuxVoiceRow | MuxGhost): string {
         if (groupCallGrid(this.store!).call(gridKey(v.acc, v.jid))) return t('You are in this call');
         const mv = muxVoice(this.store!);
+        if (mv.none) return notHere();
         const n = mv.occupants(v.acc, v.jid)?.length ?? mv.peekInfo(v.acc, v.jid)?.participants ?? 0;
         return n ? tn('{n} in voice', '{n} in voice', n) : t('Voice channel');
     }

@@ -8,6 +8,7 @@ import { isSecret } from '../state/secret-chat.js';
 import { t, tn } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { noSuchMessage } from '../protocol/api.js';
+import { buildProtocols } from '../state/build-protocols.js';
 
 /*
  * What is deleted on this device alone: "Clear history…" on a chat's
@@ -138,14 +139,15 @@ function deleteQuestion(store: Store, n: number, parts: ReadonlyArray<{ files: r
 }
 
 /**
- * The menus' "Clear history…", for any chat but a secret one: a broom, not
+ * The menus' "Clear history…", for any chat but a live secret one: a broom, not
  * red, red being for what removes or blocks the contact. On the row's
  * menu beside Close chat (contacts.ts), on the header's a line of its own.
  */
 function clearEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    // A secret chat clears its own, unless this build has none of it.
+    const own = (isMtproto(chat) || isSecret(chat)) && !buildProtocols(store).gone(acc, chat.jid);
     return (
-        !isMtproto(chat) &&
-        !isSecret(chat) && {
+        !own && {
             label: t('Clear history…'),
             icon: 'broom',
             run: () => void clearHistoryLocally(store, acc, chat.jid),

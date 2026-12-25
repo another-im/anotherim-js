@@ -46,6 +46,7 @@ import { touchWords } from './pointer-words.js';
 import { isXdcFile } from '../protocol/webxdc.js';
 import { apps } from '../state/apps.js';
 import { clearFiles, wentUpClear } from '../state/clear-files.js';
+import { buildProtocols } from '../state/build-protocols.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -83,7 +84,7 @@ export function onlyPlain(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
 
 /** Whether Retry can do anything for a failed message of ours. */
 export function offersRetry(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>, m: Message): boolean {
-    return canRetry(m) && !uploadGone(store.state.goneFiles, m) && ['', 'here'].includes(clearFiles(store).of(acc, chat.jid, m)) && !onlyPlain(store, acc, chat, m);
+    return canRetry(m) && !buildProtocols(store).gone(acc, chat.jid) && !uploadGone(store.state.goneFiles, m) && ['', 'here'].includes(clearFiles(store).of(acc, chat.jid, m)) && !onlyPlain(store, acc, chat, m);
 }
 
 /**

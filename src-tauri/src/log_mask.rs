@@ -424,6 +424,12 @@ fn scrub_in(file: &mut File, from: u64) -> io::Result<u64> {
         held.clear();
         let n = file.take(PIECE as u64).read_to_end(&mut held)?;
         for r in codes(&held) {
+            // Still there: the file may have been cut to its newer half since it was read.
+            let mut now = vec![0; r.len()];
+            file.seek(SeekFrom::Start(at + r.start as u64))?;
+            if file.read_exact(&mut now).is_err() || now != held[r.clone()] {
+                continue;
+            }
             file.seek(SeekFrom::Start(at + r.start as u64))?;
             file.write_all(&cover(r.len()))?;
         }
@@ -507,7 +513,10 @@ impl Seen {
                 continue;
             }
             let _ = open(&path).and_then(|mut file| {
-                let known = head(&mut file)?.and_then(|h| self.heads.get(&h).copied());
+                // One that begins as another file here does is not known by its head.
+                let known = head(&mut file)?
+                    .filter(|h| !self.paths.iter().any(|(p, &(_, o))| *p != path && o == Some(*h)))
+                    .and_then(|h| self.heads.get(&h).copied());
                 if known.is_none() && !all && len > SAVE_EACH {
                     self.paths.insert(path, (None, None));
                     return Ok(());
@@ -668,6 +677,18 @@ mod tests {
         std::fs::write(&today, format!("{CODE}\n")).unwrap();
         sweep(&dir);
         assert!(!holds("anotherim-2026-12-24.log"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_files_that_begin_alike_are_both_looked_at() {
+        let dir = scratch("twins");
+        let text = format!("{}\n{CODE}\n{}\n", "the same first line of both, longer than what a file is known by, head to tail", "x".repeat(2 * LINE));
+        for n in ["a.log", "b.log"] {
+            std::fs::write(dir.join(n), &text).unwrap();
+        }
+        sweep(&dir);
+        assert!(["a.log", "b.log"].iter().all(|n| !std::fs::read_to_string(dir.join(n)).unwrap().contains(CODE)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
