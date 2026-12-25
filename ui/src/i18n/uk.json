@@ -4121,5 +4121,7 @@
     "few": "Надіслати без файлів?",
     "many": "Надіслати без файлів?",
     "other": "Надіслати без файлів?"
-  }
+  },
+  "This server does not accept a sign-in by link here. Use your password.": "Цей сервер не приймає тут вхід за посиланням. Увійдіть із паролем.",
+  "Password needed": "Потрібен пароль"
 }

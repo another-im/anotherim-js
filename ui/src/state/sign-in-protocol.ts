@@ -37,6 +37,9 @@ export function signInProtocolError(ev: { code?: unknown }, place: SwitchPlace =
         case 'CERT_PINNED_ONLY':
             // The switch sits beside the words in both places: one line serves both.
             return t('Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".');
+        case 'TOKEN_UNUSABLE':
+            // A device linked by a code holds a token alone, and this server or this way to it takes none (libtacky 1.5): no wrong password, and no new code would help.
+            return t('This server does not accept a sign-in by link here. Use your password.');
         default:
             return '';
     }

@@ -3873,5 +3873,7 @@
   "Send without the file?": {
     "one": "Saata ilma failita?",
     "other": "Saata ilma failideta?"
-  }
+  },
+  "This server does not accept a sign-in by link here. Use your password.": "See server ei luba siin lingiga sisselogimist. Kasuta parooli.",
+  "Password needed": "Vaja on parooli"
 }

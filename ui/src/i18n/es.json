@@ -3991,5 +3991,7 @@
     "one": "¿Enviar sin el archivo?",
     "many": "¿Enviar sin los archivos?",
     "other": "¿Enviar sin los archivos?"
-  }
+  },
+  "This server does not accept a sign-in by link here. Use your password.": "Este servidor no acepta aquí el inicio de sesión por enlace. Usa tu contraseña.",
+  "Password needed": "Se necesita la contraseña"
 }

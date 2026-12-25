@@ -170,6 +170,7 @@ export class AimConnectionNotice extends LitElement {
                 if (trouble.code === 'SASL2_REQUIRED') return t('The server has no modern sign-in');
                 if (trouble.code === 'SASL2_ONLY') return t('The server needs modern sign-in');
                 if (trouble.code === 'CERT_PINNED_ONLY') return t('Weaker sign-in refused');
+                if (trouble.code === 'TOKEN_UNUSABLE') return t('Password needed');
                 return t('Sign-in failed');
         }
     }
@@ -183,6 +184,7 @@ export class AimConnectionNotice extends LitElement {
     static why(trouble: Trouble): string {
         if (trouble.code === 'DOWNGRADE_REFUSED') return t('The server offers less than before. This may be an attack.');
         if (trouble.code === 'SASL2_REQUIRED') return t('Nothing was sent.');
+        if (trouble.code === 'TOKEN_UNUSABLE') return t('This server does not accept a sign-in by link here. Use your password.');
         if (trouble.code === 'SASL2_ONLY') return t('Turn on "Modern sign-in protocol".');
         if (trouble.code === 'CERT_PINNED_ONLY') return t('Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".');
         return '';
