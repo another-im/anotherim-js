@@ -303,8 +303,21 @@ const floats = new Set<Element>();
 
 /** `el` floats over the page, or was drawn anew: said at each of its updates; one that is empty or gone takes no room (null: it went). */
 export function noteFloat(el: Element | null): void {
+    // Those that left the page let go of, docked app or none: a row's card takes its row with it.
+    for (const f of floats) if (!f.isConnected) floats.delete(f);
     if (el) floats.add(el);
     tellOver();
+}
+
+/** These float no more: closed, or going with what they belong to. */
+export function dropFloats(els: Iterable<Element>): void {
+    for (const el of els) floats.delete(el);
+    noteFloat(null);
+}
+
+/** How many floating things are kept (for tests). */
+export function floatCount(): number {
+    return floats.size;
 }
 
 /**
@@ -317,11 +330,7 @@ export function layerOver(el: Element): boolean {
     const top = topLayer();
     if (top && !flatContains(top.el, el)) return true;
     const r = el.getBoundingClientRect();
-    for (const f of [...floats]) {
-        if (!f.isConnected) {
-            floats.delete(f);
-            continue;
-        }
+    for (const f of floats) {
         const o = f.getBoundingClientRect();
         if (o.width > 0 && o.height > 0 && o.left < r.right && r.left < o.right && o.top < r.bottom && r.top < o.bottom) return true;
     }

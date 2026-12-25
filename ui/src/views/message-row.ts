@@ -34,7 +34,8 @@ import { limitFromError, longThreshold, partLimit, splitMessage } from '../state
 import { chosenAction, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { touchWords } from './pointer-words.js';
-import { noteFloat } from './modal-layer.js';
+import { cssPerWindowPx } from '../state/scale.js';
+import { dropFloats, noteFloat } from './modal-layer.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { clearMark } from './clear-mark.js';
@@ -261,9 +262,9 @@ export function spoilerVeiled(m: Message): boolean {
 /** How long a file announced before its bytes is said to be on its way. */
 const WAITING_MS = 2 * 24 * 60 * 60_000;
 
-/** How far right a row's cards may reach: the window's edge, or an app's column, whose webview would lie over them (apphost-pane.ts). */
-function rightBound(): number {
-    return window.innerWidth - (parseFloat(document.documentElement.style.getPropertyValue('--app-column')) || 0);
+/** How far right a row's cards may reach, in CSS pixels, `k` of them a window pixel: the window's edge, or an app's column, whose webview would lie over them (apphost-pane.ts). */
+function rightBound(k: number): number {
+    return window.innerWidth * k - (parseFloat(document.documentElement.style.getPropertyValue('--app-column')) || 0);
 }
 
 /**
@@ -2577,6 +2578,7 @@ export class AimMessageRow extends LitElement {
         this.seenAt = null;
         this.reactorsAt = null;
         this.#closeReactions();
+        this.#cardGone();
         clearTimeout(this.#tick);
         this.#tick = undefined;
         clearTimeout(this.#retryTimer);
@@ -2585,6 +2587,13 @@ export class AimMessageRow extends LitElement {
         this.#fitWatch = null;
         unwatchTints(this);
         if (intent?.owner === this) giveUp();
+    }
+
+    /** This row's cards that are up: what they lie over is told as they go. */
+    #cards: HTMLElement[] = [];
+
+    #cardGone(): void {
+        if (this.#cards.length) dropFloats(this.#cards.splice(0));
     }
 
     override willUpdate(changed: Map<PropertyKey, unknown>) {
@@ -2605,8 +2614,8 @@ export class AimMessageRow extends LitElement {
         // contained (bubble-styles.ts), which would make it the list's
         // frame and paint the rows after it over the list.
         // The room eye's card in the top layer too, for the same reason.
-        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop, .seen-pop')) {
-            noteFloat(pop);
+        const cards = [...this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop, .seen-pop')];
+        for (const pop of cards) {
             if (typeof pop.showPopover !== 'function' || pop.matches(':popover-open')) continue;
             try {
                 pop.showPopover();
@@ -2614,6 +2623,10 @@ export class AimMessageRow extends LitElement {
                 /* Not connected any more: nothing to show. */
             }
         }
+        // Shown, and so with a size: an app beside the chat hides where one reaches over it, until it goes.
+        if (this.#cards.some((c) => !cards.includes(c))) this.#cardGone();
+        for (const pop of cards) noteFloat(pop);
+        this.#cards = cards;
         // The keyboard into the opened list, once it is shown.
         if (this.#reactionsFocus) {
             const first = this.renderRoot.querySelector<HTMLElement>('.reactions-pop button.reaction');
@@ -4812,14 +4825,16 @@ export class AimMessageRow extends LitElement {
      * in the top layer.
      */
     #reactionsList(at: DOMRect) {
+        // Measured in window pixels, placed in CSS ones (state/scale.ts).
+        const k = cssPerWindowPx(this);
         const above = at.top > window.innerHeight / 2;
-        const right = rightBound();
+        const right = rightBound(k);
         const width = Math.min(260, right - 16);
-        const left = Math.max(8, Math.min(at.left, right - width - 8));
+        const left = Math.max(8, Math.min(at.left * k, right - width - 8));
         // Kept in the window when the pill has scrolled half out of it.
         const place = above
-            ? `bottom:${Math.round(Math.max(8, window.innerHeight - at.top + 6))}px`
-            : `top:${Math.round(Math.max(8, at.bottom + 6))}px`;
+            ? `bottom:${Math.round(Math.max(8, (window.innerHeight - at.top) * k + 6))}px`
+            : `top:${Math.round(Math.max(8, at.bottom * k + 6))}px`;
         return html`<div
             class="reactions-pop"
             popover="manual"
@@ -5453,8 +5468,9 @@ export class AimMessageRow extends LitElement {
         const more = all.length - shown.length;
         const above = at.top > window.innerHeight / 2;
         const width = 220;
-        const left = Math.max(8, Math.min(at.left, rightBound() - width - 8));
-        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
+        const k = cssPerWindowPx(this);
+        const left = Math.max(8, Math.min(at.left * k, rightBound(k) - width - 8));
+        const place = above ? `bottom:${Math.round((window.innerHeight - at.top) * k + 6)}px` : `top:${Math.round(at.bottom * k + 6)}px`;
         return html`<div class="seen-pop" data-testid=${id} popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
             <div class="seen-head">${head}</div>
             <ul>

@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import { registerDialog } from './sheets/registry.js';
 import { directSession } from '../state/apphost-link.js';
 import { onPaneModel, paneModel, setPanePlace, type PaneModel } from '../state/apphost-pane.js';
+import { cssPerWindowPx } from '../state/scale.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import '../apphost/chrome.js';
@@ -122,7 +123,7 @@ export class AimApphostPane extends LitElement {
         const r = place.getBoundingClientRect();
         const root = document.documentElement.getBoundingClientRect().width;
         // The toast keeps clear of an app beside the chat (views/overlays.ts).
-        if (this.inline) document.documentElement.style.setProperty('--app-column', `${Math.max(0, root - r.left)}px`);
+        if (this.inline) document.documentElement.style.setProperty('--app-column', `${Math.max(0, root - r.left) * cssPerWindowPx(place as HTMLElement)}px`);
         else document.documentElement.style.removeProperty('--app-column');
         setPanePlace(this.instance, place);
         const k = root > 0 ? window.innerWidth / root : 1;

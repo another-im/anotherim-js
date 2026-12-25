@@ -215,6 +215,52 @@ describe('hidden under everything of ours', () => {
         expect(document.documentElement.style.getPropertyValue('--app-column')).not.toBe('');
     });
 
+    /** A row whose reactions are folded, its list opened; `over`: drawn where the app is. */
+    async function listed(over = true) {
+        const el = document.createElement('aim-message-row') as HTMLElement & { message: Message; updateComplete: Promise<unknown> };
+        el.message = { ...app(), id: 'm-9', thread: '', content: { type: 'text', body: 'hi' }, reactions: { '👍': { reactors: ['a@b'], mine: false }, '❤': { reactors: ['c@d'], mine: false } } } as unknown as Message;
+        document.body.append(el);
+        await el.updateComplete;
+        const real = Element.prototype.getBoundingClientRect;
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return this.classList.contains('reactions-pop') ? rect({ x: over ? 650 : 100, y: 100, width: 200, height: 40 }) : real.call(this);
+        });
+        const pill = el.shadowRoot!.querySelector<HTMLButtonElement>('.reaction--folded')!;
+        const press = async () => {
+            pill.click();
+            await el.updateComplete;
+        };
+        await press();
+        expect(el.shadowRoot!.querySelector('.reactions-pop')).not.toBeNull();
+        return { el, press };
+    }
+
+    it('a row’s card over it: out of sight, and back as the card goes, closed or with its row', async () => {
+        const { shows } = await docked();
+        const { el, press } = await listed();
+        expect(shows()).toBe(false);
+        await press();
+        expect(el.shadowRoot!.querySelector('.reactions-pop')).toBeNull();
+        expect(shows()).toBe(true);
+        await press();
+        expect(shows()).toBe(false);
+        // The chat changed, the row taken out of the list.
+        el.remove();
+        expect(shows()).toBe(true);
+    });
+
+    it('keeps no card, nor its row, once it left the page, with no app docked at all', async () => {
+        const { floatCount, noteFloat } = await import('../src/views/modal-layer.js');
+        noteFloat(null);
+        const n = floatCount();
+        for (let i = 0; i < 3; i++) {
+            const { el } = await listed();
+            el.remove();
+            vi.restoreAllMocks();
+        }
+        expect(floatCount()).toBe(n);
+    });
+
     it('whatever the shell draws over its panes, and whatever covers the window, is a layer or a floating thing', () => {
         const dir = join(__dirname, '../src/views');
         const files = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : f.endsWith('.ts') ? [join(d, f)] : []));
@@ -327,6 +373,21 @@ it('an app asked out of its column while it still opens goes to its window as so
     go();
     await opening;
     expect([s.moved, s.closed, host.running]).toEqual([['behind app-1'], [], 1]);
+});
+
+it('asked into a window by the button, and its column wanted before the shell has answered: it gets there and is not lost', async () => {
+    const { store, host, moved, closed, instance, link } = await docked();
+    let there!: () => void;
+    let asked = 0;
+    // The shell takes one move at a time: the second finds it in its window already.
+    link.detach = (l) => (++asked > 1 ? Promise.reject(new Error('already in a window')) : new Promise((r) => (there = () => (moved.push(`window ${l}`), r()))));
+    paneModel(instance)!.detach();
+    details(store).open(ACC, PAVEL, false);
+    await turn();
+    there();
+    await waitUntil(() => !paneModel(instance));
+    expect([moved, asked, closed, host.running]).toEqual([['window app-1'], 1, [], 1]);
+    expect(store.ui.attached('details')?.kind).toBe('contact-info');
 });
 
 it('with the button it comes to the front; docked again and its column taken in that instant, it goes back and is not lost', async () => {

@@ -937,6 +937,13 @@ describe('the side pane', () => {
         window.dispatchEvent(new Event('resize'));
         await waitUntil(() => told.length > 0);
         expect(told.at(-1)).toEqual({ x: 500, y: 50, width: 250, height: 375 });
+        // What the page's own cards and toast keep clear of is a length in its style: CSS pixels.
+        Object.defineProperty(el.shadowRoot!.querySelector('.place')!, 'offsetWidth', { configurable: true, value: 160 });
+        (el as unknown as { inline: boolean }).inline = true;
+        window.dispatchEvent(new Event('resize'));
+        const cssLeft = (window.innerWidth / 1.25 - 400) * (160 / 200);
+        await waitUntil(() => parseFloat(document.documentElement.style.getPropertyValue('--app-column')) === cssLeft);
+        el.remove();
     });
 
     it('desktop: closing the pane closes the app', async () => {
