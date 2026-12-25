@@ -125,11 +125,15 @@ export interface AndroidShell {
      */
     pushRegistered?(json: string): void;
     /**
-     * An account's muted chats, `[{jid, until, mentions}]` as JSON, replacing
+     * An account's muted chats, `[{jid, until, mentions, quiet}]` as JSON, replacing
      * the list before (state/shell-mutes.ts, PushMutes.kt): what a push for
      * one of them becomes.
      */
     pushMutes(acc: string, json: string): void;
+    /** The chat on the page, by its notice's key, '' for none (MentionNotices.kt); absent on an older shell. */
+    chatOpened?(key: string): void;
+    /** The backend caught up with messages of a room (MentionNotices.kt); absent on an older shell. */
+    roomCaughtUp?(acc: string, jid: string): void;
     /**
      * An account's name as the app shows it, '' for none (state/shell-account-names.ts,
      * AccountNames.kt): what a push naming no chat calls the account; absent on an older shell.

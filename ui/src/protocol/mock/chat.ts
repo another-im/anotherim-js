@@ -394,9 +394,38 @@ mockHandler('mock.editRefused', (args, ctx) => {
         jid: ctx.jid,
         id: rowId(m),
         timestamp: m.timestamp,
+        change: 'edit',
         condition: String(args.condition ?? 'not-acceptable'),
         error: String(args.error ?? 'The message is too old to be corrected'),
     });
+    return null;
+});
+
+/*
+ * Not a tacky call: our retraction of, or reaction to, the message `id` was
+ * refused, or never could leave (`change` retract or reaction, libtacky
+ * 1.5.0-rc2): undone, told as `<Edited>` or `<Reactions>` and then as
+ * `<EditRefused>`.
+ */
+mockHandler('mock.changeRefused', (args, ctx) => {
+    const m = (ctx.history[ctx.jid] ?? []).find((x) => rowId(x) === args.id);
+    if (!m) throw new Error(`mock.changeRefused: no message ${String(args.id)}`);
+    const change = String(args.change);
+    const about = { acc: ctx.acc, jid: ctx.jid, id: rowId(m), timestamp: m.timestamp };
+    if (change === 'retract') {
+        const kept = (ctx.state.get('revisions') as Map<string, JsonValue[]> | undefined)?.get(`${ctx.jid} ${m.timestamp}`) as Array<{ body: string; kind: string }> | undefined;
+        m.retracted = false;
+        m.content = { type: 'text', body: kept?.filter((r) => r.kind !== 'retract').at(-1)?.body ?? '' };
+        ctx.emit('message', 'Edited', { ...about, message: m as unknown as JsonValue });
+    } else {
+        m.reactions = Object.fromEntries(
+            Object.entries(m.reactions)
+                .map(([e, r]) => [e, { ...r, mine: false, reactors: r.reactors.filter((x) => x !== ctx.acc) }] as const)
+                .filter(([, r]) => r.reactors.length),
+        );
+        ctx.emit('message', 'Reactions', { ...about, reactions: m.reactions as unknown as JsonValue });
+    }
+    ctx.emit('message', 'EditRefused', { ...about, change, condition: String(args.condition ?? 'delivery'), error: String(args.error ?? '') });
     return null;
 });
 

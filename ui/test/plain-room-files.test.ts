@@ -105,6 +105,8 @@ describe('askPlainRoomFiles', () => {
         store.state.connState[ACC] = 'disconnected';
         expect(await askPlainRoomFiles(store, ACC, jid, 1)).toBe(false);
         expect(confirm.mock.calls[0]![0].text).toMatch(/^Whether .+ is encrypted is not known yet: the server may be able to read this\.$/);
+        // Nothing in it states as a fact that the file goes in the clear.
+        expect(confirm.mock.calls[0]![0]).toMatchObject({ title: 'Send this file?', confirm: 'Send' });
         expect(owe).toHaveBeenLastCalledWith(ACC, jid, false, false);
         confirm.mockResolvedValue(true);
         expect(await askPlainRoomFiles(store, ACC, jid, 1)).toBe(true);

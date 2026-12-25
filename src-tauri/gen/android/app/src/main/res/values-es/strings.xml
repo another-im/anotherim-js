@@ -25,6 +25,8 @@
     <string name="channel_messages_description">Mensajes nuevos y llamadas</string>
     <string name="channel_quiet">Mensajes silenciosos</string>
     <string name="channel_quiet_description">Mensajes enviados sin sonido</string>
+    <string name="channel_somebody_mentioned">Mencionaron a alguien</string>
+    <string name="channel_somebody_mentioned_description">Salas cifradas solo con menciones, donde no se puede leer un mensaje</string>
     <string name="channel_connection">Conexión</string>
     <string name="channel_connection_description">Se muestra mientras another.im sigue conectado en segundo plano</string>
     <string name="channel_saved">Archivos guardados</string>
@@ -48,6 +50,7 @@
         <item quantity="other">%d adjuntos</item>
     </plurals>
     <string name="notice_mentioned">Te mencionó</string>
+    <string name="notice_somebody_mentioned">Mencionaron a alguien en %1$s</string>
     <string name="notice_mentioned_count">Te mencionó · %1$s</string>
     <string name="notice_messages_from">%1$s de %2$s</string>
     <string name="notice_open_to_answer">Abre another.im para responder.</string>

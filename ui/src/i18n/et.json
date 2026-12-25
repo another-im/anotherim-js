@@ -302,6 +302,7 @@
   "Otherwise a call is a notification": "Muidu on kõne tavaline teavitus",
   "Runs in the background; Ctrl+Q quits": "Töötab taustal; välju Ctrl+Q-ga",
   "Saves battery; the server sees muted chats": "Säästab akut; server näeb vaigistatud vestlusi",
+  "Only for {servers}. The server sees muted chats.": "Ainult: {servers}. Server näeb vaigistatud vestlusi.",
   "Sending a link shows the site your IP": "Saatmisel näeb sait sinu IP-d",
   "Sign in on another device with a code": "Logi teises seadmes sisse koodiga",
   "Sound, rooms, microphone, camera": "Heli, ruumid, mikrofon, kaamera",
@@ -1735,7 +1736,7 @@
   "Portable document (.xml), for other XMPP software": "Kaasaskantav dokument (.xml) muu XMPP-tarkvara jaoks",
   "Postcode": "Postiindeks",
   "This channel was made without end-to-end encryption": "See kanal loodi ilma otspunktkrüpteerimiseta",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "See kood avab kõik sinu OpenPGP sõnumid, ka vanad. Hoia seda hoolega.",
+  "This code brings your OpenPGP key to a new device and opens messages encrypted to it. Keep it safe.": "See kood toob OpenPGP võtme uude seadmesse ja avab sellega krüptitud sõnumid. Hoia seda hoolega.",
   "This device keeps its own OpenPGP key. This code opens the older messages.": "See seade jätab alles oma OpenPGP võtme. See kood avab vanemad sõnumid.",
   "This device may still be on {acc}'s encryption list": "See seade võib olla veel konto {acc} krüpteerimisloendis",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "Sellel telefonil pole sõrmejälje- ega näoavamist. Kasuta ekraanilukku.",
@@ -2045,6 +2046,10 @@
   "Send this file unencrypted?": {
     "one": "Kas saata see fail krüpteerimata?",
     "other": "Kas saata need failid krüpteerimata?"
+  },
+  "Send this file?": {
+    "one": "Kas saata see fail?",
+    "other": "Kas saata need failid?"
   },
   "Send to {n} chat": {
     "one": "Saada {n} vestlusesse",

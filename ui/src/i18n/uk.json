@@ -310,6 +310,7 @@
   "Otherwise a call is a notification": "Інакше дзвінок — звичайне сповіщення",
   "Runs in the background; Ctrl+Q quits": "Працює у фоні; вихід — Ctrl+Q",
   "Saves battery; the server sees muted chats": "Заощаджує батарею; сервер бачить, що вимкнено",
+  "Only for {servers}. The server sees muted chats.": "Лише для {servers}. Сервер бачить, що вимкнено.",
   "Sending a link shows the site your IP": "Під час надсилання сайт бачить ваш IP",
   "Sign in on another device with a code": "Вхід на іншому пристрої за кодом",
   "Sound, rooms, microphone, camera": "Звук, групи, мікрофон, камера",
@@ -1789,7 +1790,7 @@
   "Portable document (.xml), for other XMPP software": "Переносний документ (.xml) для інших XMPP-застосунків",
   "Postcode": "Поштовий індекс",
   "This channel was made without end-to-end encryption": "Цей канал створено без наскрізного шифрування",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "Цей код відкриває всі ваші повідомлення OpenPGP, і старі теж. Бережіть його.",
+  "This code brings your OpenPGP key to a new device and opens messages encrypted to it. Keep it safe.": "Цей код переносить ваш ключ OpenPGP на новий пристрій і відкриває зашифроване ним. Бережіть його.",
   "This device keeps its own OpenPGP key. This code opens the older messages.": "Цей пристрій зберігає свій ключ OpenPGP. Цей код відкриває старі повідомлення.",
   "This device may still be on {acc}'s encryption list": "Цей пристрій міг лишитися у списку шифрування {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "На цьому телефоні немає розблокування відбитком чи обличчям. Використайте блокування екрана.",
@@ -2111,6 +2112,12 @@
     "few": "Надіслати ці файли без шифрування?",
     "many": "Надіслати ці файли без шифрування?",
     "other": "Надіслати ці файли без шифрування?"
+  },
+  "Send this file?": {
+    "one": "Надіслати цей файл?",
+    "few": "Надіслати ці файли?",
+    "many": "Надіслати ці файли?",
+    "other": "Надіслати ці файли?"
   },
   "Send to {n} chat": {
     "one": "Надіслати в {n} чат",

@@ -2,6 +2,7 @@ import { setMissing } from '../protocol/missing.js';
 import { sameChat, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { localJson, localSetJson } from './local.js';
+import { PLAIN_CHATS_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
@@ -26,9 +27,6 @@ const ALL: readonly BuildProtocol[] = ['omemo', 'olm', 'otr', 'mtproto', 'liveki
 /** The protocols a stored chat may be sealed with, as its composer's line names them. */
 const NAMES: Partial<Record<BuildProtocol, string>> = { omemo: 'OMEMO', olm: 'Megolm', otr: 'OTR', mtproto: 'MTProto' };
 
-/** The chats without OMEMO here that the user said to write in unencrypted. */
-const PLAIN = 'aim.build.plain-chats';
-
 /** What seals a row, as far as this module names it: its `encryption`, or the notice for one this build cannot read. */
 function sealOf(m: Pick<Message, 'encryption'> | null | undefined): BuildProtocol | '' {
     const e = m?.encryption ?? '';
@@ -51,7 +49,7 @@ export class BuildProtocols extends Observable {
         });
         onAccountRemoved(store.backend, (acc) => {
             const kept = this.#plain().filter((k) => !k.startsWith(`${acc}\n`));
-            if (kept.length !== this.#plain().length) localSetJson(PLAIN, kept);
+            if (kept.length !== this.#plain().length) localSetJson(PLAIN_CHATS_KEY, kept);
         });
     }
 
@@ -108,18 +106,20 @@ export class BuildProtocols extends Observable {
         if (row?.kind === 'mtproto' || isMtprotoJid(jid)) return lacks('mtproto');
         const open = s.openChat === jid && s.activeAccount === acc ? s.messages : [];
         const last = open.findLast((m) => m.from_jid || m.is_outgoing) ?? row?.last_message;
-        if (noMegolm && (row?.matrix?.encrypted || [last, ...open].some((m) => sealOf(m) === 'olm'))) return 'olm';
+        // An unreadable row is named by whoever sent it: it counts in a Matrix chat alone.
+        const megolm = [last, ...open].some((m) => (row?.matrix ? sealOf(m) === 'olm' : m?.encryption === 'matrix'));
+        if (noMegolm && (row?.matrix?.encrypted || megolm)) return 'olm';
         return this.lacks('omemo') && sealOf(last) === 'omemo' && !this.#plain().includes(accChatKey(acc, jid)) ? 'omemo' : '';
     }
 
     #plain(): string[] {
-        const v = localJson(PLAIN);
+        const v = localJson(PLAIN_CHATS_KEY);
         return Array.isArray(v) ? v.map(String) : [];
     }
 
     /** The user's word that an OMEMO chat of before goes unencrypted from now on. */
     writePlain(acc: string, jid: string): void {
-        localSetJson(PLAIN, [...new Set([...this.#plain(), accChatKey(acc, jid)])]);
+        localSetJson(PLAIN_CHATS_KEY, [...new Set([...this.#plain(), accChatKey(acc, jid)])]);
         this.changed();
     }
 }

@@ -146,6 +146,13 @@ class PushServiceImpl : PushService() {
         PushLog.say("push: a call's end naming no call, dropped")
         return
       }
+      // A wake that is not for the encrypted rooms (the keepalive's, by its
+      // summary): nothing to show, and no run.
+      if (PushRoute.isWake(content) && push?.sealed != true) {
+        PushLog.say("push: a wake with nothing to read, the running backend looks")
+        wake(context)
+        return
+      }
       // The app's own backend is in this process, out of sight: the push
       // says its session is gone or held (a frozen process, Doze), so it is
       // woken to take what waits (PushWakeWorker), the messages locked or
@@ -181,6 +188,7 @@ class PushServiceImpl : PushService() {
         PushLog.say("push: a message's push stamped ${(now - push.t) / 3_600_000} h ago, not shown ($who)")
         return
       }
+      if (push.sealed) return sealedWake(context, push, holding, now)
       if (!push.call) PushStamps.note(context, push.key, push.t)
       if (push.call) {
         // A call: the native surface rings now, from the summary's caller,
@@ -280,6 +288,38 @@ class PushServiceImpl : PushService() {
         PushConnectWorker.enqueue(context)
         PushLog.say("push: no app up, a headless run connects for it ($who)")
       }
+    }
+
+    /**
+     * The server's wake for the account's encrypted rooms on mentions only
+     * (https://ns.another.im/push/sealed/0): it cannot read whether a message
+     * names us, so a run does, and its `notify <Notify>` is the alert. Nothing
+     * goes up for the push itself, but for one whose sender said that somebody
+     * is mentioned, "Somebody was mentioned in Team", once it is plain that
+     * nothing here can read it (MentionNotices). A backend that is up was told
+     * to look already.
+     */
+    private fun sealedWake(context: Context, push: PushNotices.Push, holding: Boolean, now: Long) {
+      val who = PushLog.chat(push.acc, push.jid)
+      // Muted outright since the server was told, or told of by its id already.
+      if (push.any && (PushMutes.decide(context, push.acc, push.jid, false, mention = true) == PushMutes.Decision.DROP || PushNotices.told(push.key, push.ids))) {
+        PushLog.say("push: a sealed wake for a muted room or a message told of, dropped ($who)")
+        return
+      }
+      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
+        // One that did not open may be anybody's.
+        if (push.acc.isEmpty() && !PushConnect.unopenedDue(context, now)) {
+          PushLog.say("push: a wake that did not open, less than a minute after the last, dropped")
+          return
+        }
+        PushConnect.remember(context, push, true, now)
+        PushConnectWorker.enqueue(context)
+        if (push.any) PushConnectWorker.watch(context)
+        PushLog.say("push: a sealed wake, a headless run reads the encrypted rooms ($who)")
+        return
+      }
+      PushLog.say("push: a sealed wake, the running backend looks ($who)")
+      if (push.any) MentionNotices.whereClosed(context, push.key, push.title, push.acc, push.chat, push.ids, push.t)
     }
 
     /** The connector's distributors, listed once (PushRegistration says why). */

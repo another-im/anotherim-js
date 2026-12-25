@@ -2286,10 +2286,10 @@ export class AimMessageRow extends LitElement {
     /** A reaction of ours waits to go: for what, in words, as `queued`; '' for none. */
     @property({ type: String }) reactionWaits = '';
 
-    /** Why our last correction of the message was not sent (state/own-changes.ts); '' for none. */
-    @property({ type: String }) editRefused = '';
+    /** Our last correction of the message, deletion of it or reaction to it was not sent, and why, in words (state/own-changes.ts); '' for none. */
+    @property({ type: String }) refused = '';
 
-    /** Its words can be brought back in the composer: not while they are up there, nor in a thread. */
+    /** The correction's words can be brought back in the composer: not while they are up there, nor in a thread. */
     @property({ type: Boolean }) canEditAgain = false;
 
     /** Who wrote the quoted target: "You", or their name. */
@@ -2887,7 +2887,7 @@ export class AimMessageRow extends LitElement {
                         ? nothing
                         : this.#meta(m, own)}
                 ${own ? this.#failedLine(m) : nothing}
-                ${own ? this.#editRefusedLine() : nothing}
+                ${this.#refusedLine()}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line" title=${resourceOf(this.direct.peer)}>
@@ -3650,11 +3650,11 @@ export class AimMessageRow extends LitElement {
         </div>`;
     }
 
-    /** A correction that did not go: the row says what it did before, this why, and Edit brings the new words back. */
-    #editRefusedLine() {
-        if (!this.editRefused) return nothing;
-        return html`<div class="failed-line edit-refused">
-            <span class="why">${t('Edit not sent: {reason}', { reason: this.editRefused })}</span>
+    /** A change of ours that did not go: the row is as it was before, this says why, and Edit brings a correction's new words back. */
+    #refusedLine() {
+        if (!this.refused) return nothing;
+        return html`<div class="failed-line refused">
+            <span class="why">${this.refused}</span>
             ${this.canEditAgain
                 ? html`<button
                       class="retry-send"

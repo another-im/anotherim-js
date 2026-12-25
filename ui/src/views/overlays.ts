@@ -10,7 +10,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
-import { holdLayer, keepAwake, letGo, scrimPress, trapTab } from './modal-layer.js';
+import { holdLayer, keepAwake, letGo, scrimPress, trapTab, noteFloat } from './modal-layer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
@@ -802,13 +802,14 @@ export class AimOverlays extends LitElement {
 
             .toast {
                 position: fixed;
-                left: 50%;
+                /* The middle of what an app beside the chat leaves: its webview would lie over the words (apphost-pane.ts). */
+                left: calc((100% - var(--app-column, 0px)) / 2);
                 bottom: 24px;
                 transform: translateX(-50%);
                 /* Placed by its middle it would get half the window at most. */
                 box-sizing: border-box;
                 width: max-content;
-                max-width: min(calc(100% - 32px), 560px);
+                max-width: min(calc(100% - var(--app-column, 0px) - 32px), 560px);
                 z-index: 50;
                 padding: 8px 16px;
                 border-radius: var(--radius-card);
@@ -1034,6 +1035,7 @@ export class AimOverlays extends LitElement {
     };
 
     override updated() {
+        noteFloat(this.renderRoot.querySelector('.toast'));
         this.#drawn = this.ui;
         // Held before the menu takes the focus, so the layer knows what had it.
         this.#dialogLayer = this.#layer(this.#dialogLayer, this.renderRoot.querySelector<HTMLElement>('.dialog-scrim'));

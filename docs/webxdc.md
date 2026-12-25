@@ -89,10 +89,14 @@ window".
 - Linux: docked each time. The app is not in the page: the shell lays the
   chrome, a webview of its own (`app-N`, the same seal), over the pane's
   rectangle, which the page tells it on every change of layout
-  (`apphost_place`), and hides it while the page draws anything it would
-  cover: a menu, a question, a sheet over the window, a toast where it
-  meets the pane (`state/apphost-pane.ts` `paneVisible`, the one place that
-  decides). "Open in a window" moves it to a window of its own; "Dock
+  (`apphost_place`), and hides it while anything of ours is over it: any
+  layer (`views/modal-layer.ts` `layerOver`, the one place that knows: a new
+  question counts by itself) or a floating notice where the two meet. The
+  toast keeps to the left of the app. `state/apphost-dock.ts` does this for
+  chat apps and mini apps alike.
+  A contact's profile, a room's members or another app opened in the
+  column moves the app to a window of its own; in a browser tab, which has
+  none, the column stays the app's and they open over the window. "Open in a window" moves it to a window of its own; "Dock
   window" there brings it back. The app goes on as it is, nothing is loaded
   again. That window has one header, the chrome's (docs/webxdc-host.md "One
   header").

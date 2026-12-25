@@ -86,6 +86,18 @@ describe('the service worker on a push', () => {
         expect([room.title, room.options.body]).toEqual(['carol · Team', '2 new messages']);
     });
 
+    it('keeps a room muted for a time silent until its end, by the mirror alone', async () => {
+        // Our module's lists have no end for it: the server pushes meanwhile.
+        const { rec, pub } = await account();
+        const enc = await seal(pub, summary({ chat: 'team@conf.example.org', nick: 'carol' }));
+        const at = async (ms: number) => {
+            const m = { ...mirror(), mutes: { get: async () => ({ until: new Date(Date.now() + ms).toISOString(), mentions: true }) } };
+            return (await pushNotice({ kind: 'message', t: 'T', enc }, rec, m)).options.silent;
+        };
+        expect(await at(8 * 3600_000)).toBe(true);
+        expect(await at(-1000)).toBeFalsy();
+    });
+
     it("rings for a call, by the summary kind or apushd's", async () => {
         const { rec, pub } = await account();
         const enc = await seal(pub, summary({ kind: 'call', chat: 'mira@example.org', id: 'sid-1' }));

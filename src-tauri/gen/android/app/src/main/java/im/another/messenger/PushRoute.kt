@@ -51,6 +51,26 @@ object PushRoute {
   }
 
   /**
+   * A `wake` that carries an envelope, in [fcmBody]'s shape: apushd passes
+   * no word of a sealed wake (https://ns.another.im/push/sealed/0) on to
+   * Google, so only the summary tells one from the keepalive's. Null for
+   * any other push, and for a wake with nothing in it.
+   */
+  fun wakeBody(data: Map<String, String>): ByteArray? {
+    val enc = data["apushEncrypted"]
+    if (data["apushKind"] != "wake" || enc.isNullOrEmpty()) return null
+    return JSONObject().put("v", 2).put("kind", "wake").put("t", data["apushTag"] ?: "").put("enc", enc).toString().toByteArray()
+  }
+
+  /**
+   * Whether a push's body is a wake's: [wakeBody]'s, or the sealed one a
+   * push app brings (apushd's `{"v":2,"kind":"sealed","t","enc"}`). Its
+   * summary alone says whether it is for the encrypted rooms; one that says
+   * otherwise shows nothing, and one that does not open is read for.
+   */
+  fun isWake(content: ByteArray): Boolean = kindIs(content, "wake") || kindIs(content, "sealed")
+
+  /**
    * Whether a push's body (apushd's Web Push body, or [fcmBody]'s) is a
    * read push, `kind: read` in the clear: it never shows anything, even
    * when its envelope does not open (a key made again) or names no chat,

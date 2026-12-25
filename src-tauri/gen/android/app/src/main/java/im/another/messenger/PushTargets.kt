@@ -263,11 +263,14 @@ object PushTargets {
         for (k in PUBLIC_APUSH) if (t.options.has(k)) apush.put(k, t.options.get(k))
         if (apush.length() > 0) args.put("options", apush)
         args.put("muteLists", t.muteLists)
+        args.put("sealedMentions", true)
         out.add(Change(t.acc, t.service, t.node, node, args, public = true))
         continue
       }
       val args = JSONObject().put("acc", t.acc).put("serviceJid", t.service).put("node", node)
         .put("options", JSONObject(t.options.toString())).put("muteLists", t.muteLists)
+      // As the page declares every target of this app (state/push.ts): it connects for a sealed wake.
+      args.put("sealedMentions", true)
       out.add(Change(t.acc, t.service, t.node, node, args))
     }
     return out

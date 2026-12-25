@@ -31,11 +31,19 @@ export const AWAY_KEY = 'aim.mux.away';
 export const BEGUN_KEY = 'aim.mux.begun';
 /** Where the count of a channel we are not in begins, for a service that asks to be told (mux.ts `refreshUnread`): "acc jid" -> an archive id. */
 export const SINCE_KEY = 'aim.mux.since';
+/** The rows with a change of ours that waits for the connection (own-changes.ts): "acc\njid" -> by row; and the refused edit another window put up. */
+export const CHANGES_KEY = 'aim.changes.waiting';
+export const CHANGES_TAKEN_KEY = 'aim.changes.taken';
+/** The chats the user said to write in unencrypted in a build without OMEMO (build-protocols.ts): "acc\njid". */
+export const PLAIN_CHATS_KEY = 'aim.build.plain-chats';
+/** Per account: the OpenPGP keys on its own list already shown (openpgp.ts), and its Delta Chat gateways (chatmail.ts). */
+export const OWN_KEYS_KEY = 'aim.openpgp.own-keys';
+export const MAIL_GATEWAYS_KEY = 'aim.chatmail.gateway';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, SINCE_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, SINCE_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -45,7 +53,7 @@ export function forgetLocal(acc?: string): void {
     if (ends && typeof ends === 'object' && !Array.isArray(ends)) {
         localSetJson(ENDS_KEY, Object.fromEntries(Object.entries(ends).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
     }
-    for (const k of [ROOM_SERVICES_KEY, OUTDATED_KEY]) {
+    for (const k of [ROOM_SERVICES_KEY, OUTDATED_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) {
         const byAcc = localJson(k) as Record<string, unknown> | null;
         if (!byAcc || typeof byAcc !== 'object' || Array.isArray(byAcc) || !(acc in byAcc)) continue;
         delete byAcc[acc];
@@ -55,6 +63,13 @@ export function forgetLocal(acc?: string): void {
         const closed = localJson(k);
         if (Array.isArray(closed)) localSetJson(k, closed.filter((x) => typeof x === 'string' && !x.startsWith(`${acc} `)));
     }
+    const plain = localJson(PLAIN_CHATS_KEY);
+    if (Array.isArray(plain)) localSetJson(PLAIN_CHATS_KEY, plain.filter((x) => typeof x === 'string' && !x.startsWith(`${acc}\n`)));
+    const changes = localJson(CHANGES_KEY);
+    if (changes && typeof changes === 'object' && !Array.isArray(changes)) {
+        localSetJson(CHANGES_KEY, Object.fromEntries(Object.entries(changes).filter(([k]) => !k.startsWith(`${acc}\n`))));
+    }
+    if (String((localJson(CHANGES_TAKEN_KEY) as { row?: unknown } | null)?.row ?? '').startsWith(`${acc}\n`)) localSet(CHANGES_TAKEN_KEY, null);
     const views = localJson(ROOM_VIEW_KEY);
     if (views && typeof views === 'object' && !Array.isArray(views)) {
         localSetJson(ROOM_VIEW_KEY, Object.fromEntries(Object.entries(views).filter(([k]) => !k.startsWith(`${acc}\u001f`))));

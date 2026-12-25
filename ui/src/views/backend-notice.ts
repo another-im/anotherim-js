@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { backendNotices, type BackendNotices } from '../state/notices.js';
 import { floatNoticeStyles, sharedStyles } from './shared-styles.js';
+import { noteFloat } from './modal-layer.js';
 
 /**
  * What the backend reported with nothing to answer (`error <Background>`,
@@ -56,6 +57,10 @@ export class AimBackendNotice extends LitElement {
 
     override willUpdate() {
         this.hidden = !this.#notices?.message;
+    }
+
+    override updated() {
+        noteFloat(this);
     }
 
     override render() {

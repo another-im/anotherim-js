@@ -95,6 +95,8 @@ export interface DialogEnv {
      * before it, as the shell has always measured.
      */
     taken?: number;
+    /** The details column holds an app that cannot leave it (a browser tab's, `props.held`): it is the app's until that is closed. */
+    held?: boolean;
     settings: {
         /**
          * Preferences' `dialog_mode` (0.8): 'auto' puts the companion kinds
@@ -183,6 +185,7 @@ export function dialogMode(
     ctx: DialogSubjectContext,
 ): DialogMode {
     if (!meta.surfaces.includes('attached')) return 'modal';
+    if (env.held && meta.slot === 'details') return 'modal';
     if (meta.follow === 'open-chat') {
         const own = props.acc === ctx.activeAccount && props.jid === ctx.openChat && !props.room && !props.nick;
         if (!own) return 'modal';
@@ -231,6 +234,7 @@ export function columnTaken(meta: DialogMeta, room: number, width = meta.columnW
 export interface AttachedColumn {
     kind: string;
     slot: AttachedSlot;
+    props?: Record<string, unknown>;
     /** The column's width now, when it is not the meta's (the console's dragged width). */
     columnWidth?: number;
 }
@@ -325,6 +329,7 @@ export function readEnv(store?: EnvSource | null): DialogEnv {
         phone,
         room,
         taken: store?.ui ? slotsTaken(store.ui.state.attached, room, dialogMeta, { platform, phone, width, settings }) : 0,
+        held: !!store?.ui?.state.attached.some((a) => a.slot === 'details' && a.props?.held === true),
         settings,
     };
 }

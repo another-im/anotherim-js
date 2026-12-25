@@ -167,7 +167,9 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
 /// quietly (`silent`, `true` or absent the same way; `quiet`, mod_apush's
 /// flag for a chat on the quiet level, libtacky#57, counts as `silent`, so a
 /// quiet chat's push makes no sound even from a server that sets only it),
-/// and the server's time `t` (unix ms, 0 for none). A summary that is not JSON says nothing (one message,
+/// and the server's time `t` (unix ms, 0 for none), and mod_apush's one wake
+/// for the encrypted rooms on mentions only (`kind: "sealed"`, its `any` the
+/// sender's word that somebody is mentioned: `true`, 1 or "1"). A summary that is not JSON says nothing (one message,
 /// no sender); nothing else in it is read.
 pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
@@ -184,6 +186,9 @@ pub fn summary_of(json: &str) -> Summary {
         reason: text("reason"),
         subscribe: text("kind") == "subscribe",
         status: if text("kind") == "subscribe" { text("status") } else { String::new() },
+        sealed: text("kind") == "sealed",
+        unknown: !matches!(text("kind").as_str(), "message" | "call" | "callend" | "read" | "subscribe" | "wake" | "sealed"),
+        any: text("kind") == "sealed" && v.get("any").is_some_and(|a| a.as_bool() == Some(true) || a.as_u64() == Some(1) || a.as_str() == Some("1")),
         // The server's unix ms; anything but a whole non-negative number reads as none.
         t: v.get("t").and_then(|t| t.as_u64()).unwrap_or(0),
     }
@@ -280,6 +285,27 @@ mod tests {
         assert_eq!((s.sender.as_str(), s.name.as_str(), s.status.as_str(), s.count), ("reed@example.org", "Reed", "hi", 1));
         // a line on any other kind is not read
         assert_eq!(summary_of(r#"{"kind":"message","chat":"reed@example.org","status":"hi"}"#).status, "");
+    }
+
+    #[test]
+    fn reads_a_sealed_wake_and_the_senders_word_with_it() {
+        let s = summary_of(r#"{"v":2,"kind":"sealed","account":"ann@x","t":5,"id":"m9","later":{"a":1}}"#);
+        assert!(s.sealed && !s.any && s.sender.is_empty());
+        assert_eq!((s.account.as_str(), s.id.as_str(), s.t), ("ann@x", "m9", 5));
+        for any in ["true", "1", r#""1""#] {
+            let s = summary_of(&format!(r#"{{"kind":"sealed","account":"ann@x","chat":"team@m","name":"Team","any":{any}}}"#));
+            assert!(s.sealed && s.any, "{any}");
+            assert_eq!((s.sender.as_str(), s.name.as_str()), ("team@m", "Team"));
+        }
+        for any in ["false", "0", r#""0""#, "null", "[]", r#""yes""#] {
+            assert!(!summary_of(&format!(r#"{{"kind":"sealed","any":{any}}}"#)).any, "{any}");
+        }
+        // the keepalive's, a message's and garbage are none
+        for json in [r#"{"kind":"wake","any":true}"#, r#"{"kind":"message","chat":"a@b","any":1}"#, "wake", "[]", ""] {
+            let s = summary_of(json);
+            assert!(!s.sealed && !s.any, "{json}");
+            assert_eq!(s.unknown, !json.contains("wake\"") && !json.contains("message"), "{json}");
+        }
     }
 
     #[test]

@@ -75,6 +75,18 @@ class PushRouteTest {
     assertFalse(body.has("enc"))
     assertFalse(JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to ""))!!)).has("enc"))
     assertNull(PushRoute.fcmBody(mapOf("apushKind" to "wake")))
+    // One with an envelope is no push to show either: opened as a wake, for what its summary says.
+    val wake = mapOf("apushKind" to "wake", "apushEncrypted" to "BOX")
+    assertNull(PushRoute.fcmBody(wake))
+    assertNull(PushRoute.wakeBody(mapOf("apushKind" to "wake")))
+    assertNull(PushRoute.wakeBody(mapOf("apushKind" to "", "apushEncrypted" to "BOX")))
+    val opened = PushRoute.wakeBody(wake)!!
+    val o = JSONObject(String(opened))
+    assertEquals(listOf(2, "wake", "", "BOX"), listOf("v", "kind", "t", "enc").map { o.get(it) })
+    assertTrue(PushRoute.isWake(opened))
+    assertTrue(PushRoute.isWake("""{"v":2,"kind":"sealed","t":"TAG","enc":"BOX"}""".toByteArray()))
+    assertFalse(PushRoute.isWake("""{"v":2,"kind":"message"}""".toByteArray()))
+    assertFalse(PushRoute.isWake(byteArrayOf(1)))
   }
 
   @Test fun aContentlessPushCarriesItsTagSoTheAccountIsKnown() {

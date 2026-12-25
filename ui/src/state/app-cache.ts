@@ -83,6 +83,8 @@ export class AppCache {
     #now: () => number;
     #max: number;
     #listeners = new Set<() => void>();
+    /** Accounts logged out: what still comes in for one is not kept. */
+    #gone = new Set<string>();
     #turn: Promise<unknown> = Promise.resolve();
 
     constructor(files: SealedFiles, settings: { read(key: string): Promise<string>; set(key: string, value: string): void }, opts: { now?: () => number; max?: number } = {}) {
@@ -102,11 +104,14 @@ export class AppCache {
     async put(acc: string, bytes: Uint8Array, names: string[]): Promise<string> {
         const sha = await sha256Hex(bytes);
         if (!bytes.length || bytes.length > Math.min(MAX_ONE, this.#max)) return sha;
+        let made = '';
         const added = await this.#change(async (index, key) => {
+            if (this.#gone.has(acc)) return false;
             const had = index[sha];
             if (had && this.#named(had, acc, names)) return false;
             if (!had) {
                 const file = crypto.randomUUID();
+                made = file;
                 await this.#files.put(file, await seal(key, bytes, file));
                 index[sha] = { file, size: bytes.length, used: this.#now(), refs: {} };
                 await this.#trim(index, sha);
@@ -114,6 +119,8 @@ export class AppCache {
             this.#name(index[sha]!, acc, names);
             return true;
         });
+        // The index was not written: a file it does not name is nobody's.
+        if (added === null && made) await this.#files.delete(made).catch(() => undefined);
         if (added) for (const fn of [...this.#listeners]) fn();
         return sha;
     }
@@ -125,6 +132,7 @@ export class AppCache {
     async find(acc: string, names: string[], claimed = ''): Promise<Uint8Array | null> {
         let found: Uint8Array | null = null;
         await this.#change(async (index, key) => {
+            if (this.#gone.has(acc)) return false;
             const known = Object.keys(index).find((sha) => Object.values(index[sha]!.refs).some((of) => of.some((n) => names.includes(n))));
             const sha = known ?? (Object.hasOwn(index, claimed) ? claimed : '');
             const item = index[sha];
@@ -155,13 +163,14 @@ export class AppCache {
 
     /** `acc` no longer knows an archive by `names` (by any, without them); one nobody refers to goes. Whether it was done. */
     async forget(acc: string, names?: string[]): Promise<boolean> {
+        if (!names) this.#gone.add(acc);
         return this.#change(async (index) => {
             let any = false;
             for (const [sha, item] of Object.entries(index)) {
                 const had = item.refs[acc];
                 if (!had) continue;
                 const left = names ? had.filter((n) => !names.includes(n)) : [];
-                if (left.length === had.length) continue;
+                if (names && left.length === had.length) continue;
                 any = true;
                 if (left.length) item.refs[acc] = left;
                 else delete item.refs[acc];
@@ -169,6 +178,11 @@ export class AppCache {
             }
             return any;
         }).then((r) => r !== null);
+    }
+
+    /** `acc` is signed in (again). */
+    welcome(acc: string): void {
+        this.#gone.delete(acc);
     }
 
     /** Everything gone, the key with it (Start over, no account left). */

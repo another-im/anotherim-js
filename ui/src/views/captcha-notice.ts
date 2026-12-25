@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { captchas, type Captchas } from '../state/captcha.js';
 import { floatNoticeStyles, sharedStyles } from './shared-styles.js';
+import { noteFloat } from './modal-layer.js';
 
 /**
  * A CAPTCHA from someone we are not joining (state/captcha.ts, `known` 0):
@@ -92,6 +93,10 @@ export class AimCaptchaNotice extends LitElement {
 
     override willUpdate() {
         this.hidden = !this.#waiting().c;
+    }
+
+    override updated() {
+        noteFloat(this);
     }
 
     override render() {

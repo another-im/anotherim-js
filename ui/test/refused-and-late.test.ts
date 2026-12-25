@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DataForm } from '../src/protocol/model.js';
 import { androidLink } from '../src/state/apphost-link.js';
 import { blocking } from '../src/state/blocking.js';
 import { tauriDrops } from '../src/state/file-drop.js';
-import { FOLDS_KEY, UNFOLDED_KEY, forgetLocal } from '../src/state/local-keys.js';
+import { CHANGES_KEY, CHANGES_TAKEN_KEY, FOLDS_KEY, MAIL_GATEWAYS_KEY, OWN_KEYS_KEY, PLAIN_CHATS_KEY, UNFOLDED_KEY, forgetLocal } from '../src/state/local-keys.js';
 import { localJson, localSetJson } from '../src/state/local.js';
 import { mtproto } from '../src/state/mtproto.js';
 import { secretChats } from '../src/state/otr.js';
@@ -114,6 +116,34 @@ describe('what a removed account leaves', () => {
         forgetLocal();
         expect(localJson(FOLDS_KEY)).toBeNull();
         expect(localJson(UNFOLDED_KEY)).toBeNull();
+    });
+
+    it('no address in what waits to go, the chats written in the clear, its keys and its gateways', () => {
+        const OTHER = 'work@x.example';
+        localSetJson(CHANGES_KEY, { [`${ACC}\n${REED}`]: { r1: { m: 'e' } }, [`${OTHER}\n${REED}`]: { r2: { m: 'r' } } });
+        localSetJson(CHANGES_TAKEN_KEY, { row: `${ACC}\n${REED}\nr1`, at: 1 });
+        localSetJson(PLAIN_CHATS_KEY, [`${ACC}\n${REED}`, `${OTHER}\n${REED}`]);
+        localSetJson(OWN_KEYS_KEY, { [ACC]: ['A1'], [OTHER]: ['B2'] });
+        localSetJson(MAIL_GATEWAYS_KEY, { [ACC]: 'mail.example', [OTHER]: 'mail.example' });
+        forgetLocal(ACC);
+        expect(JSON.stringify({ ...localStorage })).not.toContain(ACC);
+        expect(localJson(CHANGES_KEY)).toEqual({ [`${OTHER}\n${REED}`]: { r2: { m: 'r' } } });
+        expect(localJson(PLAIN_CHATS_KEY)).toEqual([`${OTHER}\n${REED}`]);
+        expect([localJson(OWN_KEYS_KEY), localJson(MAIL_GATEWAYS_KEY)]).toEqual([{ [OTHER]: ['B2'] }, { [OTHER]: 'mail.example' }]);
+    });
+
+    it('nothing under any `aim.` key the sources name, once everything is started over', () => {
+        const read = (dir: string): string[] =>
+            readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+                e.isDirectory() ? (['mock', 'i18n', 'generated', 'vendor'].includes(e.name) ? [] : read(join(dir, e.name))) : e.name.endsWith('.ts') && e.name !== 'report-words.ts' ? [readFileSync(join(dir, e.name), 'utf8')] : [],
+            );
+        const keys = new Set(read(join(import.meta.dirname, '..', 'src')).flatMap((s) => [...s.matchAll(/['"`](aim\.[a-z][\w.-]*)['"`]/g)].map((m) => m[1]!)));
+        expect(keys).toContain(CHANGES_KEY);
+        for (const k of keys) localStorage.setItem(k, '1');
+        forgetLocal();
+        // A switch with no name in it, and the keys of older versions, dropped at the start.
+        expect([...keys].filter((k) => localStorage.getItem(k) !== null).sort()).toEqual(['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.lobby', 'aim.mux.open', 'aim.mux.panels']);
+        for (const k of keys) localStorage.removeItem(k);
     });
 });
 

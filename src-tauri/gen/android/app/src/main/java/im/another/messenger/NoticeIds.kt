@@ -35,6 +35,9 @@ object NoticeIds {
   /** Every "Saved to Downloads" notice, tagged by the file's URI. */
   const val SAVED_ID = 0x0C4A9
 
+  /** Every "Somebody was mentioned" notice, tagged by its room's key (MentionNotices). */
+  const val MENTION_ID = 0x0C4AA
+
   /** The rings' ids: [RING_BASE] + 4 × slot, each slot with room for its three request codes (+1..+3). */
   const val RING_BASE = 0x0D0000
   const val RING_SLOTS = 1024
@@ -49,6 +52,8 @@ object NoticeIds {
   fun dataString(kind: String, key: String): String = "$SCHEME://$kind/" + URLEncoder.encode(key, "UTF-8")
 
   fun chatData(key: String): Uri = Uri.parse(dataString("chat", key))
+
+  fun mentionData(key: String): Uri = Uri.parse(dataString("mention", key))
 
   fun missedData(acc: String, peer: String): Uri = Uri.parse(dataString("missed", missedTag(acc, peer)))
 

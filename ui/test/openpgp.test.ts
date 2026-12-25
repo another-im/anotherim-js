@@ -166,7 +166,7 @@ describe('the switch and the key, in our own keys window', () => {
         expect(transport.calls('ox', 'ensure')).toHaveLength(1);
         expect(transport.calls('ox', 'backup')).toHaveLength(1);
         expect(q('.code')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(PGP_CODE.replace(/-/g, ' '));
-        expect(q('.what')!.textContent).toBe('This code opens all your OpenPGP messages, old ones too. Keep it safe.');
+        expect(q('.what')!.textContent).toBe('This code brings your OpenPGP key to a new device and opens messages encrypted to it. Keep it safe.');
         const copied: string[] = [];
         store.ui.copySecret = async (text) => void copied.push(text);
         const saved: string[] = [];

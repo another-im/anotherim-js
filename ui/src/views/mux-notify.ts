@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
+import type { Push } from '../state/push.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
@@ -122,6 +123,9 @@ export class AimMuxNotify extends LitElement {
         super.connectedCallback();
         const draw = () => this.requestUpdate();
         this.#offs = [mux(this.store).subscribe(draw), this.store.subscribe(draw)];
+        // Whether a mention here rings with the app closed (closed-mentions.ts).
+        const push = this.store.peekFeature<Push>('push');
+        if (push) this.#offs.push(push.subscribe(draw));
     }
 
     override disconnectedCallback() {

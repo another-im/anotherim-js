@@ -224,6 +224,15 @@ pub async fn apphost_open(
             },
         };
         let label = match HOSTS.open(&instance) {
+            // Another page window's: it is brought to the front where it is,
+            // and this one, which could neither place nor hear it, told so.
+            Opened::Existing(label) if HOSTS.entry(&label).is_some_and(|e| e.opener != webview.label()) => {
+                let at = HOSTS.entry(&label).map(|e| if e.attached { e.opener } else { label });
+                if let Some(w) = at.and_then(|l| app.get_webview_window(&l)) {
+                    present(&app, &w);
+                }
+                return Err("open from another window".to_owned());
+            }
             Opened::Existing(label) => {
                 if let Some(w) = app.get_webview_window(&label).filter(|_| !is_attached(&label)) {
                     present(&app, &w);
@@ -415,7 +424,8 @@ pub(crate) mod overlay {
     /// Where each app goes in its overlay, by label.
     static PLACES: Mutex<BTreeMap<String, Rect>> = Mutex::new(BTreeMap::new());
     /// The apps that had the keyboard's focus as they were hidden: they get
-    /// it back as they are shown.
+    /// it back as they are shown, unless the page was pressed or typed into
+    /// meanwhile (`over_page`): the person is there then, not in the app.
     static FOCUSED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
     fn held<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
@@ -445,9 +455,9 @@ pub(crate) mod overlay {
             held(&PLACES).insert(label.clone(), rect);
             view.set_widget_name(&label);
             overlay.add_overlay(&view);
+            // The keyboard stays with the page until the person presses into
+            // the app: what is being typed there must not reach it.
             view.set_visible(rect.shows());
-            // As a window that opens has it.
-            view.grab_focus();
             Ok::<(), String>(())
         })??;
         window.hide().map_err(|e| e.to_string())
@@ -482,6 +492,12 @@ pub(crate) mod overlay {
                 focus_page(&overlay);
             }
         }
+    }
+
+    /// The page was pressed or typed into: no app takes the keyboard from it.
+    fn used() -> gtk::glib::Propagation {
+        held(&FOCUSED).clear();
+        gtk::glib::Propagation::Proceed
     }
 
     fn focus_page(overlay: &gtk::Overlay) {
@@ -528,12 +544,18 @@ pub(crate) mod overlay {
             let r = *held(&PLACES).get(child.widget_name().as_str())?;
             Some(gtk::Rectangle::new(r.x.round() as i32, r.y.round() as i32, r.width.round().max(1.0) as i32, r.height.round().max(1.0) as i32))
         });
+        page.connect_key_press_event(|_, _| used());
+        page.connect_button_press_event(|_, _| used());
+        page.connect_touch_event(|_, _| used());
+        let focused = page.is_focus();
         vbox.remove(&page);
         overlay.add(&page);
         vbox.pack_start(&overlay, true, true, 0);
         overlay.show();
         page.show();
-        page.grab_focus();
+        if focused {
+            page.grab_focus();
+        }
         Some(overlay)
     }
 }

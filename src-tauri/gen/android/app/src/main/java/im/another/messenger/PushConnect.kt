@@ -53,6 +53,24 @@ object PushConnect {
   /** An account not connected by then has failed for this run. */
   const val CONNECT_MS = 20_000L
 
+  /** How long a room's own catch-up holds a run for a sealed wake back, from its start. */
+  const val ROOM_MS = 20_000L
+
+  /** How long a sealed wake that no run could read is kept for the next one. */
+  const val SEALED_KEPT_MS = 60 * 60_000L
+
+  /** A wake that did not open ([Pending.unopened]) has a run at most this often: anybody who has the token can send one. */
+  const val UNOPENED_EVERY_MS = 60_000L
+
+  /** Whether a wake that did not open has a run at `now`, noting it; the others of the minute are dropped. */
+  @Synchronized
+  fun unopenedDue(context: Context, now: Long): Boolean {
+    val last = prefs(context).getLong("unopened_at", 0L)
+    if (last != 0L && now >= last && now - last < UNOPENED_EVERY_MS) return false
+    prefs(context).edit().putLong("unopened_at", now).commit()
+    return true
+  }
+
   /** The quiet notice WorkManager shows on API 30, where an expedited job is a foreground service. */
   const val NOTICE_ID = 0x7f0a0002
 
@@ -105,13 +123,25 @@ object PushConnect {
    * (the summary's flag), shown on the quiet channel. `ids`: the message's
    * ids as the summary names them (PushNotices.told); `shown`: the summary
    * went up when the push came, so it is no fallback and the run's notice
-   * for the same message updates it without a second sound.
+   * for the same message updates it without a second sound; `sealed`: the
+   * wake for the encrypted rooms on mentions only, `ids` the messages the
+   * run is to read. Nothing of it is ever shown but with `any`, the sender's
+   * word that somebody is mentioned, and then by MentionNotices alone.
    */
   data class Pending(
     val key: String, val acc: String, val jid: String, val title: String, val body: String,
     val count: Int, val quiet: Boolean, val at: Long, val silent: Boolean = false,
     val ids: List<String> = emptyList(), val shown: Boolean = false,
-  )
+    val sealed: Boolean = false, val any: Boolean = false,
+    /** The server's time of the push, 0 not known. */
+    val t: Long = 0L,
+  ) {
+    /** What the senderless notice stands for: no chat named, and no sealed wake. */
+    val senderless: Boolean get() = jid.isEmpty() && !sealed
+
+    /** A wake whose envelope did not open: every account is read for it, and nothing of it is shown. */
+    val unopened: Boolean get() = sealed && acc.isEmpty()
+  }
 
   private fun prefs(context: Context) = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
 
@@ -127,7 +157,7 @@ object PushConnect {
             o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("title"), o.optString("body"),
             o.optInt("count", 1), o.optBoolean("quiet"), o.optLong("at"), o.optBoolean("silent"),
             o.optJSONArray("ids")?.let { ids -> (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList(),
-            o.optBoolean("shown"),
+            o.optBoolean("shown"), o.optBoolean("sealed"), o.optBoolean("any"), o.optLong("t"),
           )
         )
       }
@@ -143,18 +173,29 @@ object PushConnect {
       a.put(
         JSONObject().put("key", p.key).put("acc", p.acc).put("jid", p.jid).put("title", p.title).put("body", p.body)
           .put("count", p.count).put("quiet", p.quiet).put("at", p.at).put("silent", p.silent)
-          .put("ids", JSONArray(p.ids)).put("shown", p.shown)
+          .put("ids", JSONArray(p.ids)).put("shown", p.shown).put("sealed", p.sealed).put("any", p.any).put("t", p.t)
       )
     }
     prefs(context).edit().putString("pending", a.toString()).commit()
   }
 
-  /** Keep a push's summary for the run; a newer one for the same chat replaces the older, as its notice would. */
+  /** How many messages of sealed wakes a run looks for, the newest. */
+  private const val LOOK_MAX = 16
+
+  /**
+   * Keep a push's summary for the run; a newer one for the same chat
+   * replaces the older, as its notice would. A sealed wake is apart from the
+   * summaries, and takes over the messages of the one before it: that one
+   * may have been for another room.
+   */
   @Synchronized
   fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long, shown: Boolean = false) {
-    val all = read(context).filter { it.key != push.key } +
-      Pending(push.key, push.acc, push.chat, push.title, push.body, push.count, quiet, now, push.silent, push.ids, shown)
-    write(context, all)
+    val (same, others) = read(context).partition { it.key == push.key && it.sealed == push.sealed }
+    val ids = if (push.sealed) (same.flatMap { it.ids } + push.ids).distinct().takeLast(LOOK_MAX) else push.ids
+    write(
+      context,
+      others + Pending(push.key, push.acc, push.chat, push.title, push.body, push.count, quiet, now, push.silent, ids, shown, push.sealed, push.any, push.t),
+    )
   }
 
   /**
@@ -165,7 +206,7 @@ object PushConnect {
    */
   fun quietOver(pending: List<Pending>, key: String): Boolean {
     val k = chatKey(key)
-    return pending.any { it.shown && it.ids.isEmpty() && chatKey(it.key) == k }
+    return pending.any { it.shown && !it.sealed && it.ids.isEmpty() && chatKey(it.key) == k }
   }
 
   /** What of `pending` is still to show: the summaries not shown when their push came. */
@@ -174,12 +215,12 @@ object PushConnect {
   @Synchronized
   fun pending(context: Context): List<Pending> = read(context)
 
-  /** The chat `key` was read: its kept summary is not shown later. */
+  /** The chat `key` was read up to `upTo` (ms; 0: wholly): its kept summary is not shown later. A sealed wake for a later message is still to be read. */
   @Synchronized
-  fun forget(context: Context, key: String) {
+  fun forget(context: Context, key: String, upTo: Long = 0) {
     val k = ChatNotices.key(key)
     val all = read(context)
-    val left = all.filter { ChatNotices.key(it.key) != k }
+    val left = all.filter { ChatNotices.key(it.key) != k || it.sealed && upTo > 0 && upTo + NoticeMarks.SKEW_MS < it.t }
     if (left.size != all.size) write(context, left)
   }
 
@@ -514,6 +555,96 @@ object PushConnect {
     /** The chats (chatKey) a real notice went up for in this run: their summaries are not shown over it. */
     val shown = HashSet<String>()
 
+    // A sealed wake's messages (Pending.sealed); the accounts as k() has them.
+    /** The messages to read, by account, and the accounts another push waits for. */
+    private val looked = HashMap<String, Set<String>>()
+    private val others = HashSet<String>()
+    private var unopened = false
+    /** The messages read, by [msg]: false for one this device cannot read; and those that name us, which libtacky is to tell of. */
+    private val judged = HashMap<String, Boolean>()
+    private val naming = HashSet<String>()
+    /** The room (chatKey) of a message whose wake named one; the rooms whose catch-up ended, true where the archive gave what there was. */
+    private val roomOf = HashMap<String, String>()
+    private val roomsDone = HashMap<String, Boolean>()
+    /** By account, the chats the catch-up brought messages of whose alerts may still be held, and the rooms catching up, since when. */
+    private val brought = HashMap<String, HashSet<String>>()
+    private val rooms = HashMap<String, HashMap<String, Long>>()
+    /** The chats (chatKey) the catch-up brought messages for. */
+    private val fetched = HashSet<String>()
+
+    private fun msg(acc: String, id: String) = k(acc) + "\u001f" + id
+
+    /** The pushes kept, as they are now: which messages the run is to read ([Pending.sealed]). */
+    fun look(pending: List<Pending>) {
+      for ((acc, mine) in pending.groupBy { k(it.acc) }) {
+        val ids = mine.filter { it.sealed }.flatMap { it.ids }
+        if (mine.any { it.sealed }) looks = true
+        for (p in mine) if (p.sealed && p.jid.isNotEmpty()) for (id in p.ids) roomOf[msg(acc, id)] = chatKey(p.key)
+        if (ids.isNotEmpty()) looked[acc] = looked[acc].orEmpty() + ids
+        if (mine.any { !it.sealed }) others.add(acc)
+      }
+      // What it was for is not known: no account is done early.
+      if (pending.any { it.unopened }) unopened = true
+    }
+
+    /** Whether the run is for a sealed wake: then every account's rooms are looked at, since FCM keeps one wake for the whole phone. */
+    var looks = false
+      private set
+
+    /**
+     * Whether a message a sealed wake of `acc` named has not been found yet.
+     * One whose room is known is, once that room's catch-up ended: a
+     * correction's wake names the correction, which is kept as its message
+     * and counted as none.
+     */
+    fun looking(acc: String): Boolean =
+      !callOnly && looked[k(acc)].orEmpty().any { msg(acc, it).let { m -> m !in judged && m !in naming && roomOf[m] !in roomsDone } }
+
+    /** Whether they are all read and, where one names us, told of. */
+    private fun allJudged(a: String): Boolean = looked[a].orEmpty().all { msg(a, it) in judged }
+
+    /** A message with these `ids` names us: found, and its alert may still be held. */
+    fun names(acc: String, ids: List<String>) {
+      for (id in ids) naming.add(msg(acc, id))
+    }
+
+    /** A message with these `ids` is told of, or read and names nobody here; `readable` false: this device cannot read it. */
+    fun judge(acc: String, ids: List<String>, readable: Boolean = true) {
+      for (id in ids) judged[msg(acc, id)] = readable
+    }
+
+    /** `message <CatchupStarted>` / `<CatchupDone>` for one room, which has an archive of its own; `read` false where the walk ended short. */
+    fun room(acc: String, jid: String, done: Boolean, now: Long, read: Boolean = true) {
+      if (done) roomsDone.merge(chatKey(PushNotices.keyOf(acc, jid)), read) { a, b -> a || b }
+      if (done) rooms[k(acc)]?.remove(jid) else rooms.getOrPut(k(acc)) { HashMap() }[jid] = now
+    }
+
+    /** The messages the catch-up brought for the chat `jid` alert for nothing: they hold the run no longer. */
+    fun nothingIn(acc: String, jid: String) {
+      brought[k(acc)]?.remove(jid)
+    }
+
+    /**
+     * Whether `a` need not wait for alerts held for the read points: the
+     * run is for sealed wakes, no other push waits for `a`, the messages its
+     * wakes named are read, and the catch-up brought nothing that may alert.
+     */
+    private fun early(a: String): Boolean =
+      looks && !unopened && a !in others && allJudged(a) && brought[a].isNullOrEmpty()
+
+    /**
+     * Whether a sealed wake is left to its quiet notice (MentionNotices): its
+     * sender said that somebody is mentioned, and the run neither told of the
+     * room nor read the message, by its id or by its room's catch-up.
+     */
+    fun mentionLeft(p: Pending, now: Long): Boolean {
+      if (!p.any || chatKey(p.key) in shown || readEvidence(p)) return false
+      if (!succeeded(p.acc, now)) return true
+      val said = p.ids.map { judged[msg(p.acc, it)] }
+      if (false in said) return true
+      return (said.isEmpty() || null in said) && chatKey(p.key) !in fetched && roomsDone[chatKey(p.key)] != true
+    }
+
     /**
      * The accounts are compared as PushNotices.noticeJid writes them: the
      * backend names an account as it was typed, a push's summary as the
@@ -577,6 +708,8 @@ object PushConnect {
     fun fetched(acc: String, jid: String, count: Int) {
       if (acc.isEmpty() || jid.isEmpty() || count <= 0) return
       counted.add(chatKey(PushNotices.keyOf(acc, jid)))
+      fetched.add(chatKey(PushNotices.keyOf(acc, jid)))
+      brought.getOrPut(k(acc)) { HashSet() }.add(jid)
     }
 
     /**
@@ -626,9 +759,13 @@ object PushConnect {
       }
       if (exp.any { it !in failed && !settled(it, now) }) return null
       if (awaiting.isNotEmpty()) return null
+      // The message a wake named has not come: its room may be slow to join. The run's own time ends it.
+      if (exp.any { it !in failed && looking(it) }) return null
+      // A sealed wake may be for more than one room, each with an archive of its own.
+      if (looks && exp.any { a -> rooms[a].orEmpty().values.any { now - it < ROOM_MS } }) return null
       if (ringing || now - lastActivity < QUIET_MS) return null
       // A catch-up's alerts held for the read points have not come yet.
-      if (exp.any { a -> caughtUpAt[a]?.let { now - it < readHoldMs } == true }) return null
+      if (exp.any { a -> caughtUpAt[a]?.let { now - it < readHoldMs } == true && !early(a) }) return null
       return "done"
     }
 
@@ -638,7 +775,7 @@ object PushConnect {
 
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =
-      pending.filter { !succeeded(it.acc, now) && chatKey(it.key) !in shown }
+      pending.filter { if (it.sealed) mentionLeft(it, now) else !succeeded(it.acc, now) && chatKey(it.key) !in shown }
 
     /**
      * The summaries shown at once whose account the run settled with no
@@ -649,6 +786,6 @@ object PushConnect {
      * vibrated and was gone for good (the push review of 2026-12-22, H3).
      */
     fun stale(pending: List<Pending>, now: Long): List<Pending> =
-      pending.filter { it.shown && succeeded(it.acc, now) && chatKey(it.key) !in shown && readEvidence(it) }
+      pending.filter { it.shown && !it.sealed && succeeded(it.acc, now) && chatKey(it.key) !in shown && readEvidence(it) }
   }
 }

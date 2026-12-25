@@ -25,6 +25,8 @@
     <string name="channel_messages_description">Новые сообщения и звонки</string>
     <string name="channel_quiet">Тихие сообщения</string>
     <string name="channel_quiet_description">Сообщения, отправленные без звука</string>
+    <string name="channel_somebody_mentioned">Кого-то упомянули</string>
+    <string name="channel_somebody_mentioned_description">Зашифрованные комнаты «Только упоминания», где сообщение не прочитать</string>
     <string name="channel_connection">Подключение</string>
     <string name="channel_connection_description">Показывается, пока another.im остаётся на связи в фоне</string>
     <string name="channel_saved">Сохранённые файлы</string>
@@ -49,6 +51,7 @@
         <item quantity="other">%d вложения</item>
     </plurals>
     <string name="notice_mentioned">Упомянули вас</string>
+    <string name="notice_somebody_mentioned">В «%1$s» кого-то упомянули</string>
     <string name="notice_mentioned_count">Упомянули вас · %1$s</string>
     <string name="notice_messages_from">%1$s от %2$s</string>
     <string name="notice_open_to_answer">Откройте another.im, чтобы ответить.</string>

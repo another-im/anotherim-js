@@ -17,7 +17,10 @@
 #              once (android-1: within LANE_PUSH_MS, measured), and the
 #              connect-on-push run must start and end, leaving the summary
 #              up (the run replaces it with the real notices when it can
-#              connect; this lane has no XMPP server, see the docs).
+#              connect; this lane has no XMPP server, see the docs). Then a
+#              sealed wake whose sender mentioned somebody: nothing may show
+#              for the push, and once its run has failed "Somebody was
+#              mentioned in Team", on its own low channel.
 #   3. reply   a chat's readable notice (the page's notify), Reply pressed in
 #              the shade with UI Automator's view of it, words typed, Send:
 #              the reply must reach the backend (NoticeActions; with no
@@ -349,11 +352,35 @@ if wants push && [ -n "$page" ]; then
         else
             result FAIL push-run "no connect-on-push run ended within 120 s ($(grep -E 'connect-on-push|anotherim-pushconnect' "$out/logcat.txt" | tail -3 | tr '\n' ' '))"
         fi
+        # The server's wake for the encrypted rooms on mentions only.
+        summary='{"v":2,"kind":"sealed","account":"lane@example.org","id":"lane-s1","any":true,"chat":"team@rooms.example.org","name":"Team","t":'$(now_ms)'}'
+        body=$(node "$app/tools/android-device/push.mjs" "$p256dh" "$auth" "$envkey" "$tag" "$summary")
+        mark=$(wc -l < "$out/logcat.txt")
+        adb shell am broadcast -n "$dist_pkg/.Distributor" -a im.another.testdistributor.PUSH --es b64 "$body" >/dev/null
+        words='Somebody was mentioned in Team'
+        for _ in $(seq 120); do
+            if app_notices | grep -q "$words"; then break; fi
+            sleep 1
+        done
+        app_notices > "$out/notices-sealed.txt"
+        notices > "$out/dumpsys-notification-sealed.txt"
+        order=$(tail -n +"$mark" "$out/logcat.txt" | grep -oE 'push: a sealed wake, a headless run|connect-on-push: run (started|ended)|notice: a room.s quiet line posted' | tr '\n' ';')
+        if grep -q "$words" "$out/notices-sealed.txt" && [[ "$order" == "push: a sealed wake, a headless run;connect-on-push: run started;notice: a room's quiet line posted"* ]]; then
+            result PASS push-sealed "nothing for the push, the quiet notice after its run failed ($order $(grep -m1 "$words" "$out/notices-sealed.txt" | tr '\t' ' '))"
+        else
+            result FAIL push-sealed "no quiet notice, or not after the run (${order:-nothing in the log})"
+        fi
         adb shell dumpsys deviceidle unforce >/dev/null
         adb shell dumpsys battery reset
         adb shell input keyevent KEYCODE_WAKEUP
         adb shell svc power stayon true
         adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+        # The shade as a person sees it, both notices in it.
+        sleep 2
+        adb shell cmd statusbar expand-notifications
+        sleep 3
+        adb exec-out screencap -p > "$out/shade-push.png"
+        adb shell cmd statusbar collapse
     fi
 fi
 

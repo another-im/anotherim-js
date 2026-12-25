@@ -120,7 +120,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     if (!NetworkWatch.hasInternet(ctx)) {
       Log.i(PushConnect.TAG, "no network: the summaries")
       NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
-      fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
+      // A sealed wake that shows nothing is the next run's to read, if that comes soon.
+      val soon = System.currentTimeMillis() - PushConnect.SEALED_KEPT_MS
+      fallback(ctx, PushConnect.takeWhere(ctx) { !it.sealed || it.any || it.unopened || it.at < soon })
       return
     }
     val err = HeadlessSession.begin(ctx)
@@ -138,7 +140,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       ctx, CallsShell.get(ctx),
       halted = { if (isStopped) "stopped by the system" else null },
       over = { run, now, ringing ->
-        if (pushesOnly) run.only(PushConnect.pending(ctx).map { it.acc })
+        // A wake that did not open changes nothing of a run that another push has.
+        val kept = PushConnect.pending(ctx).let { all -> all.filter { !it.unopened }.ifEmpty { all } }
+        run.look(kept)
+        // A sealed wake may stand for another account's, which it replaced on its way: all are waited for.
+        if (pushesOnly) run.only(if (run.looks) emptyList() else kept.map { it.acc })
         run.over(now, ringing)
       },
     ).go()
@@ -182,7 +188,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     for (e in NoticeActions.take(ctx)) NoticeActions.done(ctx, e, NoticeActions.send(e))
     // A push that named no chat too, quietly: nothing here says the
     // running backend reads (a held session opens the call tier only).
-    val left = PushConnect.take(ctx, Long.MAX_VALUE)
+    val (sealed, left) = PushConnect.take(ctx, Long.MAX_VALUE).partition { it.sealed }
+    // A sealed wake is left to that backend, where it can read.
+    for (p in sealed) if (p.any && !p.shown) MentionNotices.whereClosed(ctx, p.key, p.title, p.acc, p.jid, p.ids, p.t)
     if (!MainActivity.inFront) fallback(ctx, left)
   }
 
@@ -239,7 +247,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     /** How long a queued request counts as coming. */
     const val QUEUED_STALE_MS = 10 * 60_000L
 
-    /** How long a push that names no chat waits for its run to start before its notice shows. */
+    /** How long a push that names no chat, or a sealed wake whose sender mentioned somebody, waits for its run to start before its notice shows. */
     const val LATE_MS = 30_000L
 
     /** How often an account's senderless notice may go up: at most once in this long. */
@@ -275,9 +283,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     private fun late(context: Context, armed: Long) {
       if (running || startedAt >= armed) return
-      val late = PushConnect.showWhere(context) { !it.shown && it.jid.isEmpty() && it.at <= armed }
+      val late = PushConnect.showWhere(context) { !it.shown && (it.senderless || it.any) && it.at <= armed }
       if (late.isEmpty()) return
-      Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the senderless notice shown")
+      Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the quiet notice shown")
       fallback(context, late)
     }
 
@@ -303,6 +311,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {
       for (p in PushConnect.unshown(pending)) {
+        if (p.sealed) {
+          if (p.any) MentionNotices.show(context, p.key, p.title, p.acc, p.jid, p.ids, p.t)
+          continue
+        }
         if (p.jid.isEmpty()) {
           senderless(context, p)
           continue

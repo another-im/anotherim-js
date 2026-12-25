@@ -73,6 +73,15 @@ pub struct Summary {
     /// newest message push's for that chat (PushNotices.readWithdraws), so a
     /// read that overtook a later message leaves that message's notice up.
     pub t: u64,
+    /// mod_apush's `kind: "sealed"` (https://ns.another.im/push/sealed/0):
+    /// the one wake for the encrypted rooms on mentions only, whose messages
+    /// the server cannot read. Nothing to show for it: a run reads them.
+    pub sealed: bool,
+    /// Its `any`: the sender said that somebody is mentioned (`sender` and
+    /// `name` are then the room's, `id` the message's), never whom.
+    pub any: bool,
+    /// Its `kind` is none this app knows (a later server's), or missing.
+    pub unknown: bool,
 }
 
 /// A JID as notice keys compare it: the local part and the domain
@@ -129,6 +138,13 @@ pub fn account_for<'a>(summary: &str, ours: impl IntoIterator<Item = &'a str>) -
         }
     }
     found.unwrap_or(summary).to_owned()
+}
+
+/// Whether `acc` is one of `ours`, but for case.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn is_ours<'a>(acc: &str, ours: impl IntoIterator<Item = &'a str>) -> bool {
+    let want = notice_jid(acc);
+    !want.is_empty() && ours.into_iter().any(|a| notice_jid(a) == want)
 }
 
 /// Whose push it is, and whether its sealed summary may be believed
@@ -248,7 +264,7 @@ pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, Stri
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn notice_chat(summary: Option<&Summary>) -> String {
     let Some(s) = summary else { return String::new() };
-    let room = !s.nick.is_empty() && !s.call && !s.subscribe && !s.sender.is_empty() && !s.sender.contains('/') && !s.sender.ends_with("?join");
+    let room = (!s.nick.is_empty() || s.sealed) && !s.call && !s.subscribe && !s.sender.is_empty() && !s.sender.contains('/') && !s.sender.ends_with("?join");
     if room { format!("{}?join", s.sender) } else { s.sender.clone() }
 }
 
@@ -265,6 +281,9 @@ pub enum PushKind {
     /// Someone asks to be a contact: "Wants to be your contact[: line]", and
     /// no connect run waits for a message that is not coming.
     Subscribe,
+    /// The wake for the encrypted rooms on mentions only ([Summary::sealed]):
+    /// Android connects and reads them; the desktop asks for none.
+    Sealed,
     /// A message (or a push whose envelope did not open): "N new messages".
     Message,
     /// A `callend` body whose envelope did not open: no call to stop and
@@ -283,6 +302,7 @@ impl PushKind {
             PushKind::CallEnd => "callend",
             PushKind::Read => "read",
             PushKind::Subscribe => "subscribe",
+            PushKind::Sealed => "sealed",
             PushKind::Message | PushKind::Nothing => "alert",
         }
     }
@@ -291,6 +311,9 @@ impl PushKind {
 /// A push's kind from its body's `kind` (apushd's, in the clear) and its
 /// summary, when the envelope opened.
 pub fn push_kind(body_kind: &str, summary: Option<&Summary>) -> PushKind {
+    if summary.is_some_and(|s| s.sealed) {
+        return PushKind::Sealed;
+    }
     if body_kind == "call" || summary.is_some_and(|s| s.call) {
         return PushKind::Call;
     }
@@ -300,16 +323,28 @@ pub fn push_kind(body_kind: &str, summary: Option<&Summary>) -> PushKind {
         Some(s) if s.subscribe && !s.sender.is_empty() => PushKind::Subscribe,
         // A read (or call's end) whose envelope did not open: nothing to name,
         // and a "New message" for it would be a notice for nothing.
-        _ if body_kind == "callend" || body_kind == "read" => PushKind::Nothing,
+        // So is a wake that is not the rooms' one.
+        _ if matches!(body_kind, "callend" | "read" | "wake" | "sealed") => PushKind::Nothing,
         _ => PushKind::Message,
     }
+}
+
+/// Whether a wake carries an envelope (`enc`) that says nothing to this app:
+/// it did not open (`summary` none), sealed to a key since made again or not
+/// the server's at all, or its kind is not known here. In Doze it
+/// may have taken a sealed wake's place, so Android reads for it as for one,
+/// for every account (the push names none that can be believed) and under
+/// PushWait's wait.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn unopened_wake(body_kind: &str, enc: Option<&str>, summary: Option<&Summary>) -> bool {
+    matches!(body_kind, "wake" | "sealed") && enc.is_some_and(|e| !e.is_empty()) && summary.is_none_or(|s| s.unknown)
 }
 
 /// What the Linux connector does with a push the live session is not in
 /// front for (unifiedpush.rs `on_message`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DesktopAct {
-    /// Nothing to show: a read push (the desktop asks none, PL1) or a call's
+    /// Nothing to show: a read push or a sealed wake (the desktop asks none, PL1) or a call's
     /// end whose envelope did not open.
     Nothing,
     /// The push's notice, as before.
@@ -327,7 +362,7 @@ pub enum DesktopAct {
 /// A push's act on the desktop from its kind and the summary's sender.
 pub fn desktop_act(kind: PushKind, sender: &str) -> DesktopAct {
     match kind {
-        PushKind::Nothing | PushKind::Read => DesktopAct::Nothing,
+        PushKind::Nothing | PushKind::Read | PushKind::Sealed => DesktopAct::Nothing,
         PushKind::Message | PushKind::Call if sender.is_empty() => DesktopAct::CatchUp,
         _ => DesktopAct::Show,
     }
@@ -630,6 +665,32 @@ mod tests {
         assert_eq!(PushKind::CallEnd.android_word(), "callend");
         assert_eq!(PushKind::Read.android_word(), "read");
         assert_eq!(PushKind::Message.android_word(), "alert");
+    }
+
+    #[test]
+    fn a_sealed_wake_is_its_summarys_word_alone() {
+        let sealed = Summary { sealed: true, sender: "team@m".into(), name: "Team".into(), any: true, ..Default::default() };
+        for body in ["wake", "sealed", "message", "call"] {
+            assert_eq!(push_kind(body, Some(&sealed)), PushKind::Sealed, "{body}");
+        }
+        assert_eq!(PushKind::Sealed.android_word(), "sealed");
+        assert_eq!(desktop_act(PushKind::Sealed, "team@m"), DesktopAct::Nothing);
+        // the keepalive's wake, and one that did not open
+        for body in ["wake", "sealed"] {
+            assert_eq!(push_kind(body, Some(&Summary::default())), PushKind::Nothing, "{body}");
+            assert_eq!(push_kind(body, None), PushKind::Nothing, "{body}");
+        }
+        let later = Summary { unknown: true, ..Default::default() };
+        for body in ["wake", "sealed"] {
+            assert!(unopened_wake(body, Some("BOX"), None) && unopened_wake(body, Some("BOX"), Some(&later)), "{body}");
+            assert!(!unopened_wake(body, None, None) && !unopened_wake(body, Some(""), None), "{body}");
+            // the keepalive's own, and the rooms'
+            assert!(!unopened_wake(body, Some("BOX"), Some(&Summary::default())) && !unopened_wake(body, Some("BOX"), Some(&sealed)), "{body}");
+        }
+        assert!(!unopened_wake("message", Some("BOX"), None) && !unopened_wake("read", Some("BOX"), Some(&later)));
+        assert_eq!(notice_chat(Some(&sealed)), "team@m?join");
+        assert_eq!(notice("wake", "ann@x", Some(&sealed)).0, "Team");
+        assert!(is_ours("ann@x", ["Ann@X", "bob@x"]) && !is_ours("eve@x", ["Ann@X"]) && !is_ours("", ["Ann@X"]));
     }
 
     #[test]

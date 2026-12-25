@@ -194,17 +194,29 @@ the pushes:
   30 s after such a notice is not shown: it is that message's, which a
   connected session had as the push woke the phone
   (`ShellNotifications.chatTold`).
-- **Whose filter.** Preferences, Privacy, "Filter muted chats on the
-  server" (`push_server_mute_lists`, off by default; `state/push.ts`
-  SERVER_MUTE_LISTS): off, every registration is declared with
-  `set_target` `muteLists: false`, so libtacky leaves apushMuted and
-  apushMentionsOnly off it and the user's own server never learns whom
-  they muted -- the device rules above (and the web worker's mirror,
-  `push-mirror.ts`) are then the only filter, a room left on its default
-  of mentions only included (`mute.ts` `pushMute`); on, the lists ride
-  along as before and the server drops a muted chat's push. A flip
-  registers every account again. A libtacky from before the argument
-  (v1.0.0-beta6 and older) ignores it and always sends the lists.
+- **Whose filter.** Settings, Notifications, "Filter notifications on the
+  server" (`push_server_mute_lists`, `state/push.ts` SERVER_MUTE_LISTS). Off
+  for an account, its registration is declared with `set_target`
+  `muteLists: false`, so libtacky leaves apushMuted and apushMentionsOnly off
+  it and the user's own server never learns whom they muted -- the device
+  rules above (and the web worker's mirror, `push-mirror.ts`) are then the
+  only filter, a room left on its default of mentions only included
+  (`mute.ts` `pushMute`); on, the lists ride along and the server drops a
+  muted chat's push. The device rules hold either way: a room muted for a
+  time and louder after it is on no list, which has no end for it, so the
+  server pushes it and the device leaves the push out until the end it knows. Turned off (`0`) it is off for every account.
+  Never touched, or turned on again (the setting is empty), each
+  account is judged by itself: on where its own disco#info names our module
+  (`https://ns.another.im/push/apush/0`), off on any other server, one with
+  Prosody's `tigase:push:filter:muted:0` too, which would otherwise be given
+  the muted chats. Asked at each registration, so at each connect; without an
+  answer, and in the call tier, the registration stays as it was. A change
+  registers the account again over the standing registration, and the shell
+  keeps what was declared for a new token (`PushTargets`). The switch shows
+  what is in force, names the servers when that is not for all accounts, and
+  cannot be turned on where no account's server runs the module
+  (`serverMuteListsShown`). A `1` that an older version wrote is on for every
+  server, and stays until the switch is moved.
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.
@@ -643,7 +655,11 @@ without it, the app is the same and offers no Google push.
   is not believed, as over UnifiedPush (`push_notice.rs` `push_account`:
   any server holding the envelope key could register the token under a tag
   of its own), a call rung (`pushRinging`), the connect-on-push job
-  or the summary. A wake-up has nothing to show and is dropped.
+  or the summary. A wake-up without an envelope has nothing to show: it
+  wakes or nudges a running backend and is dropped. One with an envelope is
+  opened (`PushRoute.wakeBody`), since apushd passes no word of a sealed
+  wake on to Google: kind `sealed` is the next section's, as is one that
+  does not open or is of a kind not known; any other is dropped the same.
 - **Upper case.** mod_apush writes the account (and the sender) nodeprepped,
   lower case, while the app names an account as it was typed. The account
   a summary names is the app's that equals it but for case
@@ -653,6 +669,69 @@ without it, the app is the same and offers no Google push.
   part and the domain lower-cased, a resource kept; the shells' mute lists
   are kept by the account lower-cased, and a connect-on-push run compares
   accounts that way.
+
+## Encrypted rooms on mentions only
+
+The server holds back a mentions-only room's messages but for the mentions
+it can read, and it reads none in an encrypted one. A server whose
+disco#info for the account names `https://ns.another.im/push/sealed/0` wakes
+a registration that asks for it by one silent push for all such rooms
+together, and the phone reads for itself.
+
+- **Asked for** by the Android app alone, with every target
+  (`ShellPush.sealedMentions`; `set_target` and `set_public_target` with
+  `sealedMentions: true`, a new token's by `PushTargets` too). libtacky
+  (1.5.0-rc2; an older one ignores it) puts `apushSealed` = `1` on the
+  enable where the account's server names the feature, the target has a
+  device key and the mute lists go to the server ("Filter notifications
+  on the server"), and "Mentions by nickname" is off; anywhere else nothing
+  changes. Whether it is in force is in `push target_states`
+  (`Push.sealedWakes`, asked as the line is drawn): only then does "With
+  the app closed, mentions here do not ring." go.
+- **The push**: over FCM a `wake` with an envelope, over UnifiedPush the body
+  `{"v":2,"kind":"sealed","t","enc"}`. The summary is `{"v":2,"kind":"sealed",
+  "account","id","t","any"}`; `id` is the newest message's. `any` true: the
+  sender said that somebody is mentioned, and `chat` and `name` are the
+  room's; false or absent: not known. Fields not known are ignored; a
+  summary for an account not on this device is dropped (`push_android.rs`).
+- **A wake whose envelope does not open** (a key made again, somebody else's
+  server), or whose summary is of a kind not known here, may have taken a sealed wake's place while the phone slept, FCM
+  keeping the last alone. It is taken for one without `any`: a run reads
+  every account and nothing shows for it. Since anybody who has the token can
+  send one, such wakes alone have one run a minute (`unopenedDue`): the
+  others are dropped, nothing is kept or planned for them, and a run that
+  another push has goes on as if they had not come.
+- **The run** (`PushServiceImpl.sealedWake`) is connect-on-push's: it reads
+  the messages, and libtacky's `notify <Notify>` rings if one names the
+  person. Nothing goes up for the push. It says `conn set_active 0` before
+  anything else, as every headless session, and never 1: an `<active/>`
+  would end the server's long wait between two wakes. A backend that is up
+  already is woken instead.
+- **Its end.** Once the messages the wakes named are read, the run does not
+  wait `READ_HOLD_MS` for the read points: a room's rows are read after its
+  `<CatchupDone>` (`message history`, `mentions_me`), as libtacky says
+  nothing where there is nothing to tell. The wait stands while a message
+  names the person and is not told yet, when another push waits for the same
+  account, and when the catch-up brought messages of a chat that may alert, a
+  direct message's. While a named message is not found the run goes on, its
+  60 s at most: its room may be slow to join. Where the wake named the room, that
+  room's `<CatchupDone>` counts as found, since a correction's wake names the
+  correction, which no row keeps. It may also be here already,
+  from a run that was ended, so the room (without `any`, the account's rooms on
+  mentions only) is read once the account is settled. A room that catches up
+  holds the run 20 s at most. Every account is waited for and its rooms read:
+  FCM and a push app keep one sealed wake for the whole phone, the last.
+- **"Somebody was mentioned in Team"** (`MentionNotices`), only with `any`:
+  the messages are closed (the run is in the call tier, or a backend that is up
+  says so by `storage status`: behind the lock screen a store that is not
+  split still reads), the run failed or has not started 30 s on, or this
+  device cannot decrypt the message. Quiet, on a low channel of its own with
+  no badge, one a room, replaced by the next. It goes when the room is
+  opened (the bridge's `chatOpened`), read here or elsewhere, or told of by a
+  notice of its own, and when its message is read and names somebody else: by
+  a later run, or by the app's backend, whose page tells the shell of each
+  room caught up with, after an unlock too (`roomCaughtUp`).
+  It marks nothing as told of, so the real mention still rings.
 
 ## Other servers, through push.another.im
 

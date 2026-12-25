@@ -306,6 +306,7 @@
   "Otherwise a call is a notification": "Si no, la llamada es un aviso normal",
   "Runs in the background; Ctrl+Q quits": "Sigue en segundo plano; sal con Ctrl+Q",
   "Saves battery; the server sees muted chats": "Ahorra batería; el servidor ve qué silencias",
+  "Only for {servers}. The server sees muted chats.": "Solo para {servers}. El servidor ve qué silencias.",
   "Sending a link shows the site your IP": "Al enviar, el sitio ve tu IP",
   "Sign in on another device with a code": "Entra en otro dispositivo con un código",
   "Sound, rooms, microphone, camera": "Sonido, salas, micrófono, cámara",
@@ -1761,7 +1762,7 @@
   "Portable document (.xml), for other XMPP software": "Documento portátil (.xml), para otras apps XMPP",
   "Postcode": "Código postal",
   "This channel was made without end-to-end encryption": "Este canal se creó sin cifrado de extremo a extremo",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "Este código abre todos tus mensajes OpenPGP, también los antiguos. Guárdalo bien.",
+  "This code brings your OpenPGP key to a new device and opens messages encrypted to it. Keep it safe.": "Este código lleva tu clave OpenPGP a otro dispositivo y abre lo cifrado con ella. Guárdalo bien.",
   "This device keeps its own OpenPGP key. This code opens the older messages.": "Este dispositivo conserva su clave OpenPGP. Este código abre los mensajes antiguos.",
   "This device may still be on {acc}'s encryption list": "Este dispositivo puede seguir en la lista de cifrado de {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "Este teléfono no tiene desbloqueo por huella ni por cara. Usa el bloqueo de pantalla.",
@@ -2077,6 +2078,11 @@
     "one": "¿Enviar este archivo sin cifrar?",
     "many": "¿Enviar estos archivos sin cifrar?",
     "other": "¿Enviar estos archivos sin cifrar?"
+  },
+  "Send this file?": {
+    "one": "¿Enviar este archivo?",
+    "many": "¿Enviar estos archivos?",
+    "other": "¿Enviar estos archivos?"
   },
   "Send to {n} chat": {
     "one": "Enviar a {n} chat",

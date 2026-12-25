@@ -3,6 +3,7 @@ import type { OxChatState, OxKeyState, OxKeyTrust, OxStatus, OxTrust } from '../
 import { t } from '../i18n/index.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { localJson, localSetJson } from './local.js';
+import { OWN_KEYS_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 import { errorCode, rawReason, reasonWords } from './reason.js';
@@ -40,9 +41,6 @@ const SWITCH: Record<KeyedModule, string> = { openpgp: OPENPGP_ENABLED, chatmail
 
 /** The setting libtacky keeps a chat's choice of OpenPGP in, read while its module is off and answers nothing. */
 const chatSetting = (jid: string) => `openpgp.chat.${jid}`;
-
-/** The other keys on an account's own list this device has shown, by account: a new one is told once. */
-const SEEN_KEYS = 'aim.openpgp.own-keys';
 
 /** An OpenPGP chat as the views read it. */
 export interface PgpChat {
@@ -120,10 +118,10 @@ export class OpenPgp extends Observable {
             for (const n of [name, `<${name}>`]) store.backend.on(module, n, fn);
         };
         onAccountRemoved(store.backend, (acc) => {
-            const seen = (localJson(SEEN_KEYS) ?? {}) as Record<string, unknown>;
+            const seen = (localJson(OWN_KEYS_KEY) ?? {}) as Record<string, unknown>;
             if (acc in seen) {
                 delete seen[acc];
-                localSetJson(SEEN_KEYS, seen);
+                localSetJson(OWN_KEYS_KEY, seen);
             }
             if (dropAccount(acc, this.#on, this.#askedOn, this.#never, this.#status, this.#askedStatus, this.#chats, this.#askedChats, this.#keys, this.#askedKeys)) this.changed();
         });
@@ -414,14 +412,14 @@ export class OpenPgp extends Observable {
         const list = this.#keys.get(accChatKey(acc, acc));
         if (!list) return;
         const now = list.filter((k) => k.active).map((k) => k.fingerprint);
-        const held = (localJson(SEEN_KEYS) ?? {}) as Record<string, unknown>;
+        const held = (localJson(OWN_KEYS_KEY) ?? {}) as Record<string, unknown>;
         const seen = Array.isArray(held[acc]) ? (held[acc] as unknown[]).map(String) : null;
         const own = this.#status.get(acc)?.fpr ?? '';
         if (!own) return;
         const added = now.filter((f) => f !== own && !seen?.includes(f));
         // The first list seen is no news: it is how things stood when OpenPGP was turned on.
         if (seen && added.length) this.#store.ui.toast(t('A new OpenPGP key was added to your account'), 6000);
-        if (!seen || now.length !== seen.length || added.length || now.some((f) => !seen.includes(f))) localSetJson(SEEN_KEYS, { ...held, [acc]: now });
+        if (!seen || now.length !== seen.length || added.length || now.some((f) => !seen.includes(f))) localSetJson(OWN_KEYS_KEY, { ...held, [acc]: now });
     }
 }
 
