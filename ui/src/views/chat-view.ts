@@ -174,6 +174,7 @@ import { ownScroll } from './touch-press.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
+import { askWithoutCloud } from '../state/draft-files.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, PROFILE_STYLES, SEND_OFFLINE, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
@@ -5360,7 +5361,7 @@ export class AimChatView extends LitElement {
             .hold=${hold}
             .chatRef=${{ acc, jid: chat.jid }}
             .sendGate=${() => askOfflineSend(store, acc)}
-            .fileGate=${(n: number) => askPlainRoomFiles(store, acc, chat.jid, n)}
+            .fileGate=${(n: number, note = false) => (note ? askPlainRoomFiles(store, acc, chat.jid, n) : this.#fileGate(store, acc, chat.jid))}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5444,6 +5445,14 @@ export class AimChatView extends LitElement {
                 : nothing}</aim-composer>`;
     }
 
+    /** Send with files in the tray: what of them is not here is said first, then whether the rest may go into the chat. */
+    async #fileGate(store: Store, acc: string, jid: string): Promise<boolean> {
+        const d = drafts(store);
+        await d.files?.ready(acc, jid);
+        if (!(await askWithoutCloud(store, d, acc, jid))) return false;
+        return askPlainRoomFiles(store, acc, jid, d.get(acc, jid).tray.filter((q) => !q.cloud || d.files?.sendable(q.id)).length);
+    }
+
     /** The composer's words sent (`compose`), the long ones as the reader chose (`long`). */
     #compose(store: Store, jid: string, detail: MentionsDetail | undefined, long?: LongWay) {
         // A secret chat tells nobody that someone is typing.
@@ -5472,7 +5481,7 @@ export class AimChatView extends LitElement {
         if (!way || !still()) return;
         // As a text file, with no file in the tray (the composer asked for
         // those): asked as a file into a chat in the clear is.
-        if (way === 'file' && !drafts(store).get(acc, jid).tray.length && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
+        if (way === 'file' && !drafts(store).get(acc, jid).tray.some((q) => !q.cloud || drafts(store).files?.sendable(q.id)) && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
         if (!still()) return;
         this.#compose(store, jid, detail, way === 'message' ? undefined : way);
     }

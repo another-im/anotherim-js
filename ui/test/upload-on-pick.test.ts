@@ -59,7 +59,7 @@ async function open(hostUploads = true) {
     // A file's send is asked, not told (issue #193): seen the same.
     const request = backend.request.bind(backend);
     backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
-        if (m === 'message' && n === 'send_file') sent.push({ n, ...(a as object) });
+        if (m === 'message' && (n === 'send_file' || n === 'send_album')) sent.push({ n, ...(a as object) });
         return request(m, n, a as never);
     }) as typeof backend.request;
     const acc = store.state.activeAccount;
@@ -188,15 +188,18 @@ describe('a file picked into the tray', () => {
         expect(transport.stagedCalls.length).toBe(2);
     });
 
-    it('put up before the chat\'s encryption changed is not sent by its url: it goes the old way', async () => {
+    it('put up before the chat\'s encryption changed is not sent by its url: it goes the old way, asked about', async () => {
         const { transport, backend, store, acc, d, sent, tile } = await open();
         d.attach(acc, PAVEL, [pic()]);
         const id = tile();
         await waitUntil(() => store.state.staged[id]?.state === 'done');
         const was = await backend.request('message', 'upload_encrypt', { acc, chat: PAVEL });
         await backend.request('omemo', 'set_enabled', { acc, jid: PAVEL, value: !was });
+        // The chat turned past Send's own question: asked about now, and gone on a yes.
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         d.send(acc, PAVEL);
         await waitUntil(() => sent.length === 1);
+        expect(ask).toHaveBeenCalledTimes(1);
         expect(sent[0]!.url ?? '').toBe('');
         expect(String(sent[0]!.path)).not.toBe(String(transport.stagedCalls[0]!.path));
     });

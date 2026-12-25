@@ -110,6 +110,7 @@ export class Backend {
         // A tray's file going up ahead of Send (state/staging.ts): bounded
         // by the upload's own stall watch and its `file cancel`.
         'message.upload_file',
+        'file.upload',
         'stickers.create_pack',
         'stickers.add',
         'stickers.add_files',
@@ -239,6 +240,11 @@ export class Backend {
         this.#transport = transport;
         this.#timeoutMs = options.timeoutMs ?? Backend.DEFAULT_TIMEOUT_MS;
         this.#nextToken = options.firstToken ?? 1;
+    }
+
+    /** `Transport.stageWaitMs`. */
+    get stageWaitMs(): number {
+        return this.#transport.stageWaitMs ?? 3000;
     }
 
     /** Whether the backend uploads a file from a path itself (`Transport.hostUploads`). */

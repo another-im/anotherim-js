@@ -161,6 +161,32 @@ describe.each(TURNS)('a chat not encrypted any more once the file is up (%s)', (
     });
 });
 
+describe('a file put up sealed, and the chat in the clear at Send', () => {
+    it.each([
+        ['a file', ['a.png']],
+        ['an album', ['a.png', 'b.png']],
+    ])('goes anew only once the person said yes (%s)', async (_what, names) => {
+        for (const yes of [false, true]) {
+            const o = await open(true);
+            o.d.attach(ANN, PAVEL, names.map(pic));
+            await until(() => expect(Object.values(o.store.state.staged).map((s) => s.state)).toEqual(names.map(() => 'done')));
+            // Past the gate over the composer already.
+            o.chat.now = { ...OFF, peer_supports: 'no' };
+            vi.spyOn(o.store.api, 'messageUploadEncrypt').mockResolvedValue(false as never);
+            const ask = vi.spyOn(o.store.ui, 'confirm').mockResolvedValue(yes);
+            const one = vi.spyOn(o.store.api, 'messageSendFile');
+            const album = vi.spyOn(o.store.api, 'messageSendAlbum');
+            o.d.send(ANN, PAVEL);
+            await until(() => expect(ask).toHaveBeenCalledTimes(1));
+            await settle(300);
+            expect(ask.mock.calls[0]![0].confirm).toBe('Send unencrypted');
+            expect(one.mock.calls.length + album.mock.calls.length).toBe(yes ? 1 : 0);
+            expect(o.astray).toEqual([]);
+            if (!yes) expect(errors(o.store)).toEqual(names.map(() => 'Not sent'));
+        }
+    });
+});
+
 it('a row taken away while the chat is asked about sends nothing', async () => {
     const o = await open(true);
     o.d.attach(ANN, PAVEL, [pic()]);

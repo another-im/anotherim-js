@@ -68,7 +68,7 @@ export class PictureEdit extends Observable {
 
     /** Whether the tile has an Edit button. */
     editable(f: QueuedFile): boolean {
-        if (!EDITABLE.test(f.mime) || this.#moving(f.file)) return false;
+        if (f.cloud || !EDITABLE.test(f.mime) || this.#moving(f.file)) return false;
         let can = this.#can.get(f.mime);
         if (can === undefined) this.#can.set(f.mime, (can = this.#shell.canEditPicture(f.mime)));
         return can;
@@ -103,6 +103,7 @@ export class PictureEdit extends Observable {
             let room = KEEP_MAX;
             let at = 0;
             for (const q of tray) {
+                if (q.cloud) continue;
                 if (q === picture) at = files.length;
                 else if ((room -= q.size) < 0) {
                     room += q.size;

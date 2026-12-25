@@ -13,6 +13,7 @@ import { forwardWithComment, type ForwardPreview, type PendingForward } from './
 import { heldOf } from './held-file.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
+import { attachDraftFiles, type CloudState, type DraftFiles } from './draft-files.js';
 import { fileWords } from './file-words.js';
 import type { OmemoChats } from './omemo-chat.js';
 import { ownChanges, refusalOf } from './own-changes.js';
@@ -67,6 +68,12 @@ export interface QueuedFile {
     mime: string;
     /** An object URL for an image, so the tray shows the picture. */
     preview: string;
+    /** The file is not here (state/draft-files.ts): attached on another device, `file` standing in for it. */
+    cloud?: CloudState;
+    /** When it was attached there. */
+    at?: number;
+    /** It is being fetched: how much of it is here, 0 to 1. */
+    loading?: number;
 }
 
 export interface Draft {
@@ -140,6 +147,9 @@ export class Drafts extends Observable {
     onEdit: ((acc: string, jid: string) => void) | null = null;
     /** The bar over the field changed, a reply or a forward put up or taken off (`draft-sync.ts` keeps it on this device). */
     onBar: ((acc: string, jid: string) => void) | null = null;
+
+    /** The trays' files on the account's other devices (state/draft-files.ts). */
+    files: DraftFiles | null = null;
 
     constructor(store: Store) {
         super();
@@ -532,7 +542,27 @@ export class Drafts extends Observable {
     attach(acc: string, jid: string, files: Iterable<File>): void {
         const add = queueFiles(files, () => `q-${++this.#seq}`);
         if (add.length) this.#put(acc, jid, { tray: [...this.get(acc, jid).tray, ...add] });
+        this.files?.added(acc, jid, add);
         for (const q of add) this.#store.stageFile(acc, jid, q.id, q.file);
+    }
+
+    /** A tile of another device's file: drawn anew where it stands, else put in, those files among themselves by when they were attached. */
+    putTile(acc: string, jid: string, q: QueuedFile): void {
+        const tray = [...this.get(acc, jid).tray];
+        const at = tray.findIndex((x) => x.id === q.id);
+        const later = tray.findIndex((x) => x.cloud && (x.at ?? 0) > (q.at ?? 0));
+        if (at >= 0) tray[at] = q;
+        else tray.splice(later < 0 ? tray.length : later, 0, q);
+        this.#put(acc, jid, { tray });
+    }
+
+    /** A tile whose file left the draft on another device. */
+    dropTile(acc: string, jid: string, id: string): void {
+        const { tray } = this.get(acc, jid);
+        const gone = tray.find((q) => q.id === id);
+        if (!gone) return;
+        dropQueued(this.#store, gone);
+        this.#put(acc, jid, { tray: tray.filter((q) => q !== gone) });
     }
 
     /** Another file in a tile's place, in whichever chat's tray it is now (the picture edited, state/picture-edit.ts): whether there was one. */
@@ -543,7 +573,10 @@ export class Drafts extends Observable {
             const [acc, jid] = [k.slice(0, k.indexOf('\n')), k.slice(k.indexOf('\n') + 1)];
             this.#put(acc, jid, { tray });
             dropQueued(this.#store, d.tray.find((q) => q.id === id)!);
-            this.#store.stageFile(acc, jid, tray.find((q) => q.file === file)!.id, file);
+            const now = tray.find((q) => q.file === file)!;
+            this.files?.left(id);
+            this.files?.added(acc, jid, [now]);
+            this.#store.stageFile(acc, jid, now.id, file);
             return true;
         }
         return false;
@@ -571,6 +604,7 @@ export class Drafts extends Observable {
         if (!gone) return;
         // Its upload stops, and what went up is never sent.
         dropQueued(this.#store, gone);
+        this.files?.left(id);
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
     }
 
@@ -633,7 +667,10 @@ export class Drafts extends Observable {
             return;
         }
         const fwd = d.forward ?? null;
-        if (!body && !d.tray.length && !fwd) return;
+        // A file that is not here stays in the draft: the person was told (`askWithoutCloud`).
+        const goes = (q: QueuedFile) => !q.cloud || !!this.files?.sendable(q.id);
+        const tray = d.tray.filter(goes);
+        if (!body && !tray.length && !fwd) return;
         const replyTo = d.reply?.key ?? '';
         // Sent without sound (the Send button's menu): the options go with
         // the files and their caption too; a plain send is called as it
@@ -642,7 +679,8 @@ export class Drafts extends Observable {
         // Long words (state/long-message.ts), as the reader chose: a text
         // file among the files, its first line the caption; or numbered
         // parts after the files, the reply on the first thing sent.
-        const files = d.tray.map((f) => f.file);
+        const files = tray.map((q) => this.files?.fileOf(q) ?? q.file);
+        const from = [...files];
         let sent: { file: File; text: string } | null = null;
         let parts: ReturnType<typeof splitMessage> = [];
         if (long === 'file' && body) {
@@ -654,7 +692,7 @@ export class Drafts extends Observable {
             parts = splitMessage(body, partLimit(longThreshold(learnedLimit(acc))));
             body = '';
         }
-        sendQueued(this.#store, d.tray, files, body, replyTo, mentions, plain ? {} : opts);
+        sendQueued(this.#store, tray, files, body, replyTo, mentions, plain ? {} : opts);
         if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);
@@ -676,7 +714,8 @@ export class Drafts extends Observable {
             if (typed) this.onText?.(acc, jid, typed);
         });
         if (held) this.onHeld?.(acc, jid);
-        this.#put(acc, jid, { text: '', tray: [], reply: null, forward: null });
+        this.#put(acc, jid, { text: '', tray: d.tray.filter((q) => !goes(q)), reply: null, forward: null });
+        tray.forEach((q, i) => this.files?.sent(q.id, from[i]!));
         // The words stay saved until libtacky has their file, and are the field's again should its row be taken away: with the reply, where no other file went with it.
         if (sent) fileWords(this.#store).keep(sent.file, { acc, jid, text: sent.text, reply: files.length === 1 ? d.reply : null });
         if (!held || sent) this.onSent?.(acc, jid);
@@ -730,8 +769,13 @@ export class Drafts extends Observable {
         if (d && !there.text && !there.tray.length && !there.editing && !there.reply) {
             if (stash !== undefined) this.#stash.set(accChatKey(acc, to), stash);
             this.#put(acc, to, d);
+            this.files?.moved(acc, from, to);
             this.onText?.(acc, to, this.words(acc, to));
             if (d.editing) this.onEdit?.(acc, to);
+        } else if (d?.tray.length) {
+            // The words there stand; files a person attached are never let go for that.
+            this.#put(acc, to, { tray: [...there.tray, ...d.tray] });
+            this.files?.moved(acc, from, to);
         }
         if (d) this.onText?.(acc, from, '');
         if (d?.editing) this.onEdit?.(acc, from);
@@ -818,6 +862,7 @@ export function replaceQueued(tray: readonly QueuedFile[], id: string, file: Fil
  * here, and only its picture (the shell's own) can be shown.
  */
 export function trayTappable(f: QueuedFile): boolean {
+    if (f.cloud) return true;
     return !heldOf(f.file) || f.preview.startsWith('data:');
 }
 
@@ -886,6 +931,7 @@ export function drafts(store: Store): Drafts {
         const d = new Drafts(s);
         // The PEP half (NOTIFY.md §3) rides on the same object.
         attachDraftSync(s, d);
+        attachDraftFiles(s, d);
         return d;
     });
 }

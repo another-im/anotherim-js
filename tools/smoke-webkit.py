@@ -964,6 +964,12 @@ MARKUP_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.s-bold:not(.marke
 MENU_ON_LAST = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble')"
                 ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 DRAFTS = "anotherim.store.feature('drafts')"
+# A draft's files as another device left them (state/draft-files.ts), told by the sync store.
+TRAY_CLOUD = ("(() => { const c = document.createElement('canvas'); c.width = 80; c.height = 60; const x = c.getContext('2d'); x.fillStyle = '#3a7bd5'; x.fillRect(0, 0, 80, 60); "
+              "const put = (id, at, f) => anotherim.backend.notify('mock', 'syncRemote', { acc: 'ann@another.im', key: 'draft-files/pavel@another.im/' + id.repeat(16), value: JSON.stringify({ size: 8, type: 'application/pdf', dev: 'phone', at, ...f }) }); "
+              "put('a', 1, { name: 'trip.png', type: 'image/png', thumb: c.toDataURL('image/png'), w: 80, h: 60, hash: 'A'.repeat(43) + '=', url: 'aesgcm://up.example/x#' + 'ab'.repeat(44) }); "
+              "put('b', 2, { name: 'plan.pdf' }); put('c', 3, { name: 'old.pdf', gone: true }); "
+              "anotherim.store.feature('drafts').putTile('ann@another.im', 'pavel@another.im', { id: 'cf-left', file: new File([], 'mine.pdf'), name: 'mine.pdf', size: 8, mime: 'application/pdf', preview: '', cloud: 'lost', at: 4 }); })()")
 REQUEST_BAR = f"{CHAT}.querySelector('aim-request-bar').shadowRoot"
 HITS = f"{LIST}.querySelector('aim-message-hits').shadowRoot"
 COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
@@ -3702,6 +3708,19 @@ SCREENS = [
         TRAY_FILES,
         ('a failed tile offers to upload it again, saying why', f"(() => {{ const b = [...{COMPOSER}.querySelectorAll('.tray .tile button.up')]; return b.length === 2 && b[0].title.startsWith('Upload trip.png again: file exceeds server limit') && !!b[0].querySelector('svg'); }})()"),
     ], '&uploads&stagefail', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'))],
+    # Files of another device in the tray (state/draft-files.ts): where each
+    # one is stands on its tile, and Send says it before the words go alone.
+    *[(f'tray from another device{suffix}', w, 720, [
+        OPEN_PAVEL,
+        TRAY_CLOUD,
+        ('four tiles: one that is up, one on the other device, one gone, one to attach again', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.map((x) => x.querySelector('.where')?.textContent ?? '').join('|') === '|Not here yet|Not on the server|Attach it again' && !!t[0].querySelector('button.view img') && t.every((x) => !!x.querySelector('button.x')); }})()"),
+        ('the words on a tile stay in it, clear of its cross', f"[...{COMPOSER}.querySelectorAll('.tray .tile')].every((t) => {{ const w = t.querySelector('.where'); if (!w) return true; const a = w.getBoundingClientRect(); const b = t.getBoundingClientRect(); const x = t.querySelector('.x').getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.bottom <= b.bottom + 0.5 && a.top >= x.bottom - 4 && w.scrollWidth <= w.clientWidth + 1; }})"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.value = 'the trip'; a.dispatchEvent(new Event('input')); }})()",
+        f"{COMPOSER}.querySelector('.send').click()",
+        ('Send says which files are not here, and asks', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Send without the files?' && d.textContent.includes('plan.pdf is on another device.') && d.textContent.includes('old.pdf is no longer on the server.'); }})()"),
+        f"{OVERLAYS}.querySelector('.dialog .cancel').click()",
+        ('Cancel keeps the words and the tray', f"!{OVERLAYS}.querySelector('.dialog') && {COMPOSER}.querySelector('textarea').value === 'the trip' && {COMPOSER}.querySelectorAll('.tray .tile').length === 4"),
+    ], '', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
     # A picture in the tray opens in the media viewer before Send (the owner,
     # 0.10.0-rc4: "I can't tap the picture I uploaded myself while writing a
     # message"), the tap going through the upload ring: one picture alone,

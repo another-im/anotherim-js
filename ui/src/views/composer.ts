@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { trayTappable, type QueuedFile } from '../state/drafts.js';
+import { cloudText } from '../state/draft-files.js';
 import type { PictureEdit } from '../state/picture-edit.js';
 import type { StageView } from '../state/staging.js';
 import type { SendHold } from '../state/offline-send.js';
@@ -919,6 +920,34 @@ export class AimComposer extends LitElement {
                 box-shadow: var(--shadow-raised);
             }
 
+            /* Why another device's file is not here: under its name, or along the foot of its picture. */
+            .tile .where {
+                width: 100%;
+                font-size: var(--font-size-tiny);
+                line-height: 1.15;
+                text-align: center;
+                overflow-wrap: anywhere;
+                pointer-events: none;
+            }
+
+            .tile.cloud .view--file {
+                justify-content: flex-end;
+                cursor: pointer;
+            }
+
+            .tile.cloud .name {
+                color: var(--text-primary);
+            }
+
+            .tile img ~ .where {
+                position: absolute;
+                inset: auto 0 0;
+                width: auto;
+                padding: 2px 3px;
+                background: rgb(0 0 0 / 60%);
+                color: #fff;
+            }
+
             /* The picture to the phone's editor (Android), under the cross. */
             .tile .edit {
                 top: auto;
@@ -1090,7 +1119,7 @@ export class AimComposer extends LitElement {
      * true lets them go, false keeps the words and the tray as they are and
      * throws a recorded note away. After `sendGate`, when both ask.
      */
-    @property({ attribute: false }) fileGate: ((count: number) => Promise<boolean>) | null = null;
+    @property({ attribute: false }) fileGate: ((count: number, note?: boolean) => Promise<boolean>) | null = null;
 
     /** The chat the field stands under. One composer serves every chat: a note goes to the one it was begun in. */
     @property({ attribute: false }) chatRef: ChatRef | null = null;
@@ -1462,10 +1491,10 @@ export class AimComposer extends LitElement {
     }
 
     override render() {
-        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
+        const canSend = !!this.draft.trim() || (this.#goes > 0 && !this.editing) || this.emptySends;
         const mic = !this.emptySends && !this.textOnly && composerAction({
             draft: this.draft,
-            tray: this.tray.length,
+            tray: this.#goes,
             editing: this.editing,
             recorder: this.voice,
             disabled: this.disabled,
@@ -1599,7 +1628,7 @@ export class AimComposer extends LitElement {
         this.#watchPictures();
         this.#offLayer ??= onDismissLayer(
             this.#dismissLayer,
-            () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.length),
+            () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.some((f) => !f.cloud)),
         );
         globalThis.addEventListener?.('resize', this.#refit);
         globalThis.visualViewport?.addEventListener('resize', this.#refit);
@@ -1655,10 +1684,7 @@ export class AimComposer extends LitElement {
             this.#fire('cancel-banner', {});
             return true;
         }
-        if (this.tray.length) {
-            for (const f of this.tray) this.#fire('unattach', { id: f.id });
-            return true;
-        }
+        if (this.#clearTray()) return true;
         return false;
     };
 
@@ -1991,7 +2017,7 @@ export class AimComposer extends LitElement {
         // Another chat since: `hold` is that one's, and the gate itself knows whether it must ask.
         const ask = this.hold || !sameRef(from.chatRef, this.chatRef);
         if (ask && from.sendGate && !(await from.sendGate())) return;
-        if (from.fileGate && !(await from.fileGate(1))) return;
+        if (from.fileGate && !(await from.fileGate(1, true))) return;
         this.#fire(kind === 'video' ? 'video-note' : 'voice-note', { ...note, to: from.chatRef });
     }
 
@@ -2110,17 +2136,18 @@ export class AimComposer extends LitElement {
         if (!this.tray.length) return nothing;
         return html`<div class="tray">
             ${this.tray.map(
-                (f) => html`<div class="tile" title=${f.name}>
+                (f) => html`<div class=${f.cloud ? 'tile cloud' : 'tile'} title=${f.cloud && f.cloud !== 'up' ? cloudText(f) : f.name}>
                     ${trayTappable(f)
                         ? html`<button
                               class=${f.preview ? 'view' : 'view view--file'}
                               type="button"
-                              title=${t('Open')}
+                              title=${f.cloud && f.cloud !== 'up' ? cloudText(f) : t('Open')}
                               @pointerdown=${this.#keepCaret}
                               @mousedown=${this.#keepCaret}
                               @click=${() => this.#fire('view-tray', { id: f.id })}
                           >
-                              ${f.preview ? html`<img src=${f.preview} alt=${f.name} />` : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
+                              ${f.preview ? html`<img src=${f.preview} alt=${f.name} />` : f.cloud && f.cloud !== 'up' ? html`<span class="name">${f.name}</span>` : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
+                              ${cloudNote(f)}
                           </button>`
                         : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
                     ${this.#tileUpload(f)}
@@ -2153,7 +2180,8 @@ export class AimComposer extends LitElement {
 
     /** The tile's upload over it (`staged`): nothing once it is up, or with none. */
     #tileUpload(f: QueuedFile) {
-        const up = this.staged[f.id];
+        // Another device's file on its way here (state/draft-files.ts).
+        const up = f.loading === undefined ? this.staged[f.id] : { state: 'uploading' as const, loaded: f.loading, total: 1, error: '' };
         if (!up || up.state === 'done') return nothing;
         if (up.state === 'failed') {
             const again = t('Upload {name} again', { name: f.name });
@@ -2169,7 +2197,7 @@ export class AimComposer extends LitElement {
             </button>`;
         }
         const done = up.total > 0 ? Math.max(2, Math.min(100, Math.round((up.loaded / up.total) * 100))) : 2;
-        return html`<span class="up" role="progressbar" aria-label=${t('Uploading {name}', { name: f.name })} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
+        return html`<span class="up" role="progressbar" aria-label=${f.loading === undefined ? t('Uploading {name}', { name: f.name }) : t('Loading…')} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
             <svg viewBox="0 0 34 34" aria-hidden="true">
                 <circle class="track" cx="17" cy="17" r="14"></circle>
                 <circle class="arc" cx="17" cy="17" r="14" pathLength="100" stroke-dasharray=${`${done} 100`}></circle>
@@ -2708,13 +2736,25 @@ export class AimComposer extends LitElement {
             e.preventDefault();
             e.stopPropagation();
             this.#fire('cancel-banner', {});
-        } else if (e.key === 'Escape' && this.tray.length) {
+        } else if (e.key === 'Escape' && this.tray.some((f) => !f.cloud)) {
             // The next layer down: a pasted picture that was not meant goes
             // with one key, not a hunt for the cross on its tile.
             e.preventDefault();
             e.stopPropagation();
-            for (const f of this.tray) this.#fire('unattach', { id: f.id });
+            this.#clearTray();
         }
+    }
+
+    /** The tray's files Send can send: not another device's that is not up. */
+    get #goes(): number {
+        return this.tray.filter((f) => !f.cloud || f.cloud === 'up').length;
+    }
+
+    /** Esc and the back gesture empty the tray of what was attached here: another device's file goes by its cross alone. */
+    #clearTray(): boolean {
+        const here = this.tray.filter((f) => !f.cloud);
+        for (const f of here) this.#fire('unattach', { id: f.id });
+        return here.length > 0;
     }
 
     /**
@@ -2874,7 +2914,7 @@ export class AimComposer extends LitElement {
 
     /** Words, a file or an empty send this field takes: something for Send to send. */
     #sendable(): boolean {
-        return !!this.draft.trim() || this.emptySends || (this.tray.length > 0 && !this.editing);
+        return !!this.draft.trim() || this.emptySends || (this.#goes > 0 && !this.editing);
     }
 
     /**
@@ -3235,4 +3275,10 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-composer': AimComposer;
     }
+}
+
+/** Where a tile's file is while it is not here (state/draft-files.ts); nothing for one that can be opened. */
+function cloudNote(f: QueuedFile) {
+    if (!f.cloud || f.cloud === 'up') return nothing;
+    return html`<span class="where">${f.cloud === 'gone' ? t('Not on the server') : f.cloud === 'lost' ? t('Attach it again') : t('Not here yet')}</span>`;
 }
