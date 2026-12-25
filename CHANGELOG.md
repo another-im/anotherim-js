@@ -36,6 +36,7 @@ new words: the end-to-end tests find controls by their English labels.
   message" for a push that brought none
 - an encrypted group set to mentions only also rings for a mention that its
   silent notice came before
+- chat list: a contacts' group's tab goes with its last contact (#253)
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
