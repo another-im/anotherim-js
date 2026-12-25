@@ -60,7 +60,7 @@ class MissedCallsTest {
     assertEquals("Missed call", text(shown()))
     assertTrue("hours old", silent(shown()))
     missed("s2", t - 1_000)
-    assertEquals("bob", title(shown()))
+    assertEquals("nobody the person named: the address", "bob@x", title(shown()))
     assertEquals("2 missed calls", text(shown()))
     assertTrue("a call of now sounds", !silent(shown()))
     // The archive's order is not promised: an older one leaves the time.

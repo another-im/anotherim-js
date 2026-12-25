@@ -5,6 +5,7 @@ import { useSharedPinNotices } from './pin-lines.js';
 import { isNotice, keyChangedWords, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { callTag, noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
+import { whoIs } from '../push/who.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
@@ -767,7 +768,8 @@ export class Notifications {
             this.#deliver(key, {
                 acc,
                 jid,
-                title: known?.name || addressText(jid, gatewayFor(this.#store, acc, jid)).split('@')[0] || jid,
+                // Nobody the person named: the address, which says whose server it is.
+                title: known?.name || whoIs('', jid),
                 body: fresh ? words : `${words} · ${whenText(last)}`,
                 unread: 0,
                 mention: false,

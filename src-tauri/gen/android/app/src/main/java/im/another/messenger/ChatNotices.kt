@@ -234,8 +234,10 @@ object ChatNotices {
     return prev.copy(title = title, at = now)
   }
 
-  /** What a chat with no name is titled by: its address's local part (SealedNotices, push_notice.rs). */
-  fun addressTitle(jid: String): String = ESCAPE.replace(node(jid)) { it.groupValues[1].toInt(16).toChar().toString() }
+  /** The short form of a contact's or a room's address: its local part (SealedNotices, push_notice.rs). */
+  fun addressTitle(jid: String): String = unescape(node(jid))
+
+  fun unescape(node: String): String = ESCAPE.replace(node) { it.groupValues[1].toInt(16).toChar().toString() }
 
   private fun node(jid: String): String = jid.substringBefore('?').substringBefore('/').substringBefore('@').ifEmpty { jid }
 

@@ -244,7 +244,7 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         missed('m', now, 'muted@example.net');
         missed('u', now, 'zoe@example.net');
         missed('o', now, 'zoe@example.net', 'Zoe');
-        expect(n.shown.slice(2).map(([, a]) => [a.title, a.body])).toEqual([['Muted', 'Missed call'], ['zoe', 'Missed call']]);
+        expect(n.shown.slice(2).map(([, a]) => [a.title, a.body])).toEqual([['Muted', 'Missed call'], ['zoe@example.net', 'Missed call']]);
         expect(n.shown.slice(2).map(([, a]) => !!a.silent)).toEqual([true, false]);
     });
 
