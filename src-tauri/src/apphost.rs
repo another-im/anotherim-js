@@ -251,11 +251,19 @@ pub async fn apphost_open(
         if log == Some(true) {
             crate::apphost_log::start(&label, &opener, &title);
         }
+        #[cfg(test)]
+        if let Some(meanwhile) = MEANWHILE.lock().unwrap().take() {
+            meanwhile(&app, &opener);
+        }
         let made = make_window(&app, &label, kind, &instance, &frame, &token, &title, width, height, attach.map(|r| (opener.as_str(), r)));
+        // The page went or loaded anew meanwhile and took "its apps" along,
+        // this one before it had a window to close: nobody's now.
+        let made = made.and_then(|()| HOSTS.entry(&label).map(|_| ()).ok_or_else(|| "the page is gone".to_owned()));
         match made {
             Ok(()) => Ok(label),
             Err(e) => {
                 if let Some(w) = app.get_webview_window(&label) {
+                    leave(&w);
                     let _ = w.destroy();
                 }
                 HOSTS.remove(&label);
@@ -265,6 +273,10 @@ pub async fn apphost_open(
         }
     }
 }
+
+/// What the seal's test does while a window is being made.
+#[cfg(test)]
+pub(crate) static MEANWHILE: std::sync::Mutex<Option<fn(&AppHandle, &str)>> = std::sync::Mutex::new(None);
 
 /// Whether app window `label`'s app lies over its opener's page.
 fn is_attached(label: &str) -> bool {
@@ -316,7 +328,7 @@ fn make_window(
     if let Some((opener, rect)) = attach {
         return dock(app, &window, opener, rect);
     }
-    crate::window_frame::app_show(&window);
+    crate::window_frame::app_show(&window, true);
     // In front of the page window whose Open asked for it.
     present(app, &window);
     Ok(())
@@ -399,7 +411,7 @@ mod elsewhere {
     pub(super) fn dock(_: &AppHandle, _: &WebviewWindow, _: &str, _: Rect) -> Result<(), String> {
         Err("attached unsupported".to_owned())
     }
-    pub(super) fn undock(_: &WebviewWindow) -> Result<(), String> {
+    pub(super) fn undock(_: &WebviewWindow, _: bool) -> Result<(), String> {
         Err("attached unsupported".to_owned())
     }
     pub(super) fn place(_: &WebviewWindow, _: Rect, _: bool) {}
@@ -463,15 +475,17 @@ pub(crate) mod overlay {
         window.hide().map_err(|e| e.to_string())
     }
 
-    /// The app of `window` back in it; the window is shown by the caller.
-    pub(crate) fn undock(window: &WebviewWindow) -> Result<(), String> {
+    /// The app of `window` back in it, `front`: with the keyboard; the window is shown by the caller.
+    pub(crate) fn undock(window: &WebviewWindow, front: bool) -> Result<(), String> {
         let w = window.clone();
         on_view(window, move |view| {
             let own = w.default_vbox().map_err(|e| e.to_string())?;
             take_out(w.label(), &view);
             own.pack_start(&view, true, true, 0);
             view.show();
-            view.grab_focus();
+            if front {
+                view.grab_focus();
+            }
             Ok(())
         })?
     }
@@ -494,9 +508,14 @@ pub(crate) mod overlay {
         }
     }
 
+    /// The same for a finger, which the page's own handler takes (window_frame.rs `on_touch`).
+    pub(crate) fn page_used() {
+        held(&FOCUSED).clear();
+    }
+
     /// The page was pressed or typed into: no app takes the keyboard from it.
     fn used() -> gtk::glib::Propagation {
-        held(&FOCUSED).clear();
+        page_used();
         gtk::glib::Propagation::Proceed
     }
 
@@ -546,7 +565,6 @@ pub(crate) mod overlay {
         });
         page.connect_key_press_event(|_, _| used());
         page.connect_button_press_event(|_, _| used());
-        page.connect_touch_event(|_, _| used());
         let focused = page.is_focus();
         vbox.remove(&page);
         overlay.add(&page);
@@ -584,19 +602,21 @@ pub async fn apphost_place(app: AppHandle, webview: Webview, label: String, x: f
     }
 }
 
-/// An attached app to a window of its own, in front; the app goes on as it is.
+/// An attached app to a window of its own; the app goes on as it is. In
+/// front and with the keyboard, as the button asks, or (`front` false, its
+/// column wanted for something else) without taking either from the page.
 #[tauri::command]
-pub async fn apphost_detach(app: AppHandle, webview: Webview, label: String) -> Result<(), String> {
-    move_app(app, webview, label, None).await
+pub async fn apphost_detach(app: AppHandle, webview: Webview, label: String, front: Option<bool>) -> Result<(), String> {
+    move_app(app, webview, label, None, front.unwrap_or(true)).await
 }
 
 /// A detached app back over its opener's page, at `attach`; its window hidden.
 #[tauri::command]
 pub async fn apphost_reattach(app: AppHandle, webview: Webview, label: String, attach: Rect) -> Result<(), String> {
-    move_app(app, webview, label, Some(attach)).await
+    move_app(app, webview, label, Some(attach), true).await
 }
 
-async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Option<Rect>) -> Result<(), String> {
+async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Option<Rect>, front: bool) -> Result<(), String> {
     page_only(&webview)?;
     let entry = HOSTS.entry(&label).filter(|e| e.opener == webview.label()).ok_or("not this window's app")?;
     if entry.attached == attach.is_some() {
@@ -604,7 +624,7 @@ async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Optio
     }
     #[cfg(mobile)]
     {
-        let _ = app;
+        let _ = (app, front);
         Err("attached unsupported".to_owned())
     }
     #[cfg(desktop)]
@@ -614,12 +634,12 @@ async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Optio
         match attach {
             Some(rect) => dock(&app, &window, &entry.opener, rect)?,
             None => {
-                undock(&window)?;
-                crate::window_frame::app_show(&window);
+                undock(&window, front)?;
+                crate::window_frame::app_show(&window, front);
             }
         }
         HOSTS.set_attached(&label, attach.is_some());
-        if attach.is_none() {
+        if attach.is_none() && front {
             present(&app, &window);
         }
         Ok(())
@@ -919,6 +939,8 @@ pub async fn apphost_focus(app: AppHandle, webview: Webview, label: String) -> R
 /// window that has the focus, and Open looks as if it did nothing.
 #[cfg(desktop)]
 fn present(app: &AppHandle, window: &tauri::WebviewWindow) {
+    #[cfg(test)]
+    PRESENTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let w = window.clone();
     let ran = app.run_on_main_thread(move || {
         let token = crate::activation::launch_token();
@@ -928,6 +950,10 @@ fn present(app: &AppHandle, window: &tauri::WebviewWindow) {
         crate::app::bring_up(window);
     }
 }
+
+/// App windows brought to the front, for the seal's test.
+#[cfg(test)]
+pub(crate) static PRESENTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Close an app window: the opener's own alone.
 #[tauri::command]

@@ -56,21 +56,24 @@ async function onMock() {
 /** The desktop shell in memory; `gate`: its open waits for `let`. */
 function shell(over: Partial<AppHostLink> = {}) {
     const [placed, moved, closed, opened] = [[] as Array<[string, boolean]>, [] as string[], [] as string[], [] as AppHostSpec[]];
+    const msgs = new Map<string, (m: string) => void>();
     let n = 0;
     const link: AppHostLink = {
         kind: 'tauri',
         docks: async () => true,
         open: async (s) => (opened.push(s), `app-${++n}`),
         place: (l, _r, v) => void placed.push([l, v]),
-        detach: async (l) => void moved.push(`window ${l}`),
+        detach: async (l, front) => void moved.push(`${front === false ? 'behind' : 'window'} ${l}`),
         reattach: async (l) => void moved.push(`pane ${l}`),
         send: () => undefined,
         close: (l) => void closed.push(l),
-        onMessage: () => () => undefined,
+        onMessage: (l, cb) => (msgs.set(l, cb), () => msgs.delete(l)),
         onClosed: () => () => undefined,
         ...over,
     };
-    return { link, placed, moved, closed, opened };
+    /** What an app's chrome says. */
+    const say = (l: string, m: object) => msgs.get(l)!(JSON.stringify(m));
+    return { link, placed, moved, closed, opened, say };
 }
 
 const app = () =>
@@ -226,7 +229,7 @@ describe('hidden under everything of ours', () => {
             expect(known(src), `${tag} covers the page: hold a layer (modal-layer.ts) or say it floats (noteFloat)`).toBe(true);
         }
         // In place of the chat, not over it: their page has no pane (its app is hidden as the pane goes).
-        const instead = ['guest.ts', 'welcome.ts', 'app-shell.ts', 'call-window-view.ts', 'window-controls.ts', 'message-row.ts', 'shared-styles.ts'];
+        const instead = ['guest.ts', 'welcome.ts', 'app-shell.ts', 'call-window-view.ts', 'window-controls.ts', 'shared-styles.ts'];
         for (const [f, src] of sources) {
             if (!src.includes('position: fixed') || instead.some((x) => f.endsWith(`/${x}`))) continue;
             expect(known(src), f).toBe(true);
@@ -302,7 +305,8 @@ describe.each(each)('%s closed while it still opens', (which) => {
         expect(store.ui.attached('details')?.kind).toBe('apphost');
         details(store).open(ACC, PAVEL, false);
         await waitUntil(() => moved.length === 1);
-        expect(moved).toEqual(['window app-1']);
+        // Without the front or the keyboard: the person asked for the profile, and may be typing.
+        expect(moved).toEqual(['behind app-1']);
         expect([closed, host.running]).toEqual([[], 1]);
         expect(store.ui.attached('details')?.kind).toBe('contact-info');
         await waitUntil(() => !paneModel(instance));
@@ -322,7 +326,30 @@ it('an app asked out of its column while it still opens goes to its window as so
     details(store).open(ACC, PAVEL, false);
     go();
     await opening;
-    expect([s.moved, s.closed, host.running]).toEqual([['window app-1'], [], 1]);
+    expect([s.moved, s.closed, host.running]).toEqual([['behind app-1'], [], 1]);
+});
+
+it('with the button it comes to the front; docked again and its column taken in that instant, it goes back and is not lost', async () => {
+    const { store, host, moved, closed, instance, link, say } = await docked();
+    let there!: () => void;
+    paneModel(instance)!.detach();
+    await waitUntil(() => !paneModel(instance));
+    expect(moved).toEqual(['window app-1']);
+    // While the shell docks it, it is still in its window to the shell.
+    let docking = false;
+    link.reattach = () => new Promise((r) => ((docking = true), (there = () => ((docking = false), r()))));
+    link.detach = async (l, front) => {
+        if (docking) throw new Error('already in a window');
+        moved.push(`${front === false ? 'behind' : 'window'} ${l}`);
+    };
+    say('app-1', { t: 'attach' });
+    await waitUntil(() => paneModel(instance)?.holds === 'place');
+    paneModel(instance)!.rect(R);
+    await waitUntil(() => docking);
+    details(store).open(ACC, PAVEL, false);
+    there();
+    await waitUntil(() => moved.length === 2);
+    expect([moved[1], closed, host.running]).toEqual(['behind app-1', [], 1]);
 });
 
 it('in a browser tab, which has no window for it, the column stays the app’s and a profile opens over the page', async () => {

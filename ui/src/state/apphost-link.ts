@@ -70,8 +70,8 @@ export interface AppHostLink {
     docks?(): Promise<boolean>;
     /** An attached chrome: move it over the pane's rectangle, or hide it. */
     place?(label: string, rect: { x: number; y: number; width: number; height: number }, visible: boolean): void;
-    /** An attached chrome to a window of its own, as it is: nothing is loaded again. */
-    detach?(label: string): Promise<void>;
+    /** An attached chrome to a window of its own, as it is: nothing is loaded again. `front` false: the page keeps the front and the keyboard. */
+    detach?(label: string, front: boolean): Promise<void>;
     /** A window's chrome back over the pane, as it is. */
     reattach?(label: string, attach: { x: number; y: number; width: number; height: number }): Promise<void>;
 }
@@ -231,9 +231,9 @@ export function tauriLink(
         place(label, rect, visible) {
             void api.then(({ invoke }) => invoke('apphost_place', { label, ...rect, visible })).catch(report('place'));
         },
-        async detach(label) {
+        async detach(label, front) {
             const { invoke } = await api;
-            await invoke('apphost_detach', { label });
+            await invoke('apphost_detach', { label, front });
         },
         async reattach(label, attach) {
             const { invoke } = await api;

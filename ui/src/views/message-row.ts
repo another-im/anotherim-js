@@ -34,6 +34,7 @@ import { limitFromError, longThreshold, partLimit, splitMessage } from '../state
 import { chosenAction, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { touchWords } from './pointer-words.js';
+import { noteFloat } from './modal-layer.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { clearMark } from './clear-mark.js';
@@ -259,6 +260,11 @@ export function spoilerVeiled(m: Message): boolean {
 
 /** How long a file announced before its bytes is said to be on its way. */
 const WAITING_MS = 2 * 24 * 60 * 60_000;
+
+/** How far right a row's cards may reach: the window's edge, or an app's column, whose webview would lie over them (apphost-pane.ts). */
+function rightBound(): number {
+    return window.innerWidth - (parseFloat(document.documentElement.style.getPropertyValue('--app-column')) || 0);
+}
 
 /**
  * Whom an `open-occupant` names: a room's occupant by nick and occupant-id,
@@ -2600,6 +2606,7 @@ export class AimMessageRow extends LitElement {
         // frame and paint the rows after it over the list.
         // The room eye's card in the top layer too, for the same reason.
         for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop, .seen-pop')) {
+            noteFloat(pop);
             if (typeof pop.showPopover !== 'function' || pop.matches(':popover-open')) continue;
             try {
                 pop.showPopover();
@@ -4806,8 +4813,9 @@ export class AimMessageRow extends LitElement {
      */
     #reactionsList(at: DOMRect) {
         const above = at.top > window.innerHeight / 2;
-        const width = Math.min(260, window.innerWidth - 16);
-        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        const right = rightBound();
+        const width = Math.min(260, right - 16);
+        const left = Math.max(8, Math.min(at.left, right - width - 8));
         // Kept in the window when the pill has scrolled half out of it.
         const place = above
             ? `bottom:${Math.round(Math.max(8, window.innerHeight - at.top + 6))}px`
@@ -5445,7 +5453,7 @@ export class AimMessageRow extends LitElement {
         const more = all.length - shown.length;
         const above = at.top > window.innerHeight / 2;
         const width = 220;
-        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        const left = Math.max(8, Math.min(at.left, rightBound() - width - 8));
         const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
         return html`<div class="seen-pop" data-testid=${id} popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
             <div class="seen-head">${head}</div>

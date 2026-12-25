@@ -60,11 +60,6 @@ pub(crate) fn watching(label: &str) -> bool {
     watched().contains_key(label)
 }
 
-/// The name `label` is watched under.
-pub(crate) fn name_of(label: &str) -> Option<String> {
-    watched().get(label).map(|w| w.name.clone())
-}
-
 /// One event of `label`'s, a line to its opener while its budget lasts.
 pub(crate) fn say(app: &AppHandle, label: &str, level: &str, event: &str, url: &str, status: u32, message: &str) {
     let (opener, line) = {

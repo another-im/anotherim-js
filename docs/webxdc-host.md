@@ -129,7 +129,7 @@ unsupported`).
 |---|---|
 | `apphost_open {…, attach: {x, y, width, height}}` | Opens the app attached. The chrome's URL gets `&header=0`. |
 | `apphost_place {label, x, y, width, height, visible}` | Moves, resizes, hides or shows it. Opener only. |
-| `apphost_detach {label}` | The app into its own window, shown in front. |
+| `apphost_detach {label, front?}` | The app into its own window, shown in front; `front: false` (its column wanted for something else) leaves the front and the keyboard to the page. |
 | `apphost_reattach {label, attach}` | The app over the page again, its window hidden. |
 
 After a move the page tells the chrome (`{t: 'place', windowed}`), which

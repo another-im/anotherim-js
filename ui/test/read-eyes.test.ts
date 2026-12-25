@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { readers, type ReaderRow } from '../src/state/readers.js';
@@ -115,6 +115,14 @@ describe('the room eye on a row', () => {
         const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('button.read-eye--seen')!;
         eye.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
         await el.updateComplete;
+        // Beside an app's column it stays out from under the app's webview.
+        document.documentElement.style.setProperty('--app-column', '320px');
+        vi.spyOn(el.shadowRoot!.querySelector('.read-eye--seen')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(window.innerWidth - 340, 100, 20, 20));
+        el.shadowRoot!.querySelector('.read-eye--seen')!.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        await el.updateComplete;
+        const beside = el.shadowRoot!.querySelector<HTMLElement>('.seen-pop')!;
+        expect(parseFloat(beside.style.left) + parseFloat(beside.style.maxWidth)).toBeLessThanOrEqual(window.innerWidth - 320);
+        document.documentElement.style.removeProperty('--app-column');
         const card = el.shadowRoot!.querySelector('.seen-pop')!;
         expect(card).not.toBeNull();
         expect(card.querySelectorAll('li aim-avatar')).toHaveLength(5);
