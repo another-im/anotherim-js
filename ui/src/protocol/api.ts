@@ -1231,7 +1231,9 @@ export class TackyApi {
         replyTo: MsgKey = '',
         mentions: Mention[] = [],
         opts: SendOptions & ThreadSend = {},
-    ): void {
+        /** As `messageSendFile`'s. */
+        ask = false,
+    ): Promise<unknown> | undefined {
         const args = {
             acc,
             chat: jid,
@@ -1254,7 +1256,9 @@ export class TackyApi {
                 ...(f.width && f.height ? { width: Math.round(f.width), height: Math.round(f.height) } : {}),
             })),
         };
+        if (ask) return this.wire.message.send_album(args);
         this.wire.tell.message.send_album(args);
+        return undefined;
     }
 
     /**

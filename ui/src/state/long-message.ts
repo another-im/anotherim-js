@@ -266,7 +266,10 @@ export function textFileCaption(body: string): string {
     return `${(space > CAPTION_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
+/** The name a text file of words goes under. */
+export const TEXT_FILE = 'message.txt';
+
 /** The words as `message.txt`, UTF-8 plain text, to go by the file path. */
 export function textFile(body: string): File {
-    return new File([body], 'message.txt', { type: 'text/plain' });
+    return new File([body], TEXT_FILE, { type: 'text/plain' });
 }

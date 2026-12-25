@@ -10,6 +10,7 @@ import { chatScreen } from './chat-screen.js';
 import type { LongWay, QueuedFile, ReplyTarget } from './drafts.js';
 import { drafts, dropQueued, label, queueFiles, replaceQueued, sendQueued } from './drafts.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption, type Part } from './long-message.js';
+import { fileWords } from './file-words.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
 import { Soon, threadList } from './thread-list.js';
@@ -69,6 +70,9 @@ export const STANZA_WAIT_MS = 15_000;
 /** How many of a thread's newest rows are read for who replied. */
 export const REPLIERS_PAGE = 20;
 
+/** Which thread. */
+type ThreadPlace = Pick<ThreadPane, 'acc' | 'jid' | 'thread'>;
+
 export class Threads extends Observable {
     #store: Store;
     #backend: Backend;
@@ -110,6 +114,7 @@ export class Threads extends Observable {
             ...store.sideHistoryHooks(() => this.history.state.messages),
         });
         this.history.subscribe(() => this.changed());
+        fileWords(store).takeThreads((k) => this.#giveBack({ acc: k.acc, jid: k.jid, thread: k.thread ?? '' }, k.text, k.reply ?? null));
         // A message into a thread of the open chat moves a count on the
         // timeline; the list is asked for again.
         this.#backend.on('message', 'New', (args) => this.#onNew(args));
@@ -226,7 +231,7 @@ export class Threads extends Observable {
     }
 
     /** The open thread's key among the drafts; '' with no pane. */
-    #draftKey(pane: ThreadPane | null = this.#pane): string {
+    #draftKey(pane: ThreadPlace | null = this.#pane): string {
         return pane ? `${pane.acc}\n${pane.jid}\n${pane.thread}` : '';
     }
 
@@ -553,12 +558,10 @@ export class Threads extends Observable {
         const files = tray.map((q) => q.file);
         // Long words (state/long-message.ts), as the chat's composer sends them (Drafts.send).
         let parts: Part[] = [];
+        let sent: { file: File; text: string } | null = null;
         if (long === 'file' && body) {
-            const file = textFile(body);
-            const whole = body;
-            const alone = !files.length;
-            this.#store.whenTakenBack(file, () => this.#giveBack(pane, whole, alone ? reply : null));
-            files.push(file);
+            sent = { file: textFile(body), text: body };
+            files.push(sent.file);
             body = textFileCaption(body);
             mentions = [];
         } else if (long === 'split' && body) {
@@ -581,6 +584,8 @@ export class Threads extends Observable {
         parts.forEach((p, i) => this.#say(pane, p.text, partMentions(mentions, p), i || files.length ? null : reply));
         this.#clearText(pane);
         this.#reply = null;
+        // As the chat's (Drafts.send).
+        if (sent) fileWords(this.#store).keep(sent.file, { acc: pane.acc, jid: pane.jid, thread: pane.thread, text: sent.text, reply: files.length === 1 ? reply : null });
         this.changed();
     }
 
@@ -599,8 +604,8 @@ export class Threads extends Observable {
     }
 
     /** Words whose file was taken away unsent, back in their thread's field, before any typed since. */
-    #giveBack(pane: ThreadPane, words: string, reply: ReplyTarget | null): void {
-        const k = this.#draftKey(pane);
+    #giveBack(at: ThreadPlace, words: string, reply: ReplyTarget | null): void {
+        const k = this.#draftKey(at);
         const typed = this.#texts.get(k) ?? '';
         this.#texts.set(k, typed.trim() ? `${words}\n${typed}` : words);
         if (this.#draftKey() === k) this.#reply ??= reply;

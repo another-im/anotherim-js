@@ -463,6 +463,7 @@ describe('drafts: long words sent the way chosen', () => {
         vi.spyOn(store, 'sendFile').mockImplementation((f, extra = {}) => {
             files.push({ files: [...f], extra: extra as Record<string, unknown> });
         });
+        vi.spyOn(store, 'holdsUpload').mockReturnValue(true);
         const sendAlbum = vi.spyOn(store, 'sendAlbum').mockImplementation(() => {});
         return { store, d: drafts(store), acc: store.state.activeAccount, PAVEL, texts, files, sendAlbum };
     }

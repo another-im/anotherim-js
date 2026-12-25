@@ -13,6 +13,7 @@ import { forwardWithComment, type ForwardPreview, type PendingForward } from './
 import { heldOf } from './held-file.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
+import { fileWords } from './file-words.js';
 import type { OmemoChats } from './omemo-chat.js';
 import { ownChanges, refusalOf } from './own-changes.js';
 import { accChatKey } from './per-account.js';
@@ -143,6 +144,7 @@ export class Drafts extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        fileWords(store).back = (k) => this.restore({ acc: k.acc, chat: k.jid, body: k.text, replyTo: '', files: [], reply: k.reply ?? null });
         // The message a reply is to going -- retracted (a room's moderation
         // too), deleted here, expired, its row removed, the chat cleared --
         // takes the reply off the draft; the words stay (UI audit K96).
@@ -641,13 +643,11 @@ export class Drafts extends Observable {
         // file among the files, its first line the caption; or numbered
         // parts after the files, the reply on the first thing sent.
         const files = d.tray.map((f) => f.file);
+        let sent: { file: File; text: string } | null = null;
         let parts: ReturnType<typeof splitMessage> = [];
         if (long === 'file' && body) {
-            const file = textFile(body);
-            // Taken away unsent, its row gives the words back to the field, and the reply with them where no other file went with it.
-            const back = { acc, chat: jid, body, replyTo: files.length ? '' : replyTo, files: [], reply: files.length ? null : d.reply };
-            this.#store.whenTakenBack(file, () => this.restore(back));
-            files.push(file);
+            sent = { file: textFile(body), text: body };
+            files.push(sent.file);
             body = textFileCaption(body);
             mentions = [];
         } else if (long === 'split' && body) {
@@ -677,7 +677,9 @@ export class Drafts extends Observable {
         });
         if (held) this.onHeld?.(acc, jid);
         this.#put(acc, jid, { text: '', tray: [], reply: null, forward: null });
-        if (!held) this.onSent?.(acc, jid);
+        // The words stay saved until libtacky has their file, and are the field's again should its row be taken away: with the reply, where no other file went with it.
+        if (sent) fileWords(this.#store).keep(sent.file, { acc, jid, text: sent.text, reply: files.length === 1 ? d.reply : null });
+        if (!held || sent) this.onSent?.(acc, jid);
     }
 
     /**

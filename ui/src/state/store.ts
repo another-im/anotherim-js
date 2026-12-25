@@ -1211,11 +1211,21 @@ export class Store {
      * file, issue #193): the page's row stays, with the reason, its caption
      * and its Retry, instead of going with the timer and leaving nothing.
      */
-    #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined): void {
-        answer?.then(
-            () => this.#ended.get(file)?.(file, true),
-            (err: unknown) => this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) })),
+    #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined, path = ''): void {
+        if (!answer) return;
+        const done = answer.then(
+            () => {
+                this.#handed.delete(id);
+                this.#ended.get(file)?.(file, true, this.backend.hostUploads ? '' : path);
+            },
+            (err: unknown) => {
+                this.#handed.delete(id);
+                if (this.#state.uploads.some((u) => u.id === id)) this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+                // Its row was taken away meanwhile.
+                else this.#ended.get(file)?.(file, false);
+            },
         );
+        this.#handed.set(id, done);
     }
 
     /**
@@ -1224,20 +1234,32 @@ export class Store {
      * the page's row away first. Neither for one that failed: its row, and
      * its Retry, are still there.
      */
-    #ended = new WeakMap<File, (file: File, sent: boolean) => void>();
+    #ended = new WeakMap<File, (file: File, sent: boolean, memory?: string) => void>();
 
-    /** `back` is called should the person take the page's row of `file` away before the backend has it: for words sent as a file, which are nowhere else. */
-    whenTakenBack(file: File, back: () => void): void {
-        this.#ended.set(file, (_, sent) => {
+    /**
+     * `#ended` once, for a file sent already (state/file-words.ts); `memory`
+     * is the path of one that lies in a browser backend's memory alone.
+     */
+    whenFileEnds(file: File, fn: (sent: boolean, memory: string) => void): void {
+        this.#ended.set(file, (_, sent, memory = '') => {
             this.#ended.delete(file);
-            if (!sent) back();
+            fn(sent, memory);
         });
     }
 
+    /** The rows whose file is with the backend, its answer not here yet. */
+    #handed = new Map<string, Promise<void>>();
+
     /** The page's row handed to the backend goes once the timer runs out, unless it failed meanwhile. */
     #dropLater(id: string): void {
-        setTimeout(() => {
+        const drop = () => {
             if (!this.#state.uploads.find((u) => u.id === id)?.error) this.#dropUpload(id);
+        };
+        // Not before the answer: a refusal is said on the row.
+        setTimeout(() => {
+            const handed = this.#handed.get(id);
+            if (handed) void handed.then(drop);
+            else drop();
         }, 10_000);
     }
 
@@ -1276,8 +1298,15 @@ export class Store {
                     return null;
                 });
                 const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
-                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
+                if (shares.length) {
+                    // Asked, not told, where somebody waits for what becomes of a file of it (`whenFileEnds`).
+                    const ask = files.some((f, i) => got[i] && this.#ended.has(f));
+                    const answer =
+                        shares.length >= 2
+                            ? this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts, ask)
+                            : this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts }, ask);
+                    got.forEach((s, i) => s && this.#keepRefused(ids[i]!, files[i]!, answer, s.url ? '' : s.path));
+                }
                 // Refused in the clear: nor do the words go. They wait on the last row left, for its Retry.
                 else if (files.some((f) => this.#refused.has(f))) {
                     const left = files.filter((_, i) => this.#state.uploads.some((u) => u.id === ids[i]));
@@ -1292,7 +1321,7 @@ export class Store {
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event.
-                got.forEach((s, i) => s && setTimeout(() => this.#dropUpload(ids[i]!), 10_000));
+                got.forEach((s, i) => s && this.#dropLater(ids[i]!));
             })(),
             'message.send_album',
         );
@@ -1836,7 +1865,7 @@ export class Store {
             duration: note?.duration || durationMs || undefined,
             ...this.#sendOpts.get(file),
         }, true);
-        this.#keepRefused(id, file, answer);
+        this.#keepRefused(id, file, answer, path);
         // Held until the backend's row, which quotes this path,
         // arrives as `message <New>`; the timer only guards against a
         // lost event.
@@ -1926,7 +1955,7 @@ export class Store {
                         ...this.#sends.get(file),
                         ...this.#sendOpts.get(file),
                     }, true);
-                    this.#keepRefused(id, file, answer);
+                    this.#keepRefused(id, file, answer, path);
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
                     // against a lost event.
@@ -2187,7 +2216,8 @@ export class Store {
         this.#uploadAborts.delete(id);
         const file = this.#uploadFiles.get(id);
         this.#dropUpload(id);
-        if (file) this.#ended.get(file)?.(file, false);
+        // With the backend already, its answer says whether it went.
+        if (file && !this.#handed.has(id)) this.#ended.get(file)?.(file, false);
     }
 
     /** An account going, logged out here or removed anywhere: none of its files may go later, into a new login of it. */
@@ -2882,9 +2912,17 @@ export class Store {
         const urls = new Set(atts.map((a) => a.url).filter(Boolean));
         const paths = new Set(atts.map((a) => a.path).filter(Boolean));
         for (const u of this.#state.uploads) {
-            if (u.path && paths.has(u.path)) {
+            const byPath = !!u.path && paths.has(u.path);
+            if (!byPath && !(u.url && urls.has(u.url))) continue;
+            // libtacky has its row, whatever becomes of the answer.
+            const file = this.#uploadFiles.get(u.id);
+            if (file) {
+                this.#ended.get(file)?.(file, true, byPath && !this.backend.hostUploads ? u.path : '');
+                this.#ended.delete(file);
+            }
+            if (byPath) {
                 this.#dropUpload(u.id);
-            } else if (u.url && urls.has(u.url)) {
+            } else {
                 if (this.#attachments.get(u.url)?.state === 'active') this.#patchUpload(u.id, (x) => ({ ...x, landed: true }));
                 else this.#dropUpload(u.id);
             }

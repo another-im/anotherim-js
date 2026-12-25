@@ -83,13 +83,14 @@ describe('long words in a thread', () => {
     it('as a text file: into the thread, answering its root, the words back when it is taken away', async () => {
         const { store, th } = await inThread();
         const files = vi.spyOn(store, 'sendFile').mockImplementation(() => {});
-        const back = vi.spyOn(store, 'whenTakenBack');
+        vi.spyOn(store, 'holdsUpload').mockReturnValue(true);
+        const ends = vi.spyOn(store, 'whenFileEnds');
         th.send([], undefined, 'file');
         const [sent, extra] = files.mock.calls[0]!;
         expect([...sent].map((f) => f.name)).toEqual(['message.txt']);
         expect(extra).toMatchObject({ caption: 'Title line', replyTo: keyOf(ROOT), thread: th.pane!.thread });
         expect(th.text).toBe('');
-        back.mock.calls[0]![1]();
+        ends.mock.calls[0]![1](false, '');
         expect(th.text).toBe(LONG.trim());
     });
 

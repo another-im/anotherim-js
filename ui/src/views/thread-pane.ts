@@ -792,8 +792,9 @@ function threadReplyStep(store: Store, e: CustomEvent<{ older: boolean }>): void
 /** Long words at Send in a thread, asked about as the chat's are (chat-view.ts `#composeLong`). */
 async function sendLong(store: Store, pane: ThreadPane, detail: MentionsDetail): Promise<void> {
     const th = threads(store);
+    const words = th.text;
     // The pane may show another thread, or none, once the question is answered.
-    const still = () => !!th.pane && th.pane.acc === pane.acc && th.pane.jid === pane.jid && th.pane.thread === pane.thread;
+    const still = () => !!th.pane && th.text === words && th.pane.acc === pane.acc && th.pane.jid === pane.jid && th.pane.thread === pane.thread;
     const way = await askLongWay(store, pane.acc, detail.body);
     if (!way || !still()) return;
     if (way === 'file' && !th.tray.length && !(await askPlainRoomFiles(store, pane.acc, pane.jid, 1))) return;
@@ -852,7 +853,8 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         .longAt=${paneTextOnly(store, pane) ? 0 : longThreshold(learnedLimit(pane.acc))}
         @long-compose=${(e: CustomEvent<MentionsDetail>) => {
             e.stopPropagation();
-            void sendLong(store, pane, e.detail);
+            const asked = sendLong(store, pane, e.detail);
+            e.detail.until?.(asked);
         }}
         @cancel-banner=${(e: Event) => {
             e.stopPropagation();

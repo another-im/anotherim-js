@@ -375,6 +375,8 @@ export interface MentionsDetail {
     /** Sent as a spoiler (XEP-0382), with its hint (the Send button's menu). */
     spoiler?: boolean;
     spoilerHint?: string;
+    /** `long-compose` alone: the field is shut until the promise has run, its words being asked about. */
+    until?: (asked: Promise<unknown>) => void;
 }
 
 /** The JID an `xmpp:` URI names, its query cut and its escapes undone; '' for anything else. */
