@@ -61,8 +61,6 @@ const DAY_US = 86400 * 1_000_000;
 const REMOVED_KEEP_US = 180 * DAY_US;
 /** A removed record's pins go this long after it: until then another device's later change brings it back, with its pins. */
 const REMOVED_PINS_US = 30 * DAY_US;
-/** An unpin is remembered this long, as the store does a deletion. */
-const UNPIN_KEEP_US = 90 * DAY_US;
 /** The installation setting that holds the windows' records. */
 export const WINDOWS = 'windows';
 /** The installation setting: the id of the record in front of the dock on this device. */
@@ -113,9 +111,9 @@ interface Saved {
     undocked: Record<string, string>;
     /**
      * Pins this device alone may know of: those of its lists from before the
-     * update, and any the store had no room for. Kept until each has its
-     * entry, whatever record comes meanwhile. Absent: an older version wrote
-     * the value, and its lists are looked at (`#ownLists`).
+     * update, and any the store did not take. Kept until each has its entry,
+     * over a restart too, whatever record comes meanwhile. Absent: an older
+     * version wrote the value, and its lists are looked at (`#ownLists`).
      */
     own?: OwnPins[];
 }
@@ -125,6 +123,8 @@ interface OwnPins {
     id: string;
     pins: string[];
     ts: number;
+    /** The weight it was to have (one pin alone). */
+    weight?: number;
 }
 
 export class Tags extends Observable {
@@ -202,7 +202,7 @@ export class Tags extends Observable {
 
     /** Merge every account's copy into ours (the order and the switch stay this device's), then send ours where it differs. */
     #pull(calm = false): void {
-        if (!this.#loaded) return;
+        if (!this.#loaded || this.#store.backend.stopped) return;
         const sync = syncStore(this.#store);
         const mine = this.#saved.value;
         let v = mine;
@@ -284,10 +284,10 @@ export class Tags extends Observable {
         return !!acc && syncStore(this.#store).synced(acc);
     }
 
-    /** Send pins' entries (`old`: taken from an older version's list of that stamp); answers those the store refused for good. A failure that may pass is tried again. */
-    async #send(id: string, writes: PinWrites, old?: number): Promise<string[]> {
+    /** Send pins' entries (`old`: taken from an older version's list of that stamp). A pin the store does not take is kept (`own`); a failure that may pass is tried again. */
+    async #send(id: string, writes: PinWrites, old?: number): Promise<void> {
         const sync = syncStore(this.#store);
-        const refused: string[] = [];
+        const failed: OwnPins[] = [];
         await Promise.all(
             [...writes].map(async ([key, weight]) => {
                 const acc = this.#accOf(key);
@@ -296,24 +296,28 @@ export class Tags extends Observable {
                 try {
                     await sync.set(acc, k, weight === null ? { off: true, old } : { weight });
                 } catch (err) {
+                    // The page is going: nothing can be kept any more.
+                    if (this.#store.backend.stopped) return;
                     const good = refusedForGood(err);
                     this.#refused.set(`${id}\n${key}`, good);
-                    if (good) {
-                        refused.push(key);
-                        return;
-                    }
+                    if (weight !== null) failed.push({ id, pins: [key], ts: old ?? Date.now() * 1000, weight });
+                    if (good) return;
                     const was = sync.get(acc, k)?.value;
                     setTimeout(() => {
+                        if (this.#store.backend.stopped) return;
                         this.#refused.delete(`${id}\n${key}`);
-                        // Changed since: that is the newer word.
-                        if (sync.get(acc, k)?.value === was) void this.#send(id, new Map([[key, weight]]), old).then(() => this.#pull());
+                        // Changed since: that is the newer word, unless a pin kept here (`own`) is newer still.
+                        const again = sync.get(acc, k)?.value === was ? this.#send(id, new Map([[key, weight]]), old) : Promise.resolve();
+                        void again.then(() => this.#pull());
                     }, MIRROR.retry);
                 }
             }),
         );
         // Their stamps are in now.
         this.#entries = null;
-        return refused;
+        const own = this.#saved.own ?? [];
+        const more = failed.filter((f) => !own.some((o) => o.id === id && o.ts >= f.ts && o.pins.includes(f.pins[0]!)));
+        if (more.length) this.#write({ ...this.#saved, own: [...own, ...more] }, false);
     }
 
     /** A change of record `id`'s pins made here: each written alone; the list for the older versions follows (`#mirror`). */
@@ -323,8 +327,7 @@ export class Tags extends Observable {
         const gone = (o: OwnPins) => o.id === id && o.pins.some((k) => writes.get(k) === null);
         if (this.#saved.own?.some(gone)) this.#write({ ...this.#saved, own: this.#saved.own.map((o) => (gone(o) ? { ...o, pins: o.pins.filter((k) => writes.get(k) !== null) } : o)) }, false);
         if (this.#setList()) this.changed();
-        const refused = (await done).filter((k) => writes.get(k) !== null);
-        if (refused.length) this.#write({ ...this.#saved, own: [...(this.#saved.own ?? []), { id, pins: refused, ts: Date.now() * 1000 }] }, false);
+        await done;
         this.#pull();
     }
 
@@ -351,7 +354,7 @@ export class Tags extends Observable {
             const entries = this.#pinEntries(o.id);
             const pins = o.pins.filter((k) => {
                 const e = entries.get(k);
-                return !this.#inStep(k) || !e || e.ts === Infinity || (e.weight === null && e.ts <= o.ts);
+                return !this.#inStep(k) || !e || e.ts === Infinity || unpinnedBefore(e, o.ts);
             });
             return pins.length ? [pins.length === o.pins.length ? o : { ...o, pins }] : [];
         });
@@ -365,6 +368,13 @@ export class Tags extends Observable {
         return [...new Set(own)].filter((k) => this.#accOf(k) && !list?.includes(k));
     }
 
+    /** Its entries but for the unpins an own pin is newer than. */
+    #entriesShown(id: string): PinEntries {
+        const entries = this.#pinEntries(id);
+        const over = (this.#saved.own ?? []).filter((o) => o.id === id).flatMap((o) => o.pins.filter((k) => unpinnedBefore(entries.get(k), o.ts)));
+        return over.length ? new Map([...entries].filter(([k]) => !over.includes(k))) : entries;
+    }
+
     /** A record's list with those. */
     #listOf(w: WsRecord): string[] | undefined {
         const list = listKeys(w.filter.pins);
@@ -375,9 +385,11 @@ export class Tags extends Observable {
     /** What versions that know no entries changed in the copies' lists, written as entries. */
     #import(copies: readonly WsValue[], merged: WsValue, calm = false): void {
         let later = false;
-        const take = (id: string, list: readonly string[] | undefined, base: PinsBase | undefined, ts: number) => {
+        const take = (id: string, list: readonly string[] | undefined, base: PinsBase | undefined, ts: number, place?: () => number) => {
             if (!merged.workspaces.some((x) => x.id === id)) return;
             const writes = planPins(list, baseKeys(base), Number(base?.at) || 0, ts, this.#pinEntries(id), (k) => this.#inStep(k) && !this.#refused.has(`${id}\n${k}`));
+            // The one pin, at the foot it was to have: nothing moved for it.
+            if (place) for (const k of [...writes.keys()]) if (list?.includes(k)) writes.set(k, place()); else writes.delete(k);
             const [unpins, pins] = unpinsApart(writes, (weight) => weight === null);
             later ||= !calm && unpins.size > 0;
             for (const some of calm ? [pins, unpins] : [pins]) {
@@ -387,7 +399,10 @@ export class Tags extends Observable {
             }
         };
         for (const w of copies.flatMap((c) => c.workspaces)) take(w.id, listKeys(w.filter.pins), w.pins_base, w.ts);
-        for (const o of this.#saved.own ?? []) take(o.id, o.pins, undefined, o.ts);
+        for (const o of this.#saved.own ?? []) {
+            const { weight } = o;
+            take(o.id, o.pins, undefined, o.ts, weight === undefined ? undefined : () => weight);
+        }
         if (!calm) this.#calm.arm('', [], later ? () => this.#pull(true) : null);
     }
 
@@ -440,7 +455,11 @@ export class Tags extends Observable {
 
     #swept = new Set<string>();
 
-    /** Once a session and account: the pins of records removed long ago, and unpins every device has heard of. */
+    /**
+     * Once a session and account: the pins of records removed long ago. An
+     * unpin of one that is there stays for good, about 100 bytes: its deletion
+     * would be newer than a pin made meanwhile on a device not heard yet.
+     */
     #sweepPins(): void {
         const accounts = isMainWindow() ? this.#synced().filter((a) => !this.#swept.has(a)) : [];
         if (!accounts.length) return;
@@ -454,9 +473,7 @@ export class Tags extends Observable {
                 if (!e) continue;
                 const w = workspaces.find((x) => x.id === e.id);
                 const gone = !w && removed.some((r) => r.id === e.id && r.ts < now - REMOVED_PINS_US);
-                const list = listKeys(w?.filter.pins);
-                const forgotten = e.entry.weight === null && e.entry.ts < now - UNPIN_KEEP_US && !!list && !list.includes(e.key);
-                if (gone || forgotten) sync.put(acc, k, null);
+                if (gone) sync.put(acc, k, null);
             }
         }
     }
@@ -485,7 +502,7 @@ export class Tags extends Observable {
         const { value, undocked } = this.#saved;
         const list = value.workspaces.map((w): WindowTag => {
             const out = undocked[w.id] !== undefined && w.filter.auto !== 'default';
-            const pins = composePins(this.#listOf(w), this.#pinEntries(w.id));
+            const pins = composePins(this.#listOf(w), this.#entriesShown(w.id));
             const had = this.#list.find((x) => x.id === w.id);
             // The same filter object while nothing changed: what is worked out from it is kept by it.
             const filter = pins ? withPins(w.filter, pins) : w.filter;
@@ -762,9 +779,14 @@ export class Tags extends Observable {
 
 const NO_ENTRIES: PinEntries = new Map();
 
+/** Whether `e` says unpinned as of `ts` or before; one taken from an older version's list, as of that list. */
+function unpinnedBefore(e: PinEntry | undefined, ts: number): boolean {
+    return e?.weight === null && Math.min(e.ts, e.old ?? Infinity) <= ts;
+}
+
 function isOwnPins(o: unknown): o is OwnPins {
     const x = o as Partial<OwnPins> | null;
-    return typeof x?.id === 'string' && typeof x.ts === 'number' && Array.isArray(x.pins) && x.pins.every((p) => typeof p === 'string');
+    return typeof x?.id === 'string' && typeof x.ts === 'number' && Array.isArray(x.pins) && x.pins.every((p) => typeof p === 'string') && (x.weight === undefined || typeof x.weight === 'number');
 }
 
 function withPins(f: TagFilter, keys: readonly string[]): TagFilter {

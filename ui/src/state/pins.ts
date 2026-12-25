@@ -286,8 +286,6 @@ export interface OwnPin extends PinLike {
     also?: string[];
 }
 
-/** An unpin is remembered this long, as the store does a deletion. */
-const UNPIN_KEEP_US = 90 * 86400 * 1_000_000;
 const NONE: MsgEntries = new Map();
 /** As libtacky kept them: at most this many ids beside a pin's first. */
 const MAX_ALSO = 4;
@@ -418,8 +416,8 @@ export class Pins extends PinLists<OwnPin> {
         this.refresh(acc, jid);
     }
 
-    /** Send pins' entries; rejects with the store's refusal of one. A failure that may pass is tried again. */
-    async #send(acc: string, jid: string, writes: MsgWrites): Promise<void> {
+    /** Send pins' entries; rejects with the store's refusal of one. A failure that may pass is tried again, one of the person's (`said`) told to them. */
+    async #send(acc: string, jid: string, writes: MsgWrites, said = false): Promise<void> {
         const sync = syncStore(this.store);
         let refused: unknown;
         await Promise.all(
@@ -429,16 +427,17 @@ export class Pins extends PinLists<OwnPin> {
                     await sync.set(acc, key, msgEntryValue(e));
                 } catch (err) {
                     const good = refusedForGood(err);
+                    if (good || said) refused = err;
+                    if (said) return;
                     this.#refused.set(`${acc}\n${key}`, good);
-                    if (good) {
-                        refused = err;
-                        return;
-                    }
+                    if (good) return;
                     const was = sync.get(acc, key)?.value;
                     setTimeout(() => {
+                        if (this.store.backend.stopped) return;
                         this.#refused.delete(`${acc}\n${key}`);
                         // Changed since: that is the newer word.
                         if (sync.get(acc, key)?.value === was) void this.#take(acc, jid, new Map([[id, e]]));
+                        else this.#reconcile(acc, jid);
                     }, MIRROR.retry);
                 }
             }),
@@ -470,22 +469,9 @@ export class Pins extends PinLists<OwnPin> {
     #all(acc: string): void {
         this.#gone.add(acc);
         const sync = syncStore(this.store);
-        const old = Date.now() * 1000 - UNPIN_KEEP_US;
         const chats = new Set<string>();
         for (const [k] of sync.entries(acc, PREFIX)) chats.add(k.slice(PREFIX.length));
-        for (const [k, v] of sync.entries(acc, MSG_PREFIX)) {
-            const e = parseMsgEntry(k, v);
-            if (!e) continue;
-            chats.add(e.jid);
-            // An unpin every device has heard of.
-            const listed = storedOf(parsed(sync.get(acc, PREFIX + e.jid))).some((p) => idsOf(p, false).includes(e.id));
-            if (!isMainWindow() || e.entry.at !== null || e.entry.ts >= old || listed) continue;
-            // With the pins it holds for under other ids, or they would be there again.
-            for (const [id, x] of roomKey(e.jid) ? [] : this.#entriesOf(acc, e.jid)) {
-                if (x.at !== null && x.ts < e.entry.ts && [id, ...x.also].some((i) => i === e.id || e.entry.also.includes(i))) sync.put(acc, msgEntryKey(e.jid, id), null);
-            }
-            sync.put(acc, k, null);
-        }
+        for (const [k] of sync.entries(acc, MSG_PREFIX)) if (k.lastIndexOf('/') > MSG_PREFIX.length) chats.add(k.slice(MSG_PREFIX.length, k.lastIndexOf('/')));
         for (const jid of chats) this.#reconcile(acc, jid);
     }
 
@@ -535,7 +521,7 @@ export class Pins extends PinLists<OwnPin> {
     /** A change made here: each pin's entry alone; the list for the older versions follows (`#reconcile`). */
     async #change(acc: string, jid: string, writes: MsgWrites): Promise<void> {
         try {
-            await this.#send(acc, jid, writes);
+            await this.#send(acc, jid, writes, true);
         } finally {
             // What the store refused is not shown any more.
             this.#moved(acc, jid, false);

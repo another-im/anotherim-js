@@ -60,11 +60,13 @@ gives way:
 
 What is left: a pin such a version makes in the second or two a list is on its
 way, or while it is offline and a list is written meanwhile, is lost. An unpin
-there may not hold the first time, one from before the update may come back
-once, and a device away for more than 90 days may bring one back.
+there may not hold the first time, and one from before the update may come back
+once.
 
-The pins a list from before the update holds are kept on the device too (`own`
-in `windows`) until each has its entry. A deleted record's pins stay 30 days,
+The pins a list from before the update holds, and any whose write failed, are
+kept on the device too (`own` in `windows`) until each has its entry. An unpin's
+entry stays for good: deleted later, it would take a pin made meanwhile on a
+device not heard yet with it. A deleted record's pins stay 30 days,
 since a later change on another device brings the record back.
 
 Pinned messages are kept the same way (`state/message-pins.ts`):

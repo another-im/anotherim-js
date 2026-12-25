@@ -148,7 +148,8 @@ export class ChatPins {
         const known = new Set(words);
         this.#cut = known.has('cut');
         this.#at = Number(words.find((w) => w.startsWith('@'))?.slice(1)) || 0;
-        const base = new Set([...entries.keys()].filter((id) => known.has(hash(id))));
+        // By the id its message is kept by, as the list below: or the list would seem to lack it.
+        const base = new Set([...entries.keys()].filter((id) => known.has(hash(id))).map((id) => same.get(id) ?? id));
         const list = new Set<string>();
         for (const p of storedOf(raw)) {
             const ids = idsOf(p, room);

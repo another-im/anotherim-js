@@ -275,14 +275,47 @@ describe('pinned messages, two devices', () => {
         expect(b.ids()).toEqual(a.ids());
     });
 
-    it('an unpin is forgotten together with the pin it holds for under another id (V5)', async () => {
+    it('an unpin of long ago still holds for the message under another id (V5), and is not swept over a pin made meanwhile (F)', async () => {
         const at = now() - 91 * 86400e6;
         const on: Entry = { key: `msgpin/${CHAT}/srv-1`, value: '{"at":100,"also":["own-1"]}', ts: at - 10, deleted: false };
         const off: Entry = { key: `msgpin/${CHAT}/own-1`, value: '{"off":true,"also":["srv-1"]}', ts: at, deleted: false };
-        const a = await device([on, off]);
-        await rest(200);
+        const m1: Entry = { key: `msgpin/${CHAT}/m1`, value: '{"off":true}', ts: at, deleted: false };
+        const b = await device([on, off, m1], { synced: false });
+        await b.pin('m1');
+        await rest(5);
+        const a = await device([on, off, m1]);
+        await rest();
         expect(a.ids()).toEqual([]);
-        expect((await a.dump()).filter((e) => e.key.startsWith('msgpin/') && !e.deleted)).toEqual([]);
+        await b.synced();
+        await meet(a, b);
+        expect(a.ids()).toEqual(['m1']);
+        expect(b.ids()).toEqual(['m1']);
+    });
+
+    it('one message pinned under its own id on each device, the list written between (E)', async () => {
+        const a = await device();
+        const b = await device();
+        // Not archived where b pinned it, and a has not heard.
+        await b.pin(msg('', { own_id: 'own-1' }));
+        // `at` is in seconds: b's is the older one.
+        await rest(1100);
+        await a.pin(msg('srv-1', { own_id: 'own-1' }));
+        await mirrored(a);
+        await meet(a, b);
+        await rest(200);
+        expect(a.ids()).toEqual(['own-1']);
+        expect(b.ids()).toEqual(['own-1']);
+    });
+
+    it('a pin whose write failed is said to have failed, whatever the reason (G)', async () => {
+        const a = await device([listEntry(['m1'])]);
+        const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
+        const down = vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((x: { key: string }) => (x.key.startsWith('msgpin/') ? Promise.reject(new Error('timed out')) : real(x as never))) as never);
+        await expect(a.pin('m2')).rejects.toThrow('timed out');
+        await expect(a.unpin('m1')).rejects.toThrow('timed out');
+        down.mockRestore();
+        await rest(200);
+        expect(a.ids()).toEqual(['m1']);
     });
 
     it('two hundred pins: all on both, the list within what the store takes', async () => {

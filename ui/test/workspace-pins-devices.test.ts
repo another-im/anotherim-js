@@ -77,13 +77,14 @@ interface Device {
 }
 
 /** A device of this version. `entries` are what its store holds at the start, `local` the records kept on it, `synced` false one not in step with the server yet. */
-async function device(entries: Entry[] = [], opts: { synced?: boolean; local?: string; accounts?: string[] } = {}): Promise<Device> {
+async function device(entries: Entry[] = [], opts: { synced?: boolean; local?: string; saved?: string; accounts?: string[] } = {}): Promise<Device> {
     const backend = new Backend(new MockTransport({ autoScript: false, ...(opts.accounts ? { accounts: opts.accounts } : {}) }), { timeoutMs: 4000 });
     running.push(backend);
     const merge = (e: Entry[], acc = ACC) => backend.request('mock', 'syncMerge', { acc, entries: e as never });
     await backend.start();
     for (const acc of opts.accounts ?? [ACC]) await backend.request('mock', 'syncHold', { acc });
     const dev = running.length + 10;
+    if (opts.saved) await backend.request('setting', 'set', { key: WINDOWS, value: opts.saved });
     if (opts.local) await backend.request('setting', 'set', { key: WINDOWS, value: JSON.stringify({ value: JSON.parse(opts.local), undocked: {} }) });
     await merge(entries);
     const store = new Store(backend);
@@ -622,6 +623,46 @@ describe('an older version pinning while both are online', () => {
         await a.merge(old.entries());
         await rest(200);
         expect(a.pins()).toEqual([chat(3), chat(1), chat(2)]);
+    });
+
+    it('a pin whose write failed for a moment outlives a restart before it is tried again (G)', async () => {
+        const a = await device([WORK_ENTRY([chat(1)])]);
+        Object.assign(MIRROR, REAL);
+        const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
+        vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((x: { key: string }) => (x.key.startsWith('wspin/') ? Promise.reject(new Error('timed out')) : real(x as never))) as never);
+        await a.pin(chat(2));
+        await rest(80);
+        expect(a.pins()).toEqual([chat(1), chat(2)]);
+        const b = await device(await a.dump(), { saved: a.store.settings.get(WINDOWS) });
+        await rest(80);
+        expect(b.pins()).toEqual([chat(1), chat(2)]);
+        expect((await b.dump()).some((e) => e.key.endsWith(chat(2)))).toBe(true);
+    });
+
+    it('that pin also outlives an unpin another device takes meanwhile from an older list', async () => {
+        const list = (Date.now() - 60_000) * 1000;
+        const a = await device([WORK_ENTRY([chat(1)])]);
+        const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
+        const down = vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((x: { key: string }) => (x.key.startsWith('wspin/') ? Promise.reject(new Error('timed out')) : real(x as never))) as never);
+        await a.pin(chat(2));
+        await a.merge([{ key: `wspin/${WORK}/${chat(2)}`, value: `{"off":true,"old":${list}}`, ts: Date.now() * 1000 + 5000, deleted: false }]);
+        await rest();
+        expect(a.pins()).toEqual([chat(1), chat(2)]);
+        down.mockRestore();
+        await until(async () => (await a.dump()).some((e) => e.key.endsWith(chat(2)) && e.value.includes('weight')));
+        expect(a.pins()).toEqual([chat(1), chat(2)]);
+    });
+
+    it('an unpin of long ago is not swept over a pin made meanwhile (F)', async () => {
+        const off: Entry = { key: `wspin/${WORK}/${chat(1)}`, value: '{"off":true}', ts: (Date.now() - 91 * 86400e3) * 1000, deleted: false };
+        const b = await device([WORK_ENTRY([chat(2)]), off], { synced: false, local: oldValue([chat(2)], 5) });
+        await b.pin(chat(1));
+        await rest(5);
+        const a = await device([WORK_ENTRY([chat(2)]), off]);
+        await b.synced();
+        await meet(a, b);
+        expect(set(a.pins())).toEqual([chat(1), chat(2)]);
+        expect(set(b.pins())).toEqual([chat(1), chat(2)]);
     });
 
     it('its unpin outlives a write that failed once (T9)', async () => {
