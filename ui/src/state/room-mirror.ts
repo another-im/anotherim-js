@@ -1,6 +1,6 @@
 import { wireBool } from '../protocol/coerce.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
-import { ENDS_KEY } from './local-keys.js';
+import { ENDS_KEY, ROOM_PINS_KEY } from './local-keys.js';
 import type { Store } from './store.js';
 import { bookmarks, type RoomBookmark } from './bookmarks.js';
 import { isQuiet, roomNotifyMode, type RoomNotifyMode } from './mute.js';
@@ -32,20 +32,43 @@ import { localJson, localSetJson } from './local.js';
  * while it runs: the end is kept on this device, and a start after it
  * writes it then. Until then other clients see the room as it was set.
  *
- * In, from `bookmarks <Changed>` (Bookmarks re-reads the rows): a level or
- * pin that differs from what this session last saw in the bookmark is
+ * In, the level: from `bookmarks <Changed>` (Bookmarks re-reads the rows),
+ * one that differs from what this session last saw in the bookmark is
  * another client's change, the newest, and is taken into the app's own
- * state (`chats mute`, `notify set`; `chatlist pin`,
- * `unpin`) unless the row already agrees -- after a short wait, so the
- * same change from another of our devices through our own nodes lands
- * first and is not overwritten by a cruder copy of it (a timed mute read
- * back as one with no end). `unspecified` (no setting) is taken as no
- * opinion and changes nothing, so a client that drops the extension does
- * not reset a mute. The first read of an account's bookmarks in a session
- * only notes what they say: what changed while the app was closed cannot
- * be told from a choice this app made and is left as it is. A room that
- * another client bookmarks while we are online (`<Changed>` with `add`) is
- * no such case: a pin it comes with is taken.
+ * state (`chats mute`, `notify set`) unless the row already agrees -- after
+ * a short wait, so the same change from another of our devices through our
+ * own nodes lands first and is not overwritten by a cruder copy of it (a
+ * timed mute read back as one with no end). `unspecified` (no setting) is
+ * taken as no opinion and changes nothing, so a client that drops the
+ * extension does not reset a mute. The first read of an account's bookmarks
+ * in a session only notes the levels: what changed while the app was closed
+ * cannot be told from a choice this app made and is left as it is.
+ *
+ * In, the pin (issue #311): the rooms whose bookmark's pin the chat list
+ * has had are kept on this device (ROOM_PINS_KEY), over restarts, and each
+ * read of the bookmarks is held against them:
+ *
+ * - pinned, not among them: another client's pin, whenever it was made, is
+ *   taken (`chatlist pin`);
+ * - pinned, among them, the row not pinned: unpinned in our list since, and
+ *   the bookmark did not follow (refused, or by a client that writes none):
+ *   that choice stands;
+ * - not pinned, among them: another client's unpin, taken when it is told of
+ *   that room while we run (`<Changed>` `update`). Found so in a whole list
+ *   it is only noted: a pin may be gone from there because a client or a
+ *   server rewrote the bookmarks without it, and a pin is not lost for that;
+ * - not pinned, not among them: nothing. So a device without the record
+ *   (its first run, an update from a version before it) never unpins.
+ *
+ * A pin made or taken away here is in libtacky's row of the bookmark at
+ * once, sent or not, and an unsent one is laid over what the server says.
+ * Before a pin is moved the bookmarks are the server's of this connection
+ * (asked for again when no whole read was told) and the account's sync
+ * store, which has our own devices' pins and their order, is read. On a
+ * device with no record yet the wait is longer (FIRST_WAITS): the store is
+ * sealed to a new device by our others only once they see it, some five
+ * seconds after its sign-in, and a pin made here before that would be the
+ * newer one and take the chat's place in their order.
  *
  * A room with no bookmark gets none for this: its level and pin stay in
  * our own nodes alone, and are written to the bookmark at their next
@@ -57,6 +80,8 @@ export type Level = 'always' | 'on-mention' | 'never';
 
 /** How long a change read back waits for our own nodes to bring the same change. */
 export const SETTLE_MS = 2000;
+/** How many such waits before a device's first look at an account's bookmark pins. */
+export const FIRST_WAITS = 10;
 
 
 /** The XEP-0492 level a room's mode alerts on; null for none known. */
@@ -75,11 +100,6 @@ export function levelOf(mode: RoomNotifyMode | null): Level | null {
     }
 }
 
-interface Seen {
-    notification: string;
-    pinned: boolean;
-}
-
 interface End {
     at: number;
     /** The level the room goes back to, when its row has not said yet. */
@@ -89,10 +109,18 @@ interface End {
 export class RoomMirror {
     #store: Store;
     #settleMs: number;
-    /** acc -> room -> the bookmark's level and pin as last read or written. */
-    #seen = new Map<string, Map<string, Seen>>();
-    /** acc\u001froom -> a bookmark `<Changed>` said was added, not in a read yet. */
-    #added = new Set<string>();
+    /** acc -> room -> the bookmark's level as last read or written. */
+    #seen = new Map<string, Map<string, string>>();
+    /** The accounts whose bookmarks were read whole from the server on this connection. */
+    #fresh = new Set<string>();
+    /** The accounts whose bookmarks' pins are being compared (`#comparePins`). */
+    #comparing = new Set<string>();
+    /** Those with a change that came meanwhile. */
+    #again = new Set<string>();
+    /** The accounts being removed: nothing of theirs is kept any more. */
+    #leaving = new Set<string>();
+    /** acc\u001froom -> its bookmark was told changed on its own, not in a whole list. */
+    #told = new Set<string>();
     /** acc\u001froom -> a timed level's end. */
     #ends = new Map<string, End>();
     #timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -177,9 +205,10 @@ export class RoomMirror {
         void this.#withBookmark(acc, room).then((b) => {
             // libtacky sends nothing for a pin already as asked.
             if (!b) return;
-            this.#note(acc, room, { pinned });
             this.#store.api.wire.bookmarks.pin({ acc, jid: room, pinned: pinned ? 1 : 0 }).catch(() => {
-                // The bookmark says what it holds at the next read.
+                // Refused: the bookmark goes back to what it was, which is no other
+                // client's change; the choice made here stands in the list.
+                this.#joined(acc, room, !pinned);
             });
         });
     }
@@ -191,7 +220,7 @@ export class RoomMirror {
         // Written even when the bookmark read here says so already: what
         // was read may be older than a change another client made since.
         if (!b) return;
-        this.#note(acc, room, { notification: level });
+        this.#note(acc, room, level);
         await this.#store.api.wire.bookmarks.set_notification({ acc, jid: room, value: level }).catch(() => {
             // As for a pin.
         });
@@ -224,8 +253,9 @@ export class RoomMirror {
         this.#arm(k);
     }
 
-    /** Forget the timed levels' ends of `acc`, or all of them. */
+    /** Forget the timed levels' ends of `acc`, or all of them, and keep nothing more: it is being removed. */
     forget(acc?: string): void {
+        for (const a of acc === undefined ? Object.keys(this.#store.state.connState) : [acc]) this.#leaving.add(a);
         for (const k of [...this.#ends.keys()]) {
             if (acc !== undefined && !k.startsWith(`${acc}\u001f`)) continue;
             clearTimeout(this.#timers.get(k));
@@ -288,11 +318,22 @@ export class RoomMirror {
         const bm = bookmarks(this.#store);
         bm.subscribe(() => this.#scan());
         this.#store.backend.on('bookmarks', 'Changed', (args) => {
-            const k = key(String(args.acc ?? ''), roomOf(String(args.jid ?? '')));
-            if (args.action === 'add') this.#added.add(k);
-            else if (args.action === 'remove') this.#added.delete(k);
+            const acc = String(args.acc ?? '');
+            const room = roomOf(String(args.jid ?? ''));
+            // `clear`: the server's list, whole, in place of the one here.
+            // A read asked for before it may still answer with the old one.
+            if (args.action === 'clear')
+                void bm.refresh(acc).then(() => {
+                    this.#fresh.add(acc);
+                    this.#scan();
+                });
+            else if (args.action === 'update') this.#told.add(key(acc, room));
+            else if (args.action === 'remove') this.#joined(acc, room, false);
         });
+        this.#store.backend.on('sync', 'Synced', () => this.#scan());
         const ask = (acc: string) => {
+            this.#fresh.delete(acc);
+            this.#leaving.delete(acc);
             bm.list(acc);
             for (const k of this.#ends.keys()) if (k.startsWith(`${acc}\u001f`)) this.#arm(k);
         };
@@ -301,10 +342,9 @@ export class RoomMirror {
         this.#scan();
     }
 
-    #note(acc: string, room: string, v: Partial<Seen>): void {
+    #note(acc: string, room: string, level: string): void {
         const rooms = this.#seen.get(acc);
-        const was = rooms?.get(room);
-        if (rooms && was) rooms.set(room, { ...was, ...v });
+        if (rooms?.has(room)) rooms.set(room, level);
     }
 
     #scan(): void {
@@ -312,27 +352,97 @@ export class RoomMirror {
         for (const acc of new Set([...this.#seen.keys(), ...Object.keys(this.#store.state.connState)])) {
             const rows = bm.peek(acc);
             if (!rows) continue;
-            const first = !this.#seen.has(acc);
-            const rooms = this.#seen.get(acc) ?? new Map<string, Seen>();
-            this.#seen.set(acc, rooms);
-            const now = new Map<string, Seen>();
+            const was = this.#seen.get(acc);
+            this.#seen.set(acc, new Map(rows.map((b) => [b.jid, b.notification])));
             for (const b of rows) {
-                const v = { notification: b.notification, pinned: b.pinned };
-                now.set(b.jid, v);
-                const was = rooms.get(b.jid);
-                // A bookmark new to this session is noted, not taken: it may only
-                // now be read. One just added brings its pin (issue #311).
-                if (this.#added.delete(key(acc, b.jid)) && v.pinned && !was) this.#later(acc, b.jid, 'pin');
-                if (first || !was) continue;
-                if (was.notification !== v.notification && v.notification !== 'unspecified') this.#later(acc, b.jid, 'level');
-                if (was.pinned !== v.pinned) this.#later(acc, b.jid, 'pin');
+                const before = was?.get(b.jid);
+                if (before !== undefined && before !== b.notification && b.notification !== 'unspecified') this.#later(acc, b.jid);
             }
-            this.#seen.set(acc, now);
+            if (!bm.answered(acc)) continue;
+            const first = !this.#pins(acc);
+            const pins = this.#fresh.has(acc) ? this.#pins(acc) : null;
+            for (const room of pins ?? []) if (!rows.some((b) => b.jid === room)) this.#joined(acc, room, false);
+            if (this.#pinsApart(acc).length) void this.#comparePins(acc, first);
+            else if (first && this.#fresh.has(acc)) this.#keepPins(acc, new Set());
         }
     }
 
-    #later(acc: string, room: string, what: 'level' | 'pin'): void {
-        setTimeout(() => (what === 'level' ? this.#adoptLevel(acc, room) : this.#adoptPin(acc, room)), this.#settleMs);
+    // -- the pin
+
+    /** The rooms of `acc` whose bookmark's pin the chat list has had; null before this device's first look. */
+    #pins(acc: string): Set<string> | null {
+        const rooms = (localJson(ROOM_PINS_KEY) as Record<string, unknown> | null)?.[acc];
+        return Array.isArray(rooms) ? new Set(rooms.map(String)) : null;
+    }
+
+    #keepPins(acc: string, rooms: Set<string>): void {
+        if (this.#leaving.has(acc)) return;
+        localSetJson(ROOM_PINS_KEY, { ...(localJson(ROOM_PINS_KEY) as Record<string, unknown> | null), [acc]: [...rooms] });
+    }
+
+    /** The room's bookmark is dealt with as pinned, or as not. */
+    #joined(acc: string, room: string, pinned: boolean): void {
+        this.#told.delete(key(acc, room));
+        const rooms = this.#pins(acc) ?? new Set();
+        if (rooms.has(room) === pinned) return;
+        if (pinned) rooms.add(room);
+        else rooms.delete(room);
+        this.#keepPins(acc, rooms);
+    }
+
+    /** The bookmarks whose pin is another than last dealt with and not the row's; one the row agrees with is noted. */
+    #pinsApart(acc: string): RoomBookmark[] {
+        const pins = this.#pins(acc);
+        return (bookmarks(this.#store).peek(acc) ?? []).filter((b) => {
+            if ((pins?.has(b.jid) ?? false) === b.pinned) {
+                this.#told.delete(key(acc, b.jid));
+                return false;
+            }
+            const row = this.#row(acc, b.jid);
+            if (!row || (row.pinned ?? 0) > 0 !== b.pinned) return true;
+            this.#joined(acc, b.jid, b.pinned);
+            return false;
+        });
+    }
+
+    async #comparePins(acc: string, first: boolean): Promise<void> {
+        const on = () => this.#store.state.connState[acc] === 'connected';
+        if (this.#comparing.has(acc)) this.#again.add(acc);
+        if (this.#comparing.has(acc) || !on()) return;
+        this.#comparing.add(acc);
+        try {
+            await new Promise((r) => setTimeout(r, this.#settleMs * (first ? FIRST_WAITS : 1)));
+            if (!on() || !this.#pinsApart(acc).length) return;
+            const wire = this.#store.api.wire;
+            // Still being read: `<Synced>` scans again.
+            const sync = await wire.sync.status<{ state?: string }>({ acc });
+            if (sync.state === 'reading' || sync.state === 'offline') return;
+            if (!this.#fresh.has(acc)) {
+                await wire.bookmarks.request({ acc });
+                await bookmarks(this.#store).refresh(acc);
+                this.#fresh.add(acc);
+            } else await bookmarks(this.#store).refresh(acc);
+            if (!on()) return;
+            for (const b of this.#pinsApart(acc)) {
+                const row = this.#row(acc, b.jid);
+                if (!row) continue;
+                const args = { acc, jid: row.jid };
+                if (b.pinned) await wire.chatlist.pin(args);
+                else if (this.#told.has(key(acc, b.jid))) await wire.chatlist.unpin(args);
+                this.#joined(acc, b.jid, b.pinned);
+            }
+        } catch {
+            // Compared again at the next change or connect.
+        } finally {
+            this.#comparing.delete(acc);
+            if (this.#again.delete(acc)) this.#scan();
+        }
+    }
+
+    // -- the level
+
+    #later(acc: string, room: string): void {
+        setTimeout(() => this.#adoptLevel(acc, room), this.#settleMs);
     }
 
     #adoptLevel(acc: string, room: string): void {
@@ -348,14 +458,6 @@ export class RoomMirror {
         if (want === 'never') api.chatMute(acc, row.jid, 'never');
         else if (want === 'on-mention') api.chatMentionsOnly(acc, row.jid);
         else if (want === 'always') api.chatNotifyAll(acc, row.jid);
-    }
-
-    #adoptPin(acc: string, room: string): void {
-        const b = bookmarks(this.#store).find(acc, room);
-        const row = this.#row(acc, room);
-        if (!b || !row) return;
-        if ((row.pinned ?? 0) > 0 === b.pinned) return;
-        this.#store.backend.notify('chatlist', b.pinned ? 'pin' : 'unpin', { acc, jid: row.jid });
     }
 }
 
