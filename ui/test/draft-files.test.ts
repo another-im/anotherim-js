@@ -81,7 +81,7 @@ async function device(transport = new MockTransport({ autoScript: false }), chat
     await store.begin();
     const d = drafts(store);
     await store.openChat(chat);
-    await vi.waitFor(() => expect(syncStore(store).loaded(ANN)).toBe(true));
+    await vi.waitFor(() => expect([syncStore(store).synced(ANN), store.state.connState[ANN]]).toEqual([true, 'connected']), { timeout: 6000 });
     const tray = (jid = chat) => d.get(ANN, jid).tray;
     const entries = () => syncStore(store).entries(ANN, DRAFT_FILES);
     const entry = (i = 0) => readEntry(entries()[i]?.[1].value ?? '');
@@ -431,5 +431,163 @@ describe('the tile', () => {
         const tiles = [...el.shadowRoot!.querySelectorAll('.tile')];
         expect(tiles.map((t) => t.querySelector('.where')?.textContent ?? '')).toEqual(['', 'Not here yet', 'Not on the server', 'Attach it again']);
         expect(tiles.every((t) => !!t.querySelector('button.x'))).toBe(true);
+    });
+});
+
+describe('Send, from the other device', () => {
+    /** Every send of a file, as the backend was told: its links and names. */
+    function sends(x: Device) {
+        const out: Array<{ urls: string[]; names: string[]; caption: string }> = [];
+        const note = (n: string, a: Record<string, unknown>) => {
+            if (n !== 'send_file' && n !== 'send_album') return;
+            const files = n === 'send_album' ? (a.files as Array<Record<string, unknown>>) : [a];
+            out.push({ urls: files.map((f) => String(f.url ?? '')), names: files.map((f) => String(f.name)), caption: String(a.caption ?? '') });
+        };
+        const { request, notify } = x.backend;
+        x.backend.request = ((m: string, n: string, a: never) => (m === 'message' && note(n, a), request(m, n, a))) as typeof x.backend.request;
+        x.backend.notify = (m, n, a) => (m === 'message' && note(n, (a ?? {}) as never), notify(m, n, a));
+        return out;
+    }
+    const link = (x: Device) => x.entry()!.url;
+    /** Send as the composer does: what is not here first, then the words and the tray. */
+    async function press(x: Device, jid = PAVEL): Promise<boolean> {
+        await x.d.files!.ready(ANN, jid);
+        if (!(await askWithoutCloud(x.store, x.d, ANN, jid))) return false;
+        x.d.send(ANN, jid);
+        return true;
+    }
+
+    it('an encrypted chat: the very link, nothing fetched and nothing put up again', async () => {
+        const [a, b] = await two();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const url = link(b);
+        const out = sends(b);
+        b.d.setText(ANN, PAVEL, 'look');
+        expect(await press(b)).toBe(true);
+        expect(b.tray()).toEqual([]);
+        await until(() => expect(out).toEqual([{ urls: [url], names: ['trip.pdf'], caption: 'look' }]));
+        expect(gets).toEqual([]);
+        expect(puts).toBe(1);
+        await until(() => expect(b.entries()).toEqual([]));
+        await until(() => expect(a.tray()).toEqual([]));
+        // The other device saw it vanish, and the message's file is there.
+        expect(server.size).toBe(1);
+        expect(b.uploads).toEqual([]);
+    });
+
+    it('a chat in the clear: fetched, checked and put up anew; the draft\u2019s link is never sent', async () => {
+        const [a, b] = await two(REED);
+        a.d.attach(ANN, REED, [file()]);
+        await a.store.openChat(PAVEL);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const out = sends(b);
+        expect(await press(b, REED)).toBe(true);
+        await until(() => expect(out).toHaveLength(1));
+        expect(gets).toHaveLength(1);
+        expect(puts).toBe(1);
+        expect(out[0]!.urls[0]).toMatch(/^https?:/);
+        expect(new TextDecoder().decode([...server.values()].at(-1))).toBe('the trip');
+        await until(() => expect(a.tray()).toEqual([]));
+    });
+
+    it('the chat stops being encrypted in the last moment: no link goes; Retry fetches the file and asks', async () => {
+        const [a, b] = await two();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const out = sends(b);
+        await b.d.files!.ready(ANN, PAVEL);
+        vi.spyOn(b.store.api, 'omemoChatState').mockResolvedValue({ enabled: false, reason: 'off_by_user' } as never);
+        b.d.send(ANN, PAVEL);
+        await until(() => expect(b.store.state.uploads[0]?.error).toBe('Could not encrypt'));
+        expect(out).toEqual([]);
+        // Still in the draft for the others until it has gone.
+        expect(b.entries()).toHaveLength(1);
+        const ask = vi.spyOn(b.store.ui, 'confirm').mockResolvedValue(false);
+        b.store.retryUpload(b.store.state.uploads[0]!.id);
+        await until(() => expect(ask).toHaveBeenCalledTimes(1));
+        expect(gets).toHaveLength(1);
+        expect(out).toEqual([]);
+    });
+
+    it('not in step with the other devices: the file is fetched, not its link sent', async () => {
+        const [a, b] = await two();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const url = link(b);
+        vi.spyOn(syncStore(b.store), 'synced').mockReturnValue(false);
+        const out = sends(b);
+        expect(await press(b)).toBe(true);
+        await until(() => expect(out).toHaveLength(1));
+        expect(gets).toHaveLength(1);
+        expect(out[0]!.urls[0]).not.toBe(url);
+    });
+
+    it('a dead link: said, and never the words alone unsaid', async () => {
+        const [a, b] = await two(REED);
+        a.d.attach(ANN, REED, [file()]);
+        await a.store.openChat(PAVEL);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        await a.backend.stop();
+        server.clear();
+        b.d.setText(ANN, REED, 'look');
+        const said = vi.spyOn(b.store, 'send');
+        const ask = vi.spyOn(b.store.ui, 'confirm').mockResolvedValue(false);
+        expect(await press(b, REED)).toBe(false);
+        expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Send without the file?', text: 'trip.pdf is no longer on the server.' });
+        expect(said).not.toHaveBeenCalled();
+        expect(b.d.get(ANN, REED).text).toBe('look');
+        expect(states(b.tray())).toEqual(['trip.pdf:gone']);
+    });
+
+    it('with a file of here, as one album', async () => {
+        const [a, b] = await two();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const url = link(b);
+        const out = sends(b);
+        b.d.attach(ANN, PAVEL, [file('mine.pdf', 'mine')]);
+        expect(await press(b)).toBe(true);
+        await until(() => expect(out).toHaveLength(1));
+        expect(out[0]!.names).toEqual(['trip.pdf', 'mine.pdf']);
+        expect(out[0]!.urls[0]).toBe(url);
+        await until(() => expect(a.tray()).toEqual([]));
+        await until(() => expect(b.entries()).toEqual([]));
+    });
+
+    it('from both at the same moment: two messages with the one link, which stays', async () => {
+        const [a, b] = await two();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const url = link(b);
+        const [fromA, fromB] = [sends(a), sends(b)];
+        await b.d.files!.ready(ANN, PAVEL);
+        a.d.send(ANN, PAVEL);
+        b.d.send(ANN, PAVEL);
+        await until(() => expect([fromA[0]?.urls, fromB[0]?.urls]).toEqual([[url], [url]]));
+        await until(() => expect([a.entries(), b.entries()]).toEqual([[], []]));
+        expect([a.tray(), b.tray()]).toEqual([[], []]);
+        expect(server.size).toBe(1);
+    });
+
+    it('a page that ends before libtacky has the row: the file is in the draft again; after it, not', async () => {
+        const [a, b] = await two();
+        a.d.attach(ANN, PAVEL, [file()]);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const { request } = b.backend;
+        b.backend.request = ((m: string, n: string, x: never) => (m === 'message' && n === 'send_file' ? new Promise(() => {}) : request(m, n, x))) as typeof b.backend.request;
+        expect(await press(b)).toBe(true);
+        await settle();
+        expect(b.tray()).toEqual([]);
+        expect(b.entries()).toHaveLength(1);
+        await b.backend.stop();
+        const c = await device(b.transport);
+        await until(() => expect(states(c.tray())).toEqual(['trip.pdf:up']));
+        expect(await press(c)).toBe(true);
+        await until(() => expect(c.entries()).toEqual([]));
+        await c.backend.stop();
+        const d = await device(c.transport);
+        await settle(300);
+        expect(d.tray()).toEqual([]);
     });
 });

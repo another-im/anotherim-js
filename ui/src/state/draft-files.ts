@@ -10,6 +10,8 @@ import { heldFile, heldOf } from './held-file.js';
 import { onAccountRemoved } from './per-account.js';
 import { isSecretChatJid } from './secret-chat.js';
 import type { StagedShare } from './staging.js';
+import { fileWords } from './file-words.js';
+import { linkGoes } from './link-guard.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { sha256Base64 } from './uploads.js';
@@ -34,6 +36,13 @@ import { sha256Base64 } from './uploads.js';
  *   so it goes up for the draft only when the draft is really left: another
  *   chat opened, the window hidden, or LEAVE_MS without a send. A Send breaks
  *   it off.
+ *
+ * Send, on any of them: in a chat encrypted with OMEMO the link of the chat's
+ * own upload goes as it is (`link`, asked about once more right before,
+ * state/link-guard.ts); in any other, and at any doubt, the file goes anew in
+ * the chat's own way, fetched and checked first where it is not here. The
+ * entry stands until libtacky has the row (state/file-words.ts): a page that
+ * ends before that leaves the file in the draft.
  *
  * What another device wrote is input (`readEntry`): a link only aesgcm:// over
  * https, names and sizes bounded, the picture small. Its file is fetched when
@@ -143,14 +152,20 @@ export class DraftFileError extends Error {
 }
 
 /** The file behind an entry's link: no more bytes than it says, opened, and its size and hash checked. */
-export async function fetchDraftFile(acc: string, f: DraftFile): Promise<File> {
+export async function fetchDraftFile(acc: string, f: DraftFile, onPart?: (part: number) => void): Promise<File> {
     const at = parseAesgcmUrl(f.url);
     if (!at) throw new DraftFileError('gone');
     const most = f.size + TAG_BYTES;
     const abort = new AbortController();
     let sealed: ArrayBuffer;
+    let said = -1;
+    const tell = (loaded: number) => {
+        const part = Math.floor((loaded / most) * 20) / 20;
+        if (part !== said) onPart?.((said = part));
+    };
+    tell(0);
     try {
-        sealed = await httpGet(at.url, { acc, maxBytes: most, signal: abort.signal, onProgress: (p) => void ((p.loaded > most || p.total > most) && abort.abort()) });
+        sealed = await httpGet(at.url, { acc, maxBytes: most, signal: abort.signal, onProgress: (p) => (p.loaded > most || p.total > most ? abort.abort() : tell(p.loaded)) });
     } catch (err) {
         // Answered with more than the entry said, or with a no: it is not there any more.
         const no = err instanceof HttpError && [401, 403, 404, 410].includes(err.status);
@@ -187,6 +202,8 @@ interface Cloud {
     entry: DraftFile;
     /** It stood in the store already as this page began to listen: one of this installation's is a page's that ended, not another window's. */
     left: boolean;
+    /** `ready`'s word: its link goes into the chat as it is. */
+    linked?: boolean;
 }
 
 export class DraftFiles {
@@ -207,7 +224,17 @@ export class DraftFiles {
         this.#store = store;
         this.#drafts = drafts;
         const sync = syncStore(store);
-        const hear = (acc: string, key: string, v: SyncValue | null, read: boolean) => void this.#dev().then(() => this.#heard(acc, key, v, read));
+        const files = fileWords(store);
+        files.onEntry = (k, went) => {
+            const id = k.entry!;
+            const key = keyFor(k.jid, id);
+            const v = sync.get(k.acc, key);
+            if (went) return void (v ? this.#delete(k.acc, k.jid, id) : this.#sending.delete(id));
+            // Not on its way any more: in the draft again.
+            this.#sending.delete(id);
+            if (v) this.#heard(k.acc, key, v, true);
+        };
+        const hear = (acc: string, key: string, v: SyncValue | null, read: boolean) => void Promise.all([this.#dev(), files.start()]).then(() => this.#heard(acc, key, v, read));
         sync.on(DRAFT_FILES, (acc, key, v, _remote, read) => hear(acc, key, v, read));
         for (const acc of store.state.accounts) for (const [key, v] of sync.entries(acc, DRAFT_FILES)) hear(acc, key, v, true);
         store.subscribe(({ activeAccount, openChat }) => {
@@ -326,6 +353,54 @@ export class DraftFiles {
         }
     }
 
+    // -- Send ----------------------------------------------------------
+
+    /**
+     * Before Send, the words and the tray still in the field: every file of
+     * another device either goes by its link, or is fetched now.
+     */
+    async ready(acc: string, jid: string): Promise<void> {
+        const mine = [...this.#cloud.values()].filter((c) => c.acc === acc && c.jid === jid && c.entry.url);
+        if (!mine.length) return;
+        const linked = await linkGoes(this.#store, acc, jid, true);
+        for (const c of mine) c.linked = linked && this.#byLink(c);
+        await Promise.all(mine.filter((c) => !c.linked).map((c) => this.fetch(tileId(c.id)).catch(() => undefined)));
+    }
+
+    /** A link is sent only while this device is in step with the others: they may have taken the file out. */
+    #byLink(c: Cloud): boolean {
+        const sync = syncStore(this.#store);
+        return c.entry.link && sync.synced(c.acc) && this.#store.state.connState[c.acc] === 'connected' && sync.get(c.acc, keyFor(c.jid, c.id)) !== undefined;
+    }
+
+    /** Whether Send can take the tile's file: `ready` found its link good, or fetched it. */
+    sendable(tile: string): boolean {
+        const c = this.#cloud.get(cloudId(tile));
+        return !!c && (this.#fetched.has(c.id) || (!!c.linked && !!c.entry.url));
+    }
+
+    /** The file Send sends for a tile: itself where it is here, else its stand-in, whose link goes. */
+    fileOf(q: QueuedFile): File {
+        const c = this.#cloud.get(cloudId(q.id));
+        if (!c) return q.file;
+        const have = this.#fetched.get(c.id);
+        if (have) return have;
+        const { url, hash, type, thumb, w, h } = c.entry;
+        const { acc, entry } = c;
+        this.#store.fileFromAfar(acc, c.jid, q.file, { url, hash, mime: type, encrypt: true, thumb: thumb ? { dataUrl: thumb, width: w, height: h, png: '' } : null, durationMs: 0 }, () => fetchDraftFile(acc, entry));
+        return q.file;
+    }
+
+    /** A tile's file was handed to Send as `file`: its entry goes once libtacky has the row. */
+    sent(tile: string, file: File): void {
+        const x = [...this.#own.values()].find((o) => o.tile === tile) ?? this.#cloud.get(cloudId(tile));
+        if (!x) return;
+        const { id, acc, jid } = x;
+        this.left(tile, true);
+        if (syncStore(this.#store).get(acc, keyFor(jid, id)) === undefined) return void this.#sending.delete(id);
+        fileWords(this.#store).keep(file, { acc, jid, text: '', entry: id, name: file.name, size: file.size });
+    }
+
     // -- a tile of another device's -------------------------------------------
 
     /** The entry behind a tile that is no file of this page. */
@@ -344,15 +419,16 @@ export class DraftFiles {
         const have = this.#fetched.get(c.id);
         if (have) return have;
         try {
-            const file = await fetchDraftFile(c.acc, c.entry);
+            const file = await fetchDraftFile(c.acc, c.entry, (part) => this.#show(c, part));
             if (this.#cloud.has(c.id) && c.entry.hash === hash) this.#fetched.set(c.id, file);
+            this.#show(c);
             return file;
         } catch (err) {
             if (err instanceof DraftFileError && err.why === 'gone' && c.entry.url === url && this.#cloud.has(c.id)) {
                 Object.assign(c.entry, { url: '', hash: '', link: false, gone: true });
                 this.#put(c);
-                this.#show(c);
             }
+            this.#show(c);
             throw err;
         }
     }
@@ -372,6 +448,8 @@ export class DraftFiles {
         if (!jid || !/^[0-9a-f]{16}$/.test(id)) return;
         // Sent from here: the entry stands a little longer, its tile does not.
         if (this.#sending.has(id)) return void (v || this.#sending.delete(id));
+        // Of a page that ended as it was sending: its rows are looked at first (`onEntry`).
+        if (v && fileWords(this.#store).sending(id)) return;
         const own = this.#own.get(id);
         const entry = v && readEntry(v.value);
         if (own) {
@@ -400,13 +478,15 @@ export class DraftFiles {
         this.#show(c);
     }
 
-    #show(c: Cloud): void {
+    /** `part`: how much of it is fetched, 0 to 1. */
+    #show(c: Cloud, part?: number): void {
+        if (this.#cloud.get(c.id) !== c) return;
         const { entry: f } = c;
         const state: CloudState = f.url ? 'up' : f.gone ? 'gone' : c.left && f.dev === this.#mine ? 'lost' : 'away';
         // A stand-in with no bytes, as a share's the shell holds: nothing may send it as it is.
         const preview = f.thumb ? { dataUrl: f.thumb, width: f.w, height: f.h } : null;
         const file = heldFile(f.name, f.type, { path: '', share: '', size: f.size, durationMs: 0, ...(preview ? { preview, thumb: preview } : {}) });
-        this.#drafts.putTile(c.acc, c.jid, { id: tileId(c.id), file, name: f.name, size: f.size, mime: f.type, preview: f.thumb, cloud: state, at: f.at });
+        this.#drafts.putTile(c.acc, c.jid, { id: tileId(c.id), file, name: f.name, size: f.size, mime: f.type, preview: f.thumb, cloud: state, at: f.at, ...(part === undefined ? {} : { loading: part }) });
     }
 
     #write(o: Own): void {
@@ -533,7 +613,7 @@ async function tinyPicture(file: File): Promise<{ thumb: string; w: number; h: n
  */
 export async function askWithoutCloud(store: Store, drafts: Drafts, acc: string, jid: string): Promise<boolean> {
     const d = drafts.get(acc, jid);
-    const out = d.tray.filter((q) => q.cloud);
+    const out = d.tray.filter((q) => q.cloud && !drafts.files?.sendable(q.id));
     if (!out.length) return true;
     const text = [...new Set(out.map(cloudText))].join('\n');
     // Nothing else to send.
@@ -549,6 +629,8 @@ export function cloudText(q: Pick<QueuedFile, 'name' | 'cloud'>): string {
     const { name } = q;
     if (q.cloud === 'gone') return t('{name} is no longer on the server.', { name });
     if (q.cloud === 'lost') return t('{name} can no longer be read. Attach it again.', { name });
+    // Up, and yet not to be had.
+    if (q.cloud === 'up') return t('Could not load {name}', { name });
     return t('{name} is on another device.', { name });
 }
 

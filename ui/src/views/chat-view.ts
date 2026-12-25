@@ -5448,8 +5448,9 @@ export class AimChatView extends LitElement {
     /** Send with files in the tray: what of them is not here is said first, then whether the rest may go into the chat. */
     async #fileGate(store: Store, acc: string, jid: string): Promise<boolean> {
         const d = drafts(store);
+        await d.files?.ready(acc, jid);
         if (!(await askWithoutCloud(store, d, acc, jid))) return false;
-        return askPlainRoomFiles(store, acc, jid, d.get(acc, jid).tray.filter((q) => !q.cloud).length);
+        return askPlainRoomFiles(store, acc, jid, d.get(acc, jid).tray.filter((q) => !q.cloud || d.files?.sendable(q.id)).length);
     }
 
     /** The composer's words sent (`compose`), the long ones as the reader chose (`long`). */
@@ -5480,7 +5481,7 @@ export class AimChatView extends LitElement {
         if (!way || !still()) return;
         // As a text file, with no file in the tray (the composer asked for
         // those): asked as a file into a chat in the clear is.
-        if (way === 'file' && !drafts(store).get(acc, jid).tray.some((q) => !q.cloud) && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
+        if (way === 'file' && !drafts(store).get(acc, jid).tray.some((q) => !q.cloud || drafts(store).files?.sendable(q.id)) && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
         if (!still()) return;
         this.#compose(store, jid, detail, way === 'message' ? undefined : way);
     }

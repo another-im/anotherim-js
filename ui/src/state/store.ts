@@ -1123,6 +1123,36 @@ export class Store {
     /** What became of a tray's file put up ahead of Send (state/draft-files.ts). */
     onStaged: ((id: string, share: StagedShare | null) => void) | null = null;
 
+    /**
+     * A file that lies on the server, sealed, put there by another device
+     * for the chat's draft: sent by its link, `file` standing in for it.
+     * Where the link does not go, `fetch` gets the file, and it goes anew.
+     */
+    fileFromAfar(acc: string, chat: string, file: File, share: StagedShare, fetch: () => Promise<File>): void {
+        this.#afar.set(file, fetch);
+        this.#staging.ready(acc, chat, file, share);
+    }
+
+    #afar = new WeakMap<File, () => Promise<File>>();
+
+    /** The file a row stands for, fetched where only its stand-in is here; null where it cannot be had, its row saying so. */
+    async #whole(id: string, file: File): Promise<File | null> {
+        const fetch = this.#afar.get(file);
+        if (!fetch) return file;
+        this.#patchUpload(id, (u) => ({ ...u, waiting: true, url: '', path: '', loaded: 0 }));
+        try {
+            const real = await fetch();
+            for (const about of [this.#sends, this.#sendOpts, this.#ended] as Array<WeakMap<File, unknown>>) if (about.has(file)) about.set(real, about.get(file));
+            if (this.#asksOwed.has(file)) this.#asksOwed.add(real);
+            if (this.#uploadFiles.has(id)) this.#uploadFiles.set(id, real);
+            this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
+            return this.#state.uploads.some((u) => u.id === id) ? real : null;
+        } catch {
+            this.#patchUpload(id, (u) => ({ ...u, waiting: false, error: t('Could not load {name}', { name: file.name }) }));
+            return null;
+        }
+    }
+
     /** The tile's cross: the early upload stopped and forgotten, its url never sent. */
     unstageFile(id: string): void {
         this.#staging.unstage(id);
@@ -1399,6 +1429,9 @@ export class Store {
                 return null;
             }
         }
+        const real = await this.#whole(id, file);
+        if (!real) return null;
+        file = real;
         let held = '';
         const shell = heldOf(file);
         try {
@@ -1842,6 +1875,10 @@ export class Store {
         }
         if (staged) {
             this.#sendStaged(id, acc, chat, file, staged);
+            return;
+        }
+        if (this.#afar.has(file)) {
+            void this.#whole(id, file).then((real) => real && this.#route(id, acc, chat, real));
             return;
         }
         if (this.#byPath(acc, chat, file)) {
@@ -2791,6 +2828,7 @@ export class Store {
             this.#patchUpload(id, (u) => ({ ...u, error: notHere() }));
             return;
         }
+        if (this.#afar.has(file)) return this.#route(id, acc, chat, file);
         if (this.#overLimitWay(id, acc, chat, file)) return;
         const go = () => (this.#byPath(acc, chat, file) ? this.#sendByPath(id, acc, chat, file) : this.#upload(id, acc, chat, file));
         if (!this.#mailFirst(id, acc, chat, go)) go();

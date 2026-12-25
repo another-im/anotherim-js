@@ -37,6 +37,10 @@ export interface KeptWords {
     acc: string;
     jid: string;
     text: string;
+    /** Not words, but a file of the draft: the id of its entry (state/draft-files.ts), and what it is known by. */
+    entry?: string;
+    name?: string;
+    size?: number;
     /** The XEP-0201 thread they were written in: its field's, not the chat's draft. */
     thread?: string;
     reply?: ReplyTarget | null;
@@ -76,6 +80,8 @@ export class FileWords {
     #homeless: KeptWords[] = [];
     /** What waits for the chat changed: its saved draft is written again (DraftSync). */
     onChange: ((acc: string, jid: string) => void) | null = null;
+    /** A draft's file is libtacky's (`went`), or is not on its way any more (DraftFiles). */
+    onEntry: ((k: KeptWords, went: boolean) => void) | null = null;
     /** Another page's words were taken up: they are not the field's (DraftSync). */
     onTaken: ((acc: string, jid: string) => void) | null = null;
 
@@ -112,7 +118,7 @@ export class FileWords {
     }
 
     /** Words whose `file` was just sent: kept until libtacky has it, given back should the person take its row away. */
-    keep(file: File, w: Pick<KeptWords, 'acc' | 'jid' | 'text' | 'thread' | 'reply'>): void {
+    keep(file: File, w: Pick<KeptWords, 'acc' | 'jid' | 'text' | 'thread' | 'reply' | 'entry' | 'name' | 'size'>): void {
         this.#hold();
         const { messages, chats } = this.#store.state;
         const newest = Math.max(0, Number(chats.find((c) => sameChat(c, w.acc, w.jid))?.last_message?.timestamp) || 0, Number(messages.at(-1)?.timestamp) || 0);
@@ -121,14 +127,14 @@ export class FileWords {
             id: crypto.randomUUID(),
             page: this.#page,
             after: Math.max(0, newest - BACK_US),
-            seen: messages.filter((m) => carries(m, w.text)).map(keyOf),
+            seen: messages.filter((m) => carries(m, w)).map(keyOf),
         };
         this.#kept.push(k);
         this.#write((all) => [...all, k]);
         // No row of it: refused at once.
         if (!this.#store.holdsUpload(file)) return this.#give(k);
         this.#store.whenFileEnds(file, (sent, memory) => {
-            if (!sent) this.#give(k);
+            if (!sent) k.entry ? this.#settle(k) : this.#give(k);
             else if (memory && !this.#isUp(memory)) this.#inMemory.set(k.id, memory);
             else this.#settle(k);
         });
@@ -137,9 +143,14 @@ export class FileWords {
     /** The chat's words on their way, oldest first; '' for none. */
     waiting(acc: string, jid: string): string {
         return this.#kept
-            .filter((k) => k.acc === acc && k.jid === jid && !k.thread)
+            .filter((k) => k.acc === acc && k.jid === jid && !k.thread && !k.entry)
             .map((k) => k.text)
             .join('\n');
+    }
+
+    /** Whether a draft's file is on its way, of this page or one before it. */
+    sending(entry: string): boolean {
+        return this.#kept.some((k) => k.entry === entry);
     }
 
     /** A saved draft without the words on their way, or found gone at the start. */
@@ -179,7 +190,7 @@ export class FileWords {
                     if (k.page === this.#page) continue;
                     pages.add(k.page);
                     this.#kept.push(k);
-                    if (!k.thread) this.onTaken?.(k.acc, k.jid);
+                    if (!k.thread && !k.entry) this.onTaken?.(k.acc, k.jid);
                 }
                 for (const page of pages) void whenGone(page, () => this.#takeUp(page));
             },
@@ -204,7 +215,7 @@ export class FileWords {
             // An account not here (yet): nothing to ask, nowhere to give.
             if (!this.#store.state.accounts.includes(k.acc)) continue;
             // Two alike in one chat are told apart by their number alone: not all there, all come back.
-            const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && utf8Length(x.text) === utf8Length(k.text));
+            const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && nameOf(x) === nameOf(k) && sizeOf(x) === sizeOf(k));
             if (!k.thread) await this.heard?.(k.acc);
             const rows = await this.#rows(k);
             if (!this.#kept.includes(k)) continue;
@@ -212,7 +223,7 @@ export class FileWords {
             if (rows === null) again = true;
             else if (rows >= alike.length) {
                 const key = accChatKey(k.acc, k.jid);
-                if (!k.thread) this.#went.set(key, [...(this.#went.get(key) ?? []), k.text]);
+                if (!k.thread && !k.entry) this.#went.set(key, [...(this.#went.get(key) ?? []), k.text]);
                 this.#settle(k);
             } else this.#give(k);
         }
@@ -225,7 +236,7 @@ export class FileWords {
         for (let at = k.after, pages = 0; pages < 50; pages++) {
             const rows = await this.#store.api.messageHistory(k.acc, k.jid, { after: at, limit: PAGE }).catch(() => null);
             if (!rows) return null;
-            for (const m of rows) if (carries(m, k.text) && !k.seen.includes(keyOf(m)) && this.#safe(m)) found.add(keyOf(m));
+            for (const m of rows) if (carries(m, k) && !k.seen.includes(keyOf(m)) && this.#safe(m)) found.add(keyOf(m));
             const next = Math.max(at, ...rows.map((m) => Number(m.timestamp) || 0));
             if (rows.length < PAGE || next === at) break;
             at = next;
@@ -262,7 +273,8 @@ export class FileWords {
 
     #settle(k: KeptWords): void {
         this.#drop(k);
-        if (!k.thread) this.onChange?.(k.acc, k.jid);
+        if (k.entry) this.onEntry?.(k, true);
+        else if (!k.thread) this.onChange?.(k.acc, k.jid);
     }
 
     #drop(k: KeptWords): void {
@@ -278,6 +290,11 @@ export class FileWords {
 
     /** The words back in their field: a chat's saved as its draft before they leave the settings, a thread's stay there. */
     #give(k: KeptWords): void {
+        if (k.entry) {
+            this.#drop(k);
+            this.onEntry?.(k, false);
+            return;
+        }
         if (!k.thread) {
             this.onGive?.();
             this.#forget(k);
@@ -327,7 +344,7 @@ export class FileWords {
 
 function isKept(k: unknown): k is KeptWords {
     const o = k as Partial<KeptWords> | null;
-    return !!o && [o.id, o.page, o.acc, o.jid, o.text].every((s) => typeof s === 'string' && s) && typeof o.after === 'number' && Array.isArray(o.seen);
+    return !!o && [o.id, o.page, o.acc, o.jid, o.entry || o.text].every((s) => typeof s === 'string' && s) && typeof o.after === 'number' && Array.isArray(o.seen);
 }
 
 function lockName(page: string): string {
@@ -340,9 +357,13 @@ async function whenGone(page: string, fn: () => Promise<void>): Promise<void> {
     await navigator.locks.request(lockName(page), fn).catch(() => undefined);
 }
 
-/** Whether the row is ours and carries `text` as its text file. */
-function carries(m: Message, text: string): boolean {
-    return m.is_outgoing && messageAttachments(m).some((a) => a.name === TEXT_FILE && Number(a.size) === utf8Length(text));
+type Known = Pick<KeptWords, 'text' | 'name' | 'size'>;
+const nameOf = (k: Known) => k.name ?? TEXT_FILE;
+const sizeOf = (k: Known) => k.size ?? utf8Length(k.text);
+
+/** Whether the row is ours and carries the file. */
+function carries(m: Message, k: Known): boolean {
+    return m.is_outgoing && messageAttachments(m).some((a) => a.name === nameOf(k) && Number(a.size) === sizeOf(k));
 }
 
 /** What follows `head` in `text`; null where it does not begin with it. */

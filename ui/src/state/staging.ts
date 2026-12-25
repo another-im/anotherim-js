@@ -268,6 +268,14 @@ export class Staging {
         return e;
     }
 
+    /** A file that is up already, put there by another device (state/draft-files.ts): Send's as one that went up from the tray. */
+    ready(acc: string, chat: string, file: File, share: StagedShare): void {
+        const e = new Entry(this, `ready-${++this.#nows}`, acc, chat, file);
+        e.share = share;
+        e.done = Promise.resolve(share);
+        this.#byFile.set(file, e);
+    }
+
     /** The tile's cross: its upload stopped, its copy gone, its url never sent. */
     unstage(id: string): void {
         const e = this.#byId.get(id);

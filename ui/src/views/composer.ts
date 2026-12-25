@@ -2180,7 +2180,8 @@ export class AimComposer extends LitElement {
 
     /** The tile's upload over it (`staged`): nothing once it is up, or with none. */
     #tileUpload(f: QueuedFile) {
-        const up = this.staged[f.id];
+        // Another device's file on its way here (state/draft-files.ts).
+        const up = f.loading === undefined ? this.staged[f.id] : { state: 'uploading' as const, loaded: f.loading, total: 1, error: '' };
         if (!up || up.state === 'done') return nothing;
         if (up.state === 'failed') {
             const again = t('Upload {name} again', { name: f.name });
@@ -2196,7 +2197,7 @@ export class AimComposer extends LitElement {
             </button>`;
         }
         const done = up.total > 0 ? Math.max(2, Math.min(100, Math.round((up.loaded / up.total) * 100))) : 2;
-        return html`<span class="up" role="progressbar" aria-label=${t('Uploading {name}', { name: f.name })} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
+        return html`<span class="up" role="progressbar" aria-label=${f.loading === undefined ? t('Uploading {name}', { name: f.name }) : t('Loading…')} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
             <svg viewBox="0 0 34 34" aria-hidden="true">
                 <circle class="track" cx="17" cy="17" r="14"></circle>
                 <circle class="arc" cx="17" cy="17" r="14" pathLength="100" stroke-dasharray=${`${done} 100`}></circle>
