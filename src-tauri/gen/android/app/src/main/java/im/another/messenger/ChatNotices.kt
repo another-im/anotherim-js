@@ -229,12 +229,18 @@ object ChatNotices {
    */
   fun named(prev: Notice?, title: String, now: Long): Notice? {
     if (prev == null || prev.readable || title.isBlank() || title == prev.title) return null
-    if (prev.title != addressTitle(prev.jid)) return null
+    // As it is titled now, or was before the escapes were undone (a notice from before the update).
+    if (prev.title != addressTitle(prev.jid) && prev.title != node(prev.jid)) return null
     return prev.copy(title = title, at = now)
   }
 
   /** What a chat with no name is titled by: its address's local part (SealedNotices, push_notice.rs). */
-  fun addressTitle(jid: String): String = jid.substringBefore('?').substringBefore('/').substringBefore('@').ifEmpty { jid }
+  fun addressTitle(jid: String): String = ESCAPE.replace(node(jid)) { it.groupValues[1].toInt(16).toChar().toString() }
+
+  private fun node(jid: String): String = jid.substringBefore('?').substringBefore('/').substringBefore('@').ifEmpty { jid }
+
+  /** XEP-0106's ten escapes; any other backslash stays (the page's unescapeNode, push_notice.rs). */
+  private val ESCAPE = Regex("\\\\(20|22|26|27|2f|3a|3c|3e|40|5c)", RegexOption.IGNORE_CASE)
 
   /**
    * A message that came while the messages were closed
