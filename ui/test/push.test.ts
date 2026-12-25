@@ -549,6 +549,58 @@ describe('Push', () => {
         }
     });
 
+    it('a shell that connects for sealed wakes asks for them with every target, and libtacky says where they are in force', async () => {
+        const ACC = 'ann@another.im';
+        for (const able of [true, false]) {
+            const shell = { ...fcmShell(), ...(able ? { sealedMentions: true } : {}) };
+            const { transport, push } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+            expect(push.sealedWakes(ACC)).toBe(false);
+            const done = push.register(ACC);
+            await settle();
+            answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
+            await settle();
+            transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
+            await settle();
+            expect(transport.calls('push', 'set_target').at(-1)![0].sealedMentions).toBe(able ? true : undefined);
+            transport.answer('push', 'set_target', '');
+            await done;
+            const asked = () => transport.calls('push', 'target_states').length;
+            if (!able) {
+                expect(push.sealedWakes(ACC)).toBe(false);
+                expect(asked()).toBe(0);
+                continue;
+            }
+            const now = vi.spyOn(Date, 'now');
+            const later = () => now.mockReturnValue(Date.now() + 60_000);
+            const says = async (rows: JsonValue) => {
+                later();
+                push.sealedWakes(ACC);
+                transport.answer('push', 'target_states', rows);
+                await settle();
+                return push.sealedWakes(ACC);
+            };
+            const heard = vi.fn();
+            push.subscribe(heard);
+            const row = { serviceJid: 'push.another.im', node: 'fcm-token-1', public: false };
+            // Not known until asked, nor while the server has not answered the enable.
+            expect(push.sealedWakes(ACC)).toBe(null);
+            expect(await says([{ ...row, state: 'pending', sealedMentions: false }])).toBe(null);
+            expect(await says([{ ...row, state: 'registered', sealedMentions: true }])).toBe(true);
+            expect(heard).toHaveBeenCalled();
+            // A new session: the last word stands until the next.
+            expect(await says([{ ...row, state: 'pending', sealedMentions: false }])).toBe(true);
+            expect(await says([{ ...row, state: 'registered', sealedMentions: false }])).toBe(false);
+            // An older libtacky says nothing of it, pending or not.
+            expect(await says([{ ...row, state: 'pending' }])).toBe(false);
+            // Drawn many times over, asked once.
+            later();
+            const before = asked();
+            for (let i = 0; i < 5; i++) push.sealedWakes(ACC);
+            expect(asked()).toBe(before + 1);
+            now.mockRestore();
+        }
+    });
+
     it('over FCM, a server whose apushd lists no FCM module is no service: nothing registers, and the delivery check falls back', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const shell = fcmShell();

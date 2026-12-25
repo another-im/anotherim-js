@@ -235,3 +235,51 @@ describe('the mute list for the shell', () => {
         expect(sent).toHaveLength(count);
     });
 });
+
+describe('what the Android shell alone is told', () => {
+    const room = (jid: string, over: Partial<ChatEntry> = {}) => chat({ jid: `${jid}?join`, groupchat: true, notify: 'mentions', muted: true, ...over });
+    const status = (enabled: boolean) => ({ eligible: true, enabled, reasons: [], members: [] });
+
+    it('an encrypted room on mentions only: a MUX channel by its row, a plain room only of an account whose pushes name no chat', async () => {
+        const { transport, store } = await seeded([
+            room('d.sec@m', { mux_room: 'd@m', mux_encryption: 'omemo' }),
+            room('d.open@m', { mux_room: 'd@m', mux_encryption: 'none' }),
+            room('d.off@m', { mux_room: 'd@m', mux_encryption: 'omemo', notify: 'none', muted_until: 'never' }),
+            room(TEAM),
+        ]);
+        const listeners: Array<(s: unknown) => void> = [];
+        const push = { state: { accounts: {} as Record<string, object> }, subscribe: (fn: (s: unknown) => void) => listeners.push(fn) };
+        store.feature('push', () => push);
+        const { shell, sent } = fakeShell();
+        shellMuteSync(store, { ...shell, sealed: true });
+        const sealed = () => (sent.at(-1)![1] as Array<{ jid: string; sealed?: true }>).filter((r) => r.sealed).map((r) => r.jid);
+        expect(sealed()).toEqual(['d.sec@m']);
+        expect(transport.calls('omemo', 'room_status')).toHaveLength(0);
+        push.state = { accounts: { [ACC]: { status: 'on', public: true } } };
+        for (const fn of listeners) fn(push.state);
+        await flush();
+        expect(transport.calls('omemo', 'room_status').map(([a]) => a.jid)).toEqual([TEAM]);
+        transport.answer('omemo', 'room_status', status(true) as never);
+        await flush();
+        expect(sealed()).toEqual(['d.sec@m', TEAM]);
+        transport.event('omemo', 'RoomStatus', { acc: ACC, jid: TEAM, status: status(false) });
+        await flush();
+        expect(sealed()).toEqual(['d.sec@m']);
+    });
+
+    it('the chat on screen, as it changes and as the page is seen again', async () => {
+        const { store } = await seeded([chat({ jid: REED }), room(TEAM)]);
+        const opened: string[] = [];
+        const { shell } = fakeShell();
+        shellMuteSync(store, { ...shell, opened: (key) => void opened.push(key) });
+        expect(opened).toEqual([]);
+        void store.openChat(`${TEAM}?join`, ACC);
+        await flush();
+        expect(opened).toEqual([`${ACC}\u001f${TEAM}`]);
+        const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        seen.mockRestore();
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(opened).toEqual([`${ACC}\u001f${TEAM}`, '', `${ACC}\u001f${TEAM}`]);
+    });
+});

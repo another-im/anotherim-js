@@ -49,6 +49,8 @@ export interface PushRecord {
      */
     module?: string;
     muteLists?: boolean;
+    /** Declared with `sealedMentions` (state/push.ts): a public target from before it is declared again. */
+    sealed?: boolean;
     /** Registered with the public App Server (`push set_public_target`, state/push.ts PUBLIC_SERVICE). */
     public?: boolean;
     /** The public App Server's VAPID key, and when the target was last declared there (ms): Push reuses both while it holds. */

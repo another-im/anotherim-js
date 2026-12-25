@@ -664,6 +664,19 @@ describe('Mentions only in an encrypted room says what it does not do', () => {
         expect(lines(chat({ jid: REED }), store)).toEqual([]);
     });
 
+    it('not where the server wakes this device for it, an account of its own', async () => {
+        const { store } = await seeded([]);
+        const mux = room({ jid: 'd.sec@m?join', mux_room: 'd@m', mux_encryption: 'omemo' });
+        let wakes: boolean | null = true;
+        store.feature('push', () => ({ sealedWakes: (acc: string) => (acc === ACC ? wakes : true) }));
+        expect(lines(mux, store)).toEqual([]);
+        wakes = false;
+        expect(lines(mux, store)).toEqual([['Mentions only', LINE]]);
+        // Not known yet: nothing is claimed.
+        wakes = null;
+        expect(lines(mux, store)).toEqual([]);
+    });
+
     it('a MUX channel by its row', async () => {
         const { store } = await seeded([]);
         const mux = (mux_encryption: string) => room({ jid: 'd.sec@m?join', mux_room: 'd@m', mux_encryption });
