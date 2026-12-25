@@ -2,7 +2,10 @@ package im.another.messenger
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.webkit.RenderProcessGoneDetail
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,8 +15,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 
 /*
- * An app's window (AppHostActivity) beside the main one: what its coming and
- * going do to the messages. Robolectric's WebView has no web
+ * An app's window (AppHostActivity) beside the main one: what its coming,
+ * going and dying do to the messages. Robolectric's WebView has no web
  * message listener, so the window closes itself as it is made; its steps are
  * the framework's all the same, in the order Android gives two activities.
  */
@@ -70,5 +73,21 @@ class AppWindowTest {
     val app = open(Shell())
     app.pause().stop()
     assertEquals(0, closes())
+  }
+
+  @Test fun anAppWhoseRendererDiesTakesOnlyItsWindow() {
+    // Not brought up: it would have closed itself already.
+    val a = appWindow().get()
+    for (crashed in listOf(true, false)) {
+      val page = PageView(Robo.app)
+      val gone = object : RenderProcessGoneDetail() {
+        override fun didCrash() = crashed
+        override fun rendererPriorityAtExit() = 0
+      }
+      assertTrue("true keeps the process", a.AppClient().onRenderProcessGone(page, gone))
+      assertTrue(shadowOf(page).wasDestroyCalled())
+      assertNull(page.parent)
+    }
+    assertTrue(a.isFinishing)
   }
 }
