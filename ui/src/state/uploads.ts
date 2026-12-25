@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
-import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
+import { aesgcmUrl, encryptMedia, isAesgcmUrl, type MediaSecret } from '../protocol/media.js';
 import { messageAttachments, slotHeaders, type Message, type UploadSlot } from '../protocol/model.js';
 import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -128,6 +128,11 @@ export interface UploadHooks {
      * and nothing is put up (`NotEncrypted`).
      */
     mayClear?: () => Promise<boolean>;
+    /**
+     * How a sealed file's link is handed to libtacky (state/link-guard.ts):
+     * false where it was not, the chat not encrypted any more (`NotEncrypted`).
+     */
+    handOver?: (call: () => void) => Promise<boolean>;
     /** What libtacky answered the send itself, once the bytes were up. */
     onSent?: (answer: Promise<unknown> | undefined) => void;
     /** Words under the file (`send_file -caption`), and the message it answers. */
@@ -173,31 +178,36 @@ export async function uploadAndSend(
 ): Promise<string> {
     const { url, thumb, mime, durationMs, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
-    const answer = api.messageSendFile(acc, chat, {
-        url,
-        hash,
-        caption: hooks.caption,
-        replyTo: hooks.replyTo,
-        mentions: hooks.mentions,
-        name: file.name,
-        size: file.size,
-        mime,
-        thumb: thumb?.dataUrl,
-        thumbWidth: thumb?.width,
-        thumbHeight: thumb?.height,
-        thumbPng: thumb?.png || undefined,
-        kind: hooks.kind,
-        // A clip's length read off its bytes while making its poster, unless
-        // the caller measured one (a voice note's recorder did).
-        duration: hooks.duration || durationMs || undefined,
-        width: hooks.width,
-        height: hooks.height,
-        silent: hooks.silent,
-        animation: hooks.animation,
-        thread: hooks.thread,
-        threadParent: hooks.threadParent,
-    }, !!hooks.onSent);
-    hooks.onSent?.(answer);
+    const send = () => {
+        const answer = api.messageSendFile(acc, chat, {
+            url,
+            hash,
+            caption: hooks.caption,
+            replyTo: hooks.replyTo,
+            mentions: hooks.mentions,
+            name: file.name,
+            size: file.size,
+            mime,
+            thumb: thumb?.dataUrl,
+            thumbWidth: thumb?.width,
+            thumbHeight: thumb?.height,
+            thumbPng: thumb?.png || undefined,
+            kind: hooks.kind,
+            // A clip's length read off its bytes while making its poster, unless
+            // the caller measured one (a voice note's recorder did).
+            duration: hooks.duration || durationMs || undefined,
+            width: hooks.width,
+            height: hooks.height,
+            silent: hooks.silent,
+            animation: hooks.animation,
+            thread: hooks.thread,
+            threadParent: hooks.threadParent,
+        }, !!hooks.onSent);
+        // In the same step: a refusal finds its hearer.
+        hooks.onSent?.(answer);
+    };
+    if (!isAesgcmUrl(url)) send();
+    else if (!(await hooks.handOver?.(send))) throw new NotEncrypted();
     return url;
 }
 

@@ -176,6 +176,7 @@
   "Amber": "Ámbar",
   "An admin can publish packs, or import them from Telegram.": "Un administrador puede publicar paquetes o importarlos de Telegram.",
   "An app is a .xdc file.": "Una app es un archivo .xdc.",
+  "An encrypted file is not sent without encryption": "Un archivo cifrado no se envía sin cifrado",
   "An option is too long: {n} characters at most.": "Una opción es demasiado larga: {n} caracteres como máximo.",
   "Android Keystore, with your screen lock": "Android Keystore, con el bloqueo de pantalla",
   "Animals & nature": "Animales y naturaleza",

@@ -180,6 +180,7 @@
   "Amber": "Бурштиновий",
   "An admin can publish packs, or import them from Telegram.": "Адмін може публікувати набори або імпортувати їх із Telegram.",
   "An app is a .xdc file.": "Застосунок — це файл .xdc.",
+  "An encrypted file is not sent without encryption": "Зашифрований файл не надсилається без шифрування",
   "An option is too long: {n} characters at most.": "Варіант задовгий: не більше {n} символів.",
   "Android Keystore, with your screen lock": "Android Keystore, з блокуванням екрана",
   "Animals & nature": "Тварини й природа",

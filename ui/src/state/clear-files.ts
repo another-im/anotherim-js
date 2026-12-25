@@ -57,6 +57,19 @@ export class ClearFiles extends Observable {
     }
 
     /**
+     * `again` for a sealed row the person sends without encryption
+     * (views/chat-actions.ts `confirmResendPlain`): its link carries the key
+     * and stays, the file goes up anew, fetched where it is not here. False
+     * where it cannot be had.
+     */
+    async inClear(acc: string, jid: string, m: Message, landed: () => void): Promise<boolean> {
+        const files = await this.#files(acc, m, true);
+        if (!files) return false;
+        this.#send(acc, jid, m, files, landed, () => undefined);
+        return true;
+    }
+
+    /**
      * The row's files sent as a message of their own, with its words,
      * encrypted as the room is now. `landed` is called once libtacky has a
      * row for each of them: until then the old row is all that is left of
@@ -69,12 +82,16 @@ export class ClearFiles extends Observable {
         this.#say(k, 'asking');
         const files = await this.#files(acc, m);
         if (!files) return this.#say(k, 'gone');
+        this.#send(acc, jid, m, files, landed, () => this.#say(k, 'here'));
+    }
+
+    #send(acc: string, jid: string, m: Message, files: File[], landed: () => void, back: () => void): void {
         const { activeAccount, openChat } = this.#store.state;
         // Left meanwhile: a file goes into the chat that is open.
-        if (activeAccount !== acc || openChat !== jid) return this.#say(k, 'here');
+        if (activeAccount !== acc || openChat !== jid) return back();
         const out = new Set(files);
         const ended = (file: File, sent: boolean) => {
-            if (!sent) return this.#say(k, 'here');
+            if (!sent) return back();
             if (out.delete(file) && !out.size) landed();
         };
         const replyTo: MsgKey = replyKey(m);
@@ -88,14 +105,19 @@ export class ClearFiles extends Observable {
         });
     }
 
-    async #files(acc: string, m: Message): Promise<File[] | null> {
+    async #files(acc: string, m: Message, fetch = false): Promise<File[] | null> {
         const out: File[] = [];
         for (const a of messageAttachments(m)) {
-            const f = await this.#file(acc, a).catch(() => null);
+            const f = (await this.#file(acc, a).catch(() => null)) ?? (fetch ? await this.#fetched(a).catch(() => null) : null);
             if (!f) return null;
             out.push(f);
         }
         return out;
+    }
+
+    async #fetched(a: Attachment): Promise<File | null> {
+        const bytes = await this.#store.attachmentBytes(a.url);
+        return bytes.length ? new File([bytes as BlobPart], a.name || 'file', { type: a.mime }) : null;
     }
 
     /** The file behind `a` as it was picked: the shell's copy by its path, else what the page holds; never fetched. */

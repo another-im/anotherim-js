@@ -172,6 +172,7 @@
   "Amber": "Merevaik",
   "An admin can publish packs, or import them from Telegram.": "Haldur saab pakke avaldada või Telegramist importida.",
   "An app is a .xdc file.": "Rakendus on .xdc-fail.",
+  "An encrypted file is not sent without encryption": "Krüpteeritud faili ei saadeta krüptimata",
   "An option is too long: {n} characters at most.": "Valik on liiga pikk: kuni {n} märki.",
   "Android Keystore, with your screen lock": "Android Keystore koos sinu ekraanilukuga",
   "Animals & nature": "Loomad ja loodus",
