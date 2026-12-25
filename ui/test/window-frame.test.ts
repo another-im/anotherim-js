@@ -20,7 +20,8 @@ import {
 } from '../src/state/window-frame.js';
 import { chooseTheme, followSystem, forgetTheme } from '../src/state/theme.js';
 import { installWindowDrag, onDragRegion } from '../src/views/window-drag.js';
-import { installWindowFrame, windowFrameRows } from '../src/views/window-controls.js';
+import { installWindowFrame } from '../src/views/window-controls.js';
+import { windowFrameRows } from '../src/views/window-frame-rows.js';
 import '../src/views/window-controls.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';

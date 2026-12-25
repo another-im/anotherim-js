@@ -66,12 +66,14 @@ export interface AppHostLink {
     forgetAll?(): Promise<void>;
     /** Forget one instance's storage (a web app's contact forgotten); refused while it is open. */
     forget?(instance: string): Promise<void>;
+    /** Whether the shell can lay a chrome over the pane (`attach`); absent: never. */
+    docks?(): Promise<boolean>;
     /** An attached chrome: move it over the pane's rectangle, or hide it. */
     place?(label: string, rect: { x: number; y: number; width: number; height: number }, visible: boolean): void;
-    /** An attached chrome to a window of its own: the new label (the old one is gone, with no closed event). */
-    detach?(label: string): Promise<string>;
-    /** A window's chrome back over the pane: the new label. */
-    reattach?(label: string, attach: { x: number; y: number; width: number; height: number }): Promise<string>;
+    /** An attached chrome to a window of its own, as it is: nothing is loaded again. */
+    detach?(label: string): Promise<void>;
+    /** A window's chrome back over the pane, as it is. */
+    reattach?(label: string, attach: { x: number; y: number; width: number; height: number }): Promise<void>;
 }
 
 /** The desktop shell's answer when it cannot lay a webview over the page. */
@@ -191,16 +193,17 @@ export function tauriLink(
             });
             return appLabel(label);
         },
+        docks: () => api.then(({ invoke }) => invoke('apphost_docks')).then((yes) => yes === true),
         place(label, rect, visible) {
             void api.then(({ invoke }) => invoke('apphost_place', { label, ...rect, visible })).catch(report('place'));
         },
         async detach(label) {
             const { invoke } = await api;
-            return appLabel(await invoke('apphost_detach', { label }));
+            await invoke('apphost_detach', { label });
         },
         async reattach(label, attach) {
             const { invoke } = await api;
-            return appLabel(await invoke('apphost_reattach', { label, attach }));
+            await invoke('apphost_reattach', { label, attach });
         },
         send(label, message) {
             for (const piece of pieces(message)) sending = sending.then(() => api).then(({ invoke }) => invoke('apphost_send', { label, message: piece })).catch(report('send'));

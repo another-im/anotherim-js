@@ -38,6 +38,13 @@ export class AimApphostPane extends LitElement {
                 flex: 1 1 auto;
                 min-height: 0;
             }
+            /* A floating window's rounded corners (styles/app.css) are not the webview's: it keeps clear of them. */
+            .place {
+                margin: 0 var(--app-corner, 0) var(--app-corner, 0);
+            }
+            :host([inline]) .place {
+                margin-left: 0;
+            }
             .app-icon {
                 width: 24px;
                 height: 24px;
@@ -51,7 +58,7 @@ export class AimApphostPane extends LitElement {
     ];
 
     @property({ type: String }) instance = '';
-    @property({ type: Boolean }) inline = false;
+    @property({ type: Boolean, reflect: true }) inline = false;
 
     #off: Array<() => void> = [];
     #observer: ResizeObserver | null = null;
@@ -105,13 +112,16 @@ export class AimApphostPane extends LitElement {
         return m?.holds === 'direct' && m.label ? directSession(m.label) : undefined;
     }
 
-    /** The place's rectangle, in the page's CSS px, to the controller. */
+    /** The place's rectangle, in window pixels, to the controller: an engine measures inside the interface scale's zoom (state/scale.ts). */
     #report(): void {
         const place = this.renderRoot.querySelector('.place');
         const m = this.#model();
         if (!m || !place || !place.isConnected) return;
         const r = place.getBoundingClientRect();
-        m.rect({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) });
+        const root = document.documentElement.getBoundingClientRect().width;
+        const k = root > 0 ? window.innerWidth / root : 1;
+        const [x, y] = [Math.round(r.left * k), Math.round(r.top * k)];
+        m.rect({ x, y, width: Math.round(r.right * k) - x, height: Math.round(r.bottom * k) - y });
     }
 
     override updated(): void {
@@ -163,7 +173,8 @@ export class AimApphostPane extends LitElement {
 
 registerDialog(
     'apphost',
-    { surfaces: ['modal', 'attached'], width: '480px', height: '720px', columnWidth: 380, autoAnyWidth: true },
+    // A small phone's width, which the app's window has beside the chat as it first opens, its frame's shadow taken off; the edge widens it.
+    { surfaces: ['modal', 'attached'], width: '480px', height: '720px', columnWidth: 320, autoAnyWidth: true },
     (props, { mode }) => html`<aim-apphost-pane .instance=${String(props.instance ?? '')} ?inline=${mode === 'attached'}></aim-apphost-pane>`,
 );
 

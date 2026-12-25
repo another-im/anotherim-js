@@ -1,6 +1,9 @@
 import './chrome.js';
 import type { AimApphostChrome } from './chrome.js';
 import { Joiner, pieces } from './protocol.js';
+import { appWindowShell } from './window-shell.js';
+import { useWindowShell } from '../state/window-frame.js';
+import { installWindowFrame } from '../views/window-controls.js';
 
 /*
  * ui/apphost.html's script: the chrome in a window of its own, the desktop
@@ -14,12 +17,17 @@ import { Joiner, pieces } from './protocol.js';
  * - Android: the `AppHostNative` object `addWebMessageListener` put in
  *   this page alone (`postMessage` up, `onmessage` down).
  *
+ * On the desktop the chrome is its window's title bar too, as the main
+ * page is (window-shell.ts, `apphost_window`).
+ *
  * No store, no catalogue, no libtacky: this page is the chrome and nothing more.
  */
 
 interface NativeLink {
     post(message: string): void;
     start(receive: (message: string) => void): Promise<void>;
+    /** The desktop: an act on the chrome's own window (`apphost_window`). */
+    window?(act: string): Promise<unknown>;
 }
 
 interface AndroidPort {
@@ -70,6 +78,7 @@ function tauri(): NativeLink | null {
             };
             await invoke('apphost_attach', { events, ...token() });
         },
+        window: async (act) => (await core).invoke('apphost_window', { act, ...token() }),
     };
 }
 
@@ -92,6 +101,9 @@ async function boot(): Promise<void> {
     fillWindow(document);
     const q = new URLSearchParams(location.search);
     const native = android() ?? tauri();
+    const act = native?.window;
+    // Before the chrome is made: it asks for the frame as it is drawn.
+    if (act) useWindowShell(() => appWindowShell(act, () => chrome.requestClose()));
     const chrome = document.createElement('aim-apphost-chrome') as AimApphostChrome;
     chrome.frame = q.get('frame') ?? '';
     // A gateway's web app: an https page whose frame waits for the bridge (telegram-bridge.ts).
@@ -114,6 +126,7 @@ async function boot(): Promise<void> {
             for (const piece of pieces(m)) native.post(piece);
         },
     };
+    if (act) installWindowFrame();
     document.body.append(chrome);
 }
 

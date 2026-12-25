@@ -201,6 +201,10 @@ export interface ChromeLabels {
     failed: string;
     /** "Attach": back into the pane. */
     attach: string;
+    /** The window's own buttons, where the header is its title bar. */
+    minimize?: string;
+    maximize?: string;
+    restore?: string;
     /** A web app's: its popups' buttons, the Back button, the question before closing. */
     ok?: string;
     cancel?: string;
@@ -242,6 +246,8 @@ export type ToChrome =
           /** The app's log is watched (Enable logging on): say what the frame does (`log`). */
           log?: boolean;
       }
+    /** Its webview moved: to a window of its own, or over the side pane, whose header is the page's. */
+    | { t: 'place'; windowed: boolean; attachable: boolean }
     | { t: 'web-theme'; theme: ThemeParams }
     | { t: 'updates'; list: UpdateIn[]; backlog: boolean }
     | { t: 'realtime'; data: string }
@@ -341,6 +347,9 @@ export function readToChrome(text: string): ToChrome | null {
                     from: line(l.from, 200),
                     failed: line(l.failed, 200),
                     attach: line(l.attach, 80) || 'Attach',
+                    minimize: line(l.minimize, 80) || 'Minimize',
+                    maximize: line(l.maximize, 80) || 'Maximize',
+                    restore: line(l.restore, 80) || 'Restore',
                     ok: line(l.ok, 80) || 'OK',
                     cancel: line(l.cancel, 80) || 'Cancel',
                     back: line(l.back, 80) || 'Back',
@@ -356,6 +365,8 @@ export function readToChrome(text: string): ToChrome | null {
                 theme,
             };
         }
+        case 'place':
+            return { t: 'place', windowed: m.windowed === true, attachable: m.attachable === true };
         case 'updates': {
             const list: UpdateIn[] = [];
             for (const u of Array.isArray(m.list) ? m.list : []) {

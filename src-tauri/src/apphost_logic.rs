@@ -528,8 +528,10 @@ pub struct Entry {
     pub opener: String,
     /// The chrome's token ([`valid_token`]).
     pub token: String,
-    /// A child webview of the opener's window (attached), or a window of its own.
+    /// Laid over the opener's page (attached), or in a window of its own.
     pub attached: bool,
+    /// The app's name: its window's title.
+    pub title: String,
 }
 
 /// One file of an instance.
@@ -646,19 +648,10 @@ impl Hosts {
         self.lock().windows.values().any(|e| e.instance == instance)
     }
 
-    /// Window `label` made anew under another label (attached to a window
-    /// or back): the same instance, kind and opener, its files kept, a new
-    /// token. None when `label` is not there.
-    pub fn replace(&self, label: &str, token: String, attached: bool) -> Option<String> {
-        let mut st = self.lock();
-        let mut entry = st.windows.remove(label)?;
-        entry.token = token;
-        entry.attached = attached;
-        let n = st.next;
-        st.next += 1;
-        let new = label_for(n);
-        st.windows.insert(new.clone(), entry);
-        Some(new)
+    /// Window `label`'s app laid over its opener's page, or back in the
+    /// window. Whether it is there.
+    pub fn set_attached(&self, label: &str, attached: bool) -> bool {
+        self.lock().windows.get_mut(label).map(|e| e.attached = attached).is_some()
     }
 
     /// What window `label` is.
@@ -915,11 +908,11 @@ mod tests {
         let Opened::New(a) = h.open(I1) else { panic!() };
         assert_eq!(a, "app-1");
         // Not made yet: a second ask gets another number.
-        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false });
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false, title: "App".into() });
         assert_eq!(h.open(I1), Opened::Existing(a.clone()));
         let Opened::New(b) = h.open(I2) else { panic!() };
         assert_eq!(b, "app-2");
-        h.made(&b, Entry { instance: I2.into(), kind: Kind::Web, opener: "main-2".into(), token: I1.into(), attached: true });
+        h.made(&b, Entry { instance: I2.into(), kind: Kind::Web, opener: "main-2".into(), token: I1.into(), attached: true, title: "App".into() });
         h.put_files(I1, vec![("index.html".into(), "".into(), b"<p>".to_vec())]).unwrap();
         assert!(h.has_files(I1));
         assert_eq!(h.file(I1, "index.html").unwrap().mime, "text/html; charset=utf-8");
@@ -947,26 +940,24 @@ mod tests {
         assert!(h.remove(&a).is_none());
         assert!(!h.may_serve(&a, I1));
         assert!(!h.token_ok(&a, I2), "a window gone has no token");
-        // Moved (attached ⇄ window): a new label and token, the files kept.
+        // Moved (attached ⇄ window): the same window, token and files.
         h.put_files(I2, vec![("index.html".into(), "".into(), b"x".to_vec())]).unwrap();
-        let moved = h.replace(&b, I1.to_uppercase(), false).unwrap();
-        assert_ne!(moved, b);
-        assert!(h.entry(&b).is_none());
-        let e = h.entry(&moved).unwrap();
+        assert!(h.set_attached(&b, false));
+        let e = h.entry(&b).unwrap();
         assert_eq!((e.instance.as_str(), e.opener.as_str(), e.attached), (I2, "main-2", false));
-        assert!(h.has_files(I2));
-        assert!(h.replace("app-99", I1.into(), true).is_none());
+        assert!(h.has_files(I2) && h.token_ok(&b, I1));
+        assert!(!h.set_attached("app-99", true));
         assert!(!h.is_open(I1));
         // Labels are never handed out twice.
         let Opened::New(c) = h.open(I1) else { panic!() };
-        assert_eq!(c, "app-4", "app-3 went to the move");
+        assert_eq!(c, "app-3");
     }
 
     #[test]
     fn an_app_window_is_closed_by_its_opener_alone() {
         let h = Hosts::new();
         let Opened::New(a) = h.open(I1) else { panic!() };
-        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false });
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false, title: "App".into() });
         assert!(h.may_close(&a, "main"));
         assert!(!h.may_close(&a, "main-2"));
         assert!(!h.may_close("main", "main"));
@@ -1211,13 +1202,13 @@ mod tests {
     }
 
     #[test]
-    fn an_app_window_is_granted_post_and_attach_and_nothing_else() {
+    fn an_app_window_is_granted_its_three_tokened_commands_and_nothing_else() {
         let caps = capabilities();
         let (_, app) = caps.iter().find(|(n, _)| n == "apphost.json").expect("capabilities/apphost.json");
         assert_eq!(strings(get(app, "webviews")), vec!["app-*".to_owned()]);
         let mut perms = strings(get(app, "permissions"));
         perms.sort();
-        assert_eq!(perms, vec!["allow-apphost-attach".to_owned(), "allow-apphost-post".to_owned()]);
+        assert_eq!(perms, vec!["allow-apphost-attach".to_owned(), "allow-apphost-post".to_owned(), "allow-apphost-window".to_owned()]);
         assert!(get(app, "windows").is_none(), "no window globs");
         assert!(get(app, "remote").is_none(), "no remote origins");
         // No other capability reaches an app window, by window or webview glob.
@@ -1230,10 +1221,9 @@ mod tests {
                     assert!(!glob(g, label), "{name}: {g} matches the app window {label}");
                 }
             }
-            assert!(!strings(get(cap, "permissions")).iter().any(|p| p == "allow-apphost-post" || p == "allow-apphost-attach"), "{name}");
+            assert!(!strings(get(cap, "permissions")).iter().any(|p| p == "allow-apphost-post" || p == "allow-apphost-attach" || p == "allow-apphost-window"), "{name}");
             // Every capability by webview label: a window label reaches any
-            // child webview made in that window (an attached app in a page
-            // window would get the page's capability).
+            // child webview made in that window.
             assert!(get(cap, "windows").is_none(), "{name}: granted by window label; use webviews");
             assert!(!strings(get(cap, "webviews")).is_empty(), "{name}: names no webview");
         }

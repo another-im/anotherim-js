@@ -14,8 +14,9 @@ import '../apphost-pane.js';
  * A XEP-0491 app in a message (docs/webxdc.md): its icon and name, what its
  * document and summary say, the last update's line, and Open. An app not
  * here yet offers Download first -- the attachment's own fetch, never
- * started by the card itself -- and nothing runs until the reader taps
- * Open. What the card knows comes from `webxdc describe` through
+ * started by the card itself -- unless this device has it from elsewhere
+ * (state/app-cache.ts, asked once: `app-look`), and nothing runs until the
+ * reader taps Open. What the card knows comes from `webxdc describe` through
  * state/webxdc-cards.ts, asked for once the file is here, for this message
  * alone: a message libtacky says is no app of its instance (a later .xdc
  * of the thread, a clear one in an encrypted chat) shows the file's name,
@@ -72,6 +73,9 @@ export class AimWebxdcCard extends LitElement {
     #here(): boolean {
         const a = this.attachment;
         if (this.transfer === 'done') return true;
+        // Described: from this file, or from another copy of the same app.
+        const state = appCards.get(this.#key())?.state;
+        if (state && state !== 'away') return true;
         if (a && (a.downloaded === true || a.downloaded === 1)) return true;
         // Our own app before its url: the file is ours, here.
         return !!this.message?.is_outgoing && !a?.url;
@@ -79,7 +83,13 @@ export class AimWebxdcCard extends LitElement {
 
     override updated(): void {
         // Once here, the card asks what the app is (once; the cache keeps it).
-        if (this.#here() && this.message && !appCards.get(this.#key())) cardEvent(this, keyOf(this.message), { action: 'app-describe' });
+        if (!this.message) return;
+        const state = appCards.get(this.#key())?.state;
+        if (this.#here()) {
+            if (!state || state === 'away') cardEvent(this, keyOf(this.message), { action: 'app-describe' });
+        } else if (!state && this.transfer !== 'active') {
+            cardEvent(this, keyOf(this.message), { action: 'app-look' });
+        }
     }
 
     override render() {

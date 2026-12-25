@@ -3,6 +3,7 @@ import type { Message } from '../protocol/model.js';
 import { messageAttachments } from '../protocol/model.js';
 import { instanceId, isWebxdc } from '../protocol/webxdc.js';
 import { androidShell } from './android-shell.js';
+import { appCache } from './app-cache.js';
 import { forgetAccountCache, forgetAllCaches, forgetShared } from './attachments.js';
 import { errorText } from './observable.js';
 import { orAfter } from './or-after.js';
@@ -18,7 +19,8 @@ import { idbShelfCache } from './synced-shelf.js';
  *
  * Told apart by the account itself where the place says whose a file is:
  * the attachment caches (attachments.ts `cacheOf`), the saved GIFs and apps
- * (synced-shelf.ts), the shell's notices' pictures and Android's shared
+ * (synced-shelf.ts), the chat apps' archives (app-cache.ts: one another
+ * account refers to stays), the shell's notices' pictures and Android's shared
  * copies. Where it does not -- libtacky's downloads and the shell's copies of
  * sent files, one folder each for every account, and the attachment cache of
  * versions before 0.11 -- by the messages: a file the account's name and no
@@ -77,7 +79,11 @@ export class AccountFiles {
     constructor(store: Store) {
         this.#store = store;
         // Heard in every window, whichever one logged it out.
-        store.backend.on('account', 'Removed', (a) => store.keepFilesOf(String(a.acc ?? ''), false));
+        store.backend.on('account', 'Removed', (a) => {
+            store.keepFilesOf(String(a.acc ?? ''), false);
+            // A guest's too, who leaves without a log out.
+            if (a.acc) void appCache(store).forget(String(a.acc));
+        });
         store.backend.on('account', 'Added', (a) => store.keepFilesOf(String(a.acc ?? ''), true));
     }
 
@@ -129,6 +135,7 @@ export class AccountFiles {
             const f = left[acc]!;
             const still: Files = { ...NONE };
             let done = everything && (await forgetAccountCache(acc));
+            done = (await (last ? appCache(this.#store).clear() : appCache(this.#store).forget(acc))) && done;
             done = (await (idbShelfCache()?.clearAccount(acc) ?? Promise.resolve()).then(() => true, () => false)) && done;
             androidShell()?.accountGone?.(acc);
             if (f.apps.length) {

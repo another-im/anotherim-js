@@ -7,7 +7,6 @@
 # with what each attempt answered, is OUT/stderr.txt.
 #
 #   tools/apphost-seal.sh [OUT]     (APPHOST_SEAL_ALL=1: all of app_tests, not the seal alone;
-#                                    APPHOST_FEATURES=attached: the build with attached apps;
 #                                    APPHOST_REAL=1: the UI's real chrome and a real app, then a
 #                                    gateway's web app on https: tools/apphost-web-server.py;
 #                                    APPHOST_PAGE=1: the UI on its mock (make build-mock) opening an
@@ -54,8 +53,8 @@ if [ -n "${APPHOST_SEAL_ALL-}" ]; then
     cp -a "$here/build/ui-mock" "$page/ui"
 fi
 export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$page\"}}"
-cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run
-bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run --message-format=json 2>/dev/null \
+cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky --no-run
+bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky --no-run --message-format=json 2>/dev/null \
     | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
 [ -x "$bin" ] || { echo "apphost-seal: no test binary" >&2; exit 1; }
 
