@@ -66,10 +66,20 @@ async function world(rows: ChatEntry[], over: { late?: boolean; unlisted?: boole
     const archive = over.archive ?? {};
     const points = new Map<string, number>();
     const w = { named: over.named ?? [topic(CATS), topic(DOGS)], members: null as null | (() => JsonValue) };
+    const inside = new Set<string>();
+    let down = false;
     const ev = (m: string, n: string, a: Record<string, JsonValue>) => {
         transport.event(m, n, { acc: ACC, ...a });
+        if (m === 'muc' && n === 'Joined') inside.add(String(a.jid));
+        if (m === 'muc' && n === 'Left') inside.delete(String(a.jid));
+        if (m === 'conn' && a.state !== 'connected') down = true;
+        if (m === 'conn' && a.state === 'connected' && down) {
+            down = false;
+            // A new stream: libtacky tells every room it was in as left. A resumed one tells nothing.
+            if (!a.resumed) for (const jid of [...inside]) ev('muc', 'Left', { jid, involuntary: true, codes: [] });
+        }
         // The account's archive is read as the stream comes up.
-        if (m === 'conn' && a.state === 'connected' && !over.late) transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+        if (m === 'conn' && a.state === 'connected' && !over.late && !a.resumed) transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
     };
     const auto = transport.auto;
     auto.set('mux.services', () => [{ jid: GW, name: 'Gateway' }, { jid: PLAIN, name: 'Rooms' }]);
@@ -658,6 +668,100 @@ describe('what a service may name', () => {
         void w.store.openChat(`${last}?join`, ACC);
         await w.run();
         expect(w.joins().at(-1)).toBe(last);
+        w.done();
+    });
+});
+
+describe('a link that dropped and was resumed', () => {
+    const free = (jid: string) => row(jid, { source: 'free', room_state: 'idle', autojoin: false });
+    const blink = (w: Awaited<ReturnType<typeof world>>) => {
+        w.ev('conn', 'State', { state: 'disconnected' });
+        w.ev('conn', 'State', { state: 'connected', resumed: true });
+    };
+
+    it('has the topic opened joined, and joins none of those that stand again', async () => {
+        const w = await world([row(FORUM), free(FISH)], { named: [topic(CATS), topic(DOGS)] });
+        await w.lobby();
+        expect(w.joins()).toEqual([CATS, DOGS]);
+        blink(w);
+        await w.run();
+        void w.store.openChat(`${FISH}?join`, ACC);
+        await w.run();
+        expect(w.joins()).toEqual([CATS, DOGS, FISH]);
+        expect(w.transport.calls('mux', 'join')).toHaveLength(1);
+        w.done();
+    });
+
+    it('goes on with first joins it cut off, and passes no page of the stream before', async () => {
+        const w = await world([row(FORUM)], { named: [topic(CATS), topic(DOGS)], archive: { [CATS]: [{ id: 'm', timestamp: 9 }] } });
+        const page = w.transport.auto.get('message.history')!;
+        w.transport.auto.delete('message.history');
+        await w.lobby();
+        const [first] = w.transport.calls('message', 'history');
+        w.ev('conn', 'State', { state: 'disconnected' });
+        // The page comes with the link gone: neither read nor joined by it.
+        w.transport.deliver(['result', first![1]!, page(first![0])]);
+        await w.run(100);
+        expect(w.transport.calls('message', 'mark_own_read')).toEqual([]);
+        expect(w.joins()).toEqual([]);
+        w.transport.auto.set('message.history', page);
+        w.ev('conn', 'State', { state: 'connected', resumed: true });
+        await w.run(NO_CATCHUP_MS + 10_000);
+        expect([...w.joins()].sort()).toEqual([CATS, DOGS].sort());
+        w.done();
+    });
+
+    it('is told from a new stream: every topic once, none taken for joined', async () => {
+        const w = await world([row(FORUM)], { named: [topic(CATS), topic(DOGS)] });
+        await w.lobby();
+        w.ev('conn', 'State', { state: 'disconnected' });
+        w.ev('conn', 'State', { state: 'connected' });
+        await w.run();
+        // Not in the lobby yet: nothing.
+        expect(w.joins()).toHaveLength(2);
+        await w.lobby();
+        await w.run();
+        expect(w.joins()).toEqual([CATS, DOGS, CATS, DOGS]);
+        expect(w.transport.calls('mux', 'join')).toHaveLength(2);
+        w.done();
+    });
+
+    it('waits for the archive of each stream, whatever the last one read', async () => {
+        const w = await world([row(FORUM)], { late: true, named: [topic(CATS)] });
+        w.ev('message', 'CatchupStarted', { jid: '' });
+        w.ev('message', 'CatchupDone', { jid: '', count: 0 });
+        w.ev('conn', 'State', { state: 'disconnected' });
+        // The reading that was cut off says it is over after the drop.
+        w.ev('message', 'CatchupDone', { jid: '', count: 0, reason: 'stopped' });
+        w.ev('conn', 'State', { state: 'connected' });
+        w.ev('message', 'CatchupStarted', { jid: '' });
+        await w.lobby();
+        expect(w.joins()).toEqual([]);
+        w.ev('message', 'CatchupDone', { jid: '', count: 0 });
+        await w.run();
+        expect(w.joins()).toEqual([CATS]);
+        w.done();
+    });
+});
+
+describe('a forum that named its lobby alone', () => {
+    it('is asked again by its opening though the archive is still being read', async () => {
+        const w = await world([row(FORUM)], { late: true, named: [] });
+        w.ev('message', 'CatchupStarted', { jid: '' });
+        await w.lobby();
+        w.w.named.push(topic(CATS));
+        mux(w.store).openPage(ACC, FORUM);
+        await w.run();
+        expect(w.transport.calls('mux', 'join')).toHaveLength(2);
+        w.done();
+    });
+});
+
+describe("our server's list of services failing", () => {
+    it('holds back no ordinary MUX room, whose service says it is no gateway', async () => {
+        const w = await world([row(TEAM, { mux_room: TEAM })], { unlisted: true, named: [topic(DEV)] });
+        await w.lobby(TEAM);
+        expect(w.joins()).toEqual([DEV]);
         w.done();
     });
 });

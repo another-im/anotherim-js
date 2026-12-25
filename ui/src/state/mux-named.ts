@@ -28,6 +28,8 @@ export const STREAM_MAX = 100;
 export const CATCHUP_MAX_MS = 120_000;
 export const NO_CATCHUP_MS = 15_000;
 const BEAT_MS = 5_000;
+/** How long after the link is back a room that still stands is taken for one of a resumed stream. */
+export const RESUMED_MS = 1_000;
 /** The page a channel starts with: what its archive holds before we came, read. */
 const FIRST_PAGE = 50;
 
@@ -93,11 +95,34 @@ export function watchNamedChannels(store: Store): void {
     const rowOf = (acc: string, ch: string): ChatEntry | undefined =>
         store.state.chats.find((c) => c.groupchat && !c.pm && low(c.jid) === ch && chatAcc(c, store.state.activeAccount) === acc);
 
-    /** The room's lobby is gone, or the stream: what was joined under it is not known to stand. */
-    const over = (acc: string, room = '') => {
-        for (const [k, r] of [...within]) if (k.startsWith(`${acc} `) && (!room || r === room)) within.delete(k);
-        for (const k of [...runs.keys()]) if (room ? k === key(acc, room) : k.startsWith(`${acc} `)) runs.delete(k);
-        if (!room) lines.delete(acc);
+    /** `acc channel` whose first page is out: it is not being joined yet. */
+    const paging = new Set<string>();
+    /** `acc room` whose run a drop of the link cut off -> the room. */
+    const cut = new Map<string, string>();
+
+    /** The room's lobby is gone: what was joined under it is not known to stand. */
+    const over = (acc: string, room: string) => {
+        for (const [k, r] of [...within]) if (k.startsWith(`${acc} `) && r === room) within.delete(k);
+        runs.delete(key(acc, room));
+        cut.delete(key(acc, room));
+    };
+    /**
+     * The link dropped: the runs end, the rooms stand. A stream that is
+     * resumed keeps them and tells no join; as a new one starts libtacky
+     * tells each room it was in as left (`muc <Left>`).
+     */
+    const dropped = (acc: string) => {
+        for (const k of [...runs.keys()]) {
+            if (!k.startsWith(`${acc} `)) continue;
+            runs.delete(k);
+            cut.set(k, k.slice(acc.length + 1));
+        }
+        for (const x of [...paging]) {
+            if (!x.startsWith(`${acc} `)) continue;
+            paging.delete(x);
+            within.delete(x);
+        }
+        lines.delete(acc);
     };
 
     /** How many channels stand joined (or being joined) by themselves: of the account, or of one room of it. */
@@ -132,8 +157,8 @@ export function watchNamedChannels(store: Store): void {
     const since = new Map<string, number>();
     const reading = new Set<string>();
     const caught = new Set<string>();
-    /** Whether it is known which of our server's services are gateways: a room's number is asked of those alone. */
-    const listed = (acc: string, room: string): boolean => throughGateway(store, acc, room) || gateways(store).known(acc);
+    /** Whether it is known if the room is a gateway's, by our server's list, or by its service's own word that it is none: a room's number is asked of a gateway alone. */
+    const listed = (acc: string, room: string): boolean => !gatewayChats(store).pending(acc, room);
     /**
      * Whether the account's archive has been read in this stream, so that a
      * mention's copy in it is here before the channel's page and alerts as
@@ -218,7 +243,7 @@ export function watchNamedChannels(store: Store): void {
     };
 
     /** `acc channel` whose first page is out -> the oldest line that came by itself meanwhile. */
-    const came = new Map<string, number>();
+    const came = new Map<string, { at: number }>();
 
     /**
      * What was written before we came is read: the newest page of a channel
@@ -228,12 +253,10 @@ export function watchNamedChannels(store: Store): void {
      * other devices). False when the page did not come: no join, or its
      * messages would all count as new.
      */
-    const startRead = async (acc: string, ch: string): Promise<boolean> => {
+    const startRead = async (acc: string, ch: string, meanwhile: { at: number }, stands: () => boolean): Promise<boolean> => {
         const chat = `${ch}?join`;
         if (await knownHere(acc, ch)) return true;
         let page: Message[];
-        const x = key(acc, ch);
-        came.set(x, Infinity);
         m.starting(acc, ch, true);
         try {
             page = await store.backend.request<Message[]>('message', 'history', { acc, chat, limit: FIRST_PAGE });
@@ -244,16 +267,25 @@ export function watchNamedChannels(store: Store): void {
         }
         // Not past a line that came meanwhile, which is new, nor behind a read point that came (another device's).
         const read = await store.backend.request<{ timestamp?: number }>('message', 'own_read', { acc, chat });
-        const old = (Array.isArray(page) ? page : []).filter((p) => p.timestamp < came.get(x)! && p.timestamp > (Number(read?.timestamp) || 0));
+        // The stream it was fetched in is gone: what follows is the next run's, if there is one.
+        if (!stands()) return false;
+        const old = (Array.isArray(page) ? page : []).filter((p) => p.timestamp < meanwhile.at && p.timestamp > (Number(read?.timestamp) || 0));
         const newest = old.reduce<Message | null>((a, p) => (!a || p.timestamp > a.timestamp ? p : a), null);
         m.begin(acc, ch, newest?.timestamp ?? (Number(read?.timestamp) || 0));
         if (newest) await store.backend.request('message', 'mark_own_read', { acc, chat, ...keyArgs(keyOf(newest)) });
         return true;
     };
-    const readFrom = (acc: string, ch: string): Promise<boolean> => startRead(acc, ch).finally(() => {
-            came.delete(key(acc, ch));
+    const readFrom = (acc: string, ch: string, stands: () => boolean): Promise<boolean> => {
+        const x = key(acc, ch);
+        const meanwhile = { at: Infinity };
+        came.set(x, meanwhile);
+        return startRead(acc, ch, meanwhile, stands).finally(() => {
+            // Another run may have begun on it.
+            if (came.get(x) !== meanwhile) return;
+            came.delete(x);
             m.starting(acc, ch, false);
         });
+    };
 
     const enter = (acc: string, room: string, ch: string) =>
         store.backend.request('muc', 'join', { acc, jid: ch, nick: nicks.get(key(acc, room)) || acc.split('@')[0]!, history: { maxstanzas: 0 } });
@@ -286,13 +318,24 @@ export function watchNamedChannels(store: Store): void {
                     async () => {
                         if (!stands() || within.has(x) || !wanted(acc, room, ch) || (standing(acc) >= STREAM_MAX && !opened.has(x))) return;
                         within.set(x, room);
+                        paging.add(x);
+                        let entering = false;
                         try {
                             const was = m.begun(acc, ch);
-                            if (await readFrom(acc, ch)) await enter(acc, room, ch);
+                            const read = await readFrom(acc, ch, stands);
+                            // Cut off meanwhile: no longer this run's.
+                            if (!stands()) return;
+                            paging.delete(x);
+                            entering = true;
+                            if (read) await enter(acc, room, ch);
                             else within.delete(x);
                             if (!was && m.begun(acc, ch)) began = true;
                         } catch (err) {
-                            within.delete(x);
+                            // A page that failed with the link was given up as it dropped; a join that did is not in.
+                            if (entering || stands()) {
+                                paging.delete(x);
+                                within.delete(x);
+                            }
                             throw err;
                         }
                         await nap(JOIN_GAP_MS);
@@ -333,6 +376,9 @@ export function watchNamedChannels(store: Store): void {
             const sure = !!(await gatewayOf(store, acc, room));
             if (sure) roomFollow(store).recheck(acc, room);
             await enterAll(acc, room, joined, sure, at, stands, false);
+            // The lobby alone was named, and nothing else was opened: nothing to wait for.
+            const others = (joined.subscriptions ?? []).some((s) => low(s.channel) !== room) || [...opened].some(([x, r]) => r === room && x.startsWith(`${acc} `));
+            if (!others) return;
             await until(() => !stands() || listed(acc, room));
             await until(() => !stands() || archived(acc), CATCHUP_MAX_MS);
             if (!stands()) return;
@@ -364,7 +410,7 @@ export function watchNamedChannels(store: Store): void {
         const x = key(acc, ch);
         if (!throughGateway(store, acc, room) && !named.has(x)) return;
         opened.set(x, room);
-        if (row.room_state === 'joined' || within.get(key(acc, room)) !== room) return;
+        if (row.room_state === 'joined' || within.get(key(acc, room)) !== room || store.state.connState[acc] !== 'connected') return;
         // Opened: closed no more, whether the row says so yet or not.
         back.add(x);
         const ours = wanted(acc, room, ch);
@@ -376,7 +422,7 @@ export function watchNamedChannels(store: Store): void {
 
     m.onOpened((acc, room) => {
         const k = key(acc, room);
-        if (bare.delete(k) && !runs.has(k) && within.get(k) === room) void join(acc, room);
+        if (!runs.has(k) && within.get(k) === room && bare.delete(k)) void join(acc, room);
     });
     let open = '';
     store.subscribe((st) => {
@@ -394,6 +440,13 @@ export function watchNamedChannels(store: Store): void {
         void (async () => {
             if (!of && !(await m.knownRoom(acc, room))) return;
             within.set(key(acc, room), room);
+            // In the lobby anew without a word of its end: what the list says we are out of does not stand.
+            for (const [x, r] of [...within]) {
+                const ch = x.slice(acc.length + 1);
+                if (r !== room || ch === room || !x.startsWith(`${acc} `)) continue;
+                const state = rowOf(acc, ch)?.room_state;
+                if (state && state !== 'joined' && state !== 'joining') within.delete(x);
+            }
             const rows = bringBack(acc, room);
             await join(acc, room);
             for (const x of rows) back.delete(x);
@@ -424,11 +477,13 @@ export function watchNamedChannels(store: Store): void {
     });
     store.backend.on('message', 'New', (a: Record<string, JsonValue>) => {
         const x = key(String(a.acc ?? ''), String(a.jid ?? ''));
-        const at = came.get(x);
-        if (at !== undefined) came.set(x, Math.min(at, Number((a.message as { timestamp?: number } | undefined)?.timestamp) || 0));
+        const c = came.get(x);
+        if (c) c.at = Math.min(c.at, Number((a.message as { timestamp?: number } | undefined)?.timestamp) || 0);
     });
     store.backend.on('message', 'CatchupStarted', (a: Record<string, JsonValue>) => {
-        if (!a.jid) reading.add(String(a.acc ?? ''));
+        if (a.jid) return;
+        reading.add(String(a.acc ?? ''));
+        caught.delete(String(a.acc ?? ''));
     });
     // However it ended: what it did not bring now does not come in this stream.
     store.backend.on('message', 'CatchupDone', (a: Record<string, JsonValue>) => {
@@ -442,11 +497,21 @@ export function watchNamedChannels(store: Store): void {
         const acc = String(a.acc ?? '');
         if (a.state === 'connected') {
             since.set(acc, Date.now());
+            for (const x of [reading, caught]) x.delete(acc);
             setTimeout(poke, NO_CATCHUP_MS);
+            // By then a new stream has told its rooms as left: a lobby that stands is a resumed one's.
+            setTimeout(() => {
+                if (store.state.connState[acc] !== 'connected') return;
+                for (const [k, room] of [...cut]) {
+                    if (!k.startsWith(`${acc} `)) continue;
+                    cut.delete(k);
+                    if (within.get(k) === room && !runs.has(k)) void join(acc, room);
+                }
+                look();
+            }, RESUMED_MS);
             return;
         }
-        for (const x of [reading, caught]) x.delete(acc);
-        over(acc);
+        dropped(acc);
         poke();
     });
 }
