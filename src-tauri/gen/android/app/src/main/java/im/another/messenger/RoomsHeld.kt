@@ -13,7 +13,7 @@ import android.content.Context
  *
  * Kept on disk per account: [OPEN] from when a full session came up (and for
  * an account not seen yet, as after an update), [LEFT] once the messages
- * closed over a live connection (without one nothing tells the server), else when a locked run first met it left open: a server holds such a
+ * closed and the server answered after the leave (LiveNotices.closed), else when a locked run first met it left open: a server holds such a
  * session [HELD_MS] at most.
  *
  * After an unlock over the stream the call tier kept, no session comes up anew:

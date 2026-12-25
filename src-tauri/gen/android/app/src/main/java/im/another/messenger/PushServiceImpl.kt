@@ -95,7 +95,7 @@ class PushServiceImpl : PushService() {
      * shape (FcmService, PushRoute.fcmBody; [fcm] true, which only the
      * service it came through says). Both ways end the same.
      */
-    fun deliver(context: Context, content: ByteArray, fcm: Boolean = false) {
+    fun deliver(context: Context, content: ByteArray, fcm: Boolean = false, sentAt: Long = 0) {
       // The live session announces its own messages while the page is in
       // front, as the desktop connector defers to a focused window. A call's
       // end is not one of them: the push-only ring in Telecom (a watch's, a
@@ -224,7 +224,7 @@ class PushServiceImpl : PushService() {
       // look above, no run is queued, and the quiet notice goes up at once.
       if (jid.isEmpty()) {
         if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
-          PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
+          PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false, sentAt = sentAt)
           PushConnectWorker.enqueue(context)
           PushConnectWorker.watch(context)
           PushLog.say("push: names no chat, a headless run tells of what came ($who)")

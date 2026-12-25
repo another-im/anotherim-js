@@ -33,7 +33,7 @@ class FcmService : FirebaseMessagingService() {
     // to show, but the backend that should hold that session looks at it.
     // One with an envelope may be for the encrypted rooms on mentions only: deliver opens it.
     val body = PushRoute.fcmBody(data) ?: PushRoute.wakeBody(data) ?: return PushServiceImpl.wake(this)
-    PushServiceImpl.deliver(this, body, fcm = true)
+    PushServiceImpl.deliver(this, body, fcm = true, sentAt = message.sentTime)
   }
 
   /**

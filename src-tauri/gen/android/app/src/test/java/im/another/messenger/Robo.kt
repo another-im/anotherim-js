@@ -103,7 +103,7 @@ object Robo {
     NoticeMarks.forget(app)
     NoticeTold.forget(app)
     RoomsHeld.forget(app)
-    UnrungCalls.forget()
+    UnrungCalls.forget(app)
     ShellNotifications.clock = { System.currentTimeMillis() }
     NoticeWords.current = NoticeWords.English
     SealedNotices.forget()

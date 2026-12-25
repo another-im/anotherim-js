@@ -138,20 +138,19 @@ class SenderlessPushTest {
     assertEquals(PushNotices.CHANNEL, shown.single().channelId)
   }
 
-  @Test fun aFailedRunShowsOneQuietNoticeAndNoneAgainWithinAQuarterOfAnHour() {
+  @Test fun aFailedRunShowsOneQuietNoticeWhichStandsForTheNext() {
     online(false)
     senderless()
     run()
     val n = posted().single()
     assertEquals(PushNotices.QUIET_CHANNEL, n.channelId)
-    Robo.nm.cancelAll()
     senderless()
     run()
-    assertTrue(posted().isEmpty())
+    assertEquals(1, posted().size)
     // Another account's is its own.
     senderless("cid@x")
     run()
-    assertEquals(1, posted().size)
+    assertEquals(2, posted().size)
   }
 
   @Test fun aRunNotStartedWithinHalfAMinuteShowsTheQuietNotice() {
@@ -417,7 +416,7 @@ class SenderlessPushTest {
   }
 
   @Test fun aCallThatRangOrThatAnotherDeviceTookLeavesNoNotice() {
-    UnrungCalls.forget()
+    UnrungCalls.forget(app)
     fun ev(n: String, j: String, at: Long) = UnrungCalls.heard(n, JSONObject(j), at)
     ev("Incoming", """{"acc":"ann@x","sid":"s1"}""", 10)
     ev("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""", 20)
@@ -536,10 +535,15 @@ class SenderlessPushTest {
     CallsShell.get(app)
     NativeFake.appUp = true
     var status = "unlocked"
-    NativeFake.reply = { m, n, _ -> when ("$m $n") { "storage status" -> """{"ok":"$status"}"""; "conn state" -> """{"ok":"connected"}"""; else -> """{"ok":null}""" } }
+    var answers = false
+    NativeFake.reply = { m, n, _ -> when ("$m $n") { "storage status" -> """{"ok":"$status"}"""; "conn state" -> """{"ok":"connected"}"""; "mam prefs" -> if (answers) """{"ok":$archiveRule}""" else """{"error":"no answer"}"""; else -> """{"ok":null}""" } }
     fun ev(n: String, j: String) { NativeCalls.onCallEvent(n, j); shadowOf(Looper.getMainLooper()).idle(); LiveNotices.drain() }
     ev(NativeCalls.CONN_UP, """{"acc":"ann@x","state":"connected"}""")
     status = "call"
+    ev(NativeCalls.LOCKED, """{"reason":"main"}""")
+    assertTrue("a line that says connected and answers nothing: not known to be left", RoomsHeld.doubt(app, "ann@x", System.currentTimeMillis()))
+    RoomsHeld.opened(app, "")
+    answers = true
     ev(NativeCalls.LOCKED, """{"reason":"main"}""")
     assertFalse("locked over a live line: left", RoomsHeld.doubt(app, "ann@x", System.currentTimeMillis()))
     status = "unlocked"
@@ -621,4 +625,101 @@ class SenderlessPushTest {
     assertNotNull(Robo.chat("ann@x\u001f"))
   }
 
+
+  /** Run 1 finds a call given up and shows the quiet notice; run 2, for another push, finds nothing. */
+  @Test fun aMissedCallsNoticeOutlivesTheNextPhantom() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    var said = false
+    NativeFake.onPoll = {
+      if (!said && NativeFake.sent.any { "chatlist" in it }) {
+        said = true
+        NativeCalls.onCallEvent("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed","direction":"in"}""")
+      }
+    }
+    run()
+    assertEquals(1, posted().size)
+    NativeFake.onPoll = {}
+    Thread.sleep(20)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertTrue("nobody has seen the call yet", posted().isNotEmpty())
+  }
+
+  /** The same, the second push a contact's message. */
+  @Test fun aMissedCallsNoticeOutlivesAContactsMessage() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    var said = false
+    NativeFake.onPoll = {
+      if (!said && NativeFake.sent.any { "chatlist" in it }) {
+        said = true
+        NativeCalls.onCallEvent("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed","direction":"in"}""")
+      }
+    }
+    run()
+    assertEquals(1, posted().size)
+    Thread.sleep(20)
+    NativeFake.sent.clear()
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    sealedOnce("ann@x", "bob@x")
+    run()
+    assertNotNull(Robo.chat("ann@x\u001fbob@x"))
+    assertNotNull("the call's stands", Robo.chat("ann@x\u001f"))
+  }
+
+  /** The archive keeps nobody: a quiet notice swiped away, a second message five minutes on. */
+  @Test fun afterASwipeTheNextOpenPushIsShown() {
+    archiveRule = """{"default":"never","always":[],"never":[]}"""
+    closedWell("ann@x")
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertEquals(1, posted().size)
+    Robo.nm.cancelAll()
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertTrue("the second message", posted().isNotEmpty())
+  }
+
+  @Test fun whatIsKeptOfACallGoesAsTheMessagesOpenAndABurstCountsFromItsFirstPush() {
+    val now = System.currentTimeMillis()
+    // One that rang by a push, and is then missed, was told by name.
+    UnrungCalls.rang("s1")
+    UnrungCalls.heard("Ended", JSONObject("""{"acc":"ann@x","sid":"s1","outcome":"missed"}"""), now)
+    UnrungCalls.keep(app, now)
+    assertEquals(true, UnrungCalls.answered(app, "ann@x", now, now, now + 2_000))
+    UnrungCalls.heard("Ended", JSONObject("""{"acc":"ann@x","sid":"s2","outcome":"missed"}"""), now)
+    // No push waited for it: kept all the same, for the next one.
+    UnrungCalls.keep(app, now)
+    assertEquals(false, UnrungCalls.answered(app, "Ann@x", now + 9, now + 9, now + 10))
+    assertTrue(UnrungCalls.stands(app, "ann@x"))
+    UnrungCalls.forgetKept(app)
+    assertNull(UnrungCalls.answered(app, "ann@x", now + 9, now, now + 51_000))
+    assertNull("no walk", UnrungCalls.answered(app, "ann@x", now + 9, now, null))
+    // A call at the start of a burst, and a push FCM held back.
+    val push = PushNotices.fromOpen(JSONObject().put("acc", "ann@x").put("title", "another.im"))
+    PushConnect.remember(app, push, true, now - 90_000)
+    PushConnect.remember(app, push, true, now)
+    assertEquals(now - 90_000, PushConnect.pending(app).single().first)
+    PushConnect.take(app, Long.MAX_VALUE)
+    PushConnect.remember(app, push, true, now, sentAt = now - 70_000)
+    assertEquals(now - 70_000 to now, PushConnect.pending(app).single().let { it.first to it.at })
+  }
+
+  /** The run starts two minutes after the push: a call given up by then gives no event at all (calls.tcl ObserveArchive, past the ring). */
+  @Test fun aRunLaterThanARingCannotRuleOutACall() {
+    closedWell("ann@x")
+    PushConnect.remember(app, PushNotices.fromOpen(JSONObject().put("acc", "ann@x").put("title", "another.im").put("body", "New message (ann@x)")), true, System.currentTimeMillis() - 120_000)
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    run()
+    assertTrue("may have been a call", posted().isNotEmpty())
+  }
 }

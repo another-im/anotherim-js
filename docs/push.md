@@ -828,7 +828,7 @@ so no shell sounds on its word alone:
   reads the messages and settles with none shows nothing. A run that fails
   or runs out, and a run not started 30 s on (`PushConnectWorker.watch`, the
   expedited quota spent, Doze), shows the senderless notice "New message
-  (account)" on the quiet channel, at most once per account in 15 minutes;
+  (account)" on the quiet channel;
   one shown for a late run is kept as shown, so the run still connects when
   the system starts it. Where nothing can read, the quiet notice is all
   there is and goes up at once: the app's own backend out of sight (woken too,
@@ -851,19 +851,24 @@ so no shell sounds on its word alone:
   | no earlier locked run was killed at its work (`PushConnect.walksBegin`) | libtacky took a message for told before its notice was up; the messages open settle it |
   | the archive keeps everybody's messages (`mam prefs`: `always`, nobody on `never`) | ejabberd's own default is `never`; `roster` leaves out strangers; a server that will not say |
   | the push cannot be a room's (`RoomsHeld`) | see below |
-  | no call ended that never rang here and no other device took (`UnrungCalls`) | libtacky's `calls <Ended>` names no caller |
+  | no call ended that never rang here and no other device took, and the walk began within a ring of the first push (`UnrungCalls`) | libtacky's `calls <Ended>` names no caller, and a call older than a ring is passed over without an event |
   | when the push came, and when the walk began | |
 
   With all of it known nothing is shown, a quiet notice that stood goes, and
   a push that came after the walk began is left to the next run (watched like
   any other, 30 s). A chat's own notice of the account does not answer for
   another push: where a line is open the quiet notice stands beside it.
+  A quiet notice that is or may be a missed call's stays through later runs
+  and other chats' notices until the messages were open: it is kept on disk
+  for the account. While the quiet notice shows it is not posted again within
+  15 minutes; swiped away, the next open push puts it back.
 
   Rooms are in no archive of the account's and the call tier is in none. The
   server pushes a room's message only to a session of the phone that is in
   the room, one left hanging where the process died with the messages open;
-  one that closes them over a live connection leaves its rooms. `RoomsHeld`
-  remembers which it was (an unlock over the kept stream counts as in the
+  one that closes them leaves its rooms, and that counts once the server
+  answered something after it (`LiveNotices.closed`). `RoomsHeld` remembers
+  which it was (an unlock over the kept stream counts as in the
   rooms again): where a full session may still hang (7 days at most; ejabberd
   holds one for a phone 72 hours by default) and the page's list names a room
   that alerts, the push may be a room's.

@@ -116,6 +116,7 @@ class HeadlessSession(
     ReadStart.gone()
     // Its calls go with it: a ringing one would ring on with nothing to end it.
     calls.onMain { calls.coordinator.backendGone() }
+    if (run.callOnly) UnrungCalls.keep(ctx, run.start)
     val senderless = if (run.callOnly) sealedRun(decidedAt) else emptyList()
     val taken = PushConnect.takeWhere(ctx) { it.at < decidedAt && it !in senderless }
     for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
@@ -139,7 +140,7 @@ class HeadlessSession(
   private fun sealedRun(now: Long): List<PushConnect.Pending> {
     val again = ArrayList<PushConnect.Pending>()
     for (p in PushConnect.pending(ctx).filter { it.senderless && it.at < now }) {
-      val seen = run.seen(p.acc, PushNotices.noticeJid(p.acc) in cut, !RoomsHeld.doubt(ctx, p.acc, now), !UnrungCalls.since(p.acc, run.start))
+      val seen = run.seen(p.acc, PushNotices.noticeJid(p.acc) in cut, !RoomsHeld.doubt(ctx, p.acc, now), UnrungCalls.answered(ctx, p.acc, run.start, p.first, run.walkFrom(p.acc)))
       val v = PushSilence.of(seen, p.at, run.walkFrom(p.acc))
       PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: a push that named no chat: ${v.name.lowercase()} (${PushLog.chat(p.acc, "")}) $seen")
       if (v == PushSilence.Verdict.AGAIN) {
@@ -147,9 +148,13 @@ class HeadlessSession(
         continue
       }
       PushConnect.takeWhere(ctx) { it == p }
-      if (v == PushSilence.Verdict.NOTHING) ShellNotifications.withdraw(ctx, p.key)
+      if (v == PushSilence.Verdict.NOTHING) {
+        if (!UnrungCalls.stands(ctx, p.acc)) ShellNotifications.withdraw(ctx, p.key)
+        continue
+      }
+      if (seen.callsAnswered != true) UnrungCalls.maybe(ctx, p.acc)
       // One a late run showed was taken down by the chat's notice this run put up: again, beside it.
-      else PushConnectWorker.fallback(ctx, listOf(if (SealedNotices.posted(p.acc) >= run.start) p.copy(shown = false) else p), beside = true)
+      PushConnectWorker.fallback(ctx, listOf(if (SealedNotices.posted(p.acc) >= run.start) p.copy(shown = false) else p), beside = true)
     }
     if (again.isNotEmpty()) {
       PushConnectWorker.enqueue(ctx)

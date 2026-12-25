@@ -250,7 +250,11 @@ object PushNotices {
   fun noteRead(key: String, ids: List<String>, told: Boolean = true) {
     val prefix = ChatNotices.key(key) + "\u001f"
     if (told) for (e in toldIds.entries) if (e.key.startsWith(prefix)) e.setValue(Told.READ)
-    for (id in ids) toldIds[toldKey(key, id)] = Told.READ
+    val sid = archiveId(ids)
+    for (id in ids) {
+      toldIds[toldKey(key, id)] = Told.READ
+      if (id != sid && sid.isNotEmpty()) archived[toldKey(key, id)] = sid
+    }
   }
 
   /** For the tests. */

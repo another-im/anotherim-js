@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The app's own full session's `notify <Notify>` told by the shell while
@@ -237,6 +238,7 @@ object LiveNotices {
    * `acc`: whose session came up, "" for the unlock alone (RoomsHeld).
    */
   fun opened(context: Context, acc: String = "") {
+    opens.incrementAndGet()
     if (!appsOwn()) return
     val app = context.applicationContext ?: context
     worker().execute {
@@ -246,6 +248,7 @@ object LiveNotices {
         RoomsHeld.opened(app, acc)
         // Whatever a run that was killed left untold is told of or read here.
         PushConnect.walksForgotten(app)
+        UnrungCalls.forgetKept(app)
         NoticeTold.tell(app)
         reword(app)
       } catch (e: RuntimeException) {
@@ -254,12 +257,29 @@ object LiveNotices {
     }
   }
 
-  /** The messages closed (`storage <Locked>` reason `main`): the rooms are left where the session was up to say so (RoomsHeld). */
+  /** How often the messages opened, for an answer that comes after ([closed]). */
+  private val opens = AtomicInteger()
+
+  /** The rooms' own worker: a line that died unnoticed answers nothing for half a minute, and no notice waits behind that. */
+  private var leaver: ExecutorService? = null
+
+  @Synchronized
+  private fun leaver(): ExecutorService = leaver ?: Executors.newSingleThreadExecutor().also { leaver = it }
+
+  /**
+   * The messages closed (`storage <Locked>` reason `main`): the rooms are
+   * left (RoomsHeld) once the server answered something said after the leave,
+   * on the same stream. "connected" alone may be a line that died unnoticed.
+   */
   fun closed(context: Context) {
     if (!appsOwn()) return
     val app = context.applicationContext ?: context
-    worker().execute {
-      RoomsHeld.closed(app) { acc -> answer("conn", "state", JSONObject().put("acc", acc)) == "connected" }
+    val opened = opens.get()
+    leaver().execute {
+      RoomsHeld.closed(app) { acc ->
+        val a = JSONObject().put("acc", acc)
+        answer("conn", "state", a) == "connected" && answer("mam", "prefs", a) is JSONObject && opens.get() == opened
+      }
     }
   }
 
@@ -328,6 +348,7 @@ object LiveNotices {
   /** For the tests: wait until what was queued is told. */
   internal fun drain() {
     worker().submit { }.get(10, TimeUnit.SECONDS)
+    leaver().submit { }.get(10, TimeUnit.SECONDS)
   }
 
   /** For the tests: as a new process has it. */

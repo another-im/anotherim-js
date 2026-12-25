@@ -184,7 +184,7 @@ object ShellNotifications {
     val pushed = PushNotices.toldByPush(key, ids) || (named && seen != NoticeMarks.Seen.SHOWN && !PushNotices.told(key, ids))
     // Its push made no sound, for a room that is quiet but for mentions, and
     // the message names the person after all: news (the review of LT15, M4).
-    val hushed = !silent && !quietChannel && !read && NoticeTold.hushed(context, key, ids) && !PushNotices.told(key, ids)
+    val hushed = !silent && !quietChannel && !read && seen != NoticeMarks.Seen.READ && NoticeTold.hushed(context, key, ids) && !PushNotices.told(key, ids)
     val act = if (hushed) NoticeMarks.Act.POST else NoticeMarks.decide(seen, pushed, read, shade[key])
     if (act == NoticeMarks.Act.SKIP) {
       if (read || seen == NoticeMarks.Seen.READ) PushLog.say("notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
@@ -247,12 +247,13 @@ object ShellNotifications {
     if (isSenderless(key) || key.endsWith("\u001f" + REQUESTS_JID)) return
     val senderless = senderlessKey(key)
     chatToldAt[senderless] = now
+    // That one may be a missed call's, which no chat's notice tells of.
+    if (UnrungCalls.stands(context, senderless.removeSuffix("\u001f"))) return
     val shown = shade.remove(senderless) != null
     if (posted.remove(senderless) == null && !shown) return
     PushLog.say("notice: a chat's notice tells of what the account's senderless push did, that one withdrawn")
     cancelChat(context, senderless)
     PushNotices.forgetAlert(senderless)
-    PushConnectWorker.senderlessGone(context, senderless.removeSuffix("\u001f"))
     summarize(context, shade)
   }
 
@@ -687,7 +688,6 @@ object ShellNotifications {
     val key = ChatNotices.key(rawKey)
     PushLog.say("notice: withdrawn (${PushLog.chat(key.substringBefore('\u001f'), key.substringAfter('\u001f', ""))})")
     PushNotices.forgetAlert(key)
-    if (isSenderless(key)) PushConnectWorker.senderlessGone(context, key.removeSuffix("\u001f"))
     SealedNotices.forget(key)
     cancelChat(context, key)
     val shade = shade(context, clock())

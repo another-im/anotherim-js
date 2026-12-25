@@ -250,7 +250,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     /** How long a push that names no chat, or a sealed wake whose sender mentioned somebody, waits for its run to start before its notice shows. */
     const val LATE_MS = 30_000L
 
-    /** How often an account's senderless notice may go up: at most once in this long. */
+    /** How often an account's senderless notice may go up while it still shows: at most once in this long. */
     const val SENDERLESS_EVERY_MS = 15 * 60_000L
 
     @Synchronized
@@ -291,7 +291,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     /**
      * A push that named no chat and that no run told of: "New message
-     * (account)" on the quiet channel, at most once per account in
+     * (account)" on the quiet channel; while it still shows, not again within
      * [SENDERLESS_EVERY_MS] -- it says only that something may have come.
      */
     private fun senderless(context: Context, p: PushConnect.Pending, beside: Boolean) {
@@ -299,21 +299,14 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       val prefs = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
       val name = "senderless_at:" + PushNotices.noticeJid(p.acc)
       val last = prefs.getLong(name, 0L)
-      if (last != 0L && now >= last && now - last < SENDERLESS_EVERY_MS) {
-        Log.i(PushServiceImpl.TAG, "connect-on-push: a senderless notice went up less than ${SENDERLESS_EVERY_MS / 60_000} min ago, not again")
+      if (last != 0L && now >= last && now - last < SENDERLESS_EVERY_MS && ShellNotifications.showing(context, p.key)) {
+        Log.i(PushServiceImpl.TAG, "connect-on-push: the senderless notice of less than ${SENDERLESS_EVERY_MS / 60_000} min ago still shows, not again")
         return
       }
       // One not shown (a chat's own notice told of it a moment ago) does not use up the quarter hour.
       if (ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = true, quietChannel = true, beside = beside)) {
         prefs.edit().putLong(name, now).apply()
       }
-    }
-
-    /** `acc`'s senderless notice was taken down by the shell: the quarter hour was that notice's, the next one is not held back by it. */
-    fun senderlessGone(context: Context, acc: String) {
-      val prefs = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
-      val name = "senderless_at:" + PushNotices.noticeJid(acc)
-      if (prefs.contains(name)) prefs.edit().remove(name).apply()
     }
 
     /** `beside`: a push that named no chat is shown though a chat's notice of the account went up just now. */

@@ -170,6 +170,7 @@ class CallCoordinator(
     if (sid.isNotEmpty() && (calls.containsKey(callId(acc, sid)) || isOver(acc, sid))) return false
     val exp = Expected(acc, peer, sid, now())
     expected[key] = exp
+    UnrungCalls.rang(sid)
     exp.cancel = scheduler.after(PUSH_RING_MS) { expire(key) }
     system.added(key, acc, peer, video = false, incoming = true)
     if (!inFront) ui.showIncoming(Ringing(key, acc, peer, false, ""))

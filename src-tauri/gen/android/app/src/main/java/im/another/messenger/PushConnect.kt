@@ -135,6 +135,8 @@ object PushConnect {
     val sealed: Boolean = false, val any: Boolean = false,
     /** The server's time of the push, 0 not known. */
     val t: Long = 0L,
+    /** When the first push it stands for came or, where FCM says so, was sent; `at` the newest's. */
+    val first: Long = at,
   ) {
     /** What the senderless notice stands for: no chat named, and no sealed wake. */
     val senderless: Boolean get() = jid.isEmpty() && !sealed
@@ -157,7 +159,7 @@ object PushConnect {
             o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("title"), o.optString("body"),
             o.optInt("count", 1), o.optBoolean("quiet"), o.optLong("at"), o.optBoolean("silent"),
             o.optJSONArray("ids")?.let { ids -> (0 until ids.length()).map { ids.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList(),
-            o.optBoolean("shown"), o.optBoolean("sealed"), o.optBoolean("any"), o.optLong("t"),
+            o.optBoolean("shown"), o.optBoolean("sealed"), o.optBoolean("any"), o.optLong("t"), o.optLong("first", o.optLong("at")),
           )
         )
       }
@@ -173,7 +175,7 @@ object PushConnect {
       a.put(
         JSONObject().put("key", p.key).put("acc", p.acc).put("jid", p.jid).put("title", p.title).put("body", p.body)
           .put("count", p.count).put("quiet", p.quiet).put("at", p.at).put("silent", p.silent)
-          .put("ids", JSONArray(p.ids)).put("shown", p.shown).put("sealed", p.sealed).put("any", p.any).put("t", p.t)
+          .put("ids", JSONArray(p.ids)).put("shown", p.shown).put("sealed", p.sealed).put("any", p.any).put("t", p.t).put("first", p.first)
       )
     }
     prefs(context).edit().putString("pending", a.toString()).commit()
@@ -189,12 +191,12 @@ object PushConnect {
    * may have been for another room.
    */
   @Synchronized
-  fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long, shown: Boolean = false) {
+  fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long, shown: Boolean = false, sentAt: Long = 0) {
     val (same, others) = read(context).partition { it.key == push.key && it.sealed == push.sealed }
     val ids = if (push.sealed) (same.flatMap { it.ids } + push.ids).distinct().takeLast(LOOK_MAX) else push.ids
     write(
       context,
-      others + Pending(push.key, push.acc, push.chat, push.title, push.body, push.count, quiet, now, push.silent, ids, shown, push.sealed, push.any, push.t),
+      others + Pending(push.key, push.acc, push.chat, push.title, push.body, push.count, quiet, now, push.silent, ids, shown, push.sealed, push.any, push.t, minOf(same.minOfOrNull { it.first } ?: now, if (sentAt in 1 until now) sentAt else now)),
     )
   }
 
