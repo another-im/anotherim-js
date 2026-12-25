@@ -377,12 +377,15 @@ export class Push {
             this.#nudge();
         });
         store.onConnected((acc) => {
+            if (this.#state.enabled) this.#readMuteLists();
             if (this.#state.enabled && this.#env.permission() === 'granted' && this.#env.supported()) void this.register(acc);
         });
         if (decided === null && env.optIn && env.supported()) void this.#keepStanding();
         env.onSubscriptionChange?.(() => void this.reregister());
-        // Read once, early, where push is on: the first registration waits
-        // for a connect, by which time the answer is in.
+        // Read early, where push is on: the first registration waits for a
+        // connect, by which time the answer is in. Refused while the store is
+        // not open yet (every cold start of an app): read again as an account
+        // connects.
         if (this.#state.enabled) {
             void this.#env.keystore.all().then(
                 (recs) => {
@@ -392,10 +395,7 @@ export class Push {
                 },
                 () => undefined,
             );
-            void store.settings
-                .read(SERVER_MUTE_LISTS)
-                .then(() => this.#muteListsDrift())
-                .catch(() => '');
+            this.#readMuteLists();
         }
         if (env.mirror) this.#mirror = new PushMirror(store, env.mirror);
     }
@@ -443,6 +443,15 @@ export class Push {
         if (this.#nudgedAt && now >= this.#nudgedAt && now - this.#nudgedAt < NUDGE_MS) return;
         this.#nudgedAt = now;
         this.#store.backend.notify('conn', 'network_changed', {});
+    }
+
+    /** The server filter's switch read, unless it is; the registrations then follow it. */
+    #readMuteLists(): void {
+        if (this.#store.settings.has(SERVER_MUTE_LISTS)) return;
+        void this.#store.settings
+            .read(SERVER_MUTE_LISTS)
+            .then(() => this.#muteListsDrift())
+            .catch(() => '');
     }
 
     /**
