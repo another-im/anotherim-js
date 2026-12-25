@@ -1746,6 +1746,7 @@
   "Too many tries. Wait, or use your screen lock.": "Liiga palju katseid. Oota või kasuta ekraanilukku.",
   "Upload failed: {reason}.": "Üleslaadimine ebaõnnestus: {reason}.",
   "Use screen lock": "Kasuta ekraanilukku",
+  "Use this device": "Kasuta seda seadet",
   "Use system fonts": "Kasuta süsteemi fonte",
   "May cause visual glitches if disabled": "Väljas võib tekkida kuvavigu",
   "Preferences": "Seaded",

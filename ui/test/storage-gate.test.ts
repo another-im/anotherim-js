@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+import es from '../src/i18n/es.json';
+import et from '../src/i18n/et.json';
+import ru from '../src/i18n/ru.json';
+import uk from '../src/i18n/uk.json';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -114,6 +118,17 @@ describe('the storage gate in call', () => {
         expect(g.shadowRoot!.querySelector('.why')!.textContent).toContain('no longer has the key that opens your messages');
         // The prompt stays on offer beside it.
         expect(g.shadowRoot!.querySelector('.presence')).not.toBeNull();
+        await backend.stop();
+    });
+
+    // Issue #313.
+    it('names the two buttons apart where the passphrase is asked beside the prompt, in every language', async () => {
+        const { backend, store } = await callStore({ presence_key_probe: KEYRING, presence_key_read: null });
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('#pass')).not.toBeNull();
+        const words = [...g.shadowRoot!.querySelectorAll('.buttons button')].map((b) => b.textContent!.trim());
+        expect(words).toEqual(['Use this device', 'Unlock']);
+        for (const c of [es, et, ru, uk] as Array<Record<string, unknown>>) expect(new Set(words.map((w) => c[w])).size, String(c[words[0]!])).toBe(2);
         await backend.stop();
     });
 });

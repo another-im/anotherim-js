@@ -7614,6 +7614,15 @@ SCREENS = [
     ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:stuck', None, theme)
     for theme in ('night', 'day')
 ] + [
+    # The passphrase opens the messages too and is asked beside the prompt:
+    # two buttons, two names, on one line (issue #313).
+    (f'storage gate passphrase beside{" phone" if w < 500 else ""}', w, 760, [
+        "",
+        ('two buttons with two names', f"(() => {{ const w = [...{GATE}.querySelectorAll('.buttons button')].map((b) => b.textContent.trim()); return w.length === 2 && w[0] !== w[1]; }})()"),
+        ('on one line, inside the card', f"(() => {{ const c = {GATE}.querySelector('.card').getBoundingClientRect(); const b = [...{GATE}.querySelectorAll('.buttons button')].map((x) => x.getBoundingClientRect()); return b[0].top === b[1].top && b.every((r) => r.height < 48 && r.left >= c.left && r.right <= c.right); }})()"),
+    ], '&storage=call&keyring=android&unlockfail=unlock:gone', None, 'night')
+    for w in (360, 1100)
+] + [
     # A Keystore lost for good, or a key the store refuses: said, with Start
     # over a small link under the one button, behind its confirm.
     (f'storage gate key gone phone{" day" if theme == "day" else ""}', 360, 760, [

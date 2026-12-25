@@ -1772,6 +1772,7 @@
   "Too many tries. Wait, or use your screen lock.": "Demasiados intentos. Espera o usa el bloqueo de pantalla.",
   "Upload failed: {reason}.": "La subida falló: {reason}.",
   "Use screen lock": "Usar bloqueo de pantalla",
+  "Use this device": "Usar este dispositivo",
   "Use system fonts": "Usar fuentes del sistema",
   "May cause visual glitches if disabled": "Desactivado puede haber fallos visuales",
   "Preferences": "Preferencias",
