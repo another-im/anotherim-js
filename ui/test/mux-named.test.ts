@@ -5,6 +5,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { chatAcc } from '../src/protocol/model.js';
 import { isGhost, isRow, type PlacedRow } from '../src/protocol/mux.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
+import { authorOf, authors } from '../src/state/authors.js';
 import { filterCandidates, mentionSource } from '../src/state/mentions.js';
 import { mux } from '../src/state/mux.js';
 import { JOIN_GAP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named.js';
@@ -200,6 +201,32 @@ describe('the channels a room names in <joined/>', () => {
         w.done();
     });
 
+    it('are not followed by choice, and one never joined is joined as it is opened', async () => {
+        const w = await world([row(FORUM), row(FISH, { source: 'free', room_state: 'idle', unread: 1 })], { named: [topic(CATS)] });
+        roomFollow(w.store);
+        w.ev('mucsub', 'Subscribed', { jid: FISH, nick: 'Ann' });
+        await w.lobby();
+        const fish = () => w.store.state.chats.find((c) => c.jid === `${FISH}?join`)!;
+        expect(roomFollow(w.store).followed(ACC, FISH)).toBe(true);
+        expect(fish().followed).not.toBe(true);
+        expect(w.joins()).toEqual([CATS]);
+        void w.store.openChat(fish().jid, ACC);
+        await w.run();
+        expect(w.joins()).toEqual([CATS, FISH]);
+        expect(w.transport.calls('bookmarks', 'item')).toEqual([]);
+        w.done();
+    });
+
+    it("show the room's own lines under the channel's name", async () => {
+        const w = await world([row(CATS, { source: 'free', name: 'Forum · Cats' })]);
+        const names = authors(w.store);
+        w.transport.auto.set('author.get', () => ({ [`${CATS}/Bob`]: 'Bob' }));
+        names.names(ACC, `${CATS}?join`);
+        await w.run();
+        expect(authorOf(names.names(ACC, `${CATS}?join`), CATS)).toBe('Cats');
+        w.done();
+    });
+
     it('asks a room of a single channel for nothing', async () => {
         const w = await world([row(FORUM)]);
         w.transport.auto.set('mux.room', (a) => ({ jid: String(a.jid), is_room: true, member: true, channels: 1 }));
@@ -270,8 +297,11 @@ describe("a gateway's room that was left", () => {
     it('goes from the list with its channels, and brings them back when it is joined again', async () => {
         const w = await world([row(FORUM), row(CATS, { source: 'free' }), row(TEAM, { mux_room: TEAM })], { named: [topic(CATS)] });
         await w.lobby();
+        w.ev('mucsub', 'Subscribed', { jid: CATS, nick: 'Ann' });
+        expect(roomFollow(w.store).followed(ACC, CATS)).toBe(true);
         w.ev('mux', 'Left', { room: FORUM, reason: 'left' });
         await w.run();
+        expect(roomFollow(w.store).followed(ACC, CATS)).toBe(false);
         expect(closed(w).sort()).toEqual([`${FORUM}?join`, `${CATS}?join`].sort());
         w.ev('mux', 'Left', { room: TEAM, reason: 'left' });
         expect(closed(w)).toHaveLength(2);

@@ -71,6 +71,7 @@ export function watchNamedChannels(store: Store): void {
         if (!throughGateway(store, acc, room)) return;
         const gone = m.rowsOf(acc, room).filter((c) => !channels || channels.includes(low(c.jid)));
         for (const c of gone) chatActions(store).close(acc, c.jid, false);
+        roomFollow(store).ended(acc, gone.map((c) => c.jid));
         if (channels || !gone.length) return;
         localSetJson(AWAY_KEY, { ...away(), ...Object.fromEntries(gone.filter((c) => !isClosedChat(c)).map((c) => [awayKey(acc, c.jid), room])) });
     };
@@ -88,6 +89,8 @@ export function watchNamedChannels(store: Store): void {
     };
     /** Rows brought back, whose word of it may still be on its way. */
     const back = new Set<string>();
+    /** `acc room` -> our nick there, as its last answer said. */
+    const nicks = new Map<string, string>();
 
     const wanted = (acc: string, room: string, ch: string): boolean => {
         const row = rowOf(acc, ch);
@@ -144,6 +147,7 @@ export function watchNamedChannels(store: Store): void {
                 ]);
             const named = (joined?.subscriptions ?? []).map((s) => ({ ch: low(s.channel), level: s.level })).filter((s) => s.ch !== room);
             if (!stands()) return;
+            if (joined?.nick) nicks.set(k, joined.nick);
             if (!named.length) {
                 bare.add(k);
                 return;
@@ -174,6 +178,23 @@ export function watchNamedChannels(store: Store): void {
     m.onOpened((acc, room) => {
         const k = key(acc, room);
         if (bare.delete(k) && !runs.has(k) && within.get(k) === room) void join(acc, room);
+    });
+    // A channel opened that we are not in, as one with a mention's copy alone: joined the same way.
+    let open = '';
+    store.subscribe((st) => {
+        const now = `${st.activeAccount} ${st.openChat}`;
+        if (now === open) return;
+        open = now;
+        const acc = st.activeAccount;
+        const ch = low(st.openChat);
+        const row = st.openChat.endsWith('?join') ? rowOf(acc, ch) : undefined;
+        const room = row?.mux_room ? low(row.mux_room) : '';
+        if (!row || !room || room === ch || row.room_state === 'joined' || within.get(key(acc, room)) !== room) return;
+        back.add(key(acc, ch));
+        if (!throughGateway(store, acc, room) || !wanted(acc, room, ch)) return;
+        within.set(key(acc, ch), room);
+        const nick = nicks.get(key(acc, room)) || acc.split('@')[0]!;
+        store.backend.request('muc', 'join', { acc, jid: ch, nick, history: { maxstanzas: 0 } }).catch(() => within.delete(key(acc, ch)));
     });
     store.backend.on('muc', 'Joined', (a: Record<string, JsonValue>) => {
         const acc = String(a.acc ?? '');

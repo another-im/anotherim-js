@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { isMaking } from './create-room.js';
 import { mux } from './mux.js';
+import { throughGateway } from './through-gateway.js';
 import { isLobby, type MuxSubscription } from '../protocol/mux.js';
 import { FOLLOW_ROOMS } from './preferences.js';
 import { roomWord } from './room-word.js';
@@ -275,9 +276,16 @@ export class RoomFollow extends Observable {
      */
     recheck(acc: string, room: string): void {
         const subs = this.#subs.get(acc);
+        // What it is the gateway's may have been learnt since.
+        if (subs) this.#publish(acc);
         const channels = mux(this.#store).order(acc, room) ?? [];
         if (!subs || channels.some((c) => c !== bare(room) && subs.has(c))) return;
         void this.#readSubs(acc);
+    }
+
+    /** A MUX room we are no member of any more: neither it nor its CHANNELS are followed. */
+    ended(acc: string, channels: readonly string[]): void {
+        for (const c of channels) this.#set(acc, c, null);
     }
 
     /** A room we got into: followed too, once the account's list is read (the reconcile covers the rooms joined before). */
@@ -437,7 +445,9 @@ export class RoomFollow extends Observable {
     }
 
     #publish(acc: string): void {
-        this.#store.setFollowed(acc, new Set(this.#subs.get(acc)?.keys() ?? []));
+        // A gateway's MUX room sends copies of all its channels: nobody chose to follow one, and opening it joins it.
+        const own = [...(this.#subs.get(acc)?.keys() ?? [])].filter((j) => !(throughGateway(this.#store, acc, j) && this.#muxNow(acc, j)));
+        this.#store.setFollowed(acc, new Set(own));
         this.changed();
     }
 }
