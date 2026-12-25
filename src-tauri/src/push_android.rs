@@ -95,10 +95,11 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody; `fcm` true, said by Kotlin,
 /// never by the body): the notice it becomes,
-/// as JSON `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`
+/// as JSON `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t","any"}`
 /// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
 /// a call over elsewhere, whose sid is `ids`' first and `reason` why,
-/// `subscribe` for a contact request, `status` the line it carried, else `alert`), or
+/// `subscribe` for a contact request, `status` the line it carried, `sealed`
+/// for the wake for encrypted rooms on mentions only, `any` its flag, else `alert`), or
 /// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
 /// you"), never a message's text; `mention` the summary's flag, which
 /// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
@@ -140,6 +141,10 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
                 return ret(&env, serde_json::json!({ "error": "the summary names another account than the push's tag" }).to_string());
             };
             let summary = summary.filter(|_| believed);
+            // A wake starts a run, so it is taken for an account of ours alone.
+            if summary.as_ref().is_some_and(|s| s.sealed) && !crate::push_notice::is_ours(&acc, keys.tags.values().map(String::as_str)) {
+                return ret(&env, serde_json::json!({ "error": "a sealed wake for no account here" }).to_string());
+            }
             // Who and how many, never what was said (push_notice.rs). A call
             // goes to Kotlin as `voip`, the word PushNotices.kt rings for.
             let (title, text) = notice(&body.kind, &acc, summary.as_ref());
@@ -170,8 +175,9 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // for none): a read push older than the chat's newest message
             // push withdraws nothing (PushNotices.readWithdraws).
             let t = summary.as_ref().map(|s| s.t).unwrap_or(0);
+            let any = summary.as_ref().is_some_and(|s| s.any);
             let jid = summary.map(|s| s.sender).unwrap_or_default();
-            serde_json::json!({ "acc": acc, "jid": jid, "chat": chat, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status, "t": t })
+            serde_json::json!({ "acc": acc, "jid": jid, "chat": chat, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status, "t": t, "any": any })
         }
     };
     ret(&env, out.to_string())
