@@ -1476,6 +1476,13 @@ GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
 WPS = sheet('aim-wallpaper-sheet')
+# A stacked settings row (words over a segmented control) has only the
+# row's own gap between the two (issue #312: 100 px of nothing on a phone).
+# By the words as drawn: their boxes stretch with the gap.
+STACKS_CLOSE = ("((root) => [...root.querySelectorAll('.row.stack')].filter((r) => r.children.length > 1 && r.getClientRects().length).every((r) => { "
+                "const w = document.createTreeWalker(r.firstElementChild, NodeFilter.SHOW_TEXT), g = document.createRange(); let n, words = 0; "
+                "while ((n = w.nextNode())) if (n.data.trim()) { g.selectNodeContents(n); words = Math.max(words, g.getBoundingClientRect().bottom); } "
+                "return !words || r.children[1].getBoundingClientRect().top - words <= 20; }))")
 
 # A picture's network badge (avatar.ts .net).
 NET = "(a) => a.shadowRoot.querySelector('.net')"
@@ -2906,6 +2913,7 @@ SCREENS = [
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
         f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
+        ('no empty space between a row\'s words and the control under them', f"{STACKS_CLOSE}({WPS})"),
         f"{WPS}.querySelector('.accents [data-accent=\"pink\"]').click()",
         f"{WPS}.querySelector('[data-group=\"chat-wallpaper\"] [data-value=\"plain\"]').click()",
         f"{WPS}.querySelector('button.apply').click()",
@@ -7816,6 +7824,7 @@ def settings_shots(pages):
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === '{page}'"),
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
+                ('no empty space between a row\'s words and the control under them', f"{STACKS_CLOSE}({PREFS})"),
                 # Data and storage with the apps' sent-file copies (`?uploads`): the cache rows on Storage.
                 *([('Cache limit and Clear cache on Storage', f"[...{PREFS}.querySelectorAll('.cache .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
                 # Appearance and chats' Messages card has "GIF autoplay", off by default.
@@ -7840,6 +7849,7 @@ def settings_shots(pages):
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
                 # Interop batch 1: Data and storage's "Largest image fetched" read "Unlimite d" at 360 px.
+                ('no empty space between a row\'s words and the control under them', f"{STACKS_CLOSE}({PREFS})"),
                 ('no segment of a choice breaks a word', f"{NO_WORD_BROKEN}([...{PREFS}.querySelectorAll('.seg button')])"),
                 # The desktop's sections on a phone too (the owner, 2026-12-14): no card box, a small grey upper-case heading, the rows boxed.
                 ('the sections as on a desk: no card box, small grey upper-case headings, the rows in a box', f"(() => {{ const cards = [...{PREFS}.querySelectorAll('.settings > .card')]; const dim = (() => {{ const p = document.createElement('span'); p.style.color = 'var(--text-dim)'; {PREFS}.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; }})(); return cards.every((c) => {{ const cs = getComputedStyle(c); const h = c.querySelector(':scope > header h3'); const r = getComputedStyle(c.querySelector(':scope > .rows')); return cs.borderTopWidth === '0px' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && (!h || (getComputedStyle(h).textTransform === 'uppercase' && getComputedStyle(h).color === dim)) && r.borderTopWidth !== '0px'; }}); }})()"),

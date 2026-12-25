@@ -407,15 +407,17 @@ export const settingsStyles = css`
     }
 
     /* On a phone, words with no room beside a picker or a button take the
-       line, and the control the next one: never a word broken in two. */
+       line, and the control the next one: never a word broken in two. Not a stack:
+       it is a column already, where the words' 126px would be a height
+       (issue #312). */
     @media (max-width: 480px) {
-        .row.choice,
+        .row.choice:not(.stack),
         .row:has(> .trail > .btn) {
             flex-wrap: wrap;
             row-gap: 8px;
         }
 
-        .row.choice > .text {
+        .row.choice:not(.stack) > .text {
             flex: 999 1 126px;
         }
 
