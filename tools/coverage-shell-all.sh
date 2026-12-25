@@ -154,6 +154,21 @@ if [ $# -eq 0 ]; then
 #!/usr/bin/env bash
 set -eu
 app=$1 out=$2
+# An app killed takes its broadwayd with it, or leaves it unusable: the next launch gets a display of its own.
+shown=
+trap '[ -z "$shown" ] || kill $shown 2>/dev/null || true' EXIT
+fresh_display() {
+    [ -z "$shown" ] || kill "$shown" 2>/dev/null || true
+    local n=60 i=0
+    while [ $n -lt 99 ] && (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do n=$((n + 1)); done
+    broadwayd ":$n" >/dev/null 2>&1 &
+    shown=$!
+    until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
+        i=$((i + 1)); [ $i -lt 100 ] || { echo "broadwayd :$n did not come up" >&2; exit 1; }
+        sleep 0.1
+    done
+    export BROADWAY_DISPLAY=":$n"
+}
 # Autostart set off, so the first instance writes no entry of its own by
 # default (background.rs at_start) where the old ID's is to be moved.
 mkdir -p "$HOME/.config/im.another.messenger"
@@ -190,6 +205,7 @@ rm -f "$out"/bin-first-*.profraw
 [ $code -eq 0 ] || exit $code
 # A profile launched twice: handed to the first on the session bus, and
 # with no bus refused by the store's lock; once the first is killed, free.
+fresh_display
 LLVM_PROFILE_FILE="$out/bin-first-%p.profraw" "$app" --profile twin 2>>"$out/stderr-bin.txt" &
 first=$!
 for _ in $(seq 100); do
@@ -204,6 +220,7 @@ grep -q 'already running on this store' "$out/stderr-twin.txt" && [ $code -eq 1 
 kill -0 $first || { echo "the first of the profile left" >&2; exit 1; }
 kill -9 $first
 wait $first 2>/dev/null || true
+fresh_display
 LLVM_PROFILE_FILE="$out/bin-first-%p.profraw" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent timeout 12 "$app" --profile twin 2>"$out/stderr-twin.txt" || code=$?
 grep -q 'already running' "$out/stderr-twin.txt" && { echo "locked out after a crash" >&2; exit 1; }
 rm -f "$out"/bin-first-*.profraw
