@@ -7030,6 +7030,9 @@ export class AimChatView extends LitElement {
      */
     #muxHeadcount(chat: ChatEntry): { total: number | null; active: number | null } {
         const store = this.store!;
+        // A gateway's room: its members are not here as sessions of theirs, so none is called active.
+        const hosted = chat.mux_room ? mux(store).hostedMembers(this.acc, chat.mux_room) : null;
+        if (hosted !== null) return { total: hosted, active: null };
         const about = roomHeadcount(store).about(this.acc, chat.jid);
         const listed = chat.mux_room ? mux(store).members(this.acc, chat.mux_room) : null;
         const whole = !!listed && !listed.after && listed.list.length > 0;

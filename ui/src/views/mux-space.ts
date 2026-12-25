@@ -384,6 +384,7 @@ export class AimMuxSpace extends LitElement {
                 return true;
             }
             if (!folded || isLiveVoice(x) || isLiveOccupant(x)) return true;
+            if (isGhost(x) && x.unread) return true;
             if (isGhost(x) || isVoiceRow(x)) return !!x.chat && (!!x.chat.unread || this.#isOpen(x.chat));
             return !!x.unread || this.#isOpen(x);
         });
@@ -518,7 +519,7 @@ export class AimMuxSpace extends LitElement {
             <div class="with">
                 <button
                     type="button"
-                    class="row ${text || !live ? 'unjoined' : ''} ${live ? '' : 'quiet'} ${lacks.length ? 'needs' : ''} ${chat?.unread ? 'unread' : ''} ${chat && this.#isOpen(chat) ? 'on' : ''}"
+                    class="row ${text || !live ? 'unjoined' : ''} ${live ? '' : 'quiet'} ${lacks.length ? 'needs' : ''} ${chat?.unread || g.unread ? 'unread' : ''} ${chat && this.#isOpen(chat) ? 'on' : ''}"
                     aria-disabled=${live ? 'false' : 'true'}
                     aria-label=${`${g.name}, ${line}`}
                     @click=${() => {
@@ -535,7 +536,7 @@ export class AimMuxSpace extends LitElement {
                 >
                     <span class="ic">${this.#glyph(g.kind, priv, false, g.kind !== 'voice' && megolmMode(g))}</span>
                     <span class="tx"><span class="t1 name">${g.name}</span><span class="t2">${line}</span></span>
-                    ${chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
+                    ${g.unread ? html`<span class="end">${unreadBadge(g.unread, { mentions: !!g.unread_mentions })}</span>` : chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
                 </button>
                 ${chat ? this.#chatButton(g.acc, g.jid, g.name) : nothing}
             </div>

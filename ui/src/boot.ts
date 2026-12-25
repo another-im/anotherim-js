@@ -44,6 +44,7 @@ import { roomInvites } from './state/room-invites.js';
 import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
 import { watchMuxMentions } from './state/mux-mentions.js';
+import { watchNamedChannels } from './state/mux-named.js';
 import { roomFollow } from './state/room-follow.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
 import { roomRemovals } from './state/room-removals.js';
@@ -319,6 +320,7 @@ export async function main(): Promise<void> {
     else {
         roomFollow(store).watch();
         watchMuxMentions(store);
+        watchNamedChannels(store);
     }
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);

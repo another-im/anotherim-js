@@ -75,6 +75,9 @@ interface MockMuxRoom {
     subs?: Map<string, MuxSubscription>;
     /** Its voice channels whose chat is off (`voice-chat` 0, mux-voice-0 §12; `another`'s Stage); every other has one. */
     chatOff?: Set<string>;
+    /** What its `<joined/>` names beside the lobby at every join (a gateway's lively topics), and what `mux summary` says of its channels. */
+    named?: MuxSubscription[];
+    unread?: Map<string, { unread: number; mentions: number }>;
     /** Made here (`mux create`): its one member is us until someone joins. */
     created?: boolean;
 }
@@ -434,7 +437,7 @@ mockHandler('mux.join', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const w = world(ctx);
     const r = roomAt(ctx, room);
-    if (r.me) return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: perms(r, room), subscriptions: [{ channel: room, level: 'all' }] } as unknown as JsonValue;
+    if (r.me) return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: perms(r, room), subscriptions: [{ channel: room, level: 'all' }, ...(r.named ?? [])] } as unknown as JsonValue;
     const token = String(args.token ?? '');
     let scope = '';
     // A guest (an anonymous account, guests.md G3): in by a live token alone, never past a room closed to guests or full, and a member only while there.
@@ -466,12 +469,32 @@ mockHandler('mux.join', (args, ctx) => {
     r.info.members = (r.info.members ?? 0) + 1;
     // A voice channel's chat at mentions (mux-voice-0 §12), where it has one.
     const voiceChats = r.channels.filter((c) => c.kind === 'voice' && chatOn(r, c.jid)).map((c) => ({ channel: low(c.jid), level: 'mentions' }));
-    const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : []), ...voiceChats];
+    const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : []), ...voiceChats, ...(r.named ?? [])];
     const p = perms(r, room);
     // <Joined> and our permissions before the answer, as libtacky's OnJoined tells them.
     ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
     permsEvent(ctx, room, r, room);
     return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: p, subscriptions } as unknown as JsonValue;
+});
+
+/** What is unread by channel (`mux summary`, mux-0 §9), all of them named: none but what the room was given. */
+mockHandler('mux.summary', (args, ctx) => {
+    const r = roomAt(ctx, String(args.room ?? ''));
+    if (!r.me) throw new Error('forbidden');
+    return r.channels
+        .filter((c) => (c.kind ?? 'text') === 'text')
+        .map((c) => ({ channel: low(c.jid), last: '', unread: 0, mentions: 0, ...r.unread?.get(low(c.jid)) })) as unknown as JsonValue;
+});
+
+/**
+ * A room that names channels at every join and counts what is unread in them:
+ * `anotherim.backend.notify('mock', 'mux_named', { room, named: [{ channel, level }], unread: { JID: [n, mentions] } })`.
+ */
+mockHandler('mock.mux_named', (args, ctx) => {
+    const r = roomAt(ctx, String(args.room ?? ''));
+    if (Array.isArray(args.named)) r.named = args.named as unknown as MuxSubscription[];
+    for (const [j, [n, m]] of Object.entries((args.unread ?? {}) as Record<string, [number, number]>)) (r.unread ??= new Map()).set(low(j), { unread: n, mentions: m });
+    return '';
 });
 
 mockHandler('mux.leave', (args, ctx) => {
@@ -846,6 +869,9 @@ mockHandler('mux.participants', (args, ctx) => {
     ];
     // A room just made has no one in it but us, as its `members` 1 says.
     if (r.created) all.splice(1);
+    // The search (`query`): what the nick starts with, as the component does.
+    const q = String(args.query ?? '').toLowerCase();
+    if (q) all.splice(0, all.length, ...all.filter((p) => p.nick.toLowerCase().startsWith(q)));
     const max = Number(args.max ?? 0) || all.length;
     const from = args.after ? all.findIndex((p) => p.occupant_id === String(args.after)) + 1 : 0;
     const page = all.slice(from, from + max);

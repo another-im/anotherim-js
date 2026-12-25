@@ -48,6 +48,13 @@ interface PickerEntry {
     everyone?: boolean;
 }
 
+/** A member's rank by their affiliation, '' for no more than a member. */
+function rankHint(affiliation = ''): string {
+    if (affiliation === 'owner') return t('Owner');
+    if (affiliation === 'admin') return t('Admin');
+    return '';
+}
+
 /** The role a picker line names beside the nick; a participant, the usual, names none. */
 function roleHint(role = ''): string {
     if (role === 'moderator') return t('Moderator');
@@ -2288,6 +2295,7 @@ export class AimComposer extends LitElement {
         const q = mentionQuery(el.value, el.selectionStart ?? el.value.length);
         if (!q) return this.#closePicker();
         if (!this.#pickerOff) this.#pickerOff = src.subscribe(() => this.#refill());
+        src.search?.(q.query);
         this.#refill(q);
     };
 
@@ -2371,6 +2379,7 @@ export class AimComposer extends LitElement {
     #closePicker = () => {
         this.#pickerOff?.();
         this.#pickerOff = null;
+        this.mentionSource?.search?.('');
         this.mentionPicker = null;
     };
 
@@ -2514,7 +2523,7 @@ export class AimComposer extends LitElement {
                               ><span class="hint">@${EVERYONE_TOKEN}</span>`
                         : e.who?.absent
                           ? html`<aim-avatar .acc=${acc} .jid=${e.who.jid ?? ''} .nick=${e.nick} .name=${e.who.name || e.nick}></aim-avatar
-                                ><span class="nick">${e.who.name || e.nick}</span><span class="hint">${t('Offline')}</span>`
+                                ><span class="nick">${e.who.name || e.nick}</span><span class="hint">${e.who.unsaid ? rankHint(e.who.affiliation) : t('Offline')}</span>`
                           : html`<aim-avatar .acc=${acc} .jid=${`${room}/${e.nick}`} .nick=${e.nick} .name=${e.nick}></aim-avatar
                                 ><span class="nick">${e.nick}</span><span class="hint">${roleHint(e.who?.role)}</span>`}
                 </li>`,

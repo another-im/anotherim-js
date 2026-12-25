@@ -40,6 +40,7 @@ import {
     modeMismatch,
     shownLevel,
     type MuxLevel,
+    type MuxUnread,
 } from '../protocol/mux.js';
 import { chatLevel, isMuted, mutes, type ChatLevel } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
@@ -53,7 +54,8 @@ import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
 import { roomFollow } from './room-follow.js';
 import { roomDms } from './mux-dms.js';
-import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
+import { gatewayBehind, throughGateway } from './through-gateway.js';
+import { WEB_APPS, guestWebLink, isGuestAccount, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { localJson, localSet, localSetJson } from './local.js';
@@ -115,6 +117,10 @@ interface Account {
     members: Map<string, MemberList>;
     /** By channel: whether its guests see the members' addresses (its #channel form's `guest-jids`), read when a manager's sheet asks. */
     guestJids: Map<string, boolean>;
+    /** What a room said is unread by channel (`mux summary`), read as we join it and as its page opens. */
+    said: Map<string, Map<string, MuxUnread>>;
+    /** The answer to a join the user asked for, until its channels are joined (state/mux-named.ts). */
+    answers: Map<string, MuxJoined>;
 }
 
 /** The members of a room read so far: the pages in order, how many there are, where the next page starts. */
@@ -234,12 +240,14 @@ export class Mux extends Observable {
             if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             s.membership.set(room, true);
             if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
+            void this.refreshUnread(String(a.acc ?? ''), room);
         });
         on('Left', (a, s) => {
             const room = low(String(a.room ?? ''));
             if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             for (const k of [...s.perms.keys()]) if (k === room || s.channels.get(room)?.some((c) => low(c.jid) === k)) s.perms.delete(k);
             s.membership.set(room, false);
+            s.said.delete(room);
         });
         // A reconnect: what failed to be read is asked again at once.
         store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
@@ -292,6 +300,8 @@ export class Mux extends Observable {
                 rules: new Map(),
                 members: new Map(),
                 guestJids: new Map(),
+                said: new Map(),
+                answers: new Map(),
             };
             this.#accounts.set(acc, s);
         }
@@ -748,8 +758,12 @@ export class Mux extends Observable {
             this.changed();
             chatActions(this.#store).joinRoom(acc, k, joined?.nick ?? opts.nick ?? '');
             // Every channel of it under the room in the list, and its workspace, once the channels are read;
-            // then a channel the token was scoped to, joined too, as a room.
-            void this.refreshChannels(acc, k).then(() => {
+            // then a channel the token was scoped to, joined too, as a room. A gateway's room names
+            // those to join anew at each join: they are joined for the connection, with no
+            // bookmark (state/mux-named.ts).
+            s.answers.set(k, joined ?? {});
+            void Promise.all([gatewayBehind(this.#store, acc, k), this.refreshChannels(acc, k)]).then(([gateway]) => {
+                if (gateway) return;
                 for (const sub of joined?.subscriptions ?? []) {
                     const c = low(sub.channel);
                     const listed = this.channel(acc, k, c);
@@ -1232,7 +1246,8 @@ export class Mux extends Observable {
      * rule) keep their own rows. The list and the keys that step through it
      * (state/keys.ts) both take this.
      */
-    flat(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
+    flat(given: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
+        const rows = this.#withSaid(given, accOf);
         const w = chatActions(this.#store).viewWorkspace();
         // A room's list, read when first drawn (`channels` asks it once).
         const channels = (acc: string, room: string) => (acc ? this.channels(acc, room) : null);
@@ -1245,7 +1260,7 @@ export class Mux extends Observable {
             // A category's tab in front (chatlist-view.ts): the room's channels never joined that it holds, no others.
             const tab = chatlistView(this.#store).front;
             const only = tab.startsWith('g:') ? (ch: MuxChannel) => (ch.category ?? '').trim() === tab.slice(2) : undefined;
-            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, heads: true, ...(only ? { only } : {}) });
+            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, said: this.#said, heads: true, ...(only ? { only } : {}) });
         }
         const items = roomRows(rows, {
             acc: accOf,
@@ -1258,6 +1273,7 @@ export class Mux extends Observable {
             // A room's channels as far as read (its page asks them; not asked for every room of the list).
             channels: (acc, room) => (live(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
             live,
+            said: this.#said,
         });
         return this.#unfolded().size ? this.#withUnfolded(items, accOf) : items;
     }
@@ -1295,10 +1311,10 @@ export class Mux extends Observable {
     roomItems(rows: readonly ChatEntry[], acc: string, room: string): ListItem[] {
         const voice = muxVoice(this.#store);
         return roomWorkspaceRows(
-            rows.map((c) => (c.pinned ? { ...c, pinned: 0 } : c)),
+            this.#withSaid(rows, (c) => chatAcc(c, acc)).map((c) => (c.pinned ? { ...c, pinned: 0 } : c)),
             acc,
             low(room),
-            { acc: (c) => chatAcc(c, acc), channels: (a, r) => (a ? this.channels(a, r) : null), live: (a, r) => voice.liveCall(a, r), heads: true },
+            { acc: (c) => chatAcc(c, acc), channels: (a, r) => (a ? this.channels(a, r) : null), live: (a, r) => voice.liveCall(a, r), said: this.#said, heads: true },
         );
     }
 
@@ -1330,6 +1346,8 @@ export class Mux extends Observable {
         if (was && normJid(was.acc) === normJid(at) && was.jid === low(room)) return;
         if (was) this.openPage('', null);
         void this.channels(at, low(room));
+        void this.refreshUnread(at, room);
+        if (throughGateway(this.#store, at, low(room))) roomFollow(this.#store).recheck(at, low(room));
         ui.show(SPACE_KIND, { acc: at, jid: low(room) });
     }
 
@@ -1536,6 +1554,57 @@ export class Mux extends Observable {
         return '';
     }
 
+    /** The answer to the user's own join of the room, once: its channels are joined by it rather than by another join. */
+    takeAnswer(acc: string, room: string): MuxJoined | undefined {
+        const s = this.#account(acc);
+        const a = s.answers.get(low(room));
+        s.answers.delete(low(room));
+        return a;
+    }
+
+    /**
+     * What is unread in each of the room's channels, as the room says it
+     * (`mux summary`, one question for all of them): for a channel we are
+     * not in, whose lines do not reach us.
+     */
+    async refreshUnread(acc: string, room: string): Promise<void> {
+        const k = low(room);
+        if (!acc || isGuestAccount(acc)) return;
+        try {
+            const rows = await this.#ask<Array<{ channel?: string; unread?: number; mentions?: number }>>('summary', { acc, room: k });
+            if (!Array.isArray(rows)) return;
+            this.#account(acc).said.set(k, new Map(rows.map((r) => [low(String(r.channel ?? '')), { unread: Number(r.unread) || 0, mentions: Number(r.mentions) || 0 }])));
+            this.changed();
+        } catch {
+            // Not a member, or a service without it: the rows' own counts stand.
+        }
+    }
+
+    #said = (acc: string, room: string): ReadonlyMap<string, MuxUnread> => this.#account(acc).said.get(low(room)) ?? NOTHING_SAID;
+
+    /** The rows with the unread of a channel we are not in as its room says it, where that is more than what reached us. */
+    #withSaid(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): readonly ChatEntry[] {
+        let out: ChatEntry[] | null = null;
+        rows.forEach((c, i) => {
+            if (!c.mux_room || c.room_state === 'joined' || low(c.jid) === low(c.mux_room)) return;
+            const u = this.#said(accOf(c), c.mux_room).get(low(c.jid));
+            if (!u || u.unread <= (c.unread ?? 0)) return;
+            out ??= [...rows];
+            out[i] = { ...c, unread: u.unread, unread_mentions: Math.max(u.mentions, c.unread_mentions ?? 0) };
+        });
+        return out ?? rows;
+    }
+
+    /**
+     * How many members a MUX room of a gateway says it has (its #room
+     * form's `members`): nobody's sessions are there to count. Null for
+     * any other room, and while unread.
+     */
+    hostedMembers(acc: string, room: string): number | null {
+        if (!room || !throughGateway(this.#store, acc, low(room))) return null;
+        return this.room(acc, room)?.members || null;
+    }
+
     async #run(acc: string, method: string, args: Record<string, JsonValue>, module = 'mux'): Promise<string> {
         try {
             await this.#store.backend.request(module, method, { acc, ...args });
@@ -1547,6 +1616,8 @@ export class Mux extends Observable {
         }
     }
 }
+
+const NOTHING_SAID: ReadonlyMap<string, MuxUnread> = new Map();
 
 function low(jid: string): string {
     return roomOf(jid).toLowerCase();

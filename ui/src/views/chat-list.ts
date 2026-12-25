@@ -2839,6 +2839,7 @@ export class AimChatList extends LitElement {
                 return true;
             }
             if (!folded || isLiveVoice(x) || isLiveOccupant(x)) return true;
+            if (isGhost(x) && x.unread) return true;
             if (isGhost(x) || isVoiceRow(x)) return !!x.chat && (!!x.chat.unread || open(x.acc, x.chat));
             return !!x.unread || open(chatAcc(x, this.acc), x);
         });
@@ -2862,7 +2863,7 @@ export class AimChatList extends LitElement {
         const chat = voice ? g.chat : undefined;
         // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
         return html`<li
-            class="mux-channel mux-ghost compact ${isChild(g) ? 'mux-child' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${chat?.unread ? 'unread' : ''}"
+            class="mux-channel mux-ghost compact ${isChild(g) ? 'mux-child' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${chat?.unread || g.unread ? 'unread' : ''}"
             data-jid=${g.jid}
             aria-current=${chat ? (this.#chatOpen(g.acc, chat) ? 'true' : 'false') : nothing}
         >
@@ -2891,7 +2892,7 @@ export class AimChatList extends LitElement {
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
-                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : mux(this.store!).channel(g.acc, g.room, g.jid)?.encryption === 'none' ? html`<span class="marks">${clearMark(true)}</span>` : nothing}
+                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : g.unread ? html`<span class="marks">${unreadBadge(g.unread, { mentions: !!g.unread_mentions })}</span>` : mux(this.store!).channel(g.acc, g.room, g.jid)?.encryption === 'none' ? html`<span class="marks">${clearMark(true)}</span>` : nothing}
                     </span>
                 </span>
             </button>
