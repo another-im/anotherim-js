@@ -110,10 +110,13 @@ describe("the shell's commands", () => {
         expect(allowed()).toEqual(expect.arrayContaining(presence));
     });
 
-    it('allowed by the capability exist in the handler', () => {
-        const have = new Set(handlers());
-        expect(allowed().filter((c) => !have.has(c))).toEqual([]);
-        expect(allowed('call').filter((c) => !have.has(c))).toEqual([]);
+    // One granted nowhere is refused to every window, and the page takes that for an answer: `pushes_told` was, and "told once" did nothing (2026-12-25).
+    it('are each granted by some capability, and none is granted that has no handler', () => {
+        const granted = new Set([...capabilities().keys()].flatMap((name) => allowed(name)));
+        const have = handlers();
+        expect(have.filter((c) => !granted.has(c))).toEqual([]);
+        expect([...granted].filter((c) => !have.includes(c))).toEqual([]);
+        expect(commands().filter((c) => !have.includes(c))).toEqual([]);
     });
 
     it("give a call window its own, smaller capability: the backend and its own commands, nothing of the main window's (delta audit Low 8)", () => {
