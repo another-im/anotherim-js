@@ -5390,7 +5390,9 @@ export class AimMessageRow extends LitElement {
             return html`<span class="queued" role="img" aria-label=${words} title=${words}>${icon('schedule', 12)}</span>`;
         }
         if (server !== '') {
-            const words = server === 'uploading' ? t('Uploading') : t('Sending');
+            // A file on its way straight to a device is put up nowhere.
+            const direct = this.direct ? this.direct.transport !== 'http' : messageAttachments(m).some((a) => a.p2p === true || a.p2p === 1);
+            const words = server === 'uploading' && !direct ? t('Uploading') : t('Sending');
             return html`<span role="img" aria-label=${words} title=${words}>···</span>`;
         }
         // Read: the pair, as delivered; the eye says who (`seenCount`).

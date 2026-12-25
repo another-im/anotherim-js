@@ -165,6 +165,22 @@ describe('Change password (#94)', () => {
         expect(transport.calls('account', 'change_password').map(([a]) => a)).toEqual([{ acc: ACC, password: 'new secret' }]);
     });
 
+    it('asks for the current password where the server wants it and this device knows none, and sends it then', async () => {
+        const { transport, type, open, change, errorText, redraw } = await page({ stored: '' });
+        await open();
+        await type('password-new', 'new secret');
+        await type('password-repeat', 'new secret');
+        await change();
+        transport.fail('account', 'change_password', 'the server wants the current password', { code: 'TACKY ACCOUNT PASSWORD_NEEDED' });
+        await flush();
+        await redraw();
+        expect(errorText()).toBe('Type the current password.');
+        await type('password-current', 'old secret');
+        expect(errorText()).toBe('');
+        await change();
+        expect(transport.calls('account', 'change_password').at(-1)![0]).toEqual({ acc: ACC, password: 'new secret', old_password: 'old secret' });
+    });
+
     it('asks for the account connected first', async () => {
         const { transport, root, type, open, change } = await page({ connected: false });
         await open();

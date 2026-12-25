@@ -644,6 +644,18 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         expect(mark()).toBeNull();
     });
 
+    it('of ours, going on over the next transport, is being sent, not put up', async () => {
+        const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
+        el.message = fileRow({ is_outgoing: true, server_status: 'uploading' });
+        const words = async (transport: string) => {
+            el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'upload', state: 'active', loaded: 10, total: 123456, transport, peer: 'pavel@another.im/phone', url: '', error: '' };
+            await el.updateComplete;
+            return [...el.shadowRoot!.querySelectorAll('.meta [role=img]')].map((x) => x.getAttribute('aria-label'));
+        };
+        for (const transport of ['p2p', 'socks5', 'ibb']) expect(await words(transport)).toContain('Sending');
+        expect(await words('http')).toContain('Uploading');
+    });
+
     it('shows the progress with the transport named, and a cancel', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();

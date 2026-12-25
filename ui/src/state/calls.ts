@@ -1716,14 +1716,17 @@ export class Calls {
                 }
                 // A peer that sealed its calls with us before sends this one in
                 // the clear (libtacky 1.3.5): a server on the way may have
-                // stripped the seal, so the emoji are what is left to check.
+                // stripped the seal, so the emoji are what is left to check. The
+                // call screen says so once they are there: they may come later,
+                // or never (libtacky 1.5: not before the peer's domain has said
+                // it is no gateway).
                 if (wireStr(args.reason).startsWith(SCREEN_REFUSED)) {
                     this.#unpick(key);
                     this.#update(key, (c) => ({ ...c, warning: t('The screen could not be shared.') }));
                     return;
                 }
                 if (wireStr(args.reason).startsWith(UNSEALED)) {
-                    this.#update(key, (c) => ({ ...c, warning: t('Encrypted before, not now: compare the emoji') }));
+                    this.#update(key, (c) => ({ ...c, warning: unsealedWords() }));
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, warning: wireStr(args.reason) }));
@@ -2989,6 +2992,11 @@ const QUIET_SCREEN_ENDS = ['the screen share was cancelled', 'the screen share w
 const INTERRUPTED = 'media path interrupted';
 /** calls <Warning>'s reason for a peer that sealed calls with us before and now sends in the clear (libtacky 1.3.5). */
 const UNSEALED = 'unsealed:';
+
+/** The warning of a call that is no longer sealed as those before it; `compare`: its emoji are there. */
+export function unsealedWords(compare = false): string {
+    return compare ? t('Encrypted before, not now: compare the emoji') : t('Encrypted before, not now');
+}
 
 /** `RTCIceServer`s from the backend's rows, credentials only where there are some. */
 function servers(v: JsonValue | undefined): RTCIceServer[] {

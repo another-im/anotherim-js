@@ -913,6 +913,22 @@ describe('the call screen', () => {
         expect(root(w).querySelector('.keys')!.textContent!.trim()).toBe('🔭🐟🍉📡');
     });
 
+    it('takes the emoji a second <Security> brings into the running call; before it, nothing stands for them and nothing promises them', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        w.transport.event('calls', 'Warning', { acc: ACC, sid: 's', reason: 'unsealed: pavel@example.test sealed its calls with us before; compare the SAS' });
+        const first = { acc: ACC, sid: 's', encryption: 'none', dtls_local: 'AA', dtls_remote: 'BB', sas: [], sas_emoji: [], sas_names: [] };
+        w.transport.event('calls', 'Security', first);
+        await w.settle();
+        expect(root(w).querySelector('.keys')).toBeNull();
+        expect(root(w).querySelector('.why')!.textContent).toBe('Encrypted before, not now');
+        w.transport.event('calls', 'Security', { ...first, sas: [9, 26], sas_emoji: ['🐓', '🌽'], sas_names: ['Rooster', 'Corn'] });
+        await w.settle();
+        expect(root(w).querySelector('.keys')!.textContent!.trim()).toBe('🐓🌽');
+        expect(root(w).querySelector('.why')!.textContent).toBe('Encrypted before, not now: compare the emoji');
+    });
+
     it('a reconnect of the account takes no ringing call down', async () => {
         const w = await window_();
         w.transport.event('calls', 'Incoming', { acc: ACC, sid: 's', from: 'pavel@example.test', video: false });
@@ -1849,6 +1865,8 @@ describe('the peer\'s screen and camera at once (libtacky 1.5.0)', () => {
 
 describe('why a call failed, in words', () => {
     it('never shows a script error, nor the page\u2019s own "peer connection unavailable"', () => {
+        expect(failureText('the call could not be placed (service-unavailable)')).toBe('The call did not reach them.');
+        expect(failureText('the caller could not be answered (item-not-found)')).toBe('The caller is no longer there.');
         const setUp = 'The call could not be set up.';
         expect(failureText("peer connection unavailable: Can't find variable: RTCPeerConnection")).toBe(setUp);
         expect(failureText('peer connection unavailable: Failed to construct')).toBe(setUp);

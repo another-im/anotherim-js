@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { rawReason } from './reason.js';
+import { errorCode, rawReason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import { DIRECT, routeOf, sameRoute, type Route } from './route.js';
@@ -256,6 +256,12 @@ export class AccountSettings extends Observable {
             // libtacky's words when the server turned the current password
             // down (the change's own stream signs in with it).
             const text = errorText(err);
+            // It wants the current password and libtacky knows none (a device
+            // signed in by a link or a token): the field above is for it.
+            if (errorCode(err) === 'TACKY ACCOUNT PASSWORD_NEEDED') {
+                this.#setPasswordStatus(t('Type the current password.'), true);
+                return false;
+            }
             this.#setPasswordStatus(/^The current password is not correct\.?$/.test(rawReason(err)) ? t('The current password is not right.') : text, true);
             return false;
         }

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import { type Call, callAlerting, callElapsed, callOver, ringingAtUs } from '../state/calls.js';
+import { type Call, callAlerting, callElapsed, callOver, ringingAtUs, unsealedWords } from '../state/calls.js';
 import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
 import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSample } from '../state/call-stats.js';
@@ -1385,7 +1385,8 @@ export class AimCallView extends LitElement {
         const screenFront = this.#screenFront();
         const remote = remoteVideo(c) || screen;
         const video = remote || selfView(c);
-        const why = c.state === 'failed' ? failureText(c.endedReason) : c.warning;
+        const emoji = c.state === 'active' && sasShown(c, callGateway(this.store, c.acc, c.peer));
+        const why = c.state === 'failed' ? failureText(c.endedReason) : emoji && c.warning === unsealedWords() ? unsealedWords(true) : c.warning;
         const name = this.peerName || c.peer;
         const pulse = callAlerting(c);
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
@@ -1455,7 +1456,7 @@ export class AimCallView extends LitElement {
                     : nothing}
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
                 <div class="statusline">${this.#status(c)}</div>
-                ${c.state === 'active' && sasShown(c, callGateway(this.store, c.acc, c.peer)) ? this.#keys(c) : nothing}
+                ${emoji ? this.#keys(c) : nothing}
                 ${why
                     ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}" title=${c.state === 'failed' && why !== c.endedReason ? c.endedReason : nothing}>${why}</div>`
                     : nothing}
