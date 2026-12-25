@@ -6,6 +6,7 @@ import { localGet, localJson, localSetJson } from './local.js';
 import { CHANGES_KEY, CHANGES_TAKEN_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
+import { conditionWords } from './reason.js';
 import type { Store } from './store.js';
 import { isMainWindow } from './windows.js';
 
@@ -49,7 +50,7 @@ function refusalReason(condition: string, error: string): string {
     if (condition === 'too-large') return t('Too long for your server');
     if (condition === 'not-in-room') return t('You are not in this room.');
     if (condition === 'delivery' && (!error || error === condition)) return t('Could not deliver');
-    return error || condition;
+    return error && error !== condition ? error : conditionWords(condition) || condition;
 }
 
 /** A change of ours that came back refused: which, and what is said of it. */

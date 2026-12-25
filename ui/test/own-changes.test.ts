@@ -231,6 +231,9 @@ describe('a retraction or a reaction that came back refused', () => {
         await until(() => rowOf(p, one).querySelector('.refused'));
         expect(rowOf(p, one).querySelector('.retracted')).not.toBeNull();
         expect(rowOf(p, one).querySelector('.refused .why')!.textContent).toBe('Message not deleted: Could not encrypt');
+        // One that went and the room refused, with no words of its own (libtacky 1.5).
+        w.backend.notify('mock', 'emit', { module: 'message', name: 'EditRefused', args: { acc: ANN, jid: PAVEL, id: keyOf(one), change: 'retract', condition: 'forbidden', error: '' } });
+        await until(() => rowOf(p, one).querySelector('.refused .why')!.textContent === 'Message not deleted: Not allowed');
     });
 });
 

@@ -1565,7 +1565,7 @@ describe('Edit', () => {
         await flush();
         expect(toast.mock.calls).toEqual([
             ['Edit not sent: Telegram has no such message', 4000],
-            ['Edit not sent: not-acceptable', 4000],
+            ['Edit not sent: Not accepted', 4000],
         ]);
     });
 });
