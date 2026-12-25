@@ -132,6 +132,7 @@ import { errorText } from '../state/observable.js';
 import { shownJid } from '../protocol/jid.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import { personNameOf } from '../state/person-name.js';
+import { buildProtocols } from '../state/build-protocols.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 /**
@@ -1650,7 +1651,7 @@ export class AimPreferences extends LitElement {
                               }),
                           ),
                           // The window of our own keys (encryption-info.ts), by its old name too.
-                          actionRow({
+                          !(['omemo', 'openpgp', 'chatmail'] as const).some((p) => buildProtocols(this.store).has(p)) ? nothing : actionRow({
                               title: t('My keys'),
                               subtitle: t('Encryption keys of your devices'),
                               keywords: `OMEMO ${t('Encryption')} ${openPgp(this.store).built('openpgp') ? 'OpenPGP PGP GPG' : ''} ${openPgp(this.store).built('chatmail') ? 'Delta Chat' : ''}`,
@@ -2441,7 +2442,8 @@ export class AimPreferences extends LitElement {
      * `matrix_e2e_enabled`, unset is on: megolm/0 between XMPP accounts,
      * no gateway needed, and Matrix contacts through one). Both are installation settings
      * libtacky applies as they are written, in the browser too (its
-     * worker carries MTProto and Olm, src/tacky.c). Then the log's rows (`#logRows`).
+     * worker carries MTProto and Olm, src/tacky.c), each left out in a build
+     * that does not carry it. Then the log's rows (`#logRows`).
      * Then "Send files directly" (`file_transfer_p2p`, off by
      * default since it may harm normal file sending), in the browser too.
      * Last, "Room notifications while the app is closed", on by default
@@ -2450,15 +2452,16 @@ export class AimPreferences extends LitElement {
      * (state/room-follow.ts).
      */
     #experimentalRows(p: Preferences): unknown[] {
+        const built = buildProtocols(this.store);
         return [
-            toggleRow({
+            !built.has('mtproto') ? nothing : toggleRow({
                 title: t('Telegram secret chats'),
                 subtitle: t('Through the gateway, on this device only.'),
                 checked: p.get(MTPROTO_ENABLED) !== '0',
                 cls: 'mtproto-enabled',
                 onChange: (on) => p.set(MTPROTO_ENABLED, on ? '1' : '0'),
             }),
-            toggleRow({
+            !built.has('olm') ? nothing : toggleRow({
                 title: t('Megolm encryption'),
                 subtitle: t('Megolm chats, channels, Matrix contacts'),
                 checked: matrixE2eEnabled(this.store.settings),

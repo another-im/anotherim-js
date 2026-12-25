@@ -9,6 +9,7 @@ import { onStoreOpen, type Store } from './store.js';
 import { typing } from './typing.js';
 import { wireStr } from '../protocol/coerce.js';
 import { accChatKey } from './per-account.js';
+import { buildProtocols } from './build-protocols.js';
 
 /**
  * Telegram secret chats (libtacky's `mtproto` module; the design's §3.3 and
@@ -192,6 +193,7 @@ export class Mtproto extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        buildProtocols(store).subscribe(() => this.changed());
         const on = (name: string, fn: (args: Record<string, JsonValue>) => void) => {
             for (const n of [name, `<${name}>`]) store.backend.on('mtproto', n, fn);
         };
@@ -243,7 +245,7 @@ export class Mtproto extends Observable {
         const k = accChatKey(acc, chat);
         const known = this.#info.get(k);
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, chat));
-        if (!known && !this.#asked.has(k)) {
+        if (!known && !this.#asked.has(k) && !buildProtocols(this.#store).lacks('mtproto')) {
             this.#asked.add(k);
             this.#read(acc, chat);
         }
@@ -261,10 +263,10 @@ export class Mtproto extends Observable {
     /**
      * Whether a Telegram secret chat can be started with this contact: their
      * gateway relays them, and Expert settings' "Telegram secret chats" is on
-     * (`mtproto_enabled`; the rows' word is only redrawn with the row).
+     * in a build that has them (`mtproto_enabled`; the rows' word is only redrawn with the row).
      */
     capable(acc: string, jid: string): boolean {
-        if (!mtprotoEnabled(this.#store.settings)) return false;
+        if (!mtprotoEnabled(this.#store.settings) || !buildProtocols(this.#store).has('mtproto')) return false;
         const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
         return !!row && !isMtproto(row) && !row.groupchat && row.mtproto_capable === true;
     }
@@ -283,7 +285,7 @@ export class Mtproto extends Observable {
 
     /** The account's Telegram secret chats with a contact that another device of ours owns. */
     elsewhere(acc: string, peer: string): MtprotoChatInfo[] {
-        if (!this.#chatsAsked.has(acc)) {
+        if (!this.#chatsAsked.has(acc) && !buildProtocols(this.#store).lacks('mtproto')) {
             this.#chatsAsked.add(acc);
             this.#loadChats(acc);
         }

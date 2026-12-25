@@ -18,6 +18,8 @@ const PRIVACY_UNSET = {
     send_idle: true,
 };
 
+const PROTOCOLS = ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc', 'openpgp', 'chatmail'];
+
 export class FakeTransport implements Transport {
     sent: OutboundFrame[] = [];
     #onFrame: ((f: InboundFrame) => void) | null = null;
@@ -28,7 +30,8 @@ export class FakeTransport implements Transport {
      * which answers the address as a person's on a server that answers,
      * and `sync status`, libtacky's move into the store done (state/sync.ts
      * writes no moved key before), and `setting privacy_status`, every
-     * privacy choice at its unset meaning (state/privacy-choices.ts). A test that wants another answer
+     * privacy choice at its unset meaning (state/privacy-choices.ts), and
+     * `library version`. A test that wants another answer
      * replaces it, or deletes it to answer by hand.
      */
     auto = new Map<string, (args: Args) => JsonValue>([
@@ -36,6 +39,8 @@ export class FakeTransport implements Transport {
         // An account's privacy choices with nothing chosen anywhere (libtacky issue #88): its keys' unset meanings.
         // Spelled out, not imported: this file is imported by vi.mock factories, before the app's modules.
         ['setting.privacy_status', () => ({ joined: false, local: false, devices: [], values: { ...PRIVACY_UNSET }, sources: Object.fromEntries(Object.keys(PRIVACY_UNSET).map((k) => [k, 'default'])) })],
+        // Every optional protocol, as the app's own build has them (state/build-protocols.ts).
+        ['library.version', () => ({ version: '1.5.0', known: [...PROTOCOLS], protocols: [...PROTOCOLS], features: [] })],
         ['roster.identify', (a) => ({ kind: 'user', jid: String(a.address ?? '').trim().toLowerCase(), protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: '', text: '' })],
     ]);
 

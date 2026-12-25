@@ -18,6 +18,8 @@ import { openOrSave } from './chat-actions.js';
 import './avatar.js';
 import './chat-view.js';
 import './group-call-view.js';
+import { muxVoice } from '../state/mux-voice.js';
+import { notHere } from '../state/reason.js';
 
 /** The one line each problem is said in. */
 export function problemText(p: GuestProblem): string {
@@ -622,7 +624,9 @@ export class AimGuest extends LitElement {
                     ? html`<section class="call" aria-label=${t('Voice channel')}>
                           ${call
                               ? html`<aim-group-call-view .store=${this.store} .key=${key}></aim-group-call-view>`
-                              : g.voiceAsked
+                              : muxVoice(this.store).none
+                                ? html`<p class="waiting">${notHere()}</p>`
+                                : g.voiceAsked
                                 ? html`<p class="waiting">${t('Connecting…')}</p>`
                                 : html`<button type="button" class="btn join-voice" @click=${() => {
                                       this.pane = 'call';

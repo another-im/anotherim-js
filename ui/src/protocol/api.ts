@@ -129,6 +129,9 @@ export class TackyApi {
     readonly wire: TackyWire;
     readonly #backend: Backend;
 
+    /** Why nothing may be sent into a chat, '' where it may (state/build-protocols.ts): asked before each of the sends below. */
+    refusal: (acc: string, jid: string) => string = () => '';
+
     constructor(backend: Backend) {
         this.wire = new TackyWire(backend);
         this.#backend = backend;
@@ -891,6 +894,7 @@ export class TackyApi {
      * the row, by their places in `content.attachments`.
      */
     messageForward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
+        if (this.refusal(acc, to)) return;
         this.wire.tell.message.forward({ acc, chat: jid, ...keyArgs(key), to, ...(files ? { files: [...files] } : {}) });
     }
 
@@ -926,6 +930,8 @@ export class TackyApi {
         body: string,
         opts: { replyTo?: MsgKey; thread?: string; thread_parent?: string; mentions?: Mention[] } & SendOptions = {},
     ): Promise<number> {
+        const why = this.refusal(acc, jid);
+        if (why) return Promise.reject(new Error(why));
         return this.wire.message.send<number>({
             acc,
             chat: jid,
@@ -1043,6 +1049,7 @@ export class TackyApi {
 
     /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
     messageResend(acc: string, jid: string, key: MsgKey, plaintext = false): void {
+        if (this.refusal(acc, jid)) return;
         this.wire.message.resend({ acc, chat: jid, ...keyArgs(key), plaintext: plaintext ? 1 : 0 });
     }
 

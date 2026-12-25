@@ -7,6 +7,7 @@ import { bareJid, secretRow } from './secret-chat.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
+import { buildProtocols } from './build-protocols.js';
 
 /** A secret chat's session as the page knows it: `otr state`, kept by `otr <State>`. */
 export interface SecretSession {
@@ -70,6 +71,7 @@ export class SecretChats extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        buildProtocols(store).subscribe(() => this.changed());
         onAccountRemoved(store.backend, (acc) => {
             if (dropAccount(acc, this.#sessions, this.#smp, this.#errors, this.#asked, this.#ours)) this.changed();
         });
@@ -141,7 +143,7 @@ export class SecretChats extends Observable {
         const known = this.#sessions.get(k);
         if (known) return known;
         const row = secretRow(this.#store.state.chats, acc, jid);
-        if (!this.#asked.has(k) && acc && jid) {
+        if (!this.#asked.has(k) && acc && jid && !buildProtocols(this.#store).lacks('otr')) {
             this.#asked.add(k);
             this.#store.api.wire.otr.state<OtrStateReply>({ acc, jid }).then(
                 (r) => {

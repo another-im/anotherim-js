@@ -1,5 +1,7 @@
 import { metered } from './metered.js';
-import { detailed, errorCondition, rawReason, reasonWords } from './reason.js';
+import { detailed, errorCondition, notHere, rawReason, reasonWords } from './reason.js';
+import type { BuildProtocols } from './build-protocols.js';
+import { withKind } from './secret-chat.js';
 import { accChatKey } from './per-account.js';
 import { awaitRoomWord, RoomUnknown, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
@@ -62,7 +64,7 @@ import { UploadLimits } from './upload-limit.js';
 import { anyOtherCall, oneCallAtATime } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
-import { rowIsMegolm } from '../protocol/megolm.js';
+import { rowAtGateway, rowIsMegolm } from '../protocol/megolm.js';
 import { signInProtocolError } from './sign-in-protocol.js';
 import { notePhase } from '../long-tasks.js';
 
@@ -938,7 +940,7 @@ export class Store {
 
     #sendText(acc: string, chat: string, body: string, replyTo: MsgKey, mentions: Mention[], options: SendOptions & ThreadSend): void {
         const { thread, threadParent, ...opts } = options.thread ? options : { ...options, ...this.#roomThread(acc, chat) };
-        if (!acc || !chat || !body.trim()) return;
+        if (!acc || !chat || !body.trim() || this.refuseGone(acc, chat)) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
@@ -972,6 +974,7 @@ export class Store {
      * into while it is open follows its own message.
      */
     forward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
+        if (this.refuseGone(acc, to)) return;
         if (files) this.api.messageForward(acc, jid, key, to, files);
         else this.api.messageForward(acc, jid, key, to);
         this.#sentHere(acc, to);
@@ -1083,8 +1086,16 @@ export class Store {
      * clear to the user's server.
      */
     #refuseFiles(acc: string, chat: string): boolean {
+        if (this.refuseGone(acc, chat)) return true;
         if (!this.#secretChat(acc, chat)) return false;
         this.ui.toast(t('A secret chat carries text only.'), 5000);
+        return true;
+    }
+
+    /** Whether what seals the chat is not in this build (state/build-protocols.ts `gone`), said in a line: nothing goes into it, whichever way it is sent. */
+    refuseGone(acc: string, chat: string): boolean {
+        if (!this.peekFeature<BuildProtocols>('build-protocols')?.gone(acc, chat)) return false;
+        this.ui.toast(notHere(), 5000);
         return true;
     }
 
@@ -2423,7 +2434,7 @@ export class Store {
         this.#rowsIn.deleteWhere((_k, r) => r.acc === acc);
         const others = this.#state.chats.filter((c) => c.acc !== acc);
         const listed = this.#state.chatsListed;
-        const mine = rows.map((r) => this.#stampFollowed(this.#presence.take(acc, { ...r, acc })));
+        const mine = rows.map((r) => this.#stampFollowed(this.#presence.take(acc, withKind({ ...r, acc }))));
         // The same rows as held, read again (the session up, a reload's
         // reads): nothing to draw again. Every listener of the store went
         // round for it, the list redrawn whole for a list that had not
@@ -2467,6 +2478,8 @@ export class Store {
     reachOf(chat: ChatEntry | null | undefined, acc: string): CallReach {
         // A Delta Chat contact is rung only where libtacky says calls go there: no "appears offline" to call anyway.
         const reach = chat && chat.callable !== true && this.#mailChat(acc, chat.jid) ? 'no' : callReach(chat, acc);
+        // A Matrix chat's calls are MatrixRTC's: none in a build without it.
+        if (chat && rowAtGateway(chat) && this.peekFeature<BuildProtocols>('build-protocols')?.lacks('matrixrtc')) return 'no';
         // Someone blocked is not rung (issue #261).
         if (chat && reach !== 'no' && blocking(this).isBlocked(acc, chat.jid)) return 'no';
         return reach === 'offline' && this.#state.connState[acc] !== 'connected' ? 'no' : reach;
@@ -2670,6 +2683,10 @@ export class Store {
         // A note, or a file tried again: kept on its row, nothing put up.
         if (this.#secretChat(acc, chat)) {
             this.#patchUpload(id, (u) => ({ ...u, error: t('A secret chat carries text only.') }));
+            return;
+        }
+        if (this.peekFeature<BuildProtocols>('build-protocols')?.gone(acc, chat)) {
+            this.#patchUpload(id, (u) => ({ ...u, error: notHere() }));
             return;
         }
         if (this.#overLimitWay(id, acc, chat, file)) return;
@@ -3644,7 +3661,7 @@ export class Store {
         for (const r of batch.values()) {
             if ('gone' in r) continue;
             if (accountsKnown && !accounts.includes(r.acc)) continue;
-            chats.push(this.#stampFollowed(this.#presence.take(r.acc, r)));
+            chats.push(this.#stampFollowed(this.#presence.take(r.acc, withKind(r))));
             landed++;
         }
         // A burst that came to nothing (a row that came and went) tells nobody.

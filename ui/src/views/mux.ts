@@ -51,6 +51,7 @@ import './qr-code.js';
 import './sheets/room-hats.js';
 // Channel notifications and the room's default ones (mux-0 §8.2).
 import './mux-notify.js';
+import { buildProtocols } from '../state/build-protocols.js';
 
 /*
  * MUX rooms (the MUX design §2-§5): a room with channels, drawn as an
@@ -832,13 +833,16 @@ export class AimMuxChannelNew extends LitElement {
                     >${label}${sub ? html`<span class="hint">${sub}</span>` : nothing}</span
                 ></label
             >`;
-        return html`<div class="presets kind" role="radiogroup" aria-label=${t('Channel')}>
-                ${radio('kind', 'text', this.kind, (v) => (this.kind = v), t('Text channel'))}
-                ${radio('kind', 'voice', this.kind, (v) => {
-                    this.kind = v;
-                    this.encrypted = true;
-                }, t('Voice channel'))}
-            </div>
+        const voice = buildProtocols(this.store).has('livekit');
+        return html`${voice
+                ? html`<div class="presets kind" role="radiogroup" aria-label=${t('Channel')}>
+                      ${radio('kind', 'text', this.kind, (v) => (this.kind = v), t('Text channel'))}
+                      ${radio('kind', 'voice', this.kind, (v) => {
+                          this.kind = v;
+                          this.encrypted = true;
+                      }, t('Voice channel'))}
+                  </div>`
+                : nothing}
             ${megolm
                 ? html`<div class="presets mode" role="radiogroup" aria-label=${t('Encryption')}>
                       ${radio('mode', 'omemo', this.mode, (v) => (this.mode = v), t('OMEMO'), t('Works with other XMPP apps'))}

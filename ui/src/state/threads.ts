@@ -545,7 +545,7 @@ export class Threads extends Observable {
     send(mentions: Mention[] = [], words?: string): void {
         const pane = this.#pane;
         const body = words ?? this.text.trim();
-        if (!pane) return;
+        if (!pane || this.#store.refuseGone(pane.acc, pane.jid)) return;
         if (this.#tray.length) {
             const replyTo = this.#reply?.key ?? (pane.root ? keyOf(pane.root) : '');
             const tray = this.#tray;
