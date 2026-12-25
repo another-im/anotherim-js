@@ -42,9 +42,9 @@ import { sha256Base64, uploadSealed } from './uploads.js';
  * Send fetches and checks a file that is not here, and it goes anew, as any
  * file of here does. Until libtacky has the row and the row's own upload is
  * done (state/file-words.ts) the entry and the copy stand: a page that ends
- * before that leaves the file in the draft. Then the copy goes, and the entry
- * after it: the other way round, a page that ends between them would leave a
- * copy nobody knows of.
+ * before that leaves the file in the draft. Then the copy is asked for, and
+ * the entry goes in the same turn: the server's answer is not waited for, the
+ * other devices would show a file that was sent.
  *
  * THE RULE: a file a person attached on this device leaves it only by a
  * person's act, here (its cross, a send, the chat removed or left) or on
@@ -78,6 +78,8 @@ export const ACCOUNT_MAX = 50;
 export const LEAVE_MS = 30_000;
 /** How often a file that is refused goes up for its draft. */
 const TRIES = 2;
+/** And how often one the connection cut. */
+const CUTS = 6;
 /** How long a link found dead is this device's to know: the entry may be on its way out, and is not to be written again. */
 export const GONE_AFTER = 2000;
 /** The most characters of a file's picture, a data: URI; and its long side, tried from the first. */
@@ -214,8 +216,11 @@ interface Own {
     /** The page's own upload, to break it off; and where its bytes went. */
     abort?: AbortController | undefined;
     slot?: string | undefined;
-    /** Uploads that were refused. */
+    /** Uploads that were refused, and those the connection cut. */
     tries: number;
+    cuts: number;
+    /** The file fetched back from its copy. */
+    again?: File | undefined;
     /** The draft's one file with a picture in its entry. */
     pictured: boolean;
     /** Its entry stands under this JID already: another device moved the draft first. */
@@ -240,6 +245,8 @@ export class DraftFiles {
     #cloud = new Map<string, Cloud>();
     /** Files on their way out (Send): their entries stand until libtacky has the row, their tiles do not come back. */
     #sending = new Set<string>();
+    /** Files taken out here, or sent: their entries never come back, whoever writes them. */
+    #out = new Set<string>();
     /** Another device's files fetched here already, by entry. */
     #fetched = new Map<string, File>();
     #device: Promise<string> | null = null;
@@ -315,6 +322,7 @@ export class DraftFiles {
             due: false,
             up: 0,
             tries: 0,
+            cuts: 0,
             // The first picture's alone, so ten of them stay small.
             pictured: q.mime.startsWith('image/') && !all.some((x) => x.jid === jid && ('pictured' in x ? x.pictured : x.entry.thumb)),
         };
@@ -367,6 +375,7 @@ export class DraftFiles {
         const x = [...this.#own.values()].find((o) => o.tile === tile) ?? this.#cloud.get(cloudId(tile));
         if (!x) return;
         const { acc, id, entry } = x;
+        this.#out.add(id);
         this.left(tile);
         void this.#offServer(acc, id, entry);
     }
@@ -379,11 +388,16 @@ export class DraftFiles {
         await uploadDeletes(this.#store).ask(acc, f.url);
     }
 
-    /** Sent, and the message's own upload done: the copy goes, then the entry. */
-    async #gone(acc: string, jid: string, id: string): Promise<void> {
+    /**
+     * Done with, the message's own upload up: the copy goes, then the entry,
+     * asked in this order and neither waiting for the server's answer. Until
+     * the entry goes the other devices show the file as not sent.
+     */
+    #gone(acc: string, jid: string, id: string): void {
         const v = syncStore(this.#store).get(acc, keyFor(jid, id));
+        this.#out.add(id);
         if (!v) return void this.#sending.delete(id);
-        await this.#offServer(acc, id, readEntry(v.value));
+        void this.#offServer(acc, id, readEntry(v.value));
         this.#delete(acc, jid, id);
     }
 
@@ -492,6 +506,11 @@ export class DraftFiles {
         if (own) {
             if (!entry) {
                 // Sent, or taken out, on another device: what is up of it is that one's to delete.
+        // Written once more by a device that had not heard yet (its upload ended just then): out again, and what that put up.
+        if (v && this.#out.has(id)) {
+            void this.#offServer(acc, id, readEntry(v.value));
+            return this.#delete(acc, jid, id);
+        }
                 if (v || jid !== own.jid || own.movedTo) return;
                 if (read) {
                     // A store read anew that has it no more is nobody's act: the file stays, this device's alone, and is known should its entry be told again.
@@ -510,7 +529,7 @@ export class DraftFiles {
             } else if (entry.gone && !entry.url && own.entry.url) {
                 // Another device found the link dead; the file is here.
                 Object.assign(own.entry, { url: '', hash: '', link: false });
-                own.tries = 0;
+                own.tries = own.cuts = 0;
                 this.#goUp(own);
             } else if (back) this.#goUp(own);
             return;
@@ -576,7 +595,7 @@ export class DraftFiles {
 
     /** Whether the file is to go up for the draft alone, sealed: nothing of it is sent to anyone. */
     #wantsUp(o: Own): boolean {
-        return o.kept && !o.up && !o.entry.url && o.tries < TRIES && o.entry.size <= UP_MAX && this.#own.get(o.id) === o;
+        return o.kept && !o.up && !o.entry.url && o.tries < TRIES && o.cuts < CUTS && o.entry.size <= UP_MAX && this.#own.get(o.id) === o;
     }
 
     #goUp(o: Own): void {
@@ -606,11 +625,9 @@ export class DraftFiles {
                 Object.assign(o.entry, got, { link: false, gone: false });
                 this.#write(o);
             } catch (err) {
-                if (o.up !== up) {
-                    // Broken off: what may have landed goes.
-                    if (o.slot) void uploadDeletes(this.#store).ask(o.acc, o.slot);
-                    continue;
-                }
+                // Broken off, or failed: what may have landed goes. Its link was never anywhere.
+                if (o.slot) void uploadDeletes(this.#store).ask(o.acc, o.slot);
+                if (o.up !== up) continue;
                 o.up = 0;
                 // No service, no room, no network: it stays on this device. Tried again the next time the draft is left, or connected, a few times.
                 if (this.#store.state.connState[o.acc] === 'connected') o.tries++;
@@ -619,6 +636,7 @@ export class DraftFiles {
                 o.abort = undefined;
             }
         }
+                else o.cuts++;
         this.#going = false;
     }
 
