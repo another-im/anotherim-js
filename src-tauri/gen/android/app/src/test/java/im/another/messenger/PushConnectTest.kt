@@ -231,7 +231,7 @@ class PushConnectTest {
     assertEquals("lunch?", room.text)
     assertEquals("a\u001fteam@rooms.example.org", room.key)
     // a room not in the list: no nick for a title, the JID instead
-    assertEquals("x@rooms.example.org?join", PushConnect.notice(notify("""{"acc":"a","jid":"x@rooms.example.org?join","nick":"mira","body":"b"}"""), emptyMap(), emptyMap(), t0)!!.title)
+    assertEquals("x@rooms.example.org", PushConnect.notice(notify("""{"acc":"a","jid":"x@rooms.example.org?join","nick":"mira","body":"b"}"""), emptyMap(), emptyMap(), t0)!!.title)
     // nothing without an account or a chat
     assertNull(PushConnect.notice(notify("""{"jid":"bob@example.org","body":"x"}"""), chats, emptyMap(), t0))
     assertNull(PushConnect.notice(notify("""{"acc":"a","body":"x"}"""), chats, emptyMap(), t0))
@@ -508,6 +508,8 @@ class PushConnectTest {
     assertEquals("Mom (eve@y)", title(named("chat", "pep")))
     assertEquals("Mom", title(named("roster", "roster")))
     assertEquals("Mom", title(named("roster", "pep")))
+    // A contact without a name: as the chat list calls them, whatever the message says.
+    assertEquals("eve", title(JSONObject().put("source", "roster")))
     // Not listed: the nick is the sender's own word.
     assertEquals("Mom (eve@y)", title(null))
     assertEquals("eve@y", title(null, nick = ""))

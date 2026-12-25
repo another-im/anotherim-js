@@ -336,8 +336,12 @@ object PushConnect {
    * said) and a secret chat's `peer`, the contact's bare JID. `stranger`: the
    * name is the person's own word (carried or published) and they are not in
    * the roster, so it never stands alone (the page's stranger-name.ts).
+   * `contact`: they are in the roster.
    */
-  data class Chat(val name: String, val groupchat: Boolean, val kind: String = "", val peer: String = "", val stranger: Boolean = false)
+  data class Chat(
+    val name: String, val groupchat: Boolean, val kind: String = "", val peer: String = "", val stranger: Boolean = false,
+    val contact: Boolean = false,
+  )
 
   /** The `name_source`s of a name its person chose. */
   private val OWN_WORD = setOf("carried", "pep")
@@ -349,7 +353,7 @@ object PushConnect {
     for (i in 0 until a.length()) {
       val o = a.optJSONObject(i) ?: continue
       val jid = o.optString("jid")
-      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster")
+      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster", o.optString("source") == "roster")
     }
     return out
   }
@@ -407,8 +411,10 @@ object PushConnect {
     val named = row?.name.orEmpty()
     val title = when {
       named.isNotEmpty() -> if (row!!.stranger && !room) SealedNotices.withAddress(named, jid) else named
+      // A contact without a name by the address's short form, as the chat list has them (the page's plainName).
+      !room && row?.contact == true -> ChatNotices.addressTitle(jid)
       !room && nick.isNotEmpty() -> SealedNotices.withAddress(nick, jid)
-      else -> jid
+      else -> jid.removeSuffix("?join")
     }
     // The body is the message's words or a file's caption: a file sent
     // without one says what it is ([fileWords]: `words`, [mediaWord] of the
