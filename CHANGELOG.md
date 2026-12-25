@@ -8,7 +8,7 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 0.11-rc2 — 2026-12-25
 
-Built on libtacky 1.5.0-rc2. A release candidate, for testing; 0.10.6 is the
+Built on libtacky 1.5.0-rc2 (2e482bd18). A release candidate, for testing; 0.10.6 is the
 release. It lists what changed since 0.11-rc1.
 
 ### Upgrading
@@ -16,6 +16,8 @@ release. It lists what changed since 0.11-rc1.
 - update every device of an account: 0.11 does not share mutes, pins, trust
   and keys with 0.9
 - 0.10 and 0.11-rc1 are updated in place, their messages and settings are kept
+- a device on 0.10 cannot write to your Delta Chat contacts: the gateway
+  refuses its messages
 - in encrypted groups, members on 0.10 or older cannot read some first words
   of new members
 - Linux: `flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`,
@@ -27,6 +29,10 @@ release. It lists what changed since 0.11-rc1.
 
 ### Security
 
+- photos: place, time and camera data are taken out before a photo is sent;
+  "Clean photo metadata" in Privacy and security, on by default (#308);
+  "Send as a file" keeps the original; HEIC, AVIF and TIFF cannot be cleaned
+  yet, the app says so
 - files: a file of an encrypted chat goes encrypted or not at all; its key
   could be sent along when encryption was switched off during the upload
 - files: "Send without encryption…" is gone for a file that failed in an
@@ -47,8 +53,8 @@ Chats:
 
 - files attached to an unsent message are on all your devices, and any of
   them can send it
-- a file taken out of a draft is deleted from the server ten minutes later,
-  where the server offers it
+- a file taken out while it is still going up is deleted from the server,
+  where the server offers it; one that is up already stays there, encrypted
 - a text over 10,000 characters can go as one text file; splitting one takes
   half a second, was minutes
 
@@ -64,8 +70,8 @@ Telegram:
 
 - a group's topics count unread messages and ring for mentions without being
   opened first
-- the group's row shows a mention in any topic, its People button the
-  number of members
+- the group's row shows a mention in any topic, its People button the number
+  of members
 - "@" finds every member by name
 
 Push:
@@ -105,6 +111,14 @@ Rooms:
 - a mention in a channel you never opened shows up in it
 - adding somebody whose request waits answers it, on Openfire too
 
+Interface:
+
+- the lock screen no longer has two buttons called "Unlock" (#313)
+- no empty space in settings rows on a phone (#312)
+- a room that another client adds already pinned shows as pinned (#311)
+- sign-in through an organisation: an impossible address is refused, a photo
+  that is no picture is left out (#309, #310)
+
 OpenPGP, Delta Chat (experimental):
 
 - a device that got your key opens the older messages
@@ -114,15 +128,18 @@ OpenPGP, Delta Chat (experimental):
 
 ### Known problems
 
+- a deletion that the room refuses still looks deleted to you, while others
+  have the message
+- delta chat: a stranger's words show once you open their chat, before you
+  answered the request
+- delta chat: after you accept a stranger, what they wrote before comes with
+  the next start
 - group calls: Android loses the microphone when you leave the app
+- topics: a mention in a topic made while the app was off does not ring
 - topics: on the very first join "General" can show a few old messages as
   unread
 - apps beside the chat: Linux only
 - a file sent from a draft by link has a preview for the first picture alone
-- the lock screen after "Lock now" shows two "Unlock" buttons (#313); wide
-  gaps in some settings on a phone (#312)
-- a deletion that the room refuses still looks deleted to you, while others
-  have the message
 - the Windows build is unsigned; there is no macOS build
 - the PIN cannot be recovered
 
