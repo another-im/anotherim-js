@@ -28,6 +28,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Search in a chat or across an account
 - Albums with captions
 - Silent messages (long press on Send)
+- Past 10,000 characters Send offers the words as a text file; they are kept on the device until the file has gone
+- What is written, edited, reacted to or deleted offline waits with a clock and goes by itself, after a restart too; an edit that is refused gives its words back
 - Places, contact cards
 - Polls in Fluux Messenger's format (urn:fluux:poll:0): Poll in the paperclip's menu of a chat or a room; a tap votes, results as bars with who chose what; Close poll and Results in the message menu
 - Quick replies (XEP-0439): send a message with reply chips and buttons from the paperclip's menu of a one-to-one chat; who pressed which shows under it
@@ -70,7 +72,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 - OMEMO in chats and private group chats; a new private MUX group or team is encrypted from its first message where the service can (MUX 0.4), and a text channel can be made without encryption for good
 - OpenPGP (XEP-0373, XEP-0374) for one-to-one chats, off by default: a switch in My keys, a backup code for the next device, which opens the older messages there too (tried in the browser client only)
-- Delta Chat contacts through a mail gateway, experimental, off by default (tried on examples only, not with a real account)
+- Delta Chat contacts through a mail gateway, experimental, off by default (tried in a browser against a real Delta Chat core, not with a real account)
 - My keys, and a contact's keys window: one row per key with its versions, last seen and a
   colour-coded fingerprint; Verified, Accepted or Not trusted from the
   trust word's menu; inactive keys under a fold
@@ -127,6 +129,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Link and unlink Telegram and other networks
 - Network mark on a gateway contact's picture
 - Bot commands from a gateway contact
+- A Telegram group with topics as a room with channels (gateway 0.7): the topics lately active are joined by themselves and ring for mentions and replies, the unread of the others is counted; "@" finds any member by name (tried against a scripted Telegram only)
 
 ## Notifications
 
@@ -134,6 +137,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Unread count in the title and the launcher
 - Push while closed: Web Push, UnifiedPush, FCM
 - Per-chat mute
+- Muted chats and rooms on mentions only filtered on the server, on by itself where it runs our push module (`https://ns.another.im/push/apush/0`), with a switch in Settings, Notifications; that server then knows those chats
+- Android: with the app closed a mention in an encrypted room on "Mentions only" rings, where the server names `https://ns.another.im/push/sealed/0` and the filter is on; a message that cannot be read then is a quiet line with the room's name ([push.md](push.md); not tried on a phone)
 
 ## Settings
 

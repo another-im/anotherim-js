@@ -24,6 +24,9 @@ testing; 0.10.5 stays the release. It lists what changed since 0.11-rc1;
   when the room is set to "Mentions only", where your server and its push
   service can do that. If the message cannot be read then, a quiet line
   says in which room somebody was mentioned. <!-- VERIFY AND -->
+- A text over 10,000 characters: Send offers it as a text file, as one
+  message, or Cancel. The words are kept on your device until the file has
+  gone.
 - The topics of a group behind Telegram gateway 0.7 count their unread
   messages and ring for mentions and replies without being opened first.
   The group's row shows a mention in any of them, and its People button
@@ -34,7 +37,7 @@ testing; 0.10.5 stays the release. It lists what changed since 0.11-rc1;
 
 ### Changed
 
-- "Filter notifications on the server" is on by default now, where the
+- "Filter notifications on the server" is on by itself now, where your own
   server has our push module: your phone is woken less, and mentions in
   encrypted rooms can ring with the app closed. Your server then knows
   which chats you muted and which rooms only tell of mentions. A choice you
