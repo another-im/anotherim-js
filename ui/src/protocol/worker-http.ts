@@ -15,8 +15,9 @@ import { retryAfterMs } from './http.js';
  * timeout) withdraws one with `file <TransferCancel>`.
  *
  * A transfer of a file comes here only sealed (the worker runs with
- * `-transfer-sealed 1`): a Megolm or Matrix file's ciphertext, which only
- * the backend can encrypt and open, named by its path in the worker's tree.
+ * `-transfer-sealed 1`): the ciphertext of a Megolm or Matrix file, or of a
+ * Delta Chat mail over what goes inline (at its gateway's upload host), which
+ * only the backend can encrypt and open, named by its path in the worker's tree.
  * A PUT reads it from there (`readSealed`) and sends it with
  * `XMLHttpRequest`, for the upload's progress; a GET is fetched, its body
  * streamed under `max_bytes`, and written there (`writeSealed`) before

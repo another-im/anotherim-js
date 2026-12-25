@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { serveWorkerHttp } from '../src/protocol/worker-http.js';
@@ -204,5 +205,32 @@ describe('a sealed file, moved by the page for the worker', () => {
         expect(b.done()).toEqual([{ id: 'w', status: 0, error: 'not a sealed transfer path' }]);
         expect(plain.done()).toEqual([{ id: 'p', status: 0, error: 'the page moves no files for the backend' }]);
         expect(post.done()).toEqual([{ id: 'q', status: 0, error: 'the page moves no files for the backend' }]);
+    });
+});
+
+describe('the paths of the worker a sealed transfer may name (worker/web/tacky-worker.js sealedPath)', () => {
+    const src = readFileSync('../worker/web/tacky-worker.js', 'utf8');
+    const fn = /\nfunction sealedPath\(raw, op\) \{[\s\S]*?\n\}\n/.exec(src)![0];
+    const sealedPath = new Function('backendDirs', 'transientDirs', `${fn}; return sealedPath;`)([{ cache: '/store/cache', data: '/store/data' }], () => []) as (raw: string, op: 'read' | 'write') => string;
+    const may = (path: string, op: 'read' | 'write') => {
+        try {
+            return sealedPath(path, op) === path;
+        } catch {
+            return false;
+        }
+    };
+
+    it('are the staged ciphertext, a download of a file, and a Delta Chat mail by link, both ways', () => {
+        expect(may('/store/cache/attachments/upload/1.mxc', 'read')).toBe(true);
+        expect(may('/store/data/attachments/9/x.part', 'write')).toBe(true);
+        // chatmail.tcl: Scratch for ours, FetchNext for a contact's.
+        expect(may('/store/cache/attachments/chatmail-out/1766620000-1/mail.pgp', 'read')).toBe(true);
+        expect(may('/store/cache/attachments/chatmail-in/chatmail-1-1.pgp', 'write')).toBe(true);
+    });
+
+    it('are no database and nothing else of the cache', () => {
+        for (const path of ['/store/config/accounts.db', '/store/cache/attachments/chatmail-in/x.db', '/store/cache/attachments/upload/1.pgp', '/store/cache/attachments/chatmail-in/../../../config/a.pgp', '/store/data/attachments/x.db'])
+            expect(may(path, 'write'), path).toBe(false);
+        expect(may('/store/config/accounts.db', 'read')).toBe(false);
     });
 });
