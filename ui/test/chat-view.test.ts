@@ -604,6 +604,16 @@ describe('<aim-message-row> for the chat page', () => {
         expect(got).toEqual([]);
         expect(pill.getAttribute('aria-expanded')).toBe('true');
         const list = () => [...root.querySelectorAll('.reactions-pop .reaction')];
+        // Beside an app's column the list stays out from under it: its webview would lie over the buttons.
+        document.documentElement.style.setProperty('--app-column', '320px');
+        vi.spyOn(pill, 'getBoundingClientRect').mockReturnValue(new DOMRect(window.innerWidth - 340, 100, 40, 20));
+        pill.click();
+        await el.updateComplete;
+        pill.click();
+        await el.updateComplete;
+        const pop = root.querySelector<HTMLElement>('.reactions-pop')!;
+        expect(parseFloat(pop.style.left) + parseFloat(pop.style.maxWidth)).toBeLessThanOrEqual(window.innerWidth - 320);
+        document.documentElement.style.removeProperty('--app-column');
         expect(list().map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')!.textContent, b.getAttribute('aria-pressed')])).toEqual([
             ['\u{1f44d}', '2', 'false'],
             ['\u{2764}', '1', 'false'],
