@@ -83,6 +83,14 @@ class GatewayLockNoticeTest {
     assertNull(ChatNotices.named(ChatNotices.Notice(key, "ann@x", tg, "5550001234", listOf(ChatNotices.Line("", "hi", now)), 1, 0, "", now), "Ivan Petrov", now))
   }
 
+  @Test fun aMailContactsNoticeTakesTheNameWhetherItsAddressWasTitledEscapedOrNot() {
+    val jid = "bob\\40example.org@mail.x"
+    fun shown(title: String) = ChatNotices.Notice("ann@x\u001f$jid", "ann@x", jid, title, emptyList(), 0, 1, "", now)
+    // titled now, and by the version before the escapes were undone
+    for (t in listOf("bob@example.org", "bob\\40example.org")) assertEquals("Bob", ChatNotices.named(shown(t), "Bob", now)?.title)
+    assertNull("a name it has stays", ChatNotices.named(shown("Bobby"), "Bob", now))
+  }
+
   @Test fun theCallTiersNoticeSwipedAwayIsNotPutBackByTheUnlockWhateverTheStamp() {
     ShellNotifications.sealAll(app, forLock = true)
     val sent = now

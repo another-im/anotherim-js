@@ -113,7 +113,7 @@ object SealedNotices {
     return PushMutes.decide(rules, s.chat, false, now)
   }
 
-  private fun local(jid: String): String = jid.substringBefore('/').substringBefore('@').ifEmpty { jid }
+  private fun local(jid: String): String = ChatNotices.addressTitle(jid)
 
   /**
    * The notice's title: the name a notice showing for the chat has

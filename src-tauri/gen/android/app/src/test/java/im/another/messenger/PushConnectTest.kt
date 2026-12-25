@@ -510,6 +510,9 @@ class PushConnectTest {
     assertEquals("Mom", title(named("roster", "pep")))
     // A contact without a name: as the chat list calls them, whatever the message says.
     assertEquals("eve", title(JSONObject().put("source", "roster")))
+    // A mail gateway's: the escapes of its address undone (XEP-0106), any other backslash as it is.
+    assertEquals("bob@example.org", ChatNotices.addressTitle("bob\\40example.org@mail.example"))
+    assertEquals("d'art \\41 /\\", ChatNotices.addressTitle("d\\27art\\20\\41\\20\\2F\\5c@x/phone"))
     // Not listed: the nick is the sender's own word.
     assertEquals("Mom (eve@y)", title(null))
     assertEquals("eve@y", title(null, nick = ""))
