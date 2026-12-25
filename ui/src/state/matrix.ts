@@ -269,12 +269,13 @@ export function matrixTrustWord(trust: string): string {
  * device nobody blocked); `unknown` for a flagged row whose device no list
  * here has: one that is gone, or whose line came with a key another device
  * of ours or the key backup handed on (libtacky 1.5) -- a whole history on a
- * newly linked device, so no red; else the device's own word, '' while it is
- * unknown.
+ * newly linked device, so no red, unless the person verified that user: a
+ * device the user's own keys do not vouch for is then a warning; else the
+ * device's own word, '' while it is unknown.
  */
-export function matrixRowTrust(device: { trust: string } | null | undefined, untrustedSender: boolean): string {
+export function matrixRowTrust(device: { trust: string } | null | undefined, untrustedSender: boolean, userVerified = false): string {
     if (device?.trust === 'blocked') return 'blocked';
-    if (untrustedSender) return device ? 'untrusted' : 'unknown';
+    if (untrustedSender) return device || userVerified ? 'untrusted' : 'unknown';
     return device?.trust ?? '';
 }
 
@@ -674,6 +675,17 @@ export class MatrixChats extends Observable {
         if (!ed25519) return undefined;
         const here = this.#views.get(key(acc, jid))?.members.flatMap((m) => m.devices) ?? [];
         return here.find((d) => d.ed25519 === ed25519) ?? this.#devices(acc).find((d) => d.ed25519 === ed25519);
+    }
+
+    /**
+     * Whether the person verified the user a row of the chat is from. In a
+     * room (`nick` the row's) by the name the member goes by: libtacky names
+     * no address on a room's row, and a nick that is not that member's own
+     * warns once too often, not too little.
+     */
+    userVerified(acc: string, jid: string, nick?: string): boolean {
+        const them = this.#views.get(key(acc, jid))?.members.filter((m) => m.verified && memberJid(m) !== acc) ?? [];
+        return them.some((m) => nick === undefined || m.name === nick || memberJid(m).split('@')[0] === nick);
     }
 
     /** A member's name: the roster's or their chat's for an XMPP account, else as the chat has it, else the user id. */

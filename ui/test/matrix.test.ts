@@ -536,6 +536,9 @@ describe('the audit of 2026-11-02 (AUDIT-B)', () => {
         expect(matrixShieldTrust('untrusted')).toBe('refused');
         // A flagged row whose device no list here has, gone or its key handed on: said so, not in red, and never "Blocked".
         expect(matrixRowTrust(null, true)).toBe('unknown');
+        // Of a user the person verified: a device that user's keys do not vouch for, a warning.
+        expect(matrixRowTrust(null, true, true)).toBe('untrusted');
+        expect(matrixRowTrust(null, false, true)).toBe('');
         expect(matrixTrustWord('unknown')).toBe('Device not known here');
         expect(matrixShieldTrust('unknown')).toBe('unchecked');
         expect(matrixRowTrust(undefined, false)).toBe('');
