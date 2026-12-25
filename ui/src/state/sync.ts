@@ -37,8 +37,9 @@ export interface SyncValue {
     value: string;
     /** The entry's stamp on libtacky's hybrid clock, microseconds; 0 for a write not answered yet. */
     ts: number;
-    /** The device that wrote it, where that was asked (`sameWriter`) or read. */
-    dev?: number | Promise<number>;
+    /** The device that wrote it, where it was asked (`sameWriter`), and in which connection it came. */
+    dev?: Promise<number>;
+    link?: number;
 }
 
 /** Someone listening for keys under a prefix. */
@@ -93,6 +94,8 @@ export class SyncStore extends Observable {
             this.#changedAt.delete(acc);
             this.changed();
         });
+        for (const acc of Object.keys(store.state.connState)) this.#links.set(acc, 1);
+        store.onConnected((acc) => this.#links.set(acc, (this.#links.get(acc) ?? 0) + 1));
         let accounts: readonly string[] = store.state.accounts;
         for (const acc of accounts) void this.load(acc);
         store.subscribe((s) => {
@@ -149,7 +152,7 @@ export class SyncStore extends Observable {
                 const page = await this.#store.api.wire.sync.list<SyncPage>({ acc, ns: SHARED_NS, max: 500, ...(after ? { after } : {}) });
                 for (const e of page?.entries ?? []) {
                     if (e.exists === false || e.deleted) continue;
-                    got.set(e.key, { value: String(e.value ?? ''), ts: Number(e.ts) || 0, dev: Number(e.dev) || 0 });
+                    got.set(e.key, { value: String(e.value ?? ''), ts: Number(e.ts) || 0 });
                 }
                 if (!page?.more || !page.last) break;
                 after = page.last;
@@ -292,18 +295,23 @@ export class SyncStore extends Observable {
         }
     }
 
+    /** acc -> how often it connected: what came in one connection came in order, with nothing left out. */
+    #links = new Map<string, number>();
+
     /**
-     * Whether the device that wrote `key`'s value of stamp `ts` (`v`, null for
-     * a deletion) also wrote the one before it, `was`: then it knew that one,
-     * and what it left out of it it took away. False when it cannot be told.
+     * Whether the device whose change of `key` was just told (`v`, null for a
+     * deletion, stamped `ts`) wrote the value before it too (`was`), both in
+     * this connection: then it knew that one. False when it cannot be told.
      */
     async sameWriter(acc: string, key: string, v: SyncValue | null, was: SyncValue | undefined, ts: number): Promise<boolean> {
+        const link = this.synced(acc) ? this.#links.get(acc) : undefined;
         const now = this.#store.api.wire.sync.get<SyncEntry>({ acc, ns: SHARED_NS, key }).then(
             (e) => (Number(e?.ts) === ts ? Number(e.dev) || 0 : 0),
             () => 0,
         );
-        if (v) v.dev = now;
-        const [a, b] = await Promise.all([now, was?.dev ?? 0]);
+        if (v) Object.assign(v, { dev: now, link });
+        if (link === undefined || was?.link !== link) return false;
+        const [a, b] = await Promise.all([now, was.dev]);
         return a !== 0 && a === b;
     }
 

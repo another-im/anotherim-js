@@ -1,6 +1,6 @@
 import type { SyncValue } from './sync.js';
 import { autoId } from './tag-filter.js';
-import { composePins, droppedPins, fitPins, mirrorPins, planPins, type PinEntry } from './workspace-pins.js';
+import { composePins, fitPins, mirrorPins, newestOf, planPins, type PinEntry } from './workspace-pins.js';
 
 /*
  * The account's own pinned messages, one entry each in its sync store (ns
@@ -8,7 +8,8 @@ import { composePins, droppedPins, fitPins, mirrorPins, planPins, type PinEntry 
  * unpin is an entry too):
  *
  *   msgpin/<chat>/<message id, percent-encoded>  {"at": seconds, "also": [ids]}  pinned
- *                                                {"off": true, "also": [ids]}    unpinned
+ *                                                {"off": true, "also": [ids]}    unpinned,
+ *                                                with "old" as a workspace's
  *
  * One message may be pinned under another id on another device (its server
  * id, its origin id, our own): entries that share an id are of one message,
@@ -18,7 +19,8 @@ import { composePins, droppedPins, fitPins, mirrorPins, planPins, type PinEntry 
  * `pins/<chat>`, the whole list, stays for the versions through 0.11-rc2.
  * It is an array of pins and they keep nothing else of it, so what the list
  * was when one of this version wrote it stands among the `also` ids of its
- * last pins (MARK and a short hash for each pin), which they copy along. An
+ * last pins (MARK, a short hash for each pin and `@` with the newest stamp
+ * among their entries), which they copy along. An
  * empty list is written as `[]`; the key is deleted by an older version alone.
  */
 
@@ -41,6 +43,8 @@ export interface MsgEntry {
     also: string[];
     /** Infinity until the store has answered the write. */
     ts: number;
+    /** As PinEntry.old. */
+    old?: number;
 }
 
 export type MsgEntries = ReadonlyMap<string, MsgEntry>;
@@ -53,7 +57,7 @@ export function msgEntryKey(jid: string, id: string): string {
 }
 
 export function msgEntryValue(e: Omit<MsgEntry, 'ts'>): Record<string, unknown> {
-    return { ...(e.at === null ? { off: true } : { at: e.at }), ...(e.also.length ? { also: e.also } : {}) };
+    return { ...(e.at === null ? { off: true, old: e.old } : { at: e.at }), ...(e.also.length ? { also: e.also } : {}) };
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []);
@@ -63,9 +67,9 @@ export function parseMsgEntry(key: string, v: SyncValue): { jid: string; id: str
     if (!key.startsWith(MSG_PREFIX) || at <= MSG_PREFIX.length || at === key.length - 1) return null;
     try {
         const id = decodeURIComponent(key.slice(at + 1));
-        const o = JSON.parse(v.value) as { at?: unknown; off?: unknown; also?: unknown } | null;
+        const o = JSON.parse(v.value) as { at?: unknown; off?: unknown; also?: unknown; old?: unknown } | null;
         if (!o || (o.off !== true && typeof o.at !== 'number')) return null;
-        return { jid: key.slice(MSG_PREFIX.length, at), id, entry: { at: o.off === true ? null : Number(o.at), also: strings(o.also), ts: v.ts || Infinity } };
+        return { jid: key.slice(MSG_PREFIX.length, at), id, entry: { at: o.off === true ? null : Number(o.at), also: strings(o.also), ts: v.ts || Infinity, ...(typeof o.old === 'number' ? { old: o.old } : {}) } };
     } catch {
         return null;
     }
@@ -106,8 +110,12 @@ export class ChatPins {
     readonly #list: string[] | undefined;
     readonly #base: Set<string> | undefined;
     readonly #cut: boolean;
+    /** As PinsBase.at. */
+    #at = 0;
     /** The entries that say pinned, whatever another of the same message says. */
     readonly #pinned = new Set<string>();
+    /** The other ids of those that say unpinned. */
+    readonly #gone = new Map<string, string[]>();
 
     /** `raw` is `pins/<chat>` as JSON, undefined for none. */
     constructor(raw: unknown, entries: MsgEntries, room: boolean) {
@@ -118,13 +126,15 @@ export class ChatPins {
         const same = new Map<string, string>();
         for (const e of [...all].sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1))) {
             if (e.at === null) {
-                this.#entries.set(e.id, { weight: null, ts: e.ts });
+                this.#entries.set(e.id, { weight: null, ts: e.ts, old: e.old });
+                this.#gone.set(e.id, e.also);
                 continue;
             }
             this.#pinned.add(e.id);
-            const off = offs.reduce((ts, o) => (o.ts > e.ts && meet(o.ids, e.ids) ? Math.max(ts, o.ts) : ts), 0);
+            const by = offs.filter((o) => o.ts > e.ts && meet(o.ids, e.ids)).sort((x, y) => y.ts - x.ts)[0];
+            const off = by?.ts ?? 0;
             const twin = off ? undefined : ons.find((o) => meet(o.ids, e.ids));
-            this.#entries.set(e.id, { weight: off || twin ? null : e.at, ts: off || e.ts });
+            this.#entries.set(e.id, { weight: off || twin ? null : e.at, ts: off || e.ts, old: by?.old });
             if (twin) same.set(e.id, twin.id);
             else if (!off) ons.push(e);
             this.#data.set(e.id, { id: e.id, at: e.at, ...(e.also.length ? { also: e.also } : {}) });
@@ -137,6 +147,7 @@ export class ChatPins {
         const words = marks.at(-1)?.slice(MARK.length).split(' ') ?? [];
         const known = new Set(words);
         this.#cut = known.has('cut');
+        this.#at = Number(words.find((w) => w.startsWith('@'))?.slice(1)) || 0;
         const base = new Set([...entries.keys()].filter((id) => known.has(hash(id))));
         const list = new Set<string>();
         for (const p of storedOf(raw)) {
@@ -160,37 +171,43 @@ export class ChatPins {
     /** What an older version changed in the list, which it wrote at `ts`. */
     plan(ts: number, can: (id: string) => boolean): MsgWrites {
         const out: MsgWrites = new Map();
-        for (const [id, weight] of planPins(this.#list, this.#base, ts, this.#entries, can)) {
+        for (const [id, weight] of planPins(this.#list, this.#base, this.#at, ts, this.#entries, can)) {
+            if (weight === null) {
+                out.set(id, { at: null, also: this.#data.get(id)?.also ?? this.#gone.get(id) ?? [], old: ts });
+                continue;
+            }
             const p = this.#data.get(id)!;
             const e = this.#entries.get(id);
             // The order is by time: nothing is moved.
-            if (weight !== null && e && e.weight !== null) continue;
+            if (e && e.weight !== null) continue;
             // Unpinned under another id, its own entry still says pinned: a write of the same words would be none.
             const at = p.at + (this.#pinned.has(id) ? 1 : 0);
-            out.set(id, { at: weight === null ? null : at, also: p.also ?? [] });
+            out.set(id, { at, also: p.also ?? [] });
         }
         return out;
     }
 
-    /** What a list written at `ts` by the writer of the one before it (`before`, over the same entries) unpinned by leaving it out. */
-    dropped(before: ChatPins, ts: number): MsgWrites {
-        const gone = droppedPins(this.#list ?? [], before.#list ?? [], ts, this.#entries);
-        return new Map([...gone.keys()].map((id) => [id, { at: null, also: this.#data.get(id)?.also ?? [] }]));
+    /** Every pin of the list, unpinned: its writer deleted it at `ts`, knowing it. */
+    emptied(ts: number): MsgWrites {
+        const on = (this.#list ?? []).filter((id) => (this.#entries.get(id)?.weight ?? null) !== null && this.#entries.get(id)!.ts <= ts);
+        return new Map(on.map((id) => [id, { at: null, also: this.#data.get(id)?.also ?? [], old: ts }]));
     }
 
-    /** The list the older versions should find, null when they do; `[]` for none left. `baseOnly`: its pins are right, only MARK is behind. */
-    mirror(): { list: StoredPin[]; baseOnly: boolean } | null {
+    /** The list the older versions should find, null when they do; `[]` for none left. */
+    mirror(): StoredPin[] | null {
         if (!this.#list?.length && !this.pins.length) return null;
         const kept = mirrorPins(this.#list, this.#base, this.#cut, this.#entries);
         if (!kept) return null;
+        // Given back to a version that deleted it: in the very words it had before, that one would take it for old news.
+        const anew = this.#list ? [] : [`~${Date.now().toString(36)}`];
         const build = () => {
-            const mark = MARK + [...kept.base.map(hash), ...(kept.cut ? ['cut'] : [])].join(' ');
+            const mark = MARK + [...anew, `@${newestOf(this.#entries.values())}`, ...kept.base.map(hash), ...(kept.cut ? ['cut'] : [])].join(' ');
             return kept.list.map((id, i): StoredPin => {
                 const p = this.#data.get(id)!;
                 return i < kept.list.length - CARRIERS ? p : { ...p, also: [...(p.also ?? []), mark] };
             });
         };
         fitPins([kept], () => new TextEncoder().encode(JSON.stringify(build())).length);
-        return { list: build(), baseOnly: kept.baseOnly };
+        return build();
     }
 }

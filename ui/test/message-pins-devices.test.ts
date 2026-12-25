@@ -17,7 +17,7 @@ import { waitUntil } from './timing.js';
  */
 
 const REAL = { ...MIRROR };
-const QUICK = { here: 10, heard: 10, base: 10, retry: 30 };
+const QUICK = { still: 80, settle: 10, retry: 30 };
 const ACC = 'ann@another.im';
 const CHAT = 'pavel@another.im';
 const LIST = `pins/${CHAT}`;
@@ -41,7 +41,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
     // The timers of a stopped page's lists.
-    await rest(40);
+    await rest(120);
     for (const b of running.splice(0)) await b.stop();
     Object.assign(MIRROR, REAL);
     localStorage.clear();
@@ -81,6 +81,7 @@ async function device(entries: Entry[] = [], opts: { synced?: boolean; chat?: st
         backend,
         store,
         merge,
+        link: (up: boolean) => backend.request('mock', 'emit', { module: 'conn', name: 'State', args: { acc: ACC, state: up ? 'connected' : 'disconnected' } }),
         synced,
         ids: () => p.list(ACC, chat).map((x) => x.id),
         pin: (id: string | Message) => p.pin(ACC, chat, typeof id === 'string' ? msg(id) : id),
@@ -90,7 +91,7 @@ async function device(entries: Entry[] = [], opts: { synced?: boolean; chat?: st
 }
 type Device = Awaited<ReturnType<typeof device>>;
 
-/** The list as `a` wrote it anew. */
+/** The list as `a` wrote it, which it does only for a change of its own. */
 async function mirrored(a: Device): Promise<Entry[]> {
     for (let i = 0; i < 200; i++) {
         const e = await a.dump();
@@ -100,12 +101,25 @@ async function mirrored(a: Device): Promise<Entry[]> {
     throw new Error('the list was not written');
 }
 
+/** Have `a` write it, its pins as they were. */
+async function written(a: Device): Promise<Entry[]> {
+    await a.pin('m0');
+    await mirrored(a);
+    await a.unpin('m0');
+    for (let i = 0; i < 200; i++) {
+        const e = await a.dump();
+        if (!e.find((x) => x.key === LIST)!.value.includes('"m0"')) return e;
+        await rest(20);
+    }
+    throw new Error('the list was not written again');
+}
+
 // Both may have written the same words in the same moment.
 const text = (e: Entry[]) => JSON.stringify(e.map(({ dev: _d, ...x }) => x).sort((a, b) => (a.key < b.key ? -1 : 1)));
 
 /** Carry the entries both ways until neither writes any more. */
 async function meet(a: Device, b: Device): Promise<void> {
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 25; i++) {
         await a.merge(await b.dump());
         await b.merge(await a.dump());
         await rest(80);
@@ -175,7 +189,7 @@ describe('pinned messages, two devices', () => {
         await b.pin(msg('srv-1', { own_id: 'own-1', origin_id: 'org-1' }));
         await b.pin('m2');
         await meet(a, b);
-        expect(a.ids()).toHaveLength(2);
+        await waitUntil(() => a.ids().length === 2 && b.ids().length === 2);
         expect(b.ids()).toEqual(a.ids());
         await a.unpin(msg('srv-1', { own_id: 'own-1', origin_id: 'org-1' }));
         await meet(a, b);
@@ -226,19 +240,49 @@ describe('pinned messages, two devices', () => {
         expect(a.ids()).toEqual(['m1', 'm2']);
     });
 
-    it('a store that refuses the pin: it is kept in the list, and nobody asks for ever', async () => {
-        const a = await device([listEntry(['m1'])]);
+    it('a store that refuses the pin says so; the pins there stay', async () => {
+        const a = await device([listEntry(['m1'])], { synced: false });
         const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
         const asked = vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((args: { acc: string; ns: string; key: string; value: string }) =>
             args.key.startsWith('msgpin/') ? Promise.reject(new Error('sync: the store would hold more')) : real(args)) as never);
-        await a.pin('m2');
-        await rest(150);
-        expect(a.ids()).toEqual(['m1', 'm2']);
+        await a.synced();
+        await expect(a.pin('m2')).rejects.toThrow('hold more');
+        await rest(250);
+        expect(a.ids()).toEqual(['m1']);
         expect(asked.mock.calls.length).toBeLessThan(6);
-        asked.mockRestore();
-        const b = await device(await a.dump());
-        expect(b.ids()).toEqual(['m1', 'm2']);
-        expect((await b.dump()).some((e) => e.key === `msgpin/${CHAT}/m2`)).toBe(true);
+    });
+
+    it('the list grows past what the store takes while the other listens: what is cut from it is not unpinned (V2)', async () => {
+        const id = (i: number) => `2f0c3a52-6c1e-4d0b-9a57-${String(i).padStart(12, '0')}`;
+        const b = await device();
+        const put = (i: number) => b.pin(msg(id(i), { own_id: `own-${id(i)}` }));
+        for (let i = 0; i < 60; i++) await put(i);
+        await mirrored(b);
+        const a = await device(await b.dump());
+        const list = async () => (await b.dump()).find((e) => e.key === LIST)!.value;
+        let n = 60;
+        while (!/ cut"/.test(await list())) {
+            expect(n).toBeLessThan(200);
+            await put(n++);
+            await put(n++);
+            for (let i = 0; i < 200 && !(await list()).includes(id(n - 1)) && !/ cut"/.test(await list()); i++) await rest(10);
+            await a.merge(await b.dump());
+        }
+        await rest(200);
+        await b.merge(await a.dump());
+        await rest(200);
+        expect(a.ids()).toHaveLength(n);
+        expect(b.ids()).toEqual(a.ids());
+    });
+
+    it('an unpin is forgotten together with the pin it holds for under another id (V5)', async () => {
+        const at = now() - 91 * 86400e6;
+        const on: Entry = { key: `msgpin/${CHAT}/srv-1`, value: '{"at":100,"also":["own-1"]}', ts: at - 10, deleted: false };
+        const off: Entry = { key: `msgpin/${CHAT}/own-1`, value: '{"off":true,"also":["srv-1"]}', ts: at, deleted: false };
+        const a = await device([on, off]);
+        await rest(200);
+        expect(a.ids()).toEqual([]);
+        expect((await a.dump()).filter((e) => e.key.startsWith('msgpin/') && !e.deleted)).toEqual([]);
     });
 
     it('two hundred pins: all on both, the list within what the store takes', async () => {
@@ -277,7 +321,7 @@ describe('pinned messages beside a version through 0.11-rc2', () => {
         for (const id of range(1, 3)) await a.pin(id);
         old.pin('m4');
         await a.merge(old.entries());
-        await rest(100);
+        await rest(200);
         expect(set(a.ids())).toEqual(range(1, 4));
         old.take(await a.dump());
         expect(old.ids).toEqual(a.ids());
@@ -286,45 +330,94 @@ describe('pinned messages beside a version through 0.11-rc2', () => {
     it('what it unpins is taken; what it had not seen unpinned stays so, what it had not seen pinned too', async () => {
         const a = await device([listEntry(range(1, 4))]);
         const old = new Old();
-        old.take(await mirrored(a));
+        old.take(await written(a));
         await a.unpin('m1');
         await a.pin('m5');
         old.unpin('m3');
         await a.merge(old.entries());
-        await rest(100);
+        await rest(200);
         expect(a.ids()).toEqual(['m2', 'm4', 'm5']);
         old.take(await a.dump());
         expect(old.ids).toEqual(['m2', 'm4', 'm5']);
         old.unpin('m5');
         old.pin('m6');
         await a.merge(old.entries());
-        await rest(100);
+        await rest(200);
         expect(a.ids()).toEqual(['m2', 'm4', 'm6']);
     });
 
-    it('its last pin unpinned, told at once: taken; told late, or with more pins than one here: kept, and given back to it', async () => {
-        const a = await device([listEntry(['m1'])]);
+    it('its last pin unpinned: taken where the list was its own; after a list of ours kept, and given back to it (V6)', async () => {
+        const a = await device();
         const old = new Old();
-        old.take(await mirrored(a));
+        old.pin('m1');
+        await a.merge(old.entries());
+        await rest();
+        expect(a.ids()).toEqual(['m1']);
         old.unpin('m1');
         await a.merge(old.entries());
-        await rest(100);
+        await rest();
         expect(a.ids()).toEqual([]);
-        // Long offline: pinned and unpinned something of its own there.
-        await a.pin('m2');
-        await a.merge([{ key: LIST, value: '', ts: (await a.dump()).find((e) => e.key === LIST)!.ts + 1, deleted: true }].map((e) => ({ ...e, ts: e.ts + 40_000_000 })));
-        await rest(100);
-        expect(a.ids()).toEqual(['m2']);
-        await a.pin('m3');
-        await a.merge([{ key: LIST, value: '', ts: (await a.dump()).find((e) => e.key === LIST)!.ts + 1, deleted: true }]);
-        await rest(100);
-        expect(a.ids()).toEqual(['m2', 'm3']);
+        await a.pin('ours');
+        const ours = (await mirrored(a)).find((e) => e.key === LIST)!;
+        const { ts } = ours;
+        await a.merge([{ key: LIST, value: '', ts: ts + 1000, deleted: true, dev: 99 }]);
+        await rest();
+        expect(a.ids()).toEqual(['ours']);
+        old.ts = 0;
+        const back = await mirrored(a);
+        old.take(back);
+        expect(old.ids).toEqual(['ours']);
+        // 0.10 to 0.11-rc2 pass over the words they had last (their pins.ts, #took).
+        expect(back.find((e) => e.key === LIST)!.value).not.toBe(ours.value);
+    });
+
+    it('its own list emptied after the connection broke in between: what it knew cannot be told, so kept', async () => {
+        const a = await device();
+        const old = new Old();
+        old.pin('m1');
+        await a.merge(old.entries());
+        await a.link(false);
+        await a.link(true);
+        old.unpin('m1');
+        await a.merge(old.entries());
+        a.ids();
+        await rest();
+        expect(a.ids()).toEqual(['m1']);
+    });
+
+    it('it unpins a message and pins it again, no list written in between: pinned', async () => {
+        const a = await device([listEntry(range(1, 3))]);
+        const old = new Old();
+        old.take(await written(a));
+        for (const on of [false, true]) {
+            if (on) old.pin('m2');
+            else old.unpin('m2');
+            await a.merge(old.entries());
+            await rest(80);
+            expect(set(a.ids())).toEqual(on ? ['m1', 'm2', 'm3'] : ['m1', 'm3']);
+        }
+    });
+
+    it('it pins while this one is offline and pins too: both stay (V3m)', async () => {
+        const a = await device([listEntry(['m1'])]);
+        const old = new Old();
         old.take(await a.dump());
-        expect(old.ids).toEqual(['m2', 'm3']);
+        await a.link(false);
+        old.pin('d');
+        const e = old.entries(now());
+        await rest(20);
+        await a.pin('c');
+        await rest(250);
+        expect((await a.dump()).find((x) => x.key === LIST)!.value).not.toContain('"c"');
+        await a.link(true);
+        await a.merge(e);
+        old.take(await mirrored(a));
+        expect(set(a.ids())).toEqual(['c', 'd', 'm1']);
+        expect(set(old.ids)).toEqual(['c', 'd', 'm1']);
     });
 
     it('it pins one after another while both are online: the list is not written between them', async () => {
-        Object.assign(MIRROR, REAL);
+        Object.assign(MIRROR, REAL, { settle: 10 });
         const a = await device();
         const old = new Old();
         const sent: Entry[][] = [];
@@ -340,22 +433,12 @@ describe('pinned messages beside a version through 0.11-rc2', () => {
         old.take(await a.dump());
         expect(a.ids()).toEqual(range(1, 3));
         expect(old.ids).toEqual(range(1, 3));
-        // And what it unpins right after, down to none.
-        old.unpin('m2');
-        await a.merge(old.entries());
-        await rest(80);
-        expect(a.ids()).toEqual(['m1', 'm3']);
-        old.unpin('m1');
-        old.unpin('m3');
-        await a.merge(old.entries());
-        await rest(80);
-        expect(a.ids()).toEqual([]);
     });
 
     it('its unpin outlives a write that failed once', async () => {
         const a = await device([listEntry(range(1, 3))]);
         const old = new Old();
-        old.take(await mirrored(a));
+        old.take(await written(a));
         const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
         let n = 0;
         vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((x: { key: string }) => (x.key.startsWith('msgpin/') && !n++ ? Promise.reject(new Error('timed out')) : real(x as never))) as never);
@@ -388,7 +471,7 @@ describe('pinned messages beside a version through 0.11-rc2', () => {
         await b.merge(e);
         await meet(a, b);
         const was = text(await a.dump());
-        await rest(150);
+        await rest(250);
         expect(text(await a.dump())).toBe(was);
         expect(text(await b.dump())).toBe(was);
         expect(a.ids()).toEqual(range(1, 3));

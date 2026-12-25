@@ -41,31 +41,37 @@ device has is up to that device; the records themselves sync (above).
 
 The pins are entries of their own (`state/workspace-pins.ts`): each is one key
 `wspin/<record id>/<chat>` in the sync store of its own account, `{"weight": N}`
-for its place or `{"off": true}` once unpinned. Two devices that pin apart
-keep each other's pins, and a pin made before the store was read is only
-added. The record's list stays for versions through 0.11-rc2, which know
-nothing else: `pins_base` beside it tells what they changed from what they had
-not seen. A list put here replaces one of theirs that is on its way, so it is
-written only once the pins have been still (`MIRROR`): 10 s after a change
-made on this device, 30 s after one that came, 10 minutes where only
-`pins_base` is behind. What is left:
+for its place or `{"off": true}` once unpinned. They alone say what is pinned,
+so two devices that pin apart keep each other's pins.
 
-- a pin made on such a version in the one or two seconds a list needs to reach
-  it, or while it is offline and a newer version pins after it, is lost
-- a pin may come back: once at the update, where an old list still has it; when
-  such a version edited the window and had not seen it unpinned; for a device
-  away for more than 90 days
+The record's list is a copy for versions through 0.11-rc2, which know nothing
+else and write it whole. It may be late, and where it could cost a pin it
+gives way:
 
-A list whose account is not in step yet when a newer record replaces it is
-kept on the device (`aside` in `windows`) until it was taken in. A deleted
-record's pins stay 30 days, since a later change on another device brings the
-record back.
+- What such a version adds is taken in. What it leaves out was unpinned only
+  if `pins_base`, beside the list, says that it had it, and no pin was made of
+  it since. Such an unpin keeps the list's stamp (`old`), so that a chat it
+  lists again later is pinned again.
+- The list is written only for a pin it lacks or has too many, 30 s after the
+  last change here or from there and after the last connect, and when the
+  server has just answered: one written blindly would replace a pin made
+  there meanwhile.
+- One too long for the store is cut. What is cut stays pinned.
+
+What is left: a pin such a version makes in the second or two a list is on its
+way, or while it is offline and a list is written meanwhile, is lost. An unpin
+there may not hold the first time, one from before the update may come back
+once, and a device away for more than 90 days may bring one back.
+
+The pins a list from before the update holds are kept on the device too (`own`
+in `windows`) until each has its entry. A deleted record's pins stay 30 days,
+since a later change on another device brings the record back.
 
 Pinned messages are kept the same way (`state/message-pins.ts`):
 `msgpin/<chat>/<message id>` beside the list `pins/<chat>`. An older version
-deletes that list with its last pin and does not say which it was. After a
-list written here that is taken for the one pin there is only when it is told
-within 20 s; else the pin comes back to it.
+deletes that list with its last pin and does not say which it was: taken for an
+unpin only where that device had written the list before it too, else the pin
+stays and the list is given back.
 
 The main record (`auto default`) shows every chat until its rules say
 otherwise and always stays in the dock. It is made when there is no record;
