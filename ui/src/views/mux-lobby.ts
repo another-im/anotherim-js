@@ -5,6 +5,7 @@ import { chatAcc, roomOf, type ChatEntry, type Occupant } from '../protocol/mode
 import { memberSections, ownHats, type MemberRank, type MuxParticipant } from '../protocol/mux.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
+import { throughGateway } from '../state/through-gateway.js';
 import { mux } from '../state/mux.js';
 import { MucRoom } from '../state/muc-room.js';
 import { openPm } from '../state/muc-pm.js';
@@ -308,18 +309,22 @@ export class AimMuxLobby extends LitElement {
         const online = !!p.online || !!o;
         const real = p.jid ?? '';
         const muc = this.#muc;
-        const dot = online ? presenceDot(this.store, this.acc, real || muc?.occupantJid(nick) || '', occupantDotSource(this.store, this.acc, self ? '' : real, o?.show)) : null;
+        // A gateway's room marks nobody away, only whom it does not know to be here: then what we hear of a contact, else nothing.
+        const unsaid = !online && throughGateway(this.store, this.acc, this.room);
+        const heard = unsaid && real ? occupantShow(this.store, this.acc, real, '') : '';
+        const seen = online || (!!heard && heard !== 'offline');
+        const dot = seen ? presenceDot(this.store, this.acc, real || muc?.occupantJid(nick) || '', occupantDotSource(this.store, this.acc, self ? '' : real, o?.show)) : null;
         const tint = nickStyle(tintOfNick(nick));
         const open = (at: { x: number; y: number }) => this.#memberMenu(p, nick, o, self, at);
         return occupantRow({
-            cls: `${online ? 'online' : 'offline'} ${self ? 'self' : ''}`,
+            cls: `${seen ? 'online' : unsaid ? 'unsaid' : 'offline'} ${self ? 'self' : ''}`,
             data: { occupant: p.occupant_id, nick },
             avatar: { acc: this.acc, jid: real || muc?.occupantJid(nick) || '', via: real, nick, name: nick, dot },
             name: nick,
             tint,
             after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing} ${hatPills(ownHats(p))}`,
             // The status line's order (`memberLine`), the address the tooltip.
-            lines: [{ cls: 'state', text: memberLine({ present: online, status: o?.status ?? '' }, online ? occupantShow(this.store, this.acc, self ? '' : real, o?.show) : '') }],
+            lines: unsaid && !seen ? [] : [{ cls: 'state', text: memberLine({ present: seen, status: o?.status ?? '' }, seen ? occupantShow(this.store, this.acc, self ? '' : real, o?.show) : '') }],
             ...(real ? { title: real } : {}),
             menu: true,
             onClick: (e) => open(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : below(e.currentTarget as Element)),

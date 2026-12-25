@@ -12,6 +12,7 @@ import { JOIN_GAP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named
 import { roomFollow } from '../src/state/room-follow.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-view.js';
+import '../src/views/mux-lobby.js';
 import '../src/views/mux-space.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
@@ -284,6 +285,7 @@ describe('the channels a room names in <joined/>', () => {
         w.ev('muc', 'Joined', { jid: FORUM, nick: 'Ann' });
         await w.run(1);
         const n = w.joins().length;
+        expect(n).toBeGreaterThan(0);
         w.ev('mux', 'Left', { room: FORUM, reason: 'left' });
         await w.run();
         expect(w.joins()).toHaveLength(n);
@@ -330,7 +332,7 @@ describe('unread the room tells', () => {
                 { channel: FORUM, unread: 9, mentions: 0 },
                 { channel: CATS, unread: 9, mentions: 0 },
                 { channel: DOGS, unread: 4, mentions: 1 },
-                { channel: FISH, unread: 3, mentions: 0 },
+                { channel: FISH, unread: 3, mentions: 2 },
             ],
         });
         w.ev('mux', 'Joined', { room: FORUM, nick: 'Ann', occupant_id: 'me' });
@@ -339,8 +341,12 @@ describe('unread the room tells', () => {
         const m = mux(w.store);
         await m.refreshChannels(ACC, FORUM).catch(() => undefined);
         const head = m.flat(w.store.state.chats, (c) => chatAcc(c, ACC)).find((x) => isRow(x) && !!x.mux_place?.head) as PlacedRow;
-        expect([head.unread, head.unread_mentions]).toEqual([1 + 2 + 4 + 3, 1]);
+        expect([head.unread, head.unread_mentions]).toEqual([1 + 2 + 4 + 3, 1 + 2]);
         expect(head.mux_place?.head?.channels).toBe(3);
+        // Every channel on mentions only: the sum is grey, the mentions told all the same.
+        const only = w.store.state.chats.map((c) => ({ ...c, muted: 1 as const, muted_until: 'never', notify: 'mentions' as const }));
+        const quiet = m.flat(only as ChatEntry[], (c) => chatAcc(c, ACC)).find((x) => isRow(x) && !!x.mux_place?.head) as PlacedRow;
+        expect([quiet.unread_mentions, quiet.mux_place?.head?.quiet]).toEqual([3, true]);
         const items = m.roomItems(w.store.state.chats, ACC, FORUM);
         expect(items.filter(isGhost).map((g) => [g.jid, g.unread])).toEqual([[FISH, 3]]);
         expect(items.filter(isRow).map((r) => r.unread)).toEqual([1, 2, 4]);
@@ -406,6 +412,30 @@ describe("the People button of a gateway's room", () => {
     });
 });
 
+describe("the Members of a gateway's room", () => {
+    it('say who is online, what we hear of a contact, and nothing of the rest', async () => {
+        const w = await world([row(FORUM), row(TEAM, { mux_room: TEAM })]);
+        const who = [
+            { occupant_id: 'o1', nick: 'Bea', affiliation: 'member', jid: `bea@${GW}`, online: true },
+            { occupant_id: 'o2', nick: 'Cid', affiliation: 'member', jid: `cid@${GW}`, online: false },
+            { occupant_id: 'o3', nick: 'Dan', affiliation: 'member', jid: `dan@${GW}`, online: false },
+        ];
+        w.transport.auto.set('mux.participants', () => ({ participants: who, count: 3 }) as unknown as JsonValue);
+        w.ev('chatlist', 'Item', { item: { ...row(`cid@${GW}`), jid: `cid@${GW}`, groupchat: false, mux_room: '', source: 'roster', presence: 'dnd' } as unknown as JsonValue });
+        await w.run();
+        const lines = async (room: string) => {
+            const el = Object.assign(document.createElement('aim-mux-lobby'), { store: w.store, acc: ACC, jid: `${room}?join`, inline: true }) as HTMLElement & { updateComplete: Promise<boolean> };
+            document.body.append(el);
+            await w.run();
+            await el.updateComplete;
+            return [...el.shadowRoot!.querySelectorAll('[data-occupant]')].map((r) => [r.getAttribute('data-nick'), r.querySelector('.state')?.textContent?.trim() ?? '', r.classList.contains('offline')]);
+        };
+        expect(await lines(FORUM)).toEqual([['Bea', 'Online', false], ['Cid', 'Busy', false], ['Dan', '', false]]);
+        expect(await lines(TEAM)).toEqual([['Bea', 'Online', false], ['Cid', 'Offline', true], ['Dan', 'Offline', true]]);
+        w.done();
+    });
+});
+
 describe("the room's own search for a member", () => {
     const people = (names: string[]) => ({ participants: names.map((nick) => ({ occupant_id: `o-${nick}`, nick, affiliation: 'member', jid: nick === 'Ann' ? ACC : `${nick}@${GW}` })), count: names.length }) as unknown as JsonValue;
 
@@ -456,6 +486,7 @@ describe("the room's own search for a member", () => {
         const li = el.shadowRoot!.querySelector('#mention-picker li');
         expect(li?.querySelector('.nick')?.textContent).toBe('zoe');
         expect(li?.querySelector('.hint')?.textContent).toBe('');
+        expect(li?.classList.contains('away')).toBe(false);
         w.done();
     });
 
