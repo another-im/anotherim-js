@@ -1802,6 +1802,7 @@
   "Too many tries. Wait, or use your screen lock.": "Забагато спроб. Зачекайте або використайте блокування екрана.",
   "Upload failed: {reason}.": "Завантаження не вдалося: {reason}.",
   "Use screen lock": "Блокування екрана",
+  "Use this device": "Цим пристроєм",
   "Use system fonts": "Системні шрифти",
   "May cause visual glitches if disabled": "Без них можливі збої відображення",
   "Preferences": "Налаштування",

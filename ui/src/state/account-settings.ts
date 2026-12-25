@@ -667,6 +667,17 @@ export async function encodeProfileWallpaper(file: Blob): Promise<{ data: string
     }
 }
 
+/** Whether base64 bytes of `type` are a picture this browser can decode. */
+export async function isPicture(data: string, type: string): Promise<boolean> {
+    try {
+        const source = await decodeOrRefuse(new Blob([fromBase64(data)], { type }));
+        if ('close' in source) source.close();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 async function decodeOrRefuse(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
     let source: ImageBitmap | HTMLImageElement;
     try {

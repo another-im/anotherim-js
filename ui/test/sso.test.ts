@@ -150,6 +150,14 @@ describe('the broker answer', () => {
         expect(() => readToken(200, 'nope')).toThrow('answered without an account');
     });
 
+    // Issue #310.
+    it.each(['  ', 'chat.example', '@chat.example', 'alice@', 'alice@chat.example/x', 'al ice@chat.example', 'a@b@chat.example'])(
+        'refuses an address that cannot be an account: "%s"',
+        (jid) => {
+            expect(() => readToken(200, JSON.stringify({ ...ok, jid }))).toThrow('answered without an account');
+        },
+    );
+
     it('shows error_description verbatim, else the error, else the status', () => {
         expect(() => readToken(400, JSON.stringify({ error: 'invalid_grant', error_description: 'code expired' }))).toThrow(
             /^code expired$/,

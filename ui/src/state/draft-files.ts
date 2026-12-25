@@ -2,7 +2,7 @@ import { httpGet, HttpError } from '../protocol/http.js';
 import { t, tn } from '../i18n/index.js';
 import { sameChat } from '../protocol/model.js';
 import { decryptMedia, isAesgcmUrl, parseAesgcmUrl, TAG_BYTES } from '../protocol/media.js';
-import { fromBase64, toBase64 } from '../protocol/bytes.js';
+import { fromBase64 } from '../protocol/bytes.js';
 import { wireThumbnail } from '../protocol/thumbs.js';
 import { writeFile } from '../protocol/transport.js';
 import type { Drafts, QueuedFile } from './drafts.js';
@@ -17,7 +17,8 @@ import { fileWords } from './file-words.js';
 import { linkGoes } from './link-guard.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
-import { sha256Base64 } from './uploads.js';
+import { rawReason } from './reason.js';
+import { sha256Base64, uploadSealed } from './uploads.js';
 
 /**
  * The files of a chat's draft on all of the account's own devices: the
@@ -30,7 +31,8 @@ import { sha256Base64 } from './uploads.js';
  * it (`away`: its tile says "On another device"), and again with the link
  * once the file is up. It goes when the file leaves the draft.
  *
- * The file goes up sealed whatever the chat is (`file upload`, aesgcm://),
+ * The file goes up sealed whatever the chat is (aesgcm://; the shells'
+ * `file upload`, a browser's own PUT, `uploadSealed`),
  * so the link and its key are for the own devices alone. When:
  *
  * - in a chat whose files go up sealed the tray's own early upload does it
@@ -214,6 +216,9 @@ interface Own {
     apart: boolean;
     /** The upload under way (`file upload -id`), 0 for none. */
     up: number;
+    /** The page's own upload, to break it off; and where its bytes went. */
+    abort?: AbortController | undefined;
+    slot?: string | undefined;
     /** Uploads that were refused. */
     tries: number;
     /** The draft's one file with a picture in its entry. */
@@ -273,6 +278,8 @@ export class DraftFiles {
         const hear = (acc: string, key: string, v: SyncValue | null, read: boolean) => void Promise.all([this.#dev(), files.start()]).then(() => this.#heard(acc, key, v, read));
         sync.on(DRAFT_FILES, (acc, key, v, _remote, read) => hear(acc, key, v, read));
         for (const acc of store.state.accounts) for (const [key, v] of sync.entries(acc, DRAFT_FILES)) hear(acc, key, v, true);
+        // The chat open already is not one that was left.
+        this.#open = `${store.state.activeAccount}\n${store.state.openChat}`;
         store.subscribe(({ activeAccount, openChat }) => {
             const now = `${activeAccount}\n${openChat}`;
             if (now === this.#open) return;
@@ -547,10 +554,18 @@ export class DraftFiles {
             if (!entry) {
                 // Sent, or taken out, on another device. What went up of it stays: a message may point to it.
                 if (v || jid !== own.jid || own.movedTo) return;
+                if (read) {
+                    // A store read anew that has it no more is nobody's act: the file stays, this device's alone, and is known should its entry be told again.
+                    own.kept = false;
+                    return this.#stop(own);
+                }
                 this.#forget(id);
-                // A store read anew that has it no more is nobody's act: the file stays, this device's alone.
-                if (!read) this.#drafts.dropTile(acc, own.jid, own.tile);
-            } else if (jid !== own.jid) {
+                this.#drafts.dropTile(acc, own.jid, own.tile);
+                return;
+            }
+            const back = !own.kept;
+            own.kept = true;
+            if (jid !== own.jid) {
                 // The other device heard first that the draft is another chat's: this one's turn comes (`moved`).
                 own.movedTo = jid;
             } else if (entry.gone && !entry.url && own.entry.url) {
@@ -559,7 +574,7 @@ export class DraftFiles {
                 own.apart = true;
                 own.tries = 0;
                 this.#goUp(own);
-            }
+            } else if (back && own.apart) this.#goUp(own);
             return;
         }
         const was = this.#cloud.get(id);
@@ -612,7 +627,12 @@ export class DraftFiles {
         if (!o) return;
         this.#own.delete(id);
         clearTimeout(o.timer);
-        if (o.up) this.#store.api.wire.file.cancel({ acc: o.acc, id: o.up });
+        this.#stop(o);
+    }
+
+    #stop(o: Own): void {
+        if (o.abort) o.abort.abort();
+        else if (o.up) this.#store.api.wire.file.cancel({ acc: o.acc, id: o.up });
         o.up = 0;
     }
 
@@ -645,11 +665,18 @@ export class DraftFiles {
                 o.upAt = Date.now();
                 Object.assign(o.entry, got, { link: false, gone: false });
                 this.#write(o);
-            } catch {
-                // No service, no room: it stays on this device. Tried again the next time the draft is left, a few times.
-                if (o.up !== up) continue;
+            } catch (err) {
+                if (o.up !== up) {
+                    // Broken off as the person took it out: what may have landed goes.
+                    if (o.out && o.slot) this.#store.api.fileDeleteUpload(o.acc, o.slot).catch(() => undefined);
+                    continue;
+                }
                 o.up = 0;
-                o.tries++;
+                // No service, no room, no network: it stays on this device. Tried again the next time the draft is left, or connected, a few times.
+                if (this.#store.state.connState[o.acc] === 'connected') o.tries++;
+                console.warn(`anotherim: a draft's file was not put up: ${rawReason(err)}`);
+            } finally {
+                o.abort = undefined;
             }
         }
         this.#going = false;
@@ -657,23 +684,26 @@ export class DraftFiles {
 
     async #upload(o: Own, up: number): Promise<{ url: string; hash: string; size: number; clean: boolean }> {
         const { backend, api } = this.#store;
+        // Cleaned as a photo that is sent, before it is sealed (state/photo-out.ts).
         const clean = toClean(o.file, cleansPhotos(this.#store.settings));
         const { file } = await photoOut(o.file, clean);
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const hash = await sha256Base64(bytes.buffer);
-        if (o.up !== up || !hash) throw new Error('not put up');
-        const what = { acc: o.acc, id: String(up), encrypt: true, hide: '1' } as const;
+        if (o.up !== up) throw new Error('broken off');
+        const files = backend.files;
+        if (!backend.hostUploads || !files) {
+            // A browser's worker moves no file itself (libtacky's transfer.tcl).
+            o.abort = new AbortController();
+            return { ...(await uploadSealed(api, o.acc, file, o.abort.signal, (at) => (o.slot = at))), size: file.size, clean };
+        }
+        const hash = await sha256Base64(await file.arrayBuffer());
+        if (o.up !== up || !hash) throw new Error('no hash');
+        const path = await writeFile(files, 'xfer', 'file', file);
         let url: string;
-        if (backend.hostUploads && backend.files) {
-            const files = backend.files;
-            const path = await writeFile(files, 'xfer', 'file', file);
-            try {
-                if (o.up !== up) throw new Error('not put up');
-                url = String((await api.wire.file.upload<string>({ ...what, path })) ?? '');
-            } finally {
-                void files.drop?.(path)?.catch(() => undefined);
-            }
-        } else url = String((await api.wire.file.upload<string>({ ...what, data: toBase64(bytes) })) ?? '');
+        try {
+            if (o.up !== up) throw new Error('broken off');
+            url = String((await api.wire.file.upload<string>({ acc: o.acc, id: String(up), encrypt: true, hide: '1', path })) ?? '');
+        } finally {
+            void files.drop?.(path)?.catch(() => undefined);
+        }
         if (!isAesgcmUrl(url)) throw new Error('not sealed');
         return { url, hash, size: file.size, clean };
     }

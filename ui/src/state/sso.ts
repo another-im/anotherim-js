@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import type { TackyApi } from '../protocol/api.js';
 import { Observable } from './observable.js';
 import { androidShell } from './android-shell.js';
+import { validJid } from './signin-methods.js';
 import { buildConfig } from '../build-config.js';
 import { t } from '../i18n/index.js';
 
@@ -202,8 +203,9 @@ export class SsoError extends Error {}
 /**
  * Read the broker's answer: `SsoLogin::onTokenReply`. A failure shows the
  * broker's `error_description` verbatim (the contract says so), else what
- * went wrong on the way; an answer without an account is refused rather than
- * stored half.
+ * went wrong on the way; an answer without an account, or with an address
+ * that cannot be one (no localpart, a resource: issue #310), is refused
+ * rather than stored half.
  */
 export function readToken(status: number, text: string): SsoAccount {
     let o: Record<string, unknown> = {};
@@ -221,10 +223,10 @@ export function readToken(status: number, text: string): SsoAccount {
         );
     }
     const cred = (o.credential && typeof o.credential === 'object' ? o.credential : {}) as Record<string, unknown>;
-    const jid = str(o.jid);
+    const jid = str(o.jid).trim();
     const secret = str(cred.secret);
     const type = str(cred.type);
-    if (!jid || !secret || !type) throw new SsoError(t('The sign-in service answered without an account.'));
+    if (!validJid(jid) || !secret || !type) throw new SsoError(t('The sign-in service answered without an account.'));
     // The rest of the answer is the person; the credential is not kept here.
     const profile: SsoProfile = {
         display_name: str(o.display_name),

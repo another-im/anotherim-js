@@ -477,15 +477,16 @@ export class AimStorageGate extends LitElement {
             : '';
     }
 
-    /** The Unlock button's words: what the prompt will be. */
-    #unlockLabel(): string {
-        if (!this.#desktop()) return t('Unlock');
+    /** The Unlock button's words: what the prompt will be. `beside` the passphrase's own Unlock, never the same word twice (issue #313). */
+    #unlockLabel(beside: boolean): string {
+        const plain = beside ? t('Use this device') : t('Unlock');
+        if (!this.#desktop()) return plain;
         const kind = this.#key!.presence?.kind;
         if (kind === 'secure-enclave' || kind === 'keychain-acl') return t('Unlock with Touch ID');
         if (kind === 'windows-hello') return t('Unlock with Windows Hello');
         // The plain entry: behind LocalAuthentication on a Mac, nothing on Linux.
         if (kind === 'secret-service' && this.#key!.os === 'macos') return t('Unlock with Touch ID');
-        return t('Unlock');
+        return plain;
     }
 
     /** The presence key's prompt; `auto` the gate's own, which the shell refuses behind the lock screen; `credentialOnly` the phone's screen lock alone. */
@@ -788,7 +789,7 @@ export class AimStorageGate extends LitElement {
                           ?disabled=${c.busy || overLock}
                           @click=${() => void (call ? this.#unlockMain(false, credential) : this.#migrate())}
                       >
-                          ${credential ? t('Use screen lock') : this.#unlockLabel()}
+                          ${credential ? t('Use screen lock') : this.#unlockLabel(wantsPassphrase)}
                       </button>`
                     : nothing}
                 ${wantsPassphrase

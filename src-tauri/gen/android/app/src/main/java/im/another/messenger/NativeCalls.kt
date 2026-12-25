@@ -70,6 +70,18 @@ object NativeCalls {
       CallsShell.current()?.let { LiveNotices.onNotify(it.app, json) }
       return
     }
+    if (name == CONN_UP) {
+      runCatching { ReadStart.up(JSONObject(json).optString("acc")) }
+      return
+    }
+    // The call tier's word of where the chats were read as it starts may be no read at all (ReadStart).
+    if (name == SEALED_READ) {
+      val args = runCatching { JSONObject(json) }.getOrNull()
+      if (args != null && ReadStart.own(args.optString("acc"))) {
+        PushLog.say("notice: a read point told as the session starts, nothing withdrawn (${PushLog.chat(args.optString("acc"), args.optString("chat"))})")
+        return
+      }
+    }
     // A chat read: a <Notify> of it still waiting for that worker goes too.
     if (name == SEALED_READ || name == OWN_READ) {
       try {
@@ -145,6 +157,9 @@ object NativeCalls {
   /** The names a chat read elsewhere comes by (call_events.rs SEALED_READ, OWN_READ). */
   const val SEALED_READ = "notify.SealedRead"
   const val OWN_READ = "message.OwnRead"
+
+  /** The name an account's session coming up is heard by (call_events.rs CONN_UP). */
+  const val CONN_UP = "conn.Up"
 
   /** The name a `message <Blocked>` comes by (call_events.rs BLOCKED). */
   const val BLOCKED = "message.Blocked"

@@ -93,6 +93,18 @@ pub fn read_event(frame: &str) -> Option<(&'static str, &str)> {
     module_event(frame, "message").filter(|(name, _)| *name == "OwnRead").map(|(_, object)| (OWN_READ, object))
 }
 
+/// The name Kotlin hears an account's session coming up by.
+pub const CONN_UP: &str = "conn.Up";
+
+/// libtacky's `conn <State>` where the state is `connected`, the argument
+/// object's JSON: from here the call tier's `<SealedRead>` may be its own
+/// comparison of the read points, not a read (`ReadStart.kt`).
+pub fn up_event(frame: &str) -> Option<&str> {
+    let (_, object) = module_event(frame, "conn").filter(|(name, _)| *name == "State")?;
+    let state = object.split_once("\"state\"")?.1.trim_start().strip_prefix(':')?.trim_start();
+    state.starts_with("\"connected\"").then_some(object)
+}
+
 /// The name Kotlin hears a `message <Blocked>` by.
 pub const BLOCKED: &str = "message.Blocked";
 
@@ -191,6 +203,17 @@ mod tests {
         assert_eq!(sealed_event(r#"["event","notify","Notify",{}]"#), None);
         assert_eq!(read_event(r#"["event","notify","Notify",{}]"#), None);
         assert_eq!(NOTIFY, "notify.Notify");
+    }
+
+    #[test]
+    fn a_session_up_is_the_connected_state_alone() {
+        let up = r#"{"acc":"a@x","state":"connected"}"#;
+        assert_eq!(up_event(&format!(r#"["event","conn","State",{up}]"#)), Some(up));
+        assert_eq!(up_event(r#"["event","conn","State",{ "state" : "connected" }]"#), Some(r#"{ "state" : "connected" }"#));
+        assert_eq!(up_event(r#"["event","conn","State",{"acc":"a@x","state":"connecting"}]"#), None);
+        assert_eq!(up_event(r#"["event","conn","Disconnected",{"state":"connected"}]"#), None);
+        assert_eq!(up_event(r#"["event","message","State",{"state":"connected"}]"#), None);
+        assert_eq!(up_event(r#"["event","conn","State",{}]"#), None);
     }
 
     #[test]

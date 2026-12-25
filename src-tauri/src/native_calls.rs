@@ -63,7 +63,9 @@ use jni::signature::{Primitive, ReturnType};
 use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
-use crate::call_events::{blocked_event, notify_event, read_event, sealed_event, storage_event, wanted_call_event, BLOCKED, NOTIFY, SEALED};
+use crate::call_events::{
+    blocked_event, notify_event, read_event, sealed_event, storage_event, up_event, wanted_call_event, BLOCKED, CONN_UP, NOTIFY, SEALED,
+};
 use crate::jni_util::{ret, string};
 
 /// The Kotlin side's static method and its JNI descriptor: `fun onCallEvent(name: String, json: String)`.
@@ -133,6 +135,7 @@ pub fn on_frame(frame: &str) {
         .or_else(|| read_event(frame))
         .or_else(|| blocked_event(frame).map(|o| (BLOCKED, o)))
         .or_else(|| storage_event(frame))
+        .or_else(|| up_event(frame).map(|o| (CONN_UP, o)))
     else {
         return;
     };
