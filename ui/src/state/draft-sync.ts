@@ -82,7 +82,7 @@ export class DraftSync {
     #applying = false;
     #openChat = '';
     #openAcc = '';
-    #secretRead = false;
+    #secretRead: Promise<void> | null = null;
     /** The edits of the last run, read and put back up; written only after that, so none is lost unread. */
     #editsRead: Promise<boolean> | null = null;
 
@@ -97,6 +97,11 @@ export class DraftSync {
         this.#files = fileWords(store);
         this.#files.onChange = (acc, jid) => this.#rewrite(acc, jid);
         this.#files.onTaken = (acc, jid) => this.#untangle(acc, jid);
+        this.#files.onGive = () => this.#gathered.flush();
+        this.#files.heard = async (acc) => {
+            await this.#loaded(acc);
+            await this.#readSecret();
+        };
         onAccountRemoved(store.backend, (acc) => this.#forgetAccount(acc));
         setDraftProbe((c) => !!drafts.get(chatAcc(c, store.state.activeAccount), c.jid).text);
         const sync = syncStore(store);
@@ -142,19 +147,34 @@ export class DraftSync {
     }
 
     /** The drafts this device alone keeps, secret chats' and long ones, of the last run, once the settings answer. */
-    async #readSecret(): Promise<void> {
-        if (this.#secretRead) return;
-        this.#secretRead = true;
-        try {
+    #readSecret(): Promise<void> {
+        this.#secretRead ??= (async () => {
             for (const setting of [SECRET_DRAFTS, LONG_DRAFTS]) {
                 for (const [k, text] of Object.entries(secretMap(await this.#store.settings.read(setting)))) {
                     const [acc, jid] = k.split('\u001f') as [string, string];
-                    if (acc && jid && text) this.#heard(acc, jid, text, '');
+                    if (!acc || !jid || !text) continue;
+                    if (setting === LONG_DRAFTS) {
+                        // Writing a long one deletes its entry: one that is there came after it, from another device.
+                        await this.#loaded(acc);
+                        if (textOf(syncStore(this.#store).get(acc, PREFIX + jid))) {
+                            this.#writeHere(LONG_DRAFTS, acc, jid, '');
+                            continue;
+                        }
+                    }
+                    this.#heard(acc, jid, text, '');
                 }
             }
-        } catch {
-            this.#secretRead = false;
-        }
+        })().catch(() => {
+            // The backend not up yet: asked again on the next change.
+            this.#secretRead = null;
+        });
+        return this.#secretRead;
+    }
+
+    /** The account's store read once: what it holds has been told. */
+    async #loaded(acc: string): Promise<void> {
+        const sync = syncStore(this.#store);
+        if (!sync.loaded(acc)) await sync.load(acc);
     }
 
     /** The edits of the last run, once the settings answer; true once read. */
@@ -462,6 +482,8 @@ export class DraftSync {
         const t = this.#timers.get(k);
         if (t) clearTimeout(t);
         this.#timers.delete(k);
+        // A long one kept here is the older by now: it would be back at the next start.
+        if (fits(heard) && !this.#secret(acc, jid)) this.#writeHere(LONG_DRAFTS, acc, jid, '');
         this.#applying = true;
         try {
             this.#drafts.setWords(acc, jid, text, stamp);
