@@ -54,6 +54,12 @@ const CASES: Record<string, Uint8Array> = {
     'a heic with exif': heic(),
     'a heic without': heic(false),
     'a tiff': tiff(6),
+    'a psd': bytes('8BPS\0\x01photo'),
+    'an orf': bytes('IIRO\x08\0\0\0'),
+    'an orf of the other kind': bytes('IIRS\x08\0\0\0'),
+    'an orf big-endian': bytes('MMOR\0\0\0\x08'),
+    'an rw2': bytes('IIU\0\x18\0\0\0'),
+    'a raf': bytes('FUJIFILMCCD-RAW 0201'),
     'no picture': bytes('jpeg-bytes'),
     'nothing': new Uint8Array(0),
 };
@@ -77,7 +83,7 @@ describe('mendPhoto', () => {
                 expect(m, name).toBe('same');
                 continue;
             }
-            if (/broken|junk|heic|tiff/.test(name)) {
+            if (/broken|junk|heic|tiff|psd|orf|rw2|raf/.test(name)) {
                 expect(m, name).toBe('unread');
                 continue;
             }

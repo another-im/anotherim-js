@@ -22,8 +22,8 @@
 
 /**
  * `same`: nothing in it to drop, or no picture that holds such data.
- * `unread`: it may well hold it, and cannot be mended here (HEIC, AVIF, TIFF,
- * JPEG XL, a broken file). Else the pieces of the mended file, in order.
+ * `unread`: it may well hold it, and cannot be mended here (HEIC, AVIF, TIFF
+ * and other raws, PSD, JPEG XL, a broken file). Else the pieces of the mended file, in order.
  */
 export type Mended = 'same' | 'unread' | Uint8Array[];
 
@@ -320,7 +320,8 @@ function blocks(b: Uint8Array, at: number): number {
 /** Whether the file is of a kind that holds such data and is not read here. */
 function mayHold(b: Uint8Array): boolean {
     const four = text(b, 0, 4);
-    if (four === 'II*\0' || four === 'MM\0*' || four === '\0\0\0\x0c' || (b[0] === 0xff && b[1] === 0x0a)) return true;
+    // TIFF and the raws made of it, Olympus', Panasonic's and Fujifilm's, PSD, JPEG 2000, JPEG XL.
+    if (['II*\0', 'MM\0*', 'IIRO', 'IIRS', 'MMOR', 'IIU\0', '8BPS', '\0\0\0\x0c'].includes(four) || text(b, 0, 8) === 'FUJIFILM' || (b[0] === 0xff && b[1] === 0x0a)) return true;
     if (text(b, 4, 4) !== 'ftyp' || !/^(.{4})*?(hei[cxms]|hev[cxms]|mif[12]|msf1|avi[fs]|crx )/s.test(text(b, 8, Math.min(u32(b, 0), 136) - 8))) return false;
     // Named in the file, where it holds any: an AVIF or a HEIC a tool made mostly has none.
     const all = new TextDecoder('latin1').decode(b);

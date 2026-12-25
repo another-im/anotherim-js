@@ -681,7 +681,8 @@ export class Drafts extends Observable {
         // Long words (state/long-message.ts), as the reader chose: a text
         // file among the files, its first line the caption; or numbered
         // parts after the files, the reply on the first thing sent.
-        const files = tray.map((q) => this.files?.fileOf(q) ?? q.file);
+        const files = asPicked(tray, tray.map((q) => this.files?.fileOf(q) ?? q.file), original);
+        // The tiles' entries are told what goes for them.
         const from = [...files];
         let sent: { file: File; text: string } | null = null;
         let parts: ReturnType<typeof splitMessage> = [];
@@ -694,7 +695,7 @@ export class Drafts extends Observable {
             parts = splitMessage(body, partLimit(longThreshold(learnedLimit(acc))));
             body = '';
         }
-        sendQueued(this.#store, tray, files, body, replyTo, mentions, plain ? {} : opts, original);
+        sendQueued(this.#store, tray, files, body, replyTo, mentions, plain ? {} : opts);
         if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);
@@ -875,7 +876,7 @@ export function dropQueued(store: Store, q: QueuedFile): void {
     store.unstageFile(q.id);
 }
 
-/** What a composer's Send menu asks for: a message's options, and its pictures sent as files (`sendQueued`). */
+/** What a composer's Send menu asks for: a message's options, and its pictures sent as files (`asPicked`). */
 export interface ComposerSend extends SendOptions {
     original?: boolean;
 }
@@ -886,12 +887,20 @@ export function holdsPicture(tray: readonly QueuedFile[]): boolean {
 }
 
 /**
+ * What goes for each tile of `tray` (`files`, in its order): with
+ * `original` ("Send as a file") each picture of this device's as it was
+ * picked, whatever went up of it already (state/photo-out.ts).
+ */
+export function asPicked(tray: readonly QueuedFile[], files: readonly File[], original = false): File[] {
+    return files.map((f, i) => (original && !tray[i]!.cloud && isPicture(f) ? asOriginal(f) : f));
+}
+
+/**
  * A tray's files sent, the chat's composer's and a thread's alike: two or
  * more as one album and one as a file, the words as their caption and the
  * reply on it; `opts` the Send menu's (none for a plain send) and a
  * thread's (`thread`, `threadParent`). The tiles' pictures go, and a file
- * the send did not take is not left going up for nobody. `original`: the
- * pictures go as files, with all that is written in them ("Send as a file").
+ * the send did not take is not left going up for nobody.
  */
 export function sendQueued(
     store: Store,
@@ -901,10 +910,7 @@ export function sendQueued(
     replyTo: MsgKey,
     mentions: Mention[],
     opts: SendOptions & ThreadSend = {},
-    original = false,
 ): void {
-    // Each picture as it was picked, whatever went up of it already (state/photo-out.ts).
-    if (original) files = files.map((f) => (isPicture(f) && tray.some((q) => q.file === f && !q.cloud) ? asOriginal(f) : f));
     const plain = !Object.keys(opts).length;
     // A spoiler (XEP-0382) goes file by file, each veiled, the words under
     // the first: libtacky's album takes no spoiler.

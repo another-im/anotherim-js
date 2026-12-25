@@ -23,6 +23,8 @@ const originals = new WeakMap<File, File>();
 const made = new WeakMap<File, Promise<PhotoOut>>();
 /** One at a time: each is read whole. */
 let line: Promise<unknown> = Promise.resolve();
+/** How long one holds up the next: a file whose read never ends waits alone. */
+export const LINE_MS = 30_000;
 
 /** Whether a file is a picture as the composer goes by: its type. */
 export function isPicture(file: Pick<File, 'type'>): boolean {
@@ -52,11 +54,21 @@ export function photoOut(file: File, clean: boolean): Promise<PhotoOut> {
     if (!clean || heldOf(file)) return Promise.resolve({ file, unread: false });
     let out = made.get(file);
     if (!out) {
-        out = line.then(() => mend(file));
-        made.set(file, out);
-        line = out;
+        const mended = (out = line.then(() => mend(file)));
+        made.set(file, mended);
+        line = line.then(() => atMost(mended));
     }
     return out;
+}
+
+function atMost(p: Promise<unknown>): Promise<void> {
+    return new Promise((go) => {
+        const timer = setTimeout(go, LINE_MS);
+        void p.then(() => {
+            clearTimeout(timer);
+            go();
+        });
+    });
 }
 
 async function mend(file: File): Promise<PhotoOut> {
@@ -67,6 +79,6 @@ async function mend(file: File): Promise<PhotoOut> {
     } catch {
         // Not read this time: asked again the next.
         made.delete(file);
-        return { file, unread: false };
+        return { file, unread: true };
     }
 }

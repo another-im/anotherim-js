@@ -45,9 +45,9 @@ fn is_gif(b: &[u8]) -> bool {
     b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a")
 }
 
-/// TIFF (and the raw files made of it), JPEG 2000, JPEG XL.
+/// TIFF and the raws made of it, Olympus', Panasonic's and Fujifilm's, PSD, JPEG 2000, JPEG XL.
 fn is_raw(b: &[u8]) -> bool {
-    [&b"II*\0"[..], b"MM\0*", b"\0\0\0\x0c", b"\xff\x0a"].iter().any(|m| b.starts_with(m))
+    [&b"II*\0"[..], b"MM\0*", b"IIRO", b"IIRS", b"MMOR", b"IIU\0", b"8BPS", b"FUJIFILM", b"\0\0\0\x0c", b"\xff\x0a"].iter().any(|m| b.starts_with(m))
 }
 
 /// HEIC, AVIF: by the brands the file names itself with.

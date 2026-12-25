@@ -8,7 +8,7 @@ import { fitMentions } from './mentions.js';
 import { ChatHistory } from './history.js';
 import { chatScreen } from './chat-screen.js';
 import type { LongWay, QueuedFile, ReplyTarget } from './drafts.js';
-import { drafts, dropQueued, label, queueFiles, replaceQueued, sendQueued } from './drafts.js';
+import { asPicked, drafts, dropQueued, label, queueFiles, replaceQueued, sendQueued } from './drafts.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption, type Part } from './long-message.js';
 import { fileWords } from './file-words.js';
 import type { Store } from './store.js';
@@ -558,7 +558,7 @@ export class Threads extends Observable {
         if (!pane || this.#store.refuseGone(pane.acc, pane.jid)) return;
         const tray = this.#tray;
         const reply = this.#reply;
-        const files = tray.map((q) => q.file);
+        const files = asPicked(tray, tray.map((q) => q.file), original);
         // Long words (state/long-message.ts), as the chat's composer sends them (Drafts.send).
         let parts: Part[] = [];
         let sent: { file: File; text: string } | null = null;
@@ -579,7 +579,7 @@ export class Threads extends Observable {
             sendQueued(this.#store, tray, files, body, replyTo, fitMentions(body, mentions), {
                 thread: pane.thread,
                 ...(pane.parent ? { threadParent: pane.parent } : {}),
-            }, original);
+            });
             this.#tray = [];
         } else if (body) {
             this.#say(pane, body, mentions, reply);

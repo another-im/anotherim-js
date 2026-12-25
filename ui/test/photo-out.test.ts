@@ -5,8 +5,10 @@ import { decryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { drafts } from '../src/state/drafts.js';
 import { readEntry, DRAFT_FILES } from '../src/state/draft-files.js';
+import { FILE_WORDS, fileWords } from '../src/state/file-words.js';
+import { messageAttachments } from '../src/protocol/model.js';
 import { heldFile, heldOf, movedOut } from '../src/state/held-file.js';
-import { asOriginal, photoOut } from '../src/state/photo-out.js';
+import { asOriginal, LINE_MS, photoOut } from '../src/state/photo-out.js';
 import { CLEAN_PHOTO_METADATA, FILE_NEVER_PLAIN, USE_THREADS } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import { stickers } from '../src/state/stickers.js';
@@ -159,23 +161,73 @@ describe('a photo goes without what is written in it', () => {
         expect(which(await went(o))).toBe('clean');
     });
 
-    it('for a draft on another device', async () => {
-        const o = await open(REED, false);
-        const uploads: string[] = [];
-        const request = o.backend.request.bind(o.backend);
-        o.backend.request = (async (m: string, n: string, a: Record<string, unknown> = {}) => {
-            if (m !== 'file' || n !== 'upload') return request(m, n, a as never);
-            uploads.push(atob(String(a.data)));
-            return `aesgcm://up.example/1#${'ab'.repeat(44)}`;
-        }) as typeof o.backend.request;
-        await waitUntil(() => syncStore(o.store).synced(o.acc) && o.store.state.connState[o.acc] === 'connected');
-        o.d.attach(o.acc, REED, [photo()]);
-        const entry = () => readEntry(syncStore(o.store).entries(o.acc, DRAFT_FILES)[0]?.[1].value ?? '');
-        await waitUntil(() => !!entry());
-        await o.store.openChat(PAVEL);
-        await waitUntil(() => !!entry()?.url);
-        expect(uploads).toEqual([latin(CLEAN)]);
-        expect(entry()).toMatchObject({ size: CLEAN.length, clean: true, link: false });
+    it('for a draft on another device, cleaned before it is sealed: by the page and by the backend', async () => {
+        for (const host of [false, true]) {
+            const o = await open(REED, host);
+            const paths: string[] = [];
+            const request = o.backend.request.bind(o.backend);
+            o.backend.request = (async (m: string, n: string, a: Record<string, unknown> = {}) => {
+                if (m !== 'file' || n !== 'upload') return request(m, n, a as never);
+                paths.push(String(a.path));
+                return `aesgcm://up.example/1#${'ab'.repeat(44)}`;
+            }) as typeof o.backend.request;
+            await waitUntil(() => syncStore(o.store).synced(o.acc) && o.store.state.connState[o.acc] === 'connected');
+            o.d.attach(o.acc, REED, [photo()]);
+            const entry = () => readEntry(syncStore(o.store).entries(o.acc, DRAFT_FILES)[0]?.[1].value ?? '');
+            await waitUntil(() => !!entry());
+            await o.store.openChat(PAVEL);
+            await waitUntil(() => !!entry()?.url);
+            expect(entry()).toMatchObject({ size: CLEAN.length, clean: true, link: false, hash: await sha256Base64(CLEAN.slice().buffer) });
+            const up = host ? o.written.get(paths[0]!)! : new Uint8Array(await decryptMedia(puts.at(-1)!.body.slice().buffer, parseAesgcmUrl(entry()!.url)!));
+            expect(which(up), `host ${host}`).toBe('clean');
+            await running!.stop();
+            puts.length = 0;
+        }
+    });
+
+    it('sent, as a photo or as a file, it leaves the synced draft', async () => {
+        for (const original of [false, true]) {
+            for (const chat of [PAVEL, REED]) {
+                const o = await open(chat);
+                await waitUntil(() => syncStore(o.store).synced(o.acc) && o.store.state.connState[o.acc] === 'connected');
+                const entries = () => syncStore(o.store).entries(o.acc, DRAFT_FILES).length;
+                o.d.attach(o.acc, chat, [photo()]);
+                await waitUntil(() => entries() === 1);
+                if (chat === PAVEL) await o.up();
+                o.d.send(o.acc, chat, [], original ? { original } : {});
+                await waitUntil(() => o.sent.length === 1);
+                expect(which(await went(o, { ...o.sent[0]!, hash: '' }))).toBe(original ? 'original' : 'clean');
+                await waitUntil(() => entries() === 0);
+                await running!.stop();
+            }
+        }
+    });
+
+    it('sent by a page that ended, its row smaller than the file picked: the draft is done with it, and with no more than went', async () => {
+        const o = await open(REED);
+        o.store.sendFile([photo()]);
+        await waitUntil(() => o.sent.length === 1 && o.store.state.messages.some((m) => m.is_outgoing && messageAttachments(m)[0]?.name === 'IMG_1.jpg'));
+        const { transport, acc } = o;
+        const of = (entry: string, size: number) => ({ id: entry, page: 'ended', acc, jid: REED, text: '', entry, name: 'IMG_1.jpg', size, after: 0, seen: [] });
+        for (const [kept, want] of [
+            [[of('a', PHONE.length)], ['a true']],
+            [[of('a', CLEAN.length - 1)], ['a false']],
+            // Two alike and one row: which went is not known, the larger comes back.
+            [[of('a', PHONE.length), of('b', CLEAN.length - 1)], ['a false', 'b false']],
+        ] as const) {
+            await running!.stop();
+            const backend = (running = new Backend(transport, { timeoutMs: 4000 }));
+            await backend.start();
+            await backend.request('setting', 'set', { key: FILE_WORDS, value: JSON.stringify(kept) });
+            const store = new Store(backend);
+            const words = fileWords(store);
+            await store.begin();
+            const told: string[] = [];
+            words.onEntry = (k, went) => told.push(`${k.entry} ${went}`);
+            await words.start();
+            await waitUntil(() => told.length === kept.length);
+            expect(told.sort()).toEqual([...want]);
+        }
     });
 
     it('as a sticker that could not be made one', async () => {
@@ -335,6 +387,35 @@ describe('a photo the shell holds by its path', () => {
         await waitUntil(() => o.sent.length === 1);
         expect(o.asked).toEqual([]);
         expect(movedOut(heldOf(film)!)).toBe(true);
+    });
+});
+
+describe('a file that cannot be read', () => {
+    const like = (read: () => Promise<ArrayBuffer>) => Object.assign(photo(), { arrayBuffer: read });
+
+    it('whose read never ends holds up the next for a while alone', async () => {
+        vi.useFakeTimers();
+        try {
+            let ended = false;
+            void photoOut(like(() => new Promise(() => {})), true).then(() => (ended = true));
+            let next = '';
+            void photoOut(photo(), true).then(async (o) => (next = which(new Uint8Array(await o.file.arrayBuffer()))));
+            await vi.advanceTimersByTimeAsync(LINE_MS - 100);
+            expect(next).toBe('');
+            await vi.advanceTimersByTimeAsync(200);
+            vi.useRealTimers();
+            await waitUntil(() => next === 'clean');
+            expect(ended).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('is said to hold its data still, and is read again the next time', async () => {
+        let reads = 0;
+        const file = like(() => (++reads === 1 ? Promise.reject(new Error('no')) : Promise.resolve(PHONE.slice().buffer as ArrayBuffer)));
+        expect(await photoOut(file, true)).toEqual({ file, unread: true });
+        expect((await photoOut(file, true)).file.size).toBe(CLEAN.length);
     });
 });
 

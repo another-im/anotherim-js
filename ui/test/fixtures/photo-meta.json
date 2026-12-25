@@ -170,6 +170,36 @@
   "out": "unread"
  },
  {
+  "name": "a psd",
+  "in": "OEJQUwABcGhvdG8=",
+  "out": "unread"
+ },
+ {
+  "name": "an orf",
+  "in": "SUlSTwgAAAA=",
+  "out": "unread"
+ },
+ {
+  "name": "an orf of the other kind",
+  "in": "SUlSUwgAAAA=",
+  "out": "unread"
+ },
+ {
+  "name": "an orf big-endian",
+  "in": "TU1PUgAAAAg=",
+  "out": "unread"
+ },
+ {
+  "name": "an rw2",
+  "in": "SUlVABgAAAA=",
+  "out": "unread"
+ },
+ {
+  "name": "a raf",
+  "in": "RlVKSUZJTE1DQ0QtUkFXIDAyMDE=",
+  "out": "unread"
+ },
+ {
   "name": "no picture",
   "in": "anBlZy1ieXRlcw==",
   "out": "same"
