@@ -42,6 +42,8 @@ new words: the end-to-end tests find controls by their English labels.
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
+- Android without a screen lock: your messages stay open while you use an app
+  opened from a chat
 
 ## 0.11-rc2 — 2026-12-25
 

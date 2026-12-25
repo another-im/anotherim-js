@@ -199,15 +199,20 @@ class AppHostActivity : ComponentActivity() {
     wv.loadUrl(AppHosts.chromeUrl(e))
   }
 
+  override fun onStart() {
+    super.onStart()
+    DeviceLock.started(this)
+  }
+
   override fun onResume() {
     super.onResume()
     DeviceLock.front(this)
   }
 
-  /** Out of sight, not closed by Back: as the main activity's, the messages may close (DeviceLock). */
+  /** Out of sight, closed by Back or not: with the main window not up either, the messages may close (DeviceLock). */
   override fun onStop() {
     super.onStop()
-    if (!isFinishing) DeviceLock.background(this)
+    DeviceLock.background(this)
   }
 
   override fun onDestroy() {

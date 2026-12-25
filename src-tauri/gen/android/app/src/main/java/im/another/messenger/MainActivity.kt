@@ -404,6 +404,11 @@ class MainActivity : TauriActivity() {
     else page("window.__anotherPaused && window.__anotherPaused()")
   }
 
+  override fun onStart() {
+    super.onStart()
+    DeviceLock.started(this)
+  }
+
   /** Out of sight: on a phone with no secure lock the messages close (DeviceLock). */
   override fun onStop() {
     super.onStop()
