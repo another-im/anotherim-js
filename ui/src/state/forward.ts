@@ -7,9 +7,8 @@ import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
-import { shownJid } from '../protocol/jid.js';
 import { bareJid } from '../views/jid.js';
-import { personNameOf } from './person-name.js';
+import { chatNameOf, personNameOf } from './person-name.js';
 import { wireBool } from '../protocol/coerce.js';
 
 /**
@@ -107,7 +106,7 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
               '{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.',
               '{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server.',
               files,
-              { chat: one.name || shownJid(one.jid) },
+              { chat: one.name || chatNameOf(store, store.state.activeAccount, one.jid) },
           )
         : tn(
               'Some chats you picked are not end-to-end encrypted: the file is uploaded again unencrypted there.',
@@ -254,7 +253,8 @@ export function forwardWithComment(
  * name for them, else the nick; anyone else as a person is named
  * everywhere (`personNameOf`: the roster's name, else the nick or vCard
  * name they gave), else the name the chat's authors have, else the name
- * the forward carried when it is more than the address, else the JID.
+ * the forward carried when it is more than the address, else the short
+ * name the chat list has for one of ours without a name, else the JID.
  * `names` is the chat's `author get` map.
  */
 export function forwardedFrom(store: Store | null | undefined, acc: string, m: Pick<Message, 'forward_from' | 'forward_author'>, names: Record<string, string>): string {
@@ -269,5 +269,6 @@ export function forwardedFrom(store: Store | null | undefined, acc: string, m: P
     if (person && person.toLowerCase() !== bare.toLowerCase()) return person;
     const named = knownName(names, jid);
     if (named) return named;
-    return given && given.toLowerCase() !== bare.toLowerCase() ? given : jid;
+    if (given && given.toLowerCase() !== bare.toLowerCase()) return given;
+    return chatNameOf(store, acc, bare);
 }

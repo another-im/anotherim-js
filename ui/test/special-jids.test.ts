@@ -223,7 +223,7 @@ class Recorder implements Notifier {
 }
 
 describe('notifications (state/notifications.ts)', () => {
-    it('show a markup or RTL name and body as plain text, and a nameless escaped contact by its unescaped address', async () => {
+    it('show a markup or RTL name and body as plain text, and a nameless escaped contact as the chat list calls them', async () => {
         const rows = [
             chatRow({ jid: 'mira@example.net', name: XSS, source: 'roster' }),
             chatRow({ jid: 'zaid@example.net', name: 'زید الأحمد', source: 'roster' }),
@@ -238,7 +238,7 @@ describe('notifications (state/notifications.ts)', () => {
         expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([
             [XSS, '<script>x</script> & co'],
             ['زید الأحمد', 'سلام'],
-            ['bob@example.org@delta.example', 'hi'],
+            ['bob@example.org', 'hi'],
         ]);
         expect(document.querySelector('img, script')).toBeNull();
     });

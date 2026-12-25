@@ -4,7 +4,7 @@ import { PIN_LINE, pinLineTarget, withPinLines } from '../state/pin-lines.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { memberName, rosterName } from '../state/member-name.js';
-import { personName } from '../state/person-name.js';
+import { chatNameOf, personName } from '../state/person-name.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -5510,7 +5510,7 @@ export class AimChatView extends LitElement {
 
     /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
     #pressed(store: Store, chat: ChatEntry, m: Message): string {
-        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || shownJid(chat.jid), {
+        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || chatNameOf(store, this.acc, chat.jid), {
             one: (name, label) => t('{name} pressed {label}', { name, label }),
             many: (list) => t('Pressed: {list}', { list }),
         });
@@ -6210,7 +6210,7 @@ export class AimChatView extends LitElement {
 
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
-        return rosterName(this.store, this.acc, jid) || shownJid(jid);
+        return rosterName(this.store, this.acc, jid) || chatNameOf(this.store, this.acc, jid);
     }
 
     /**

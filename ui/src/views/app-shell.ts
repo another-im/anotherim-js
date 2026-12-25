@@ -14,7 +14,7 @@ import './own-review.js';
 import { chatActions, joinErrorText } from '../state/chat-actions.js';
 import { roomRow } from '../state/bookmarks.js';
 import { inviteOnce } from '../state/muc-room.js';
-import { personNameOf } from '../state/person-name.js';
+import { chatNameOf, personNameOf } from '../state/person-name.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from '../state/requests.js';
@@ -67,7 +67,6 @@ import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { goOnWith, identifyShown, isRoom } from '../state/identify.js';
 import { mux } from '../state/mux.js';
-import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { guestServer, guestsHere, isGuestAccount } from '../state/guest-link.js';
@@ -678,7 +677,7 @@ export class AimAppShell extends LitElement {
         const chat = s.chats.find((c) => sameChat(c, on, jid));
         if (!chat) return;
         const address = rowAddress(chat);
-        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || shownJid(jid), ...(address ? { address } : {}) });
+        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || chatNameOf(this.store, on, jid), ...(address ? { address } : {}) });
     }
 
     /**

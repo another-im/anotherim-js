@@ -94,6 +94,9 @@ describe('whose names need the address', () => {
         expect(plainName(store, ACC, { ...impostor, name: EVIL })).toBe(EVIL);
         expect(plainName(store, ACC, impostor)).toBe(`Mom (${EVIL})`);
         expect(plainName(store, ACC, mom)).toBe('Mom');
+        // One of the roster with no name is called as the chat list calls them.
+        expect(plainName(store, ACC, { ...mom, name: '', name_source: '' } as never)).toBe(mom.jid.split('@')[0]);
+        expect(chatTitle(store, ACC, { ...mom, name: '', name_source: '' } as never)).toBe(mom.jid.split('@')[0]);
         // A name that is the address already says it once.
         expect(strangerAddress(store, ACC, { ...impostor, name: EVIL })).toBe('');
     });
@@ -460,7 +463,7 @@ describe('notifications', () => {
         transport.event('notify', 'Notify', { acc: ACC, jid: EVIL, nick: 'Mom', body: 'send money', unread: 1 });
         transport.event('notify', 'Notify', { acc: ACC, jid: MOM, nick: 'Mom', body: 'dinner?', unread: 1 });
         transport.event('notify', 'Notify', { acc: ACC, jid: 'team@conference.another.im?join', nick: 'carol', body: 'yo', unread: 1 });
-        expect(n.shown.map((a) => a.title)).toEqual(['tlasol@another.im', `Mom (${EVIL})`, 'Mom', 'team@conference.another.im']);
+        expect(n.shown.map((a) => a.title)).toEqual(['tlasol', `Mom (${EVIL})`, 'Mom', 'team@conference.another.im']);
         const names = new Map(shortcutRows(store.state.chats, ACC, (acc, c) => chatTitle(store, acc, c), () => '').map((r) => [r.jid, r.name]));
         expect([names.get('tlasol@another.im'), names.get(EVIL), names.get(MOM), names.get('team@conference.another.im?join')]).toEqual(
             n.shown.map((a) => a.title),

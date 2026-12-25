@@ -1,12 +1,12 @@
 import { t } from '../i18n/index.js';
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
-import { shownJid } from '../protocol/jid.js';
 import { isPm } from '../state/muc-pm.js';
 import { isSelfChat } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
 import { groupNames } from '../state/order.js';
+import { chatNameOf } from '../state/person-name.js';
 
 /*
  * Groups on a chat row's menu: a group is a folder holding people and
@@ -66,7 +66,7 @@ function groupsMenu(store: Store, acc: string, chat: ChatEntry, at: { x: number;
         separator: items.length > 0,
         run: () => void newGroup(store, acc, chat, mine),
     });
-    store.ui.menu({ ...at, title: t('Add to group'), subtitle: chat.name || shownJid(chat.jid), items });
+    store.ui.menu({ ...at, title: t('Add to group'), subtitle: chat.name || chatNameOf(store, acc, chat.jid), items });
 }
 
 async function newGroup(store: Store, acc: string, chat: ChatEntry, mine: string[]): Promise<void> {
