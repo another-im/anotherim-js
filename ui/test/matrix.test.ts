@@ -16,7 +16,7 @@ import { menuItems } from '../src/views/menus.js';
 import '../src/views/attach-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatTrustOf, matrixChats, matrixRowTrust, matrixTrustWord, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
-import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from '../src/state/preferences.js';
+import { OLM_ENABLED, matrixE2eEnabled } from '../src/state/preferences.js';
 import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
 import { matrixShieldFill, matrixShieldTrust } from '../src/views/shield.js';
 import { registerSheet } from '../src/views/sheets/registry.js';
@@ -84,7 +84,7 @@ class Tapped implements Transport {
 
 /**
  * The mock's Matrix world. Matrix end-to-end encryption is experimental and
- * on unless `matrix_e2e_enabled` is `0` (libtacky 1.3.0, state/preferences.ts):
+ * on unless `olm_enabled` is `0` (libtacky 1.3.0, state/preferences.ts):
  * every test here has it on but the "switched off" ones, which write `0`.
  */
 async function world(on = true) {
@@ -93,7 +93,7 @@ async function world(on = true) {
     await backend.start();
     const store = new Store(backend);
     await store.begin();
-    store.settings.set(MATRIX_E2E_ENABLED, on ? '1' : '0');
+    store.settings.set(OLM_ENABLED, on ? '1' : '0');
     backend.notify('mock', 'matrix', {});
     await until(() => store.state.chats.some((c) => c.jid === MATRIX_ROOM));
     return { transport, backend, store };
@@ -744,16 +744,24 @@ describe('a Matrix chat in 0.8: files, calls, the paperclip, secret chats', () =
     });
 });
 
-describe('switched off (matrix_e2e_enabled 0)', () => {
+describe('switched off (olm_enabled 0)', () => {
     it('is on while unset (libtacky 1.3.0), off at 0', async () => {
         const { store } = await world(false);
-        store.settings.set(MATRIX_E2E_ENABLED, '');
+        store.settings.set(OLM_ENABLED, '');
         expect(matrixE2eEnabled(store.settings)).toBe(true);
-        store.settings.set(MATRIX_E2E_ENABLED, '0');
+        store.settings.set(OLM_ENABLED, '0');
         expect(matrixE2eEnabled(store.settings)).toBe(false);
         expect(matrixChats(store).enabled).toBe(false);
         expect(matrixChats(store).isMatrix(store.state.activeAccount, MATRIX_BOB)).toBe(false);
         expect(matrixChats(store).entry(store.state.activeAccount, MATRIX_ROOM)).toBeNull();
+    });
+
+    it('hears the switch by its new name also where the one before was written (libtacky 1.5-rc3)', async () => {
+        const { backend, store } = await world();
+        expect(matrixChats(store).enabled).toBe(true);
+        await backend.request('setting', 'set', { key: 'matrix_e2e_enabled', value: '0' });
+        await until(() => !matrixChats(store).enabled);
+        expect(await backend.request('setting', 'get', { key: 'olm_enabled' })).toBe('0');
     });
 
     it("draws a Matrix contact's chat as an ordinary gateway chat, and the pieces appear once switched on", async () => {
@@ -767,7 +775,7 @@ describe('switched off (matrix_e2e_enabled 0)', () => {
         expect(rows.some((r) => !!r.shadowRoot!.querySelector('.omemo.matrix'))).toBe(false);
         // No `matrix state` asked while off.
         expect(transport.calls('matrix', 'state')).toHaveLength(0);
-        store.settings.set(MATRIX_E2E_ENABLED, '1');
+        store.settings.set(OLM_ENABLED, '1');
         await redraw();
         await until(() => !!lock()?.querySelector('.matrix-shield'));
         expect(lock()!.getAttribute('title')).toContain('Via Matrix, end-to-end encrypted');

@@ -387,7 +387,7 @@ describe("a MUX channel's mode", () => {
         expect(lock.querySelector('.matrix-shield [data-megolm]')).not.toBeNull();
         expect(lock.getAttribute('title')).toContain('Megolm');
         // Megolm off on this device: no padlock at all (the composer says "Needs Megolm.").
-        w.store.settings.set('matrix_e2e_enabled', '0');
+        w.store.settings.set('olm_enabled', '0');
         view.requestUpdate();
         await view.updateComplete;
         expect(view.shadowRoot!.querySelector('.tool.lock')).toBeNull();

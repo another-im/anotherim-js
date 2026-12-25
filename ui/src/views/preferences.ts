@@ -40,7 +40,7 @@ import {
     CLEAN_PHOTO_METADATA,
     cleansPhotos,
     FILE_NEVER_PLAIN,
-    MATRIX_E2E_ENABLED,
+    OLM_ENABLED,
     FOLLOW_ROOMS,
     matrixE2eEnabled,
     MESSAGE_STYLING,
@@ -2443,7 +2443,7 @@ export class AimPreferences extends LitElement {
      * Expert settings' second card, Experimental: "Telegram secret
      * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
      * "Megolm encryption", on by default (libtacky's
-     * `matrix_e2e_enabled`, unset is on: megolm/0 between XMPP accounts,
+     * `olm_enabled`, unset is on: megolm/0 between XMPP accounts,
      * no gateway needed, and Matrix contacts through one). Both are installation settings
      * libtacky applies as they are written, in the browser too (its
      * worker carries MTProto and Olm, src/tacky.c), each left out in a build
@@ -2470,7 +2470,7 @@ export class AimPreferences extends LitElement {
                 subtitle: t('Megolm chats, channels, Matrix contacts'),
                 checked: matrixE2eEnabled(this.store.settings),
                 cls: 'matrix-e2e-enabled',
-                onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
+                onChange: (on) => p.set(OLM_ENABLED, on ? '1' : '0'),
             }),
             // Off by default: a file goes through the server.
             toggleRow({
