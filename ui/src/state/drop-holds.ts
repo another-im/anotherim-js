@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { drafts } from './drafts.js';
-import { heldOf } from './held-file.js';
+import { heldOf, movedOut } from './held-file.js';
 
 /**
  * The dropped files the desktop shell holds for the page by their path
@@ -35,7 +35,7 @@ export class DropHolds {
         const d = drafts(this.#store);
         for (const f of [...this.#held]) {
             const h = heldOf(f)!;
-            if (h.adopted) {
+            if (movedOut(h)) {
                 this.#held.delete(f);
                 continue;
             }

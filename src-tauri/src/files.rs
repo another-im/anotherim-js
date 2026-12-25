@@ -301,6 +301,23 @@ pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, 
     Ok(adopted)
 }
 
+/// [`file_adopt`] for a picture: a copy of it goes into the outbox, with
+/// `clean` without the place, the time and the camera written in it
+/// (photo_meta.rs, issue #308), and the file stays where it is, should it be
+/// sent the other way after all; it goes with the share or the drop it came
+/// in. `unread`: such data may be in it and could not be taken out.
+#[tauri::command(async)]
+pub fn file_adopt_photo(app: AppHandle, path: String, name: String, clean: bool) -> Result<serde_json::Value, String> {
+    use crate::photo_meta::Mended;
+    let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
+    let src = crate::outbox::adoptable(&incoming, Path::new(&path))?;
+    let file = std::fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+    let mended = if clean { crate::photo_meta::mend(&file) } else { Mended::Same };
+    let bytes = if let Mended::Clean(bytes) = &mended { bytes } else { &file };
+    let kept = write_private(&outbox_dir(&app)?, &name, bytes)?;
+    Ok(serde_json::json!({ "path": kept.to_string_lossy(), "size": bytes.len(), "unread": mended == Mended::Unread }))
+}
+
 /// Whether `dir` is one `hold_copy` made: `drop-…` under `incoming`.
 fn is_drop_dir(dir: &Path) -> bool {
     dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(DROP_PREFIX))

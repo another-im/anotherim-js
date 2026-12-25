@@ -3,6 +3,7 @@ import { rawReason, refusedAs } from './reason.js';
 import type { WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { heldOf, type HeldFile } from './held-file.js';
+import { photoOut, toClean } from './photo-out.js';
 import { ClearBeforeSend, savedUpload, sha256Base64, uploadOnly } from './uploads.js';
 import { errorText } from './observable.js';
 import { Batcher, type Schedule } from './batch.js';
@@ -70,6 +71,11 @@ export interface StagedShare {
     path?: string;
     /** `path` is held in the outbox until the send's row names it (`Outbox.keeping`). */
     kept?: boolean;
+    /** What went up of the tray's file (state/photo-out.ts): its size, and itself where the page has it. */
+    size?: number;
+    file?: File;
+    /** It went up as a photo does with "Clean photo metadata" on. */
+    clean?: boolean;
 }
 
 export interface StagingDeps {
@@ -80,7 +86,9 @@ export interface StagingDeps {
     keeping: (path: Promise<string>) => Promise<string>;
     release: (path: string) => void;
     /** A share the shell holds, moved where the backend reads it. */
-    adopt: (held: HeldFile, name: string) => Promise<string>;
+    adopt: (held: HeldFile, name: string, clean: boolean) => Promise<string>;
+    /** Whether the file goes without what is written in it, as it stands now (`toClean`); absent, as the setting's default. */
+    clean?: (file: File) => boolean;
     /** The thumbnail and length of a file the backend uploads (`shareExtras`). */
     extras: (file: File) => Promise<{ thumb: WireThumb | null; durationMs: number }>;
     /** The chat goes through a gateway (`UploadHooks.gateway`). */
@@ -135,6 +143,8 @@ class Entry implements Staged {
     /** A tray's file put up ahead of Send (`stage`): encrypted or not at all. */
     early = false;
     dropped = false;
+    /** Whether it goes up cleaned (`StagingDeps.clean`), once it goes. */
+    clean: boolean | null = null;
     taken = false;
     /** It lies in the tray still (`StagingDeps.wait`): called, it is not put up at all. */
     waits: (() => void) | null = null;
@@ -308,6 +318,11 @@ export class Staging {
             this.#cleanup(e);
             return null;
         }
+        // The setting changed since it went up: the other way now, unless there was nothing in it.
+        if (e.clean !== null && e.clean !== this.#clean(file) && !(e.clean && e.share?.file === file)) {
+            this.stop(e);
+            return null;
+        }
         return e;
     }
 
@@ -347,7 +362,12 @@ export class Staging {
         if (!e.taken) this.#ticks.add(e.id, { loaded, total });
     }
 
+    #clean(file: File): boolean {
+        return this.#deps.clean ? this.#deps.clean(file) : toClean(file, true);
+    }
+
     async #run(e: Entry): Promise<StagedShare | null> {
+        e.clean = this.#clean(e.file);
         try {
             // Offline no server is asked: it waits for Send, whose row waits for the connection.
             if ((e.early && this.#deps.offline?.(e.acc)) || !(await (e.early ? this.#sealed(e) : this.#able(e)))) {
@@ -421,13 +441,15 @@ export class Staging {
         const files = this.#deps.files()!;
         const name = e.file.name || 'file';
         const held = heldOf(e.file);
+        const { file } = await photoOut(e.file, e.clean!);
+        if (e.dropped) throw new DOMException('dropped', 'AbortError');
         e.kept = !!held || !!files.keep;
         // Held from the outbox's trim until the send's row names it, as a send's copy is.
         const path = held
-            ? await this.#deps.keeping(this.#deps.adopt(held, name))
+            ? await this.#deps.keeping(this.#deps.adopt(held, name, e.clean!))
             : files.keep
-              ? await this.#deps.keeping(writeFile(files, 'outbox', name, e.file))
-              : await writeFile(files, 'xfer', name, e.file);
+              ? await this.#deps.keeping(writeFile(files, 'outbox', name, file))
+              : await writeFile(files, 'xfer', name, file);
         e.path = path;
         if (e.dropped) throw new DOMException('dropped', 'AbortError');
         // Asked again after the copy, which may have taken a while: the
@@ -439,10 +461,10 @@ export class Staging {
         this.#byWire.set(e.wire, e);
         const extras = held
             ? Promise.resolve({ thumb: held.thumb ?? null, durationMs: held.durationMs })
-            : this.#deps.extras(e.file).catch(() => ({ thumb: null, durationMs: 0 }));
+            : this.#deps.extras(file).catch(() => ({ thumb: null, durationMs: 0 }));
         // Saved messages': the upload service, never libtacky's personal upload (#192).
         const up = !!this.#deps.saved?.(e.acc, e.chat)
-            ? await this.#savedUpload(e, path, !!held)
+            ? await this.#savedUpload(e, path, held ? null : file)
             : await this.#deps.api.messageUploadFile(e.acc, e.chat, path, e.file.name, e.wire, e.early);
         const { thumb, durationMs } = await extras;
         return {
@@ -454,21 +476,25 @@ export class Staging {
             durationMs,
             path,
             kept: e.kept,
+            clean: e.clean!,
+            size: held ? held.size : file.size,
+            ...(held ? {} : { file }),
         };
     }
 
     /** `upload_file`'s answer for Saved messages: `savedUpload`, the hash read here (none for a shell's file, or a big one). */
-    async #savedUpload(e: Entry, path: string, held: boolean): Promise<{ url: string; encrypt: boolean; hash: string }> {
+    async #savedUpload(e: Entry, path: string, file: File | null): Promise<{ url: string; encrypt: boolean; hash: string }> {
         // Ahead of Send only encrypted: `file upload -encrypt 1`, held to it.
         const { url, encrypt } = await savedUpload(this.#deps.api, e.acc, e.chat, path, e.file.name, e.wire, e.early);
-        return { url, encrypt, hash: held || e.file.size > HASH_MAX ? '' : await sha256Base64(await e.file.arrayBuffer()) };
+        return { url, encrypt, hash: !file || file.size > HASH_MAX ? '' : await sha256Base64(await file.arrayBuffer()) };
     }
 
     /** The page uploads it (a browser): its own slot, cipher and PUT. */
     async #byPage(e: Entry): Promise<StagedShare> {
         if (heldOf(e.file)) throw new Error('this file cannot be sent from here');
         e.abort = new AbortController();
-        const up = await uploadOnly(this.#deps.api, e.acc, e.chat, e.file, {
+        const { file } = await photoOut(e.file, e.clean!);
+        const up = await uploadOnly(this.#deps.api, e.acc, e.chat, file, {
             gateway: this.#deps.gateway(e.acc, e.chat),
             saved: !!this.#deps.saved?.(e.acc, e.chat),
             // Into a slot that encrypts alone: the slot says, no guess (issue #259).
@@ -484,6 +510,9 @@ export class Staging {
             thumb: up.thumb,
             durationMs: up.durationMs,
             sent: up.sent,
+            clean: e.clean!,
+            size: file.size,
+            file,
         };
     }
 

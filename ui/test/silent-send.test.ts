@@ -4,7 +4,13 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { sendOptions } from '../src/protocol/api.js';
+import { render } from 'lit';
 import { drafts } from '../src/state/drafts.js';
+import { photoOut, toClean } from '../src/state/photo-out.js';
+import { USE_THREADS } from '../src/state/preferences.js';
+import { threads } from '../src/state/threads.js';
+import { threadComposer } from '../src/views/thread-pane.js';
+import { phoneJpeg } from './photo-files.js';
 import { Store } from '../src/state/store.js';
 import { isService, type Message } from '../src/protocol/model.js';
 import { serviceText } from '../src/views/rows/service-row.js';
@@ -265,6 +271,48 @@ describe('the chat page', () => {
         menu.items[0]!.run();
         await until(() => store.state.messages.some((m) => m.content?.body === 'see you'));
         expect(store.state.messages.find((m) => m.content?.body === 'see you')?.silent).toBe(true);
+        await backend.stop();
+    });
+
+    it('offers "Send as a file" with a picture in the tray, in the chat and in a thread, and sends the original (#308)', async () => {
+        const { backend, store, view, composerEl } = await page(MIRA);
+        const picked = new File([phoneJpeg() as BlobPart], 'a.jpg', { type: 'image/jpeg' });
+        const sent: Array<Record<string, unknown>> = [];
+        const album = vi.spyOn(store, 'sendFile').mockImplementation((files, extra) => void sent.push({ files: [...files], ...extra }));
+        const menu = (c: AimComposer) => {
+            sendButton(c).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 6 }));
+            return store.ui.state.menu!.items;
+        };
+        drafts(store).attach(store.state.activeAccount, MIRA, [new File(['x'], 'a.pdf', { type: 'application/pdf' })]);
+        view.requestUpdate();
+        expect(menu(await composerEl()).map((i) => i.label)).not.toContain('Send as a file');
+        drafts(store).unattach(store.state.activeAccount, MIRA, drafts(store).get(store.state.activeAccount, MIRA).tray[0]!.id);
+        drafts(store).attach(store.state.activeAccount, MIRA, [picked]);
+        view.requestUpdate();
+        const items = menu(await composerEl());
+        expect(items.map((i) => i.label)).toEqual(['Send without sound', 'Send as a file', 'Send as spoiler…']);
+        items[1]!.run();
+        await until(() => sent.length === 1);
+        const out = (sent[0]!.files as File[])[0]!;
+        expect(out).not.toBe(picked);
+        expect((await photoOut(out, toClean(out, true))).file).toBe(out);
+        store.ui.closeMenu();
+
+        store.settings.set(USE_THREADS, '1');
+        threads(store).openPane('t-1', '', null);
+        threads(store).attach([picked]);
+        const host = document.createElement('div');
+        document.body.append(host);
+        render(threadComposer(store, {}), host);
+        const c = host.querySelector('aim-composer') as AimComposer;
+        await c.updateComplete;
+        const only = menu(c);
+        expect(only.map((i) => i.label)).toEqual(['Send as a file']);
+        only[0]!.run();
+        await until(() => sent.length === 2);
+        expect(sent[1]).toMatchObject({ thread: 't-1' });
+        expect((sent[1]!.files as File[])[0]).not.toBe(picked);
+        album.mockRestore();
         await backend.stop();
     });
 

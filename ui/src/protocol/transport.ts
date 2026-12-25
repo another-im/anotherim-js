@@ -133,6 +133,14 @@ export interface TransportFiles {
      */
     adopt?(path: string, name: string): Promise<string>;
     /**
+     * `adopt` for a picture: a copy goes there, with `clean` without what is
+     * written beside the picture (protocol/photo-meta.ts, in the shell's
+     * Rust: photo_meta.rs), and the file stays at `path`, should it be sent
+     * the other way after all. `unread`: such data may be in it and could
+     * not be taken out. Absent in an older shell.
+     */
+    adoptPhoto?(path: string, name: string, clean: boolean): Promise<{ path: string; size: number; unread: boolean }>;
+    /**
      * Bring what `keep` has written under `cap` bytes, oldest files first,
      * never one of `keep` -- the paths of the rows whose upload has not
      * succeeded (`message pending_uploads`), which a Retry is sent from. A

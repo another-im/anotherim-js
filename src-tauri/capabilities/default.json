@@ -20,6 +20,7 @@
         "allow-file-append",
         "allow-file-end",
         "allow-file-adopt",
+        "allow-file-adopt-photo",
         "allow-outbox-trim",
         "allow-account-files-forget",
         "allow-outbox-usage",

@@ -36,7 +36,7 @@ import { shellStatus } from './android-shell.js';
 import { Avatars, takeKeptAvatars, type KeptAvatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
-import { directFallback, FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P, PROFILE_STYLES, preservesHistory, USE_THREADS } from './preferences.js';
+import { cleansPhotos, directFallback, FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P, PROFILE_STYLES, preservesHistory, USE_THREADS } from './preferences.js';
 import { modules } from '../build-config.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
@@ -44,6 +44,7 @@ import { Calls, callOver, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
+import { photoOut, pickedOf, toClean } from './photo-out.js';
 import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { MailChats } from './chatmail.js';
 import type { GatewayChats } from './gateway-chat.js';
@@ -439,7 +440,8 @@ export class Store {
             files: () => (this.backend.hostUploads && this.backend.files ? this.backend.files : null),
             keeping: (path) => outbox(this).keeping(path),
             release: (path) => this.#releaseKept(path),
-            adopt: (h, name) => this.#adopt(h, name),
+            adopt: (h, name, clean) => this.#adopt(h, name, clean),
+            clean: (file) => this.#clean(file),
             extras: (file) => shareExtras(file),
             gateway: (acc, chat) => this.#behindGateway(acc, chat),
             saved: (acc, chat) => this.#selfChat(acc, chat),
@@ -1117,6 +1119,9 @@ export class Store {
      */
     stageFile(acc: string, chat: string, id: string, file: File): void {
         this.#limits.warm(acc);
+        this.#sentClean.delete(file);
+        // Read at once: what is said of it is said before Send.
+        void this.#outgoing(file);
         this.#staging.stage(acc, chat, id, file);
     }
 
@@ -1142,7 +1147,7 @@ export class Store {
         this.#patchUpload(id, (u) => ({ ...u, waiting: true, url: '', path: '', loaded: 0 }));
         try {
             const real = await fetch();
-            for (const about of [this.#sends, this.#sendOpts, this.#ended] as Array<WeakMap<File, unknown>>) if (about.has(file)) about.set(real, about.get(file));
+            for (const about of [this.#sends, this.#sendOpts, this.#ended, this.#sentClean] as Array<WeakMap<File, unknown>>) if (about.has(file)) about.set(real, about.get(file));
             if (this.#asksOwed.has(file)) this.#asksOwed.add(real);
             if (this.#uploadFiles.has(id)) this.#uploadFiles.set(id, real);
             this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
@@ -1203,9 +1208,9 @@ export class Store {
                 this.#patchUpload(id, (u) => ({ ...u, url: share.url, loaded: u.total, ...(share.path ? { path: share.path } : {}) }));
                 if (share.path) {
                     const shot = (await this.#previews.get(id)) ?? null;
-                    if (shot) this.#lendPreview(id, share.path, shot, file);
+                    if (shot) this.#lendPreview(id, share.path, shot, share.file ?? file);
                 } else if (share.sent) {
-                    detach(this.#attachments.adopt(acc, share.url, file, share.sent), 'attachment.adopt');
+                    detach(this.#attachments.adopt(acc, share.url, share.file ?? file, share.sent), 'attachment.adopt');
                 }
                 const note = this.#notes.get(file);
                 const send = () => {
@@ -1214,7 +1219,7 @@ export class Store {
                         ...(share.path ? { path: share.path } : {}),
                         hash: share.hash || undefined,
                         name: file.name,
-                        size: file.size,
+                        size: share.size ?? file.size,
                         mime: share.mime,
                         thumb: share.thumb?.dataUrl,
                         thumbWidth: share.thumb?.width,
@@ -1444,13 +1449,14 @@ export class Store {
         try {
             if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected' || this.#refused.has(file)) await this.#roomFirst(id, acc, chat, file);
             if (!still()) return null;
+            file = await this.#outgoing(file);
             // A Megolm chat's files go by path in a browser too (see #route).
             if (this.backend.files && (this.backend.hostUploads || (!shell && (this.#megolmChat(acc, chat) || this.#mailChat(acc, chat))))) {
                 const files = this.backend.files;
                 const name = file.name || 'file';
                 let path: string;
                 if (shell) {
-                    path = held = await outbox(this).keeping(this.#adopt(shell, name));
+                    path = held = await outbox(this).keeping(this.#adopt(shell, name, this.#clean(file)));
                 } else {
                     if (!still()) return null;
                     // A file of no bytes would have the backend refuse the
@@ -1475,7 +1481,7 @@ export class Store {
                 return {
                     path,
                     name: file.name,
-                    size: file.size,
+                    size: shell?.size ?? file.size,
                     mime: file.type || 'application/octet-stream',
                     thumb: thumb?.dataUrl,
                     thumbWidth: thumb?.width,
@@ -1543,9 +1549,9 @@ export class Store {
         this.#patchUpload(id, (u) => ({ ...u, url: share.url, loaded: u.total, ...(share.path ? { path: share.path } : {}) }));
         if (share.path) {
             const shot = (await this.#previews.get(id)) ?? null;
-            if (shot) this.#lendPreview(id, share.path, shot, file);
+            if (shot) this.#lendPreview(id, share.path, shot, share.file ?? file);
         } else if (share.sent) {
-            detach(this.#attachments.adopt(acc, share.url, file, share.sent), 'attachment.adopt');
+            detach(this.#attachments.adopt(acc, share.url, share.file ?? file, share.sent), 'attachment.adopt');
         }
         // Its copy is the album row's from here; the outbox's hold goes once send_album names it.
         st.sent();
@@ -1554,7 +1560,7 @@ export class Store {
             ...(share.path ? { path: share.path } : {}),
             hash: share.hash || undefined,
             name: file.name,
-            size: file.size,
+            size: share.size ?? file.size,
             mime: share.mime,
             thumb: share.thumb?.dataUrl,
             thumbWidth: share.thumb?.width,
@@ -1569,11 +1575,45 @@ export class Store {
      * where the backend sends it from (`files.adopt`); the path. Moved
      * once: a second send of it goes from where the first put it.
      */
-    #adopt(h: HeldFile, name: string): Promise<string> {
-        if (h.adopted) return Promise.resolve(h.adopted);
-        const adopt = this.backend.files?.adopt;
-        if (!adopt) return Promise.reject(new Error('this file cannot be sent from here'));
-        return adopt(h.path, name).then((path) => (h.adopted = path));
+    async #adopt(h: HeldFile, name: string, clean: boolean): Promise<string> {
+        // Of a picture a copy went, the way it was to go then.
+        if (h.adopted && (!h.left || h.clean === clean)) return h.adopted;
+        const { adopt, adoptPhoto } = this.backend.files ?? {};
+        if (h.picture && adoptPhoto) {
+            const got = await adoptPhoto(h.path, name, clean);
+            Object.assign(h, { size: got.size, left: true, clean });
+            if (got.unread) this.#tellUnread(name);
+            return (h.adopted = got.path);
+        }
+        if (!adopt) throw new Error('this file cannot be sent from here');
+        return (h.adopted = await adopt(h.path, name));
+    }
+
+    /**
+     * What goes out for a file: a photo without the place, time and camera
+     * written in it (state/photo-out.ts), anything else as it is. Said where
+     * a picture may hold such data and it could not be taken out.
+     */
+    async #outgoing(file: File): Promise<File> {
+        const out = await photoOut(file, this.#clean(file));
+        if (out.unread && !this.#toldUnread.has(file)) {
+            this.#toldUnread.add(file);
+            this.#tellUnread(file.name);
+        }
+        return out.file;
+    }
+
+    #toldUnread = new WeakSet<File>();
+
+    /** Whether a file goes cleaned: by the setting as it stood at its Send, once it was sent. */
+    #clean(file: File): boolean {
+        return this.#sentClean.get(file) ?? toClean(file, cleansPhotos(this.settings));
+    }
+
+    #sentClean = new WeakMap<File, boolean>();
+
+    #tellUnread(name: string): void {
+        this.ui.toast(t('{name} may still hold its location and camera data.', { name }), 5000);
     }
 
     /**
@@ -1923,20 +1963,21 @@ export class Store {
     async #sendToDevice(id: string, acc: string, chat: string, file: File): Promise<void> {
         const files = this.backend.files;
         if (!files) return;
-        const path = await writeFile(files, 'xfer', file.name || 'file', file);
+        const out = await this.#outgoing(file);
+        const path = await writeFile(files, 'xfer', file.name || 'file', out);
         // The thumbnail goes with the offer as #sendByPath's does, so
         // the contact's row has a picture before the bytes are in.
-        const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+        const { thumb, durationMs } = await shareExtras(out).catch(() => ({ thumb: null, durationMs: 0 }));
         const shot = (await this.#previews.get(id)) ?? null;
         if (!this.#state.uploads.some((u) => u.id === id)) return;
         const note = this.#notes.get(file);
         this.#uploadFiles.set(path, file);
-        if (shot) this.#lendPreview(id, path, shot, file);
+        if (shot) this.#lendPreview(id, path, shot, out);
         const answer = this.api.messageSendFile(acc, chat, {
             url: '',
             path,
             name: file.name,
-            size: file.size,
+            size: out.size,
             mime: file.type || 'application/octet-stream',
             thumb: thumb?.dataUrl,
             thumbWidth: thumb?.width,
@@ -1992,9 +2033,10 @@ export class Store {
                     if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected' || this.#refused.has(file)) await this.#roomFirst(id, acc, chat, file);
                     this.#uploadAborts.delete(id);
                     const name = file.name || 'file';
+                    const out = await this.#outgoing(file);
                     let path: string;
                     if (shell) {
-                        path = held = await outbox(this).keeping(this.#adopt(shell, name));
+                        path = held = await outbox(this).keeping(this.#adopt(shell, name, this.#clean(file)));
                     } else {
                         if (!still()) return;
                         // A file of no bytes is refused by the backend before
@@ -2004,10 +2046,10 @@ export class Store {
                         // from every trim till then.
                         // Written a slice at a time, never read whole.
                         path = files.keep
-                            ? (held = await outbox(this).keeping(writeFile(files, 'outbox', name, file)))
-                            : await writeFile(files, 'xfer', name, file);
+                            ? (held = await outbox(this).keeping(writeFile(files, 'outbox', name, out)))
+                            : await writeFile(files, 'xfer', name, out);
                     }
-                    const { thumb, durationMs } = shell ? heldExtras(shell) : await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+                    const { thumb, durationMs } = shell ? heldExtras(shell) : await shareExtras(out).catch(() => ({ thumb: null, durationMs: 0 }));
                     // Made by now: it was started with the row.
                     const shot = (await this.#previews.get(id)) ?? null;
                     if (!still()) {
@@ -2019,12 +2061,12 @@ export class Store {
                     // The picture the page's row shows goes on to the
                     // backend's, which names this path, and from there to
                     // the attachment once the url lands (`#fetchOwnLanded`).
-                    if (shot) this.#lendPreview(id, path, shot, file);
+                    if (shot) this.#lendPreview(id, path, shot, out);
                     const answer = this.api.messageSendFile(acc, chat, {
                         url: '',
                         path,
                         name: file.name,
-                        size: file.size,
+                        size: shell?.size ?? out.size,
                         mime: file.type || 'application/octet-stream',
                         thumb: thumb?.dataUrl,
                         thumbWidth: thumb?.width,
@@ -2114,13 +2156,13 @@ export class Store {
             return;
         }
         detach(
-            uploadForRow(this.api, acc, chat, file, {
+            this.#outgoing(file).then((out) => uploadForRow(this.api, acc, chat, out, {
                 ...this.#notes.get(file),
                 noClear: this.#noClear(acc, chat),
                 mayClear: this.#mayClear(acc, chat),
                 gateway: this.#behindGateway(acc, chat),
-                onUploaded: (url, sent) => detach(this.#attachments.adopt(acc, url, file, sent), 'attachment.adopt'),
-            }).then(
+                onUploaded: (url, sent) => detach(this.#attachments.adopt(acc, url, out, sent), 'attachment.adopt'),
+            })).then(
                 async (url) => {
                     const done = () => this.api.messageUploaded(acc, chat, key, url);
                     // The row goes as it was written, whatever the chat is now: a sealed file's link only into a sealed one.
@@ -2338,7 +2380,7 @@ export class Store {
      * then (share-in.ts).
      */
     holdsUpload(file: File): boolean {
-        for (const f of this.#uploadFiles.values()) if (f === file) return true;
+        for (const f of this.#uploadFiles.values()) if (f === file || pickedOf(f) === file) return true;
         return false;
     }
 
@@ -2845,6 +2887,7 @@ export class Store {
     #pendingRow(acc: string, chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
+        this.#sentClean.set(file, toClean(file, cleansPhotos(this.settings)));
         // Tapped while it goes up, it opens as it will once sent (`localUrl`).
         if (!heldOf(file)) this.#attachments.lend(localUrl('up', id), { plain: file }, !/^(image|audio|video)\//i.test(file.type));
         const pending: PendingUpload = {
@@ -2941,7 +2984,7 @@ export class Store {
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
 
-        this.#roomFirst(id, acc, chat, file).then(() => uploadAndSend(this.api, acc, chat, file, {
+        this.#roomFirst(id, acc, chat, file).then(() => this.#outgoing(file)).then((out) => uploadAndSend(this.api, acc, chat, out, {
             ...this.#notes.get(file),
             ...this.#sends.get(file),
             ...this.#sendOpts.get(file),
@@ -2961,7 +3004,7 @@ export class Store {
             onUploaded: (url, sent) => {
                 this.#uploadTicks.delete(id);
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
-                detach(this.#attachments.adopt(acc, url, file, sent), 'attachment.adopt');
+                detach(this.#attachments.adopt(acc, url, out, sent), 'attachment.adopt');
             },
             onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
         }))

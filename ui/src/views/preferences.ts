@@ -37,6 +37,8 @@ import {
     directFallback,
     neverPlainFiles,
     FILE_DIRECT_FALLBACK,
+    CLEAN_PHOTO_METADATA,
+    cleansPhotos,
     FILE_NEVER_PLAIN,
     MATRIX_E2E_ENABLED,
     FOLLOW_ROOMS,
@@ -2812,6 +2814,17 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /** "Clean photo metadata", on by default: photos go without the place, time and camera written in them (state/photo-out.ts). */
+    #cleanPhotosRow() {
+        return toggleRow({
+            title: t('Clean photo metadata'),
+            subtitle: t('Place, time and camera are removed before sending'),
+            checked: cleansPhotos(this.store.settings),
+            cls: 'clean-photo-metadata',
+            onChange: (on) => this.store.settings.set(CLEAN_PHOTO_METADATA, on ? '1' : '0'),
+        });
+    }
+
     /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
     #idleRow(acc: string) {
         const pc = privacyChoices(this.store);
@@ -3228,6 +3241,7 @@ export class AimPreferences extends LitElement {
             ...this.#attachmentsEncryption(p).map(childRow),
             this.#screenRow(),
             this.#neverPlainRow(),
+            this.#cleanPhotosRow(),
             this.#legacyFileMetadataRow(),
         ]);
     }

@@ -550,9 +550,9 @@ export class Threads extends Observable {
      * or more an album), the words their caption, into the thread and as a
      * reply to the root (or to the row picked), as a text in a thread is.
      * `words`: the body as the composer sends it (drafts.ts `send`); `long`:
-     * how long ones go, as the reader chose.
+     * how long ones go, as the reader chose; `original`: the pictures go as files.
      */
-    send(mentions: Mention[] = [], words?: string, long?: LongWay): void {
+    send(mentions: Mention[] = [], words?: string, long?: LongWay, original = false): void {
         const pane = this.#pane;
         let body = words ?? this.text.trim();
         if (!pane || this.#store.refuseGone(pane.acc, pane.jid)) return;
@@ -579,7 +579,7 @@ export class Threads extends Observable {
             sendQueued(this.#store, tray, files, body, replyTo, fitMentions(body, mentions), {
                 thread: pane.thread,
                 ...(pane.parent ? { threadParent: pane.parent } : {}),
-            });
+            }, original);
             this.#tray = [];
         } else if (body) {
             this.#say(pane, body, mentions, reply);

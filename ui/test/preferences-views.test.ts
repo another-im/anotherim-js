@@ -9,7 +9,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
+import { CLEAN_PHOTO_METADATA, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, cleansPhotos, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { RETRACT_HINT } from '../src/state/retract-hint.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
@@ -736,6 +736,30 @@ describe('the preferences sheet', () => {
         await vi.waitFor(async () => expect(await store.api.settingGet(FILE_NEVER_PLAIN)).toBe('1'), WAIT);
     });
 
+    it('offers "Clean photo metadata" on Privacy and security\'s Encryption card: on while unset, one short line, and the switch writes 0 and 1', async () => {
+        const { store, overlays } = await opened();
+        expect(cleansPhotos({ get: (_k, d) => d ?? '' })).toBe(true);
+        expect(cleansPhotos({ get: () => '0' })).toBe(false);
+        expect(cleansPhotos({ get: () => '1' })).toBe(true);
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.database button.switch.clean-photo-metadata')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        const words = sw().closest('.row')!.textContent!;
+        expect(words).toContain('Clean photo metadata');
+        expect(words).toContain('Place, time and camera are removed before sending');
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.settingGet(CLEAN_PHOTO_METADATA)).toBe('0'), WAIT);
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => expect(await store.api.settingGet(CLEAN_PHOTO_METADATA)).toBe('1'), WAIT);
+    });
+
     it('offers "If the upload fails, send directly" last in Privacy and security\'s "What sites and servers see" (it shows the IP address; 2026-12-14): on while unset (libtacky 1.2.9), one line on when and what it shows, and the switch writes 0 and 1', async () => {
         const { store, overlays } = await opened();
         expect(directFallback({ get: (_k, d) => d ?? '' })).toBe(true);
@@ -1241,7 +1265,7 @@ describe('the preferences sheet', () => {
         }
         const home = (cls: string) => root.querySelector(`.${cls}`)!.closest('.card')!.getAttribute('aria-label');
         for (const cls of ['link-previews', 'ice-relay-only']) expect(home(cls), cls).toBe('What sites and servers see');
-        for (const cls of ['db-encryption', 'attachments-encryption', 'file-never-plain', 'legacy-file-metadata']) expect(home(cls), cls).toBe('Encryption');
+        for (const cls of ['db-encryption', 'attachments-encryption', 'file-never-plain', 'clean-photo-metadata', 'legacy-file-metadata']) expect(home(cls), cls).toBe('Encryption');
         // No History card here: the history of edits is Appearance and chats' Behaviour card.
         expect(root.querySelector('.card.history, .preserve-history')).toBeNull();
         // Blocked contacts is each account's (the review of 2026-10-27): on the per-account page, not here.
@@ -1708,7 +1732,7 @@ describe('Data and storage', () => {
         expect(rows('database').slice(0, 2)).toEqual(['Database encryption', 'Encrypt received files on disk']);
         // The received files' switch depends on the database's: a step in.
         expect(root.querySelector('.database .attachments-encryption')!.closest('.child')).toBeTruthy();
-        expect(rows('database').slice(-2)).toEqual(['Always encrypt files before sending', 'Send file metadata in the clear']);
+        expect(rows('database').slice(-3)).toEqual(['Always encrypt files before sending', 'Clean photo metadata', 'Send file metadata in the clear']);
         // The card is just its rows: no sub-headings in it (2026-12-14).
         expect(root.querySelector('.database .sec.sublabel')).toBeNull();
         await backend.stop();
@@ -1833,6 +1857,7 @@ describe('the settings categories', () => {
             'preserve-history': 'appearance',
             'legacy-file-metadata': 'privacy',
             'file-never-plain': 'privacy',
+            'clean-photo-metadata': 'privacy',
             '[data-group="call-microphone"]': 'notifications',
             'mic-test': 'notifications',
             'camera-test': 'notifications',

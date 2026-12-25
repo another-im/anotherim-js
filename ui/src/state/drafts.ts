@@ -11,6 +11,7 @@ import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 import { heldOf } from './held-file.js';
+import { asOriginal, isPicture } from './photo-out.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import { attachDraftFiles, type CloudState, type DraftFiles } from './draft-files.js';
@@ -637,7 +638,8 @@ export class Drafts extends Observable {
      * `plainNickBody`, and `mentions` index those words); an edit always
      * sends the field's text.
      */
-    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}, long?: LongWay, words?: string): void {
+    send(acc: string, jid: string, mentions: Mention[] = [], given: ComposerSend = {}, long?: LongWay, words?: string): void {
+        const { original, ...opts } = given;
         const d = this.get(acc, jid);
         let body = (d.editing && !d.caption) || words === undefined ? d.text.trim() : words;
         if (d.editing && d.caption) {
@@ -692,7 +694,7 @@ export class Drafts extends Observable {
             parts = splitMessage(body, partLimit(longThreshold(learnedLimit(acc))));
             body = '';
         }
-        sendQueued(this.#store, tray, files, body, replyTo, mentions, plain ? {} : opts);
+        sendQueued(this.#store, tray, files, body, replyTo, mentions, plain ? {} : opts, original);
         if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);
@@ -873,12 +875,23 @@ export function dropQueued(store: Store, q: QueuedFile): void {
     store.unstageFile(q.id);
 }
 
+/** What a composer's Send menu asks for: a message's options, and its pictures sent as files (`sendQueued`). */
+export interface ComposerSend extends SendOptions {
+    original?: boolean;
+}
+
+/** Whether "Send as a file" is offered: a picture of this device's in the tray. */
+export function holdsPicture(tray: readonly QueuedFile[]): boolean {
+    return tray.some((q) => !q.cloud && isPicture(q.file));
+}
+
 /**
  * A tray's files sent, the chat's composer's and a thread's alike: two or
  * more as one album and one as a file, the words as their caption and the
  * reply on it; `opts` the Send menu's (none for a plain send) and a
  * thread's (`thread`, `threadParent`). The tiles' pictures go, and a file
- * the send did not take is not left going up for nobody.
+ * the send did not take is not left going up for nobody. `original`: the
+ * pictures go as files, with all that is written in them ("Send as a file").
  */
 export function sendQueued(
     store: Store,
@@ -888,7 +901,10 @@ export function sendQueued(
     replyTo: MsgKey,
     mentions: Mention[],
     opts: SendOptions & ThreadSend = {},
+    original = false,
 ): void {
+    // Each picture as it was picked, whatever went up of it already (state/photo-out.ts).
+    if (original) files = files.map((f) => (isPicture(f) && tray.some((q) => q.file === f && !q.cloud) ? asOriginal(f) : f));
     const plain = !Object.keys(opts).length;
     // A spoiler (XEP-0382) goes file by file, each veiled, the words under
     // the first: libtacky's album takes no spoiler.

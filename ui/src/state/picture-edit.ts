@@ -3,7 +3,7 @@ import { isAnimated } from '../protocol/thumbs.js';
 import { handOutBlob } from './android-files.js';
 import { androidCallbacks, type AndroidShell } from './android-shell.js';
 import { drafts, type QueuedFile } from './drafts.js';
-import { heldOf } from './held-file.js';
+import { heldOf, movedOut } from './held-file.js';
 import { Observable } from './observable.js';
 import { onAccountRemoved } from './per-account.js';
 import { parseFile, sharedFile } from './share-in.js';
@@ -111,7 +111,7 @@ export class PictureEdit extends Observable {
                 }
                 const held = heldOf(q.file);
                 const about = { name: q.name, mime: q.mime };
-                if (held) files.push({ path: held.adopted ?? held.path, ...about });
+                if (held) files.push({ path: held.left ? held.path : (held.adopted ?? held.path), ...about });
                 else {
                     const handed = await handOutBlob(this.#shell, q.name, q.file);
                     staged.push(handed);
@@ -167,7 +167,8 @@ export class PictureEdit extends Observable {
             if (this.#inTray(file)) continue;
             if (!out.settled) this.#shell.shareTaken(id);
             out.settled = true;
-            if (this.#store.holdsUpload(file) && !heldOf(file)?.adopted) continue;
+            const h = heldOf(file);
+            if (this.#store.holdsUpload(file) && !(h && movedOut(h))) continue;
             this.#out.delete(id);
             this.#shell.shareDiscard(id);
         }

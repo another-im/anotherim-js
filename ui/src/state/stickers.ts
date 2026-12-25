@@ -2,6 +2,8 @@ import type { Store } from './store.js';
 import type { Sticker, StickerAdded, StickerPack, StickersCreateProgressEvent } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
 import { httpGet } from '../protocol/http.js';
+import { photoOut, toClean } from './photo-out.js';
+import { cleansPhotos } from './preferences.js';
 import { stickerFromUrl, stickerNameOfUrl, stickerPicture } from './sticker-webp.js';
 import { replyArgs, type MsgKey } from '../protocol/message-key.js';
 
@@ -204,7 +206,7 @@ export class Stickers extends Observable {
         let got: StickerAdded;
         try {
             for (const f of pictures) {
-                const pic = await stickerPicture(f, files);
+                const pic = await stickerPicture((await photoOut(f, toClean(f, cleansPhotos(this.#store.settings)))).file, files);
                 paths.push(await files.put(pic.name, pic.bytes));
             }
             got = await this.#store.api.wire.stickers.add_files({ acc, paths, pack_id: packId });
@@ -289,7 +291,7 @@ export class Stickers extends Observable {
         this.changed();
         try {
             for (const f of pictures) {
-                const pic = await stickerPicture(f, files);
+                const pic = await stickerPicture((await photoOut(f, toClean(f, cleansPhotos(this.#store.settings)))).file, files);
                 paths.push(await files.put(pic.name, pic.bytes));
             }
             const id = await this.#store.api.wire.stickers.create_pack({

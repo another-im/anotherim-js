@@ -2,6 +2,7 @@ import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { messageAttachments, type Attachment, type Message } from '../protocol/model.js';
 import { heldFile } from './held-file.js';
 import { Observable } from './observable.js';
+import { asOriginal } from './photo-out.js';
 import type { Store } from './store.js';
 import type { NoteMark } from './uploads.js';
 
@@ -117,7 +118,7 @@ export class ClearFiles extends Observable {
 
     async #fetched(a: Attachment): Promise<File | null> {
         const bytes = await this.#store.attachmentBytes(a.url);
-        return bytes.length ? new File([bytes as BlobPart], a.name || 'file', { type: a.mime }) : null;
+        return bytes.length ? again(new File([bytes as BlobPart], a.name || 'file', { type: a.mime })) : null;
     }
 
     /** The file behind `a` as it was picked: the shell's copy by its path, else what the page holds; never fetched. */
@@ -127,9 +128,12 @@ export class ClearFiles extends Observable {
             return heldFile(name, a.mime, { path: a.path, share: '', size: a.size, durationMs: a.duration ?? 0, adopted: a.path });
         }
         const bytes = await this.#store.heldAttachment(acc, a.url);
-        return bytes ? new File([bytes], name, { type: a.mime }) : null;
+        return bytes ? again(new File([bytes], name, { type: a.mime })) : null;
     }
 }
+
+/** A file the chat was sent already goes as it went then: without its data, or with it where it was sent as a file (state/photo-out.ts). */
+const again = asOriginal;
 
 function noteOf(a: Attachment): NoteMark | undefined {
     if (a.kind !== 'voice' && a.kind !== 'video_note') return undefined;
