@@ -105,6 +105,7 @@
         "allow-apphost-focus",
         "allow-apphost-forget",
         "allow-apphost-forget-all",
+        "allow-apphost-docks",
         "allow-apphost-place",
         "allow-apphost-detach",
         "allow-apphost-reattach",

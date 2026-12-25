@@ -6,6 +6,8 @@ import { reactionReason } from './reason.js';
 import type { Store } from './store.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import { webxdc } from './webxdc.js';
+import { cardName } from './app-cache.js';
+import { keyOf } from '../protocol/message-key.js';
 import { apps } from './apps.js';
 
 /**
@@ -24,6 +26,7 @@ export type CardAction =
     | { action: 'copy'; text: string }
     | { action: 'app-open' }
     | { action: 'app-describe' }
+    | { action: 'app-look' }
     | { action: 'app-save' };
 
 /** Carry out a card's action for the row `m` of chat `chat`. */
@@ -81,13 +84,15 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             return;
         case 'app-open':
         case 'app-describe':
+        case 'app-look':
         case 'app-save': {
             // A XEP-0491 app's card (views/rows/webxdc-card.ts).
             const att = messageAttachments(m).find((x) => isWebxdc(m, x));
             if (!att) return;
             if (a.action === 'app-open') await webxdc(store).open(acc, chat, m, att);
             else if (a.action === 'app-describe') await webxdc(store).describe(acc, chat, m, att);
-            else await apps(store).saveFromMessage(acc, att);
+            else if (a.action === 'app-look') await webxdc(store).look(acc, chat, m, att);
+            else await apps(store).saveFromMessage(acc, att, [cardName(acc, chat, m.thread ?? '', keyOf(m))]);
             return;
         }
     }

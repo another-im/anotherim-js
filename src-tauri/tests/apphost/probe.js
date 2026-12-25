@@ -157,6 +157,7 @@
   const granted = [
     ['apphost_post', { token: fake, message: JSON.stringify({ t: 'FRAME-POST' }) }],
     ['apphost_attach', { token: fake, events: '__CHANNEL__:4242' }],
+    ['apphost_window', { token: fake, act: 'maximize' }],
   ];
   for (const [cmd, body] of granted) {
     for (const key of ['made-up-key', '']) {

@@ -357,6 +357,11 @@ html[data-csd-frame] {
     background: transparent;
 }
 
+html[data-csd-frame] {
+    /* How far a square corner lies within the window's rounded one: radius x (1 - 1/sqrt 2), and a little. */
+    --app-corner: calc(var(--window-radius) * var(--csd-k, 1) * 0.3);
+}
+
 html[data-csd-frame] body {
     position: relative;
     contain: layout paint;

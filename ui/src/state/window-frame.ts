@@ -555,21 +555,22 @@ export function mockWindowShell(): WindowShell {
     };
 }
 
-/** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
-export function tauriWindowShell(): WindowShell {
-    type Wire = {
-        available: boolean;
-        platform?: string;
-        csd: boolean;
-        overlay?: boolean;
-        traffic_lights_inset?: number;
-        system_title_bar: boolean;
-        transparent?: boolean;
-        tiled?: boolean;
-        next_start?: boolean;
-        caption?: boolean;
-    };
-    const read = (w: Wire): FrameStatus => ({
+/** `window_frame`'s answer as it crosses the bridge. */
+interface Wire {
+    available: boolean;
+    platform?: string;
+    csd: boolean;
+    overlay?: boolean;
+    traffic_lights_inset?: number;
+    system_title_bar: boolean;
+    transparent?: boolean;
+    tiled?: boolean;
+    next_start?: boolean;
+    caption?: boolean;
+}
+
+export function readFrameStatus(w: Wire): FrameStatus {
+    return {
         available: !!w.available,
         platform: w.platform === 'linux' || w.platform === 'macos' ? w.platform : '',
         csd: !!w.csd,
@@ -580,19 +581,23 @@ export function tauriWindowShell(): WindowShell {
         tiled: !!w.tiled,
         nextStart: !!w.next_start,
         caption: !!w.caption,
-    });
+    };
+}
+
+/** The desktop shell's commands (src-tauri/src/window_frame.rs) and Tauri's window API. */
+export function tauriWindowShell(): WindowShell {
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');
         return call<T>(cmd, args);
     };
     const win = async () => (await import('@tauri-apps/api/window')).getCurrentWindow();
     return {
-        status: async () => read(await invoke<Wire>('window_frame')),
+        status: async () => readFrameStatus(await invoke<Wire>('window_frame')),
         desktop: async () => {
             const d = await invoke<{ button_layout: string; double_click: string }>('window_frame_desktop');
             return { buttonLayout: String(d.button_layout ?? ''), doubleClick: String(d.double_click ?? '') };
         },
-        setSystemTitleBar: async (on) => read(await invoke<Wire>('window_frame_set', { systemTitleBar: on })),
+        setSystemTitleBar: async (on) => readFrameStatus(await invoke<Wire>('window_frame_set', { systemTitleBar: on })),
         minimize: async () => (await win()).minimize(),
         toggleMaximize: async () => (await win()).toggleMaximize(),
         // The window itself, whatever is open over the page (state/window-close.ts).

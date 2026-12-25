@@ -9,6 +9,7 @@ import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type Updat
 import { ATTACHED_UNSUPPORTED, platformLink, type AppFile, type AppHostLink, type AppHostSpec } from './apphost-link.js';
 import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneModel, type PaneRect } from './apphost-pane.js';
 import { appCards, cardKey, instanceKey } from './webxdc-cards.js';
+import { appCache, cardName, claimedHash, sentName, type AppCache } from './app-cache.js';
 import { WebAppLogSession, webappLogging } from './webapp-log.js';
 import { eventKey, keyOf } from '../protocol/message-key.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -42,6 +43,8 @@ interface Session {
     mode: 'pane' | 'window' | 'activity';
     /** The pane has been seen up since it was asked for (so its going is a close). */
     shown?: boolean;
+    /** The shell can lay its chrome over the pane: asked as it opens. */
+    docks?: boolean;
     /** The pane's rectangle, as last told. */
     rect: PaneRect | null;
     /** A question of this app's is open (`#ask`). */
@@ -140,6 +143,8 @@ function themeOf(doc: Document | undefined): Record<string, string> {
 export class WebxdcHost {
     #store: Store;
     #link: AppHostLink;
+    /** The archives this device has, each once (state/app-cache.ts). */
+    #cache: AppCache;
     #sessions = new Map<string, Session>();
     /**
      * Where libtacky reads an archive it does not hold (a browser tab's
@@ -154,6 +159,9 @@ export class WebxdcHost {
         this.#store = store;
         this.#now = now;
         this.#link = link ?? platformLink();
+        this.#cache = appCache(store);
+        // An app came in: a card that had none here may have it now.
+        this.#cache.subscribe(() => appCards.dropWhere('away'));
         // The pane closed (its close, Esc, the back gesture): the app with it.
         // And whatever the page draws over it hides the native webview there.
         store.ui.subscribe((state) => {
@@ -214,7 +222,10 @@ export class WebxdcHost {
     /** A row retracted: its card forgotten, and an app it opened closed. */
     #retracted(acc: string, chat: string, msg: string): void {
         if (!acc || !chat || !msg) return;
-        appCards.dropMessage(instanceKey(acc, chat, '').replace(/\|$/, ''), msg);
+        const row = instanceKey(acc, chat, '').replace(/\|$/, '');
+        const names = appCards.keysOf(row).filter((k) => k.endsWith(`|${msg}`)).flatMap((k) => [`card|${k}`, `sent|${k.slice(0, -msg.length - 1)}`]);
+        if (names.length) void this.#cache.forget(acc, names);
+        appCards.dropMessage(row, msg);
         for (const s of [...this.#sessions.values()]) {
             if (s.acc === acc && chatKey(s.chat) === chatKey(chat) && s.msgKey === msg) this.#close(s);
         }
@@ -253,25 +264,88 @@ export class WebxdcHost {
         return this.#sessions.size;
     }
 
+    /** The archive's bytes, from the cache of the application; null where it has none. Never fetched. */
+    #held(acc: string, chat: string, m: Message, a: Attachment): Promise<Uint8Array | null> {
+        const name = cardName(acc, chat, m.thread ?? '', keyOf(m));
+        // What was sent from here went in before its message had a key.
+        const sent = m.is_outgoing ? [sentName(acc, chat, m.thread ?? '')] : [];
+        return this.#cache.find(acc, [name, ...sent], claimedHash(a));
+    }
+
     /**
-     * Where libtacky finds the archive: its own copy (the shells, where it
-     * downloads), else the page's (a browser tab), put into the backend's
-     * files when it has them, else handed over whole.
+     * Bytes for libtacky to read: put into the backend's files in a browser
+     * tab, else handed over whole -- never a readable file on a disk.
      */
-    #source(key: string, a: Attachment): Promise<ArchiveSource> {
-        if (!this.#store.backend.browser) return Promise.resolve({});
-        let p = this.#sources.get(key);
-        if (!p) {
-            p = (async (): Promise<ArchiveSource> => {
-                const bytes = await this.#store.attachmentBytes(a.url);
-                const files = this.#store.backend.files;
-                if (files) return { path: await writeFile(files, 'xfer', a.name || 'app.xdc', new Blob([bytes as BlobPart])) };
-                return { data: bytesToBase64(bytes) };
-            })();
-            p.catch(() => this.#sources.delete(key));
-            this.#sources.set(key, p);
-        }
+    async #handOver(bytes: Uint8Array, name: string): Promise<ArchiveSource> {
+        const { browser, files } = this.#store.backend;
+        if (browser && files) return { path: await writeFile(files, 'xfer', name || 'app.xdc', new Blob([bytes as BlobPart])) };
+        return { data: bytesToBase64(bytes) };
+    }
+
+    /**
+     * An archive libtacky does not hold: the application's own copy, else,
+     * in a browser tab with `fetch`, the page's attachment, which goes into
+     * the cache then. Null: nowhere on this device.
+     */
+    async #source(key: string, acc: string, chat: string, m: Message, a: Attachment, fetch: boolean): Promise<ArchiveSource | null> {
+        const had = this.#sources.get(key);
+        if (had) return had;
+        const bytes = await this.#held(acc, chat, m, a);
+        if (bytes) return this.#keepSource(key, this.#handOver(bytes, a.name));
+        if (!fetch || !this.#store.backend.browser) return null;
+        return this.#keepSource(
+            key,
+            (async () => {
+                const got = await this.#store.attachmentBytes(a.url);
+                void this.#cache.put(acc, got, [cardName(acc, chat, m.thread ?? '', keyOf(m))]);
+                return this.#handOver(got, a.name);
+            })(),
+        );
+    }
+
+    /** A path in a tab's own files is asked for once a card; bytes are never held here. */
+    #keepSource(key: string, p: Promise<ArchiveSource>): Promise<ArchiveSource> {
+        if (!this.#store.backend.browser) return p;
+        p.catch(() => this.#sources.delete(key));
+        this.#sources.set(key, p);
         return p;
+    }
+
+    /** An app libtacky read from its own copy of the file: into the application's cache, for its other chats. */
+    async #share(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
+        const name = cardName(acc, chat, m.thread ?? '', keyOf(m));
+        // Ours went in as it was sent (state/apps.ts).
+        if (m.is_outgoing || !a.url || (await this.#cache.has([name]))) return;
+        try {
+            await this.#cache.put(acc, await this.#store.attachmentBytes(a.url), [name]);
+        } catch (err) {
+            console.warn('anotherim: an app was not kept for other chats', errorText(err));
+        }
+    }
+
+    /** Cards being looked for (`look`). */
+    #looking = new Set<string>();
+
+    /**
+     * A card whose file was not downloaded here: described all the same
+     * when this device has the app (libtacky's copy of what we sent, or the
+     * application's from another chat), else `away`. Fetches nothing.
+     */
+    async look(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
+        const appId = m.thread ?? '';
+        const key = cardKey(acc, chat, appId, keyOf(m));
+        if (!appId || appCards.get(key) || this.#looking.has(key)) return;
+        this.#looking.add(key);
+        try {
+            this.#noteEncryption(acc, chat);
+            const got = await this.#describeFor(acc, chat, appId, m, a, false);
+            await this.#ready(key, acc, chat, appId, a, got.app);
+        } catch (err) {
+            if (isNoApp(err)) appCards.set(key, { ...NO_APP_CARD });
+            else appCards.patch(key, { state: 'away', name: '', error: '' });
+        } finally {
+            this.#looking.delete(key);
+        }
     }
 
     /** What a card shows: read once, again when the instance gets an update. */
@@ -281,25 +355,30 @@ export class WebxdcHost {
         const key = cardKey(acc, chat, appId, keyOf(m));
         this.#noteEncryption(acc, chat);
         const had = appCards.get(key);
-        if (had && !again && had.state !== 'failed') return;
-        if (!had) appCards.patch(key, { state: 'reading', name: '', error: '' });
+        if (had && !again && had.state !== 'failed' && had.state !== 'away') return;
+        if (!had || had.state === 'away') appCards.patch(key, { state: 'reading', name: '', error: '' });
         try {
-            const { app } = await this.#describeFor(acc, chat, appId, m, a);
-            const info = await this.#lastInfo(acc, chat, appId, Number(app.max_serial) || 0);
-            appCards.patch(key, {
-                state: 'ready',
-                name: app.name || a.name.replace(/\.xdc$/i, ''),
-                icon: iconUrl(app),
-                source: /^https?:\/\//i.test(app.source_code_url ?? '') ? app.source_code_url : '',
-                document: app.document ?? '',
-                summary: app.summary ?? '',
-                info,
-                error: '',
-            });
+            const { app, own } = await this.#describeFor(acc, chat, appId, m, a);
+            await this.#ready(key, acc, chat, appId, a, app);
+            if (own) void this.#share(acc, chat, m, a);
         } catch (err) {
             if (isNoApp(err)) appCards.set(key, { ...NO_APP_CARD });
             else appCards.patch(key, { state: 'failed', error: errorText(err) });
         }
+    }
+
+    async #ready(key: string, acc: string, chat: string, appId: string, a: Attachment, app: WebxdcApp): Promise<void> {
+        const info = await this.#lastInfo(acc, chat, appId, Number(app.max_serial) || 0);
+        appCards.patch(key, {
+            state: 'ready',
+            name: app.name || a.name.replace(/\.xdc$/i, ''),
+            icon: iconUrl(app),
+            source: /^https?:\/\//i.test(app.source_code_url ?? '') ? app.source_code_url : '',
+            document: app.document ?? '',
+            summary: app.summary ?? '',
+            info,
+            error: '',
+        });
     }
 
     #describe(acc: string, chat: string, appId: string, src: ArchiveSource, id = ''): Promise<WebxdcApp> {
@@ -308,30 +387,32 @@ export class WebxdcHost {
 
     /**
      * Describe message `m`'s app (libtacky answers `no app` unless `m` is
-     * the widget its instance serves). A browser tab asks first without the
-     * bytes: only a message libtacky took for the app, whose file it does
-     * not hold (`not downloaded`), gets its bytes handed over -- never a
-     * clear row's in an encrypted chat, nor a later .xdc's of the thread.
+     * the widget its instance serves). Asked first without the bytes: only a
+     * message libtacky took for the app, whose file it does not hold (`not
+     * downloaded`), gets bytes handed over -- never a clear row's in an
+     * encrypted chat, nor a later .xdc's of the thread. They are the
+     * application's copy of the app, or with `fetch` a browser tab's
+     * attachment. `own`: read from libtacky's own copy.
      */
-    async #describeFor(acc: string, chat: string, appId: string, m: Message, a: Attachment): Promise<{ app: WebxdcApp; src: ArchiveSource }> {
+    async #describeFor(acc: string, chat: string, appId: string, m: Message, a: Attachment, fetch = true): Promise<{ app: WebxdcApp; src: ArchiveSource; own: boolean }> {
         const id = m.id ?? '';
-        if (!this.#store.backend.browser) return { app: await this.#describe(acc, chat, appId, {}, id), src: {} };
         try {
-            return { app: await this.#describe(acc, chat, appId, {}, id), src: {} };
+            return { app: await this.#describe(acc, chat, appId, {}, id), src: {}, own: true };
         } catch (err) {
             if (!refusedAs(err, { code: /^WEBXDC NOT_DOWNLOADED$/, text: /NOT_DOWNLOADED|not downloaded/ })) throw err;
+            const src = await this.#source(cardKey(acc, chat, appId, keyOf(m)), acc, chat, m, a, fetch);
+            if (!src) throw err;
+            return { app: await this.#describe(acc, chat, appId, src, id), src, own: false };
         }
-        const src = await this.#source(cardKey(acc, chat, appId, keyOf(m)), a);
-        return { app: await this.#describe(acc, chat, appId, src, id), src };
     }
 
     /**
      * One file of the app. libtacky keeps the directory of a few instances
-     * in memory; one gone from there (`not loaded`) is described again and
-     * the file asked once more.
+     * in memory, and bytes handed over whole with it; one gone from there
+     * (`not loaded`) is described again and the file asked once more.
      */
     async #file(acc: string, chat: string, appId: string, name: string, src: ArchiveSource, id = ''): Promise<string> {
-        const ask = () => this.#store.api.wire.webxdc.file({ acc, jid: chat, app_id: appId, name, ...(id ? { id } : {}), ...src });
+        const ask = () => this.#store.api.wire.webxdc.file({ acc, jid: chat, app_id: appId, name, ...(id ? { id } : {}), ...('path' in src ? src : {}) });
         try {
             return await ask();
         } catch (err) {
@@ -471,6 +552,12 @@ export class WebxdcHost {
             this.#showPane(s, 'direct');
             return;
         }
+        s.docks = (await this.#link.docks?.()) === true;
+        if (!s.docks) {
+            s.mode = 'window';
+            this.#bind(s, await this.#link.open(spec));
+            return;
+        }
         this.#showPane(s, 'place');
         const rect = await this.#firstRect(s);
         try {
@@ -486,12 +573,9 @@ export class WebxdcHost {
         this.#place(s);
     }
 
-    /** The session's chrome is `label` now: its messages and its end heard, whatever was bound before let go. */
+    /** The session's chrome is `label`: its messages and its end heard. */
     #bind(s: Session, label: string): void {
-        for (const off of s.off.splice(0)) off();
         s.label = label;
-        s.listening = false;
-        s.joined = false;
         s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
         s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
     }
@@ -553,33 +637,31 @@ export class WebxdcHost {
         this.#link.place(s.label, s.rect, visible);
     }
 
-    /** "Open in a window": the attached webview goes, a window comes with a new label; the app reloads and gets its updates again. */
+    /** "Open in a window": the app goes on there as it is, its header the window's. */
     async #detach(s: Session): Promise<void> {
         if (s.mode !== 'pane' || !this.#link.detach) return;
         try {
-            const label = await this.#link.detach(s.label);
-            s.mode = 'window';
-            this.#bind(s, label);
-            this.#hidePane(s);
+            await this.#link.detach(s.label);
         } catch (err) {
             this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+            return;
         }
+        s.mode = 'window';
+        this.#send(s, { t: 'place', windowed: true, attachable: true });
+        this.#hidePane(s);
     }
 
-    /** "Attach" in the app's window: back over the pane, a new label again. */
+    /** "Dock window" in the app's window: back over the pane. */
     async #reattach(s: Session): Promise<void> {
         if (s.mode !== 'window' || !this.#link.reattach) return;
         s.mode = 'pane';
         s.rect = null;
         this.#showPane(s, 'place');
-        const rect = await this.#firstRect(s);
-        if (!rect) {
-            s.mode = 'window';
-            this.#hidePane(s);
-            return;
-        }
         try {
-            this.#bind(s, await this.#link.reattach(s.label, rect));
+            const rect = await this.#firstRect(s);
+            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
+            await this.#link.reattach(s.label, rect);
+            this.#send(s, { t: 'place', windowed: false, attachable: false });
             this.#place(s);
         } catch (err) {
             s.mode = 'window';
@@ -608,6 +690,7 @@ export class WebxdcHost {
      */
     async forgetAll(): Promise<void> {
         this.closeAll();
+        await this.#cache.clear();
         forgetTabStorage();
         await this.#link.forgetAll?.().catch((err: unknown) => console.warn('anotherim: the apps’ storage was not forgotten', errorText(err)));
     }
@@ -660,6 +743,9 @@ export class WebxdcHost {
             from: this.#fromLine(s),
             failed: t('The app could not be loaded.'),
             attach: t('Dock window'),
+            minimize: t('Minimize'),
+            maximize: t('Maximize'),
+            restore: t('Restore'),
         };
     }
 
@@ -678,7 +764,7 @@ export class WebxdcHost {
                     labels: this.#labels(s),
                     ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
                     theme: themeOf(typeof document === 'undefined' ? undefined : document),
-                    attachable: s.mode === 'window' && !!this.#link.reattach,
+                    attachable: s.mode === 'window' && s.docks === true && !!this.#link.reattach,
                     ...(s.log ? { log: true } : {}),
                 });
                 return;

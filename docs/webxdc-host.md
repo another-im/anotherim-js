@@ -5,6 +5,16 @@ window of its own. That window holds our chrome page (`apphost.html`), and
 the chrome holds the untrusted app in one cross-origin iframe. The UI half
 (the chrome, the card, `webxdc.js`) is in `ui/`. This page covers the shells.
 
+## One header
+
+An app window is dressed as the main window is (`window_frame.rs`
+`dress_app`): no system title bar on Linux and macOS unless "Use the system
+title bar" is on. The chrome's header is the title bar: it drags, answers a
+double click as the desktop says, ends in the window's buttons, and the
+edges resize (`ui/src/views/window-controls.ts`, by
+`ui/src/apphost/window-shell.ts`). The app's frame is another origin under
+that header: it can neither draw over it nor call it.
+
 ## Desktop (Tauri: `src-tauri/src/apphost.rs`, `apphost_logic.rs`)
 
 | Command | Who may call it | What it does |
@@ -17,10 +27,12 @@ the chrome holds the untrusted app in one cross-origin iframe. The UI half
 | `apphost_forget {instance}` | page windows | Deletes the app's own storage. Refused while its window is open. |
 | `apphost_forget_all {}` | page windows | Closes every app window and deletes every app's storage. |
 | `apphost_attach {token, events: Channel}` | the chrome (`app-*`) | The channel the opener's messages come down. |
+| `apphost_window {token, act}` | the chrome (`app-*`), in a window of its own | Its header is the window's title bar: `status`, `desktop`, `minimize`, `maximize`, `drag`, `touch-drag`, `resize:<direction>`. |
+| `apphost_docks {}` → bool | page windows | Whether an app can be laid over the page here. |
 | `apphost_post {token, message}` | the chrome (`app-*`) | Sends a message to the opener as `apphost://message {label, message}`. |
 
 The token is 128 random bits per window. The shell puts it in the chrome's
-URL alone (`&token=`), and both commands refuse a missing or different one
+URL alone (`&token=`), and all three commands refuse a missing or different one
 (constant-time compare). It is needed because Tauri 2.12.5's
 `Webview::is_local_url` counts a URL of any registered scheme as the app's
 own on Linux and macOS, so the frame at `webxdc://<instance>.localhost` is
@@ -34,11 +46,11 @@ the frame is held off by its remote origin, which no capability names, and by
 the token.
 
 When the window goes, the opener gets `apphost://closed {label}`. App windows
-also close with their opener, and when the main window closes, hides or
-quits.
+also close with their opener, when its page loads anew, and when the main window
+closes, hides or quits.
 
-`capabilities/apphost.json` grants `app-*` the last two commands and
-nothing else: no `core:*` and no event permission. In Tauri 2.12 a JS
+`capabilities/apphost.json` grants `app-*` the three commands that take the
+token and nothing else: no `core:*` and no event permission. In Tauri 2.12 a JS
 listener registers for "any target" by default, and every `emit`/`emit_to`
 reaches such listeners in every webview. That includes the backend's frames
 (`app.rs`, `emit_str_to`). So listening is not an option for the chrome;
@@ -95,67 +107,48 @@ default store and keep nothing per app. On Android, `WebStorage.deleteOrigin`
 deletes the `https://<instance>.xdc.localhost` origin. Whether that includes
 localStorage on every WebView version is UNVERIFIED (no device here).
 
-### Attached and detached (desktop)
+### Attached and detached (Linux)
 
-An app opens **attached** by default: the chrome runs in a child webview
-(`app-N`) of its opener's window, laid over the side pane's rectangle. It is
-not part of the page's DOM.
+An app opens **attached**: over its opener's side pane. Every app has a
+window of its own (`app-N`, `make_window`), made hidden; `dock` moves that
+window's WebKitWebView, as it is, into a GtkOverlay over the page's view
+(`apphost.rs`, module `overlay`), and `undock` moves it back and the window
+is shown. Moving a view between windows is what a browser does with a tab:
+the app is not loaded again, so its state, a page's one-time address and
+the chrome's channel all stay. The page's own view goes into the overlay
+with the first app a page window opens, and stays there.
 
-**Attached mode is built only with the `attached` cargo feature, which is
-off by default.** Child webviews need Tauri's `unstable` feature
-(`Window::add_child`). That feature also turns every window's own webview
-into a child of its window (tauri-runtime-wry 2.12.3: `WindowChild` with
-auto-resize bounds instead of `WindowContent`, and on Linux without the
-resize handler Tauri attaches to a window's content). With it, app_tests
-fails at `portal_drop` (a drag over the main window never reaches the page);
-without it, the whole suite passes. So the default build answers
-`apphost_open {attach}` with `attached unsupported` on every desktop
-platform, and the page opens the app in its own window. `make apphost-seal`
-runs both builds: refused in the default one, the full attached run in the
-`attached` one.
+Tauri's child webviews (its `unstable` feature, `Window::add_child`) are not
+used: they make every window's own webview a child of its window, which
+broke drops on the main window. So Windows and macOS do not dock: no way
+there is shown to be safe. `apphost_docks` answers false, the page opens the
+window at once and draws no button, and `attach` is refused (`attached
+unsupported`).
 
 | Command | What it does |
 |---|---|
 | `apphost_open {…, attach: {x, y, width, height}}` | Opens the app attached. The chrome's URL gets `&header=0`. |
-| `apphost_place {label, x, y, width, height, visible}` | Moves, resizes, hides or shows the child. Opener only. |
-| `apphost_detach {label}` → label | Closes the child and makes a window for the same instance. |
-| `apphost_reattach {label, attach}` → label | Closes the window and makes a child. |
+| `apphost_place {label, x, y, width, height, visible}` | Moves, resizes, hides or shows it. Opener only. |
+| `apphost_detach {label}` | The app into its own window, shown in front. |
+| `apphost_reattach {label, attach}` | The app over the page again, its window hidden. |
 
-`detach` and `reattach` answer a new label. Nothing is sent as
-`apphost://closed` for the old one, and queued messages are dropped.
+After a move the page tells the chrome (`{t: 'place', windowed}`), which
+draws or drops its header.
 
-The rectangle is in the page's viewport pixels (`getBoundingClientRect`).
-Those equal the window's logical pixels, because the app zooms with CSS, not
-with the webview's zoom.
+The rectangle is in window pixels. An engine measures an element inside the
+interface scale's CSS zoom, so the pane reckons that in
+(`views/apphost-pane.ts`).
 
-What survives attach ⇄ detach: the instance, its files and its storage
-(localStorage, IndexedDB), since the data directory is the same. In-page
-state does not: the webview is made anew and the app reloads.
+The seal is a window's, since it is the window's webview: the same label,
+token, data directory, proxy, RTC removal, navigation guard, top-frame rule
+and refusals, and Tauri's window for it stays the hidden one, never the
+page's. Capabilities are granted by webview label all the same. The chrome
+cannot resize, move or focus its own webview; if its top frame leaves the
+chrome, the window goes.
 
-The seal is the same as a window's: the same builder (`sealed!`), token,
-data directory, proxy, RTC removal, navigation guard, top-frame rule and
-refusals. One thing had to change, found by the seal test: Tauri matches a
-capability's `windows` globs against the **window** label. A child of
-`main` would have fallen under `default.json` (everything, `tacky_send`
-included). `default.json` and `apphost.json` now grant by **webview** label
-(`webviews`), and `make test-shell` fails if any capability names a page
-window by window label.
-
-Per platform:
-
-| | Linux (WebKitGTK) | Windows (WebView2) | macOS (WKWebView) |
-|---|---|---|---|
-| Child webview | tested here (broadway) | built, not run | built by cfg, not run |
-| Placement | Tauri packs a child into the window's GtkBox beside the page, where bounds do nothing. The shell moves the page's view into a GtkOverlay at the first attach and places each child there by `get-child-position`. Tested: placed, moved, resized, hidden, shown; it keeps its place when the window is resized, and the page view follows the window. | Tauri's `set_position`/`set_size`/`show`/`hide` (reasoned) | same as Windows (reasoned) |
-| Focus | it takes the keyboard focus when given it (tested here) | not run | not run |
-| Hooks per child (`on_navigation`, page load, new window, download, `data_directory`, `proxy_url`, init script) | apply: the full hostile run passes attached | the same `WebviewBuilder` calls (reasoned) | the same, no proxy (as for windows) |
-| Gone with the opener's window | tested here (`main-N` destroyed) | not run | not run |
-| Wayland | not tried: no compositor in the container. GtkOverlay is a plain GTK3 layout, so nothing in it is X11-specific. | n/a | n/a |
-
-The chrome cannot resize, move or focus its own webview
-(`set_webview_size`, `set_webview_position`, `set_webview_focus` and
-`apphost_place` are all refused from it). If its top frame leaves the
-chrome, the child is closed.
+The keyboard: an app that opens or is docked takes the focus, as a window
+would. Hidden under something of the page's, it gives the focus to the page
+and has it back when it is shown; when it goes, the page gets it.
 
 ### A gateway's web app (kind `web`)
 
@@ -171,8 +164,7 @@ What the client does with one is in docs/webapps.md. On the shell's side:
   network by design. WebKitGTK's WebRTC and media-stream switches stay off,
   every permission request is refused, and new windows and downloads are
   refused.
-- `apphost_detach` / `apphost_reattach` refuse a web app ("a web app does
-  not move yet"). The page offers neither.
+- It moves between the pane and a window as an xdc app does.
 - Seal test: the real-chrome runs of `make apphost-seal` serve
   `src-tauri/tests/apphost-web/` over https on 127.0.0.1
   (`tools/apphost-web-server.py`, a certificate of the run's own). A **test
@@ -243,7 +235,7 @@ table records what happened on 2026-12-12 with WebKitGTK in the web image.
 | chrome: `tacky_send`, `tacky_ready`, `file_save`, `window.close`, `create_webview_window`, `apphost_open`, `apphost_send`, `event.emit` | refused by the ACL (tested here) | built, not run | built by cfg, not run |
 | chrome: `event.listen` (backend frames, `apphost://message`) | refused; a backend frame emitted afterwards does not reach the chrome (tested here) | built, not run | built by cfg, not run |
 | geolocation, notification, clipboard read | denied / denied / NotAllowedError (tested here) | built, not run | built by cfg, not run |
-| the whole hostile run above, attached (a child webview of the main window) | the same results (tested here) | built, not run | built by cfg, not run |
+| the whole hostile run above, attached (over the main window's page) | the same results (tested here) | does not dock | does not dock |
 | two instances: localStorage, IndexedDB | the other instance reads nothing; the same instance reads its own back in a new window (tested here) | built, not run | built by cfg, not run |
 | the scheme asked by `main` or for another instance | 404 (tested here) | built, not run | built by cfg, not run |
 
@@ -272,8 +264,8 @@ Notes from the run:
 
 ### With the real chrome
 
-`make apphost-seal` also runs W2's built `ui/apphost.html` (`APPHOST_REAL=1`,
-in both builds), driven as the main page drives it. The hosted app is the
+`make apphost-seal` also runs W2's built `ui/apphost.html` (`APPHOST_REAL=1`),
+driven as the main page drives it. The hosted app is the
 mock's Counter with the UI's own `webxdc.js` (`tools/apphost-real-app.mjs`).
 What the run shows:
 
@@ -287,8 +279,8 @@ What the run shows:
   state is `listening`.
 - `apphost_post` and `apphost_attach` without the token, or with another
   one, are refused.
-- Attached (the `attached` build): the chrome has no header of its own
-  (`header=0`).
+- Attached: the chrome has no header of its own (`header=0`); detached and
+  told so, the same page draws it, the window's title bar.
 - The hostile probe then runs under the real chrome, reporting as webxdc
   updates, with the same results as under the test chrome.
 - Checked by breaking it: with the chrome's CSP narrowed to `img-src 'self'`,

@@ -1,5 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
+import '../views/window-controls.js';
+import { setWindowWords } from '../views/window-controls.js';
+import { windowFrame } from '../state/window-frame.js';
 import { FRAME_SANDBOX, frameInstance } from '../protocol/webxdc.js';
 import { WEB_FRAME_PAGE, WEB_SANDBOX, WEB_SANDBOX_NO_ORIGIN, webFrameOk } from '../protocol/webapp.js';
 import { TelegramBridge, type WebButton, type WebButtons, type WebPopup } from './telegram-bridge.js';
@@ -17,7 +20,9 @@ import {
 /**
  * The app host's chrome (docs/webxdc.md): our header -- the app's icon and
  * name, who sent it, a menu with its source code and Close -- over ONE
- * iframe holding the untrusted app.
+ * iframe holding the untrusted app. In a window of its own on the desktop
+ * the header is the window's title bar (state/window-frame.ts): it moves
+ * the window and ends in the window's buttons.
  *
  * The same element runs in the desktop shell's app window and the Android
  * shell's app activity (ui/apphost.html, `apphost/main.ts`), and inside a
@@ -56,6 +61,17 @@ export class AimApphostChrome extends LitElement {
             box-sizing: border-box;
             border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.25));
             position: relative;
+            /* The window's title bar on the desktop: macOS's traffic lights at its start. */
+            padding-left: var(--traffic-lights, 12px);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        /* macOS's traffic lights are laid out in a bar this high. */
+        header.overlay {
+            min-height: 52px;
+        }
+        aim-window-controls {
+            --text-primary: var(--fg, #e6e6e6);
         }
         .icon {
             width: 28px;
@@ -358,8 +374,11 @@ export class AimApphostChrome extends LitElement {
     /** A web app's visible size may have moved: the window resized or rotated, the keyboard came or went. */
     #onResize = () => this.#bridge?.resized();
 
+    #offFrame: (() => void) | null = null;
+
     override connectedCallback(): void {
         super.connectedCallback();
+        this.#offFrame = windowFrame()?.subscribe(() => this.requestUpdate()) ?? null;
         window.addEventListener('message', this.#onMessage);
         window.addEventListener('resize', this.#onResize);
         window.visualViewport?.addEventListener('resize', this.#onResize);
@@ -369,6 +388,8 @@ export class AimApphostChrome extends LitElement {
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
+        this.#offFrame?.();
+        this.#offFrame = null;
         window.removeEventListener('message', this.#onMessage);
         window.removeEventListener('resize', this.#onResize);
         window.visualViewport?.removeEventListener('resize', this.#onResize);
@@ -512,11 +533,21 @@ export class AimApphostChrome extends LitElement {
                 this.icon = m.icon;
                 this.source = m.source;
                 this.labels = m.labels;
+                if (windowFrame()) {
+                    const { close, minimize = 'Minimize', maximize = 'Maximize', restore = 'Restore' } = m.labels;
+                    setWindowWords({ close, minimize, maximize, restore });
+                }
                 this.attachable = m.attachable === true;
                 if (!this.frame && m.frame) this.frame = m.frame;
                 for (const [k, v] of Object.entries(m.theme ?? {})) this.style.setProperty(k, v);
                 if (this.kind === 'web' && m.web && !this.#bridge) this.#startBridge(m.web);
                 this.#startLog(m.log === true);
+                return;
+            case 'place':
+                this.noHeader = !m.windowed;
+                this.attachable = m.attachable;
+                // Whose title bar it is now: the shell's answer for this window changed.
+                void windowFrame()?.refresh();
                 return;
             case 'web-theme':
                 this.#bridge?.setTheme(m.theme);
@@ -584,6 +615,11 @@ export class AimApphostChrome extends LitElement {
             }
         }
         win.postMessage(msg, target);
+    }
+
+    /** The window's own close button (apphost/main.ts): the header's Close. */
+    requestClose(): void {
+        this.#close();
     }
 
     #close(): void {
@@ -681,7 +717,8 @@ export class AimApphostChrome extends LitElement {
         const sandbox = this.#sameOrigin() ? FRAME_SANDBOX : `${FRAME_SANDBOX} allow-same-origin`;
         const header = this.noHeader
             ? nothing
-            : html`<header>
+            : html`<header data-window-drag class=${windowFrame()?.overlay ? 'overlay' : ''}>
+                <aim-window-controls side="start"></aim-window-controls>
                 ${this.icon ? html`<img class="icon" src=${this.icon} alt="" />` : html`<span class="icon"></span>`}
                 ${this.kind === 'web' && this.webButtons?.back ? this.#backButton('back') : nothing}
                 <div class="who">
@@ -696,9 +733,12 @@ export class AimApphostChrome extends LitElement {
                 <button class="more" title=${this.labels.menu} aria-label=${this.labels.menu} aria-haspopup="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>
                     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor" /><circle cx="12" cy="12" r="2" fill="currentColor" /><circle cx="12" cy="19" r="2" fill="currentColor" /></svg>
                 </button>
-                <button class="close" title=${this.labels.close} aria-label=${this.labels.close} @click=${() => this.#close()}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-                </button>
+                ${windowFrame()
+                    ? // The window's own: the page's buttons, or the system's title bar.
+                      html`<aim-window-controls side="end"></aim-window-controls>`
+                    : html`<button class="close" title=${this.labels.close} aria-label=${this.labels.close} @click=${() => this.#close()}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                      </button>`}
                 ${this.menuOpen
                     ? html`<div class="menu" role="menu">
                           ${this.source

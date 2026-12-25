@@ -12,7 +12,8 @@ instance, the realtime data. This client draws it and runs it sealed.
 
 - **The card** (`ui/src/views/rows/webxdc-card.ts`): the app's icon,
   name, document and summary and the last update's line. An app not on
-  this device yet shows Download; nothing ever runs by itself. Open runs
+  this device yet shows Download, unless the application has the same
+  archive from elsewhere ("One copy per app"); nothing ever runs by itself. Open runs
   it; Save app keeps it for the Media sheet's Apps tab. A card is its
   message's: `describe` names the message (`id`), and libtacky answers
   only for the widget its instance serves, so a later .xdc of the same
@@ -33,8 +34,8 @@ instance, the realtime data. This client draws it and runs it sealed.
   chrome per instance; opening it again brings it to the front.
 - **The chrome** (`ui/apphost.html`, `ui/src/apphost/`): our header (the
   app's icon and name, who sent it, a menu with its source code and
-  Close) over one iframe holding the app. It imports lit and nothing of
-  the app: in a window of its own it is all there is. It hears the
+  Close) over one iframe holding the app. It imports lit, the window's
+  title bar (`views/window-controls.ts`) and nothing else of the app: in a window of its own it is all there is. It hears the
   frame's own window alone, and checks every message (types, sizes) both
   ways (`apphost/protocol.ts`). A message past what a shell takes at once
   (an app's long history, a file for the chat) goes in pieces.
@@ -43,6 +44,36 @@ instance, the realtime data. This client draws it and runs it sealed.
   `selfAddr` and `selfName` written in, so they are there at once.
 - **The link** (`ui/src/state/apphost-link.ts`): how the main page
   reaches a chrome. CONTRACT of round webapps-1212.
+
+## One copy per app
+
+`ui/src/state/app-cache.ts` keeps each archive once for the whole
+application, under the SHA-256 of its bytes as this device computed it, for
+every chat and account. An archive goes in when it is first read from a
+downloaded message, fetched in a browser tab, saved, come from the
+account's saved apps, or sent. A card whose file is not downloaded asks
+once (`app-look`): libtacky's own copy, then the cache, by the message
+itself, by what was sent from here under its thread, or by the hash the
+message claims. A claimed hash is only a word to look up by: what is found
+hashes to it, checked again at every read. Only then does the card say
+Download. An app without a hash is matched once it was downloaded.
+
+libtacky does not yet hand the hash a share claims to the page
+(`Attachment.sha256` is read where it is there): until it does, only a
+direct file's address (`p2p:<sha-256>/…`) names one.
+
+- On disk it is IndexedDB, all of it sealed with AES-256-GCM under a key of
+  the installation in the backend's store (setting `app_cache_key`), where
+  the encrypted attachments' keys are; the index is sealed too, the files'
+  names are random. libtacky is handed the bytes, never a readable file.
+- 32 MiB an archive, 128 MiB together, the longest unused going first.
+- An archive stays while an account here refers to it (a card, a file it
+  sent, a saved app). A retracted message, a removed saved app, a
+  logged-out account (`state/account-files.ts`) let go of theirs; Start over
+  takes all and the key.
+- Only the archive is shared. What an app stores stays per instance.
+
+## Instances
 
 An instance is the first 32 hex digits of SHA-256 over `account|chat|app
 id`: one origin, and one storage, per app in a chat of an account.
@@ -55,17 +86,18 @@ header is the page's (`ui/src/views/apphost-pane.ts`): the app's icon and
 name, who sent it, its source code, close, and on the desktop "Open in a
 window".
 
-- Desktop: the app is not in the page. The shell lays the chrome, a webview
-  of the window (`app-N`, the same seal), over the pane's rectangle, which
-  the page tells it on every change of layout (`apphost_place`), and hides
-  it while the page draws anything it would cover: a menu, a question, a
-  sheet over the window, a toast where it meets the pane
-  (`state/apphost-pane.ts` `paneVisible`, the one place that decides).
-  "Open in a window" moves it to a window of its own; "Dock window" there
-  brings it back. Each move makes the webview anew: the app reloads and
-  gets its updates again (its storage stays, the instance's own); what was
-  typed in it and not sent is lost. A desktop that cannot lay a webview
-  over the page opens the window instead.
+- Linux: docked each time. The app is not in the page: the shell lays the
+  chrome, a webview of its own (`app-N`, the same seal), over the pane's
+  rectangle, which the page tells it on every change of layout
+  (`apphost_place`), and hides it while the page draws anything it would
+  cover: a menu, a question, a sheet over the window, a toast where it
+  meets the pane (`state/apphost-pane.ts` `paneVisible`, the one place that
+  decides). "Open in a window" moves it to a window of its own; "Dock
+  window" there brings it back. The app goes on as it is, nothing is loaded
+  again. That window has one header, the chrome's (docs/webxdc-host.md "One
+  header").
+- Windows and macOS: a window of its own, with no "Dock window"
+  (`apphost_docks`).
 - Android: the shell's own activity, the whole screen.
 - A browser tab: the chrome and the frame in the pane itself; no window.
 
@@ -73,7 +105,7 @@ window".
 
 | | Desktop (Tauri) | Android | Browser tab |
 |---|---|---|---|
-| Chrome | a webview over the side pane, or a window `app-N` of its own | AppHostActivity, its own WebView | in the side pane of the page |
+| Chrome | a webview over the side pane (Linux), or a window `app-N` of its own | AppHostActivity, its own WebView | in the side pane of the page |
 | App's origin | `webxdc://<instance>.localhost` (Windows `http://webxdc.<instance>.localhost`) | `https://<instance>.xdc.localhost` | none (opaque, sandboxed) |
 | Files | served from memory by the shell | served from memory by the shell | one document, written into `xdc-frame.html` |
 | Storage | the engine's, per instance | the engine's, per instance | `localStorage` stood in for, kept by the page per instance (512 KiB); no IndexedDB |

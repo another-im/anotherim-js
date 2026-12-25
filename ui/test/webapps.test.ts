@@ -727,6 +727,41 @@ describe('the controller', () => {
         expect(f.sent.join('\n')).not.toContain('tgWebAppData');
     });
 
+    it('desktop: docked by default, and moved to a window and back as it is: its address is opened once', async () => {
+        const { store } = await onMock();
+        // The desktop frames an https page alone; the mock's is on localhost.
+        const asked = vi.spyOn(store.api.wire.mtproto, 'webapp_open').mockImplementation((async () => ({ url: 'https://shop.example/app', session: 's', keep: 0, data: false, bridge: 'telegram', same_origin: false })) as never);
+        const f = fakeLink();
+        const moved: string[] = [];
+        const rect = { x: 700, y: 60, width: 380, height: 600 };
+        const link: AppHostLink = {
+            ...f.link,
+            kind: 'tauri',
+            docks: async () => true,
+            place: () => undefined,
+            detach: async (l) => void moved.push(`window ${l}`),
+            reattach: async (l) => void moved.push(`pane ${l}`),
+        };
+        const { paneModel } = await import('../src/state/apphost-pane.js');
+        const instance = await webAppInstance(ACC, DEMO_BOT);
+        const opening = new WebAppsHost(store, link).open(target);
+        await waitUntil(() => paneModel(instance)?.holds === 'place');
+        expect(paneModel(instance)).toMatchObject({ holds: 'place', detachable: true });
+        paneModel(instance)!.rect(rect);
+        await opening;
+        expect(f.opened[0]).toMatchObject({ kind: 'web', attach: rect });
+        paneModel(instance)!.detach();
+        await waitUntil(() => !paneModel(instance));
+        expect(f.last('place')).toEqual({ t: 'place', windowed: true, attachable: true });
+        f.chrome('app-1', { t: 'attach' });
+        await waitUntil(() => !!paneModel(instance));
+        paneModel(instance)!.rect(rect);
+        await waitUntil(() => f.last('place')?.windowed === false);
+        expect(moved).toEqual(['window app-1', 'pane app-1']);
+        expect(f.opened).toHaveLength(1);
+        expect(asked).toHaveBeenCalledTimes(1);
+    });
+
     it('a link refused is not asked about again at once', async () => {
         const { store, confirm } = await onMock();
         const f = fakeLink();

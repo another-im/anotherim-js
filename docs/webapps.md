@@ -72,9 +72,10 @@ the frame cannot read (another origin, no referrer).
 The same places as webxdc apps:
 
 - **Browser tab and mock:** the side pane.
-- **Desktop:** the default build (no `attached` feature) opens a window of
-  its own. A web app is not moved between the pane and a window: the page
-  would load again with a login it has already used.
+- **Desktop:** on Linux over the side pane, "Open in a window" and "Dock
+  window" moving it as it is (docs/webxdc-host.md "Attached and
+  detached"): its address, which carries a login, is opened once. On
+  Windows and macOS a window of its own.
 - **Android:** the app's own activity.
 
 In a browser tab the page frames its own origin alone (`frame-src 'self'`).
