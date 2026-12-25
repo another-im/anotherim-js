@@ -5,7 +5,7 @@ TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
 Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
 shell, plus Kotlin for push, calls and files).
 
-Version 0.10.5. Data of the 0.9 betas (before 0.9.0-rc1) is not migrated.
+Version 0.10.6. Data of the 0.9 betas (before 0.9.0-rc1) is not migrated.
 Licence MPL-2.0.
 
 ![The desktop window in the Night theme over a wallpaper: the chat list with pictures, pins, unread and muted rooms, Telegram contacts; a 1:1 chat with OMEMO, a photo, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
@@ -148,17 +148,17 @@ through its JSON wire API.
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: views (75,107), state (51,086), protocol and the mock backend (20,424), the rest (3,548) | 150,165 | 156,883 | 95.6% |
+| `ui/` | TypeScript | the client: views (75,175), state (51,159), protocol and the mock backend (20,449), the rest (3,548) | 150,331 | 157,279 | 95.6% |
 | | JS | two boot scripts that catch an old browser | 57 | -- | not measured |
 | `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows, the app host | 20,430 | 11,662 | 91.1% (all of `src-tauri/src` on Linux) |
-| `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target, the app host | 10,322 | 13,419 | 93.9% |
+| `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target, the app host | 10,321 | 13,433 | 93.9% |
 | `worker/` | JS | the worker, its OPFS store and file system | 1,130 | 2,614 | 98.3% |
 | | C | the backend host compiled to wasm | 512 | -- | not measured |
 | | Tcl | a package index for stubs | 4 | -- | not measured |
-| **total** | TypeScript 150,165 · Rust 20,430 · Kotlin 10,322 · JS 1,187 · C 512 · Tcl 4 | | **182,620** | **184,578** | |
+| **total** | TypeScript 150,331 · Rust 20,430 · Kotlin 10,321 · JS 1,187 · C 512 · Tcl 4 | | **182,785** | **184,988** | |
 | everything else | make, sh, Python, JS, Tcl, Dockerfiles | `tools/` (the WebKit smoke 14,720 of it), `docker/`, `flatpak/`, the Makefiles; not in the total | 29,200 | -- | -- |
 
-Counted on 2026-12-24 for v0.10.5 (libtacky 1a79cd6a, v1.4.5); the coverage is v0.10.3's of 2026-12-18, Android's 2026-11-28's. The shell's coverage is measured by `make coverage-shell-all` (in the build image).
+Counted on 2026-12-25 for v0.10.6 (libtacky 60c1aabd, v1.4.6); the coverage is v0.10.3's of 2026-12-18, Android's 2026-11-28's. The runs in the table of tests are v0.10.5's. The shell's coverage is measured by `make coverage-shell-all` (in the build image).
 
 - *code*: non-blank, non-comment lines of the files git tracks, by the
   rules of libtacky's `tools/stats.py`. The generated wire API

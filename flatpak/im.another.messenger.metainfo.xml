@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="0.10.6" date="2026-12-25" type="stable">
+      <description>
+        <p>
+          A patch of the 0.10 line, please update: another.im 0.10.6, on
+          libtacky 1.4.6. In rare cases the key of a file in an
+          encrypted chat could be sent along without encryption; that
+          can no longer happen. Your verified devices share what you
+          decide also beside one you have not verified, and on Android
+          a new message rings again also when the chat has an older
+          unread one.
+        </p>
+      </description>
+    </release>
     <release version="0.10.5" date="2026-12-24" type="stable">
       <description>
         <p>

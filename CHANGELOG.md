@@ -6,6 +6,23 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.6 — 2026-12-25
+
+Built on libtacky 1.4.6 (60c1aabd7). A patch of the 0.10 line: please update.
+
+- Files in encrypted chats: in rare cases a file's key could be sent
+  along without encryption. That can no longer happen. Please update.
+- A file that failed to go in an encrypted chat can be retried; sending it
+  without encryption from there is no longer offered.
+- Android: a new message rings again also when the chat has an older
+  unread one.
+- Your verified devices share what you decide (whom you trust, which chats
+  are encrypted, your privacy choices) also when the account has a device
+  you have not verified. That device could keep them apart before.
+- When a device of yours that is not verified has put up keys nobody here
+  can read, no new ones are made over them. Verify that device or remove
+  it, and all goes on.
+
 ## 0.10.5 — 2026-12-24
 
 Built on libtacky 1.4.5 (1a79cd6a7). A patch of the 0.10 line, with
