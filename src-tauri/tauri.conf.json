@@ -36,6 +36,7 @@
             "icons/icon.png"
         ],
         "licenseFile": "../LICENSE",
+        "copyright": "Copyright (c) 2026 Another Foundation MTÜ",
         "linux": {
             "deb": {
                 "files": {

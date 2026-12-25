@@ -1378,6 +1378,8 @@ export class AimPreferences extends LitElement {
                     cls: 'license-components',
                     onClick: () => void this.#enter('components'),
                 }),
+                // Not translated: the holder's name as it is registered.
+                noteRow('Copyright (c) 2026 Another Foundation MTÜ', { cls: 'copyright' }),
             ]),
         ];
     }

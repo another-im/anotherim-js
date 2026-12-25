@@ -205,6 +205,8 @@ Counted on 2026-12-25 for 0.11-rc2 (libtacky 2e482bd1, v1.5.0-rc2). The table's 
 
 ## Licence
 
+Copyright (c) 2026 Another Foundation MTÜ
+
 anotherim-js is MPL-2.0 (`LICENSE`). libtacky is GPL-3.0-or-later, so a build
 as a whole is distributed under the GPL-3.0-or-later. Settings, Licenses lists every
 third-party component the app and libtacky ship, with its licence's text

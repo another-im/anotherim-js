@@ -214,6 +214,7 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.version-details')).not.toBeNull();
         copy.mockRestore();
         expect(root.querySelector('.licenses-own .desc')).toBeNull();
+        expect(root.querySelector('.licenses-own')!.textContent).toContain('Copyright (c) 2026 Another Foundation MTÜ');
         expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('Free software under the MPL 2.0');
         expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('Free software under the GPL 3.0 or later');
         // The components are a page under About: one row there.

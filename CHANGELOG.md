@@ -24,6 +24,7 @@ new words: the end-to-end tests find controls by their English labels.
 - forward and share: pinned chats come right after Saved messages
 - a video the phone's decoder gives up on is started again, then offered to
   another player
+- About names the holder of the rights, Another Foundation MTÜ
 - rooms with channels: Ban… in a member's menu, and Manage members…, where a
   ban is lifted (#314)
 - a message a push told you of does not ring again when you open the app; it
