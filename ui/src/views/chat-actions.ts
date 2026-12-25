@@ -99,7 +99,7 @@ function chatOff(store: Store, acc: string, jid: string): boolean {
 }
 
 /** The files of a sealed row as a message of their own, as the chat is now; said where they cannot be had. The failed row stays. */
-async function filesInClear(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+async function filesInClear(store: Store, acc: string, chat: string, m: Message): Promise<{ gone: Promise<void> } | void> {
     const files: File[] = [];
     try {
         for (const a of messageAttachments(m)) {
@@ -115,28 +115,44 @@ async function filesInClear(store: Store, acc: string, chat: string, m: Message)
         if (store.state.activeAccount !== acc || store.state.openChat !== chat) return;
         const caption = m.content?.caption?.trim();
         const replyTo = replyKey(m);
-        return store.sendFile(files, { ...(caption ? { caption } : {}), ...(replyTo ? { replyTo } : {}), ...(m.thread ? { thread: m.thread } : {}) });
+        store.sendFile(files, { ...(caption ? { caption } : {}), ...(replyTo ? { replyTo } : {}), ...(m.thread ? { thread: m.thread } : {}) });
+        const gone = new Promise<void>((r) => {
+            const off = store.subscribe(() => {
+                if (files.some((f) => store.holdsUpload(f))) return;
+                off();
+                r();
+            });
+        });
+        return { gone };
     }
     store.ui.toast(t('{name} can no longer be read. Attach it again.', { name: messageAttachments(m)[0]?.name || 'file' }), 5000);
 }
 
-/** A row of words alone that name a sealed file's link (forwarded, pasted): it goes encrypted or not at all. */
+/** Words of a row, a caption's too, that name a sealed file's link (forwarded, pasted): by a Retry they go encrypted or not at all. */
 function sealedWords(m: Message): boolean {
-    return !messageAttachments(m).length && /\baes(?:gcm|cbc):\/\//i.test(messageBody(m));
+    return [messageBody(m), m.content?.body, m.content?.caption].some((w) => /\baes(?:gcm|cbc):\/\//i.test(w ?? ''));
 }
 
-/** Rows whose files are being fetched to go anew: a second press does nothing. */
+function saySealedWords(store: Store): void {
+    store.ui.toast(t('This text has the key of an encrypted file. Copy it to send it anyway.'), 5000);
+}
+
+/** Rows whose files go anew, from the press until the new row stands or was taken away: a second press does nothing. */
 const again = new WeakMap<Store, Set<string>>();
-async function once(store: Store, m: Message, run: () => Promise<void>): Promise<void> {
+async function once(store: Store, m: Message, run: () => Promise<{ gone: Promise<void> } | void>): Promise<void> {
     const rows = again.get(store) ?? new Set();
     again.set(store, rows);
     const key = keyOf(m);
     if (rows.has(key)) return;
     rows.add(key);
+    const free = () => void rows.delete(key);
     try {
-        await run();
-    } finally {
-        rows.delete(key);
+        const out = await run();
+        if (out) void out.gone.then(free);
+        else free();
+    } catch (err) {
+        free();
+        throw err;
     }
 }
 
@@ -146,11 +162,12 @@ async function once(store: Store, m: Message, run: () => Promise<void>): Promise
  * about as any file there is. One marked to go without encryption never goes
  * as it is: its files go anew, as the chat is now.
  */
-async function retrySealed(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+async function retrySealed(store: Store, acc: string, chat: string, m: Message): Promise<{ gone: Promise<void> } | void> {
     // OpenPGP's own word is not asked here: the row keeps it.
     const as = m.encryption === 'openpgp' || (!!m.encryption && !(await store.api.omemoChatState(acc, chat).then((s) => !wireBool(s?.enabled), () => false)));
-    if (as) return store.api.messageResend(acc, chat, keyOf(m), false);
-    if (await askPlainRoomFiles(store, acc, chat, messageAttachments(m).length)) await filesInClear(store, acc, chat, m);
+    if (as) return void store.api.messageResend(acc, chat, keyOf(m), false);
+    if (sealedWords(m)) return saySealedWords(store);
+    if (await askPlainRoomFiles(store, acc, chat, messageAttachments(m).length)) return filesInClear(store, acc, chat, m);
 }
 
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
@@ -244,13 +261,13 @@ export function uploadGone(gone: Record<string, true>, m: Message): boolean {
  * url -- the backend's own upload, since the page's never reaches a row.
  */
 export function retry(store: Store, acc: string, chat: string, m: Message): void {
+    if (sealedWords(m) && !m.encryption) return saySealedWords(store);
     const first = messageAttachments(m)[0];
     if (uploadGone(store.state.goneFiles, m)) {
         store.ui.toast(t('Not sent: the file is no longer on this device'), 5000);
         return;
     }
     if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, keyOf(m));
-    else if (sealedWords(m) && !m.encryption) store.ui.toast(t('Could not encrypt'), 4000);
     else if (sealedFiles(m) && (m.fail_reason === 'encrypt' || !m.encryption)) void once(store, m, () => retrySealed(store, acc, chat, m));
     else store.api.messageResend(acc, chat, keyOf(m), false);
 }

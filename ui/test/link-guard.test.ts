@@ -196,6 +196,25 @@ describe('Retry of a file whose link was not handed over', () => {
     });
 });
 
+it('an album\u2019s file taken away while the chat is asked about: the other goes alone', async () => {
+    const o = await open(true);
+    o.d.attach(ANN, PAVEL, [pic('a.png'), pic('b.png')]);
+    await until(() => expect(Object.values(o.store.state.staged).map((s) => s.state)).toEqual(['done', 'done']));
+    const state = o.store.api.omemoChatState.bind(o.store.api);
+    vi.spyOn(o.store.api, 'omemoChatState').mockImplementation(async (...a) => {
+        const s = await state(...a);
+        const u = o.store.state.uploads.find((x) => x.name === 'a.png' && x.url);
+        if (u) o.store.cancelUpload(u.id);
+        return s;
+    });
+    const album = vi.spyOn(o.store.api, 'messageSendAlbum');
+    const one = vi.spyOn(o.store.api, 'messageSendFile');
+    o.d.send(ANN, PAVEL);
+    await until(() => expect(one).toHaveBeenCalledTimes(1));
+    expect(one.mock.calls[0]![2].name).toBe('b.png');
+    expect(album).not.toHaveBeenCalled();
+});
+
 describe('a file the backend could not send straight, put up by the page for its row', () => {
     async function row(encryption: string) {
         const o = await open(false);
@@ -222,6 +241,14 @@ describe('a file the backend could not send straight, put up by the page for its
         o.transport.uploadNeededForTest(PAVEL, m);
         await until(() => expect(o.handed).toHaveLength(1));
         expect(slot).toHaveBeenCalledTimes(1);
+    });
+
+    it('an upload that failed fails the row too', async () => {
+        const o = await open(false);
+        o.store.api.messageP2pTarget = async () => `${PAVEL}/phone`;
+        vi.spyOn(o.store.api, 'messageUploadSlot').mockRejectedValue(new Error('no room'));
+        o.store.sendFile([pic()]);
+        await until(() => expect(o.addresses).toEqual(['']));
     });
 
     it('one written encrypted does', async () => {
@@ -294,9 +321,13 @@ describe('a failed row sent again', () => {
             await until(() => expect(o.bytes).toHaveBeenCalledTimes(1));
             retry(o.store, ANN, PAVEL, failed);
             await settle();
+            expect(o.bytes).toHaveBeenCalledTimes(1);
+            expect(o.confirm).toHaveBeenCalledTimes(1);
             o.bytes.mockResolvedValue(new TextEncoder().encode('abcdefgh'));
             have(new TextEncoder().encode('abcdefgh'));
             await until(() => expect(o.sent()).toHaveLength(1));
+            // On its way, not there yet.
+            retry(o.store, ANN, PAVEL, failed);
             await settle();
             expect(o.sent()).toHaveLength(1);
         });
@@ -336,10 +367,21 @@ describe('a failed row sent again', () => {
         const o = await asked();
         o.off();
         const link = row({ type: 'text', body: `see ${LINK} here` });
-        expect(canResendPlain(o.store, ANN, chat, link)).toBe(false);
-        retry(o.store, ANN, PAVEL, { ...link, encryption: '' } as Message);
-        await settle();
+        const toast = vi.spyOn(o.store.ui, 'toast');
+        const caption = (url: string) => row({ type: 'media', caption: `see ${LINK}`, attachments: [{ ...file('a.png'), url }] });
+        for (const m of [link, caption('https://up.example/a.png'), caption(LINK)]) {
+            expect(canResendPlain(o.store, ANN, chat, m)).toBe(false);
+            toast.mockClear();
+            retry(o.store, ANN, PAVEL, { ...m, encryption: '' } as Message);
+            await settle();
+            expect(toast.mock.calls[0]?.[0]).toBe('This text has the key of an encrypted file. Copy it to send it anyway.');
+        }
+        // Written encrypted, the chat off since: its caption would go in the clear with the file.
+        toast.mockClear();
+        retry(o.store, ANN, PAVEL, caption(LINK));
+        await until(() => expect(toast).toHaveBeenCalled());
         expect(o.again).not.toHaveBeenCalled();
+        expect(o.sent()).toEqual([]);
         retry(o.store, ANN, PAVEL, link);
         expect(o.again).toHaveBeenCalledWith(ANN, PAVEL, keyOf(link), false);
     });
