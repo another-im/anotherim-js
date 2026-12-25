@@ -61,6 +61,12 @@ kept on the device (`aside` in `windows`) until it was taken in. A deleted
 record's pins stay 30 days, since a later change on another device brings the
 record back.
 
+Pinned messages are kept the same way (`state/message-pins.ts`):
+`msgpin/<chat>/<message id>` beside the list `pins/<chat>`. An older version
+deletes that list with its last pin and does not say which it was. After a
+list written here that is taken for the one pin there is only when it is told
+within 20 s; else the pin comes back to it.
+
 The main record (`auto default`) shows every chat until its rules say
 otherwise and always stays in the dock. It is made when there is no record;
 it may be deleted while another is there, and the last record is never
