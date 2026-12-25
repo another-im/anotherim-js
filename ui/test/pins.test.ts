@@ -112,7 +112,13 @@ describe('the pins kept here', () => {
         const rig = ownPinsRig(transport);
         rig.answer(ACC, BOB, [{ id: 'm1', at: 1, timestamp: 100 }]);
         await p.pin(ACC, BOB, { id: 'm2', own_id: 'm2', server_id: 'm2', timestamp: 200 } as never);
-        expect(rig.stored(ACC, BOB).map((x) => x.id)).toEqual(['m1', 'm2']);
+        // Its own entry, the list of before untouched until the store is in step.
+        expect(transport.calls('sync', 'set').map(([a]) => a.key)).toEqual([`msgpin/${BOB}/m2`]);
+        expect(rig.stored(ACC, BOB).map((x) => x.id)).toEqual(['m1']);
+        p.list(ACC, BOB);
+        await flush();
+        await flush();
+        expect(p.list(ACC, BOB).map((x) => x.id)).toEqual(['m1', 'm2']);
     });
 
     it('tell nobody when a read again finds the list it holds', async () => {

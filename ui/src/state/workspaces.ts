@@ -5,9 +5,10 @@ import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
-import { categoryRules, chatKeyOf, normJid, tagMatches, type Tag, type TagFilter, type TagMatch } from './tag-filter.js';
+import { categoryRules, chatKeyOf, normJid, tagMatches, type Tag, type TagFilter } from './tag-filter.js';
 import { isListed } from './chat-actions.js';
 import { ACTIVE_KEY, tags } from './tags.js';
+import { pinKey } from './workspace-pins.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
 import { canOpenWindows, isMainWindow, thisView } from './windows.js';
@@ -573,40 +574,24 @@ export class Workspaces extends Observable {
 
     /**
      * Pin `jid` of `acc` in `w` (at its pins' foot) or unpin it (tags.tcl
-     * pinChange): the workspace's own list, taken from what it shows now
-     * (pinPlaces) on its first change. A change that changes nothing writes
-     * nothing.
+     * pinChange): one of the workspace's own pins, those it shows now
+     * (pinPlaces) taken as its own on its first change. A change that
+     * changes nothing writes nothing.
      */
     async pin(w: Workspace, acc: string, jid: string, on: boolean): Promise<void> {
-        const pins = this.#pinList(w);
-        const pin = normPin(acc, jid);
-        if (!pin) throw new Error(`No chat JID: ${jid}`);
-        const k = pinKey(pin.acc, pin.jid);
-        const was = pins.findIndex((p) => pinKey(p.acc, p.jid) === k);
-        if (on ? was >= 0 : was < 0) return;
-        await tags(this.#store).setPins(w.id, on ? [...pins, pin] : pins.filter((_, i) => i !== was));
+        const key = normPin(acc, jid);
+        if (!key) throw new Error(`No chat JID: ${jid}`);
+        await tags(this.#store).pin(w.id, [...this.pinPlaces(w).keys()], key, on);
     }
 
     /** Move pinned `jid` of `acc` to `place` (1-based) among `w`'s pins; before the first is the first, past the foot the foot. */
     async movePin(w: Workspace, acc: string, jid: string, place: number): Promise<void> {
-        const pins = this.#pinList(w);
-        const pin = normPin(acc, jid);
-        const was = pin ? pins.findIndex((p) => pinKey(p.acc, p.jid) === pinKey(pin.acc, pin.jid)) : -1;
-        if (was < 0) throw new Error(`Not pinned in ${w.id}: ${jid}`);
-        const to = Math.max(0, Math.min(Math.trunc(place) - 1, pins.length - 1));
-        if (to === was) return;
-        const next = pins.filter((_, i) => i !== was);
-        next.splice(to, 0, pins[was]!);
-        await tags(this.#store).setPins(w.id, next);
-    }
-
-    /** `w`'s pins as a list: its own, or those it shows from the account lists (pinPlaces). */
-    #pinList(w: Workspace): TagMatch[] {
-        if (Array.isArray(w.filter.pins)) return w.filter.pins.map((p) => ({ acc: String(p.acc ?? ''), jid: String(p.jid ?? '') }));
-        return [...this.pinPlaces(w).keys()].map((k) => {
-            const at = k.indexOf('\n');
-            return { acc: k.slice(0, at), jid: k.slice(at + 1) };
-        });
+        const shown = [...this.pinPlaces(w).keys()];
+        const key = normPin(acc, jid);
+        const was = shown.indexOf(key);
+        if (!key || was < 0) throw new Error(`Not pinned in ${w.id}: ${jid}`);
+        const to = Math.max(0, Math.min(Math.trunc(place) - 1, shown.length - 1));
+        if (to !== was) await tags(this.#store).movePin(w.id, shown, key, to);
     }
 
     #pinsSeen = new Map<string, { filter: TagFilter; rows: readonly ChatEntry[]; accounts: readonly string[]; places: Map<string, number> }>();
@@ -793,32 +778,12 @@ function onlyKeys(w: Workspace, keys: readonly string[]): boolean {
         .every(([k]) => keys.includes(k));
 }
 
-/**
- * A pin as a workspace keeps it (tags.tcl NormPin): the account bare and
- * lowercased, the chat JID as the chat list keys it (bare, a room's `?join`
- * kept, a room PM's nick as it is); null for what is no chat.
- */
-function normPin(acc: string, jid: string): TagMatch | null {
-    const a = normJid(acc);
-    const j = jid.trim();
-    if (!a || !j || /^(urn:|https:\/\/)/i.test(j)) return null;
-    const k = pinKey(a, j);
-    return { acc: a, jid: k.slice(k.indexOf('\n') + 1) };
+/** The pinKey a workspace keeps a chat's pin under; '' for what is no chat. */
+function normPin(acc: string, jid: string): string {
+    return normJid(acc) && jid.trim() && !/^(urn:|https:\/\/)/i.test(jid.trim()) ? pinKey(acc, jid) : '';
 }
 
-/**
- * A pin's key, as tags.tcl NormPin compared them: the account
- * bare and lowercased; the chat JID's bare part lowercased, a room PM's
- * nick as it is, a room's `?join` kept.
- */
-export function pinKey(acc: string, jid: string): string {
-    let j = jid.trim();
-    const join = j.endsWith('?join');
-    if (join) j = j.slice(0, -5);
-    const slash = j.indexOf('/');
-    j = slash < 0 ? j.toLowerCase() : j.slice(0, slash).toLowerCase() + j.slice(slash);
-    return `${normJid(acc)}\n${join ? j.split('/')[0] + '?join' : j}`;
-}
+export { pinKey };
 
 /** Whether `row` is a chat of MUX room `room` (lower case): its lobby or one of its channels. */
 function ofRoom(row: ChatEntry, room: string): boolean {

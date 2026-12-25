@@ -287,7 +287,7 @@ describe('the message menu', () => {
         expect(entry.map((i) => i.label)).toEqual(['Unpin']);
         entry[0]!.run();
         await flush();
-        expect(transport.calls('sync', 'delete').length).toBe(1);
+        expect(transport.calls('sync', 'set').map(([a]) => [a.key, a.value])).toEqual([[`msgpin/${REED}/o1`, '{"off":true}']]);
         expect(transport.calls('chats', 'unpin_shared')).toEqual([]);
     });
 

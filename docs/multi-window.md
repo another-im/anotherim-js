@@ -39,6 +39,42 @@ the value and hears `setting <Changed>`, so a change made in one window
 shows in the others. A page ignores the echo of its own writes. Which windows a
 device has is up to that device; the records themselves sync (above).
 
+The pins are entries of their own (`state/workspace-pins.ts`): each is one key
+`wspin/<record id>/<chat>` in the sync store of its own account, `{"weight": N}`
+for its place or `{"off": true}` once unpinned. They alone say what is pinned,
+so two devices that pin apart keep each other's pins.
+
+The record's list is a copy for versions through 0.11-rc2, which know nothing
+else and write it whole. It may be late, and where it could cost a pin it
+gives way:
+
+- What such a version adds is taken in. What it leaves out was unpinned only
+  if `pins_base`, beside the list, says that it had it, and no pin was made of
+  it since. Such an unpin keeps the list's stamp (`old`), so that a chat it
+  lists again later is pinned again.
+- The list is written only for a pin it lacks or has too many, 30 s after the
+  last change here or from there and after the last connect, and when the
+  server has just answered: one written blindly would replace a pin made
+  there meanwhile.
+- One too long for the store is cut. What is cut stays pinned.
+
+What is left: a pin such a version makes in the second or two a list is on its
+way, or while it is offline and a list is written meanwhile, is lost. An unpin
+there may not hold the first time, and one from before the update may come back
+once.
+
+The pins a list from before the update holds, and any whose write failed, are
+kept on the device too (`own` in `windows`) until each has its entry. An unpin's
+entry stays for good: deleted later, it would take a pin made meanwhile on a
+device not heard yet with it. A deleted record's pins stay 30 days,
+since a later change on another device brings the record back.
+
+Pinned messages are kept the same way (`state/message-pins.ts`):
+`msgpin/<chat>/<message id>` beside the list `pins/<chat>`. An older version
+deletes that list with its last pin and does not say which it was: taken for an
+unpin only where that device had written the list before it too, else the pin
+stays and the list is given back.
+
 The main record (`auto default`) shows every chat until its rules say
 otherwise and always stays in the dock. It is made when there is no record;
 it may be deleted while another is there, and the last record is never

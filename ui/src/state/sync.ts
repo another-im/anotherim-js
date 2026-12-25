@@ -15,7 +15,9 @@ import { onAccountRemoved } from './per-account.js';
  * - `draft/<chat>` {"text"}            state/draft-sync.ts
  * - `draft-files/<chat>/<id>` {...}    state/draft-files.ts
  * - `pins/<chat>` [{id, at, also}]     state/pins.ts
+ * - `msgpin/<chat>/<id>` {"at", "also"} | {"off", "also"}   state/message-pins.ts
  * - `workspaces` {...}                 state/tags.ts
+ * - `wspin/<workspace>/<chat>` {"weight"} | {"off"}   state/workspace-pins.ts
  * - `chatstyle/<chat>`, `chatstyle`, `style-publish`   state/chat-style.ts
  * - `hide/<room>/<who>` {"nick", "at"} state/hidden-senders.ts
  *
@@ -35,11 +37,17 @@ export interface SyncValue {
     value: string;
     /** The entry's stamp on libtacky's hybrid clock, microseconds; 0 for a write not answered yet. */
     ts: number;
+    /** The device that wrote it, where it was asked (`sameWriter`), and in which connection it came. */
+    dev?: Promise<number>;
+    link?: number;
 }
 
 /** Someone listening for keys under a prefix. */
-/** `read`: told by a whole read of the store (what it holds), not by a change. */
-type Listener = (acc: string, key: string, value: SyncValue | null, remote: boolean, read: boolean) => void;
+/**
+ * `read`: told by a whole read of the store (what it holds), not by a change.
+ * `was`: the value before; `ts`: the change's stamp, a deletion's too (0 when not known).
+ */
+type Listener = (acc: string, key: string, value: SyncValue | null, remote: boolean, read: boolean, was: SyncValue | undefined, ts: number) => void;
 
 export class SyncStore extends Observable {
     #store: Store;
@@ -67,7 +75,7 @@ export class SyncStore extends Observable {
             if (!acc || ns !== SHARED_NS || !key) return;
             const deleted = wireBool(args.deleted);
             const ts = Number(args.ts) || 0;
-            this.#take(acc, key, deleted ? null : { value: wireStr(args.value), ts }, wireBool(args.remote));
+            this.#take(acc, key, deleted ? null : { value: wireStr(args.value), ts }, wireBool(args.remote), ts);
         });
         store.backend.on('sync', 'Synced', (args) => {
             const acc = wireStr(args.acc);
@@ -86,6 +94,8 @@ export class SyncStore extends Observable {
             this.#changedAt.delete(acc);
             this.changed();
         });
+        for (const acc of Object.keys(store.state.connState)) this.#links.set(acc, 1);
+        store.onConnected((acc) => this.#links.set(acc, (this.#links.get(acc) ?? 0) + 1));
         let accounts: readonly string[] = store.state.accounts;
         for (const acc of accounts) void this.load(acc);
         store.subscribe((s) => {
@@ -172,13 +182,13 @@ export class SyncStore extends Observable {
         // Tell every key that moved, as <Changed> would have.
         for (const [k, v] of got) {
             const old = was.get(k);
-            if (!old || old.value !== v.value) this.#tell(acc, k, v, true, true);
+            if (!old || old.value !== v.value) this.#tell(acc, k, v, true, true, old, v.ts);
         }
-        for (const k of was.keys()) if (!got.has(k)) this.#tell(acc, k, null, true, true);
+        for (const [k, old] of was) if (!got.has(k)) this.#tell(acc, k, null, true, true, old, 0);
         this.changed();
     }
 
-    #take(acc: string, key: string, v: SyncValue | null, remote: boolean): void {
+    #take(acc: string, key: string, v: SyncValue | null, remote: boolean, ts = v?.ts ?? 0): void {
         const pending = this.#pending.get(acc);
         if (!remote && pending?.has(key)) {
             const want = pending.get(key);
@@ -201,15 +211,15 @@ export class SyncStore extends Observable {
         if ((old?.value ?? null) === (v?.value ?? null)) {
             return;
         }
-        this.#tell(acc, key, v, remote);
+        this.#tell(acc, key, v, remote, false, old, ts);
         this.changed();
     }
 
-    #tell(acc: string, key: string, v: SyncValue | null, remote: boolean, read = false): void {
+    #tell(acc: string, key: string, v: SyncValue | null, remote: boolean, read: boolean, was: SyncValue | undefined, ts: number): void {
         for (const l of this.#listeners) {
             if (!key.startsWith(l.prefix)) continue;
             try {
-                l.fn(acc, key, v, remote, read);
+                l.fn(acc, key, v, remote, read, was, ts);
             } catch (err) {
                 console.error('sync listener failed', err);
             }
@@ -283,6 +293,26 @@ export class SyncStore extends Observable {
             void this.load(acc);
             throw err;
         }
+    }
+
+    /** acc -> how often it connected: what came in one connection came in order, with nothing left out. */
+    #links = new Map<string, number>();
+
+    /**
+     * Whether the device whose change of `key` was just told (`v`, null for a
+     * deletion, stamped `ts`) wrote the value before it too (`was`), both in
+     * this connection: then it knew that one. False when it cannot be told.
+     */
+    async sameWriter(acc: string, key: string, v: SyncValue | null, was: SyncValue | undefined, ts: number): Promise<boolean> {
+        const link = this.synced(acc) ? this.#links.get(acc) : undefined;
+        const now = this.#store.api.wire.sync.get<SyncEntry>({ acc, ns: SHARED_NS, key }).then(
+            (e) => (Number(e?.ts) === ts ? Number(e.dev) || 0 : 0),
+            () => 0,
+        );
+        if (v) Object.assign(v, { dev: now, link });
+        if (link === undefined || was?.link !== link) return false;
+        const [a, b] = await Promise.all([now, was.dev]);
+        return a !== 0 && a === b;
     }
 
     /** `set` that never rejects: for writes nobody waits on (a draft, a pin). */

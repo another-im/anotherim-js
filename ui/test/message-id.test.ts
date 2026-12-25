@@ -227,8 +227,8 @@ describe('pins by the row’s own id', () => {
         expect(p.isPinned(ACC, CHAT, '@200')).toBe(true);
         await p.unpin(ACC, CHAT, 'r100');
         const wrote = transport.calls('sync', 'set')[0]![0];
-        expect(wrote).toMatchObject({ acc: ACC, ns: 'shared', key: `pins/${CHAT}` });
-        expect(JSON.parse(String(wrote.value))).toEqual([stored[1], stored[2]]);
+        expect(wrote).toMatchObject({ acc: ACC, ns: 'shared', key: `msgpin/${CHAT}/stanza-1`, value: '{"off":true}' });
+        expect(p.isPinned(ACC, CHAT, 'r100')).toBe(false);
     });
 });
 

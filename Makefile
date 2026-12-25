@@ -298,7 +298,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm apphost-seal \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-names check-macos audit release-check i18n-extract i18n-check log-words log-words-check licenses css-vars \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-names check-version-code check-macos audit release-check i18n-extract i18n-check log-words log-words-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing reopen-bench perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -459,17 +459,23 @@ build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
 ## check: tsc --noEmit over the UI, then the language catalogues (i18n-check),
-##   the anonymous report's word list (log-words-check) and the names (check-names),
+##   the anonymous report's word list (log-words-check), the names (check-names)
+##   and the apk's version code (check-version-code),
 ##   then the shell's macOS code type-checked (check-macos).
 ##   No audit: a new advisory blocks a release (release-check),
 ##   not everyday coding (the user, 2026-10-27)
-check: i18n-check log-words-check check-names $(UI_MODULES) check-macos
+check: i18n-check log-words-check check-names check-version-code $(UI_MODULES) check-macos
 	cd $(UI) && $(NPM) run check
 
 ## check-names: fails where the sources, tests or docs name our own Telegram
 ##   gateway or its host (tools/check-names.sh)
 check-names:
 	tools/check-names.sh
+
+## check-version-code: fails unless src-tauri/tauri.conf.json names the Android
+##   version code of its version (tools/android-version-code.mjs, docs/building.md)
+check-version-code:
+	$(NODE) tools/android-version-code.mjs --check
 
 ## check-macos: `cargo check --target aarch64-apple-darwin --features desktop`
 ##   over the shell, nothing linked and no SDK (tools/check-macos.sh says how);
