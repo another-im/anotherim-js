@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { roomOf, type DiscoIdentity, type GatewayResolution } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { subscriptionRequests } from './requests.js';
 import type { Store } from './store.js';
 import { bareJid, plausibleDomain, plausiblePeer } from '../views/jid.js';
 import { reason } from './reason.js';
@@ -739,6 +740,7 @@ export async function startResolved(
         // A line to go with the request (RFC 6121 <status/>), when given.
         const status = (o.status ?? '').trim();
         store.backend.notify('roster', 'add', { acc, jid: r.jid, ...(name ? { name } : {}), ...(status ? { status } : {}), ...requestNick(store, acc) });
+        subscriptionRequests(store).added(acc, r.jid);
     }
     await store.openChat(r.jid, acc);
     return r.jid;

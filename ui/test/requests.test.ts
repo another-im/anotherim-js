@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { subscriptionRequests, withRequestRows } from '../src/state/requests.js';
-import { gateways } from '../src/state/gateways.js';
+import { gateways, startResolved } from '../src/state/gateways.js';
+import { chatActions } from '../src/state/chat-actions.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import type { AimChatList } from '../src/views/chat-list.js';
@@ -44,6 +45,23 @@ describe('SubscriptionRequests', () => {
         expect(requests.rows(ACC)).toEqual([]);
         transport.event('roster', 'Subscribe', knock());
         expect(requests.rows(ACC).map((r) => r.jid)).toEqual(['lena@example.org']);
+    });
+
+    it('Add contact on one who asks already answers their request too (a server without pre-approval: Openfire)', async () => {
+        const { transport, store, requests } = await setup();
+        const verbs = () => transport.sent.filter((f) => f[0] === 'roster' && f[1] !== 'get').map((f) => [f[1], (f[2] as { reciprocate?: boolean }).reciprocate]);
+        transport.event('roster', 'Subscribe', knock());
+        chatActions(store).addContact(ACC, 'lena@example.org');
+        expect(verbs()).toEqual([['add', undefined], ['approve', false]]);
+        expect(requests.rows(ACC)).toEqual([]);
+        // The sheet's Add goes through startResolved.
+        transport.event('roster', 'Subscribe', knock({ jid: 'b@x' }));
+        void startResolved(store, ACC, { ok: true, jid: 'b@x' } as never, { add: true, vetted: true }).catch(() => undefined);
+        await flush();
+        expect(verbs().slice(2)).toEqual([['add', undefined], ['approve', false]]);
+        // Nobody asks: added as ever.
+        chatActions(store).addContact(ACC, 'c@x');
+        expect(verbs().slice(4)).toEqual([['add', undefined]]);
     });
 
     it('adds a row on a subscribe and asks for the asker\'s vCard', async () => {

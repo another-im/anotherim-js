@@ -173,6 +173,7 @@ export class ChatActions extends Observable {
      */
     addContact(acc: string, jid: string, name = ''): void {
         this.#edit('roster', 'add', acc, { jid, ...(name ? { name } : {}), ...requestNick(this.#store, acc) });
+        subscriptionRequests(this.#store).added(acc, jid);
     }
 
     renameContact(acc: string, jid: string, name: string): void {
