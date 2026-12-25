@@ -2895,7 +2895,7 @@ export class AimChatList extends LitElement {
                             <span class="name">${g.name}</span>
                             ${voice ? this.#inVoice(g) : nothing}
                         </span>
-                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : g.unread ? html`<span class="marks">${unreadBadge(g.unread, { mentions: !!g.unread_mentions })}</span>` : mux(this.store!).channel(g.acc, g.room, g.jid)?.encryption === 'none' ? html`<span class="marks">${clearMark(true)}</span>` : nothing}
+                        ${chat ? html`<span class="marks">${this.#voiceChatBadge(chat)}</span>` : g.unread ? html`<span class="marks">${unreadBadge(g.unread, { mentions: !!g.unread_mentions, muted: true })}</span>` : mux(this.store!).channel(g.acc, g.room, g.jid)?.encryption === 'none' ? html`<span class="marks">${clearMark(true)}</span>` : nothing}
                     </span>
                 </span>
             </button>

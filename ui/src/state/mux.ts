@@ -1345,9 +1345,7 @@ export class Mux extends Observable {
         const was = this.page;
         if (was && normJid(was.acc) === normJid(at) && was.jid === low(room)) return;
         if (was) this.openPage('', null);
-        void this.channels(at, low(room));
-        void this.refreshUnread(at, room);
-        if (throughGateway(this.#store, at, low(room))) roomFollow(this.#store).recheck(at, low(room));
+        this.#opened(at, low(room));
         ui.show(SPACE_KIND, { acc: at, jid: low(room) });
     }
 
@@ -1393,7 +1391,23 @@ export class Mux extends Observable {
         else all.delete(k);
         this.#unfoldedRead = all;
         localSetJson(UNFOLDED_KEY, all.size ? [...all] : null);
+        if (on) this.#opened(acc, low(room));
         this.changed();
+    }
+
+    #openedHooks = new Set<(acc: string, room: string) => void>();
+
+    /** Told as the person opens a room's channels: its page, or the room unfolded in the list. */
+    onOpened(fn: (acc: string, room: string) => void): void {
+        this.#openedHooks.add(fn);
+    }
+
+    /** What may be old of the channels about to be looked at is read again. */
+    #opened(acc: string, room: string): void {
+        void this.channels(acc, room);
+        void this.refreshUnread(acc, room);
+        if (throughGateway(this.#store, acc, room)) roomFollow(this.#store).recheck(acc, room);
+        for (const fn of [...this.#openedHooks]) fn(acc, room);
     }
 
     #unfoldedRead: Set<string> | null = null;

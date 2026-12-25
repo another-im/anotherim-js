@@ -539,7 +539,7 @@ export class AimMuxSpace extends LitElement {
                 >
                     <span class="ic">${this.#glyph(g.kind, priv, false, g.kind !== 'voice' && megolmMode(g))}</span>
                     <span class="tx"><span class="t1 name">${g.name}</span><span class="t2">${line}</span></span>
-                    ${g.unread ? html`<span class="end">${unreadBadge(g.unread, { mentions: !!g.unread_mentions })}</span>` : chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
+                    ${g.unread ? html`<span class="end">${unreadBadge(g.unread, { mentions: !!g.unread_mentions, muted: true })}</span>` : chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
                 </button>
                 ${chat ? this.#chatButton(g.acc, g.jid, g.name) : nothing}
             </div>

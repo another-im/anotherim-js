@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { chatAcc } from '../src/protocol/model.js';
-import { isGhost, isRow } from '../src/protocol/mux.js';
+import { isGhost, isRow, type PlacedRow } from '../src/protocol/mux.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
 import { filterCandidates, mentionSource } from '../src/state/mentions.js';
 import { mux } from '../src/state/mux.js';
@@ -11,6 +11,9 @@ import { JOIN_GAP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named
 import { roomFollow } from '../src/state/room-follow.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-view.js';
+import '../src/views/mux-space.js';
+import '../src/views/composer.js';
+import type { AimComposer } from '../src/views/composer.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -177,6 +180,34 @@ describe('the channels a room names in <joined/>', () => {
         w.done();
     });
 
+    it('asks again as the person opens a room that named the lobby alone, once an opening', async () => {
+        const w = await world([row(FORUM)], { named: [] });
+        await w.lobby();
+        expect(w.joins()).toEqual([]);
+        await w.run();
+        expect(w.transport.calls('mux', 'join')).toHaveLength(1);
+        mux(w.store).unfold(ACC, FORUM, true);
+        await w.run();
+        expect(w.transport.calls('mux', 'join')).toHaveLength(2);
+        w.w.named.push(topic(CATS));
+        mux(w.store).openPage(ACC, FORUM);
+        await w.run();
+        expect(w.joins()).toEqual([CATS]);
+        mux(w.store).openPage('', null);
+        mux(w.store).openPage(ACC, FORUM);
+        await w.run();
+        expect(w.transport.calls('mux', 'join')).toHaveLength(3);
+        w.done();
+    });
+
+    it('asks a room of a single channel for nothing', async () => {
+        const w = await world([row(FORUM)]);
+        w.transport.auto.set('mux.room', (a) => ({ jid: String(a.jid), is_room: true, member: true, channels: 1 }));
+        await w.lobby();
+        expect(w.transport.calls('mux', 'join')).toEqual([]);
+        w.done();
+    });
+
     it('asks nothing of a room we are no member of, and joins nothing where the lobby alone is named', async () => {
         const out = await world([row(FORUM)], { member: false });
         await out.lobby();
@@ -249,15 +280,21 @@ describe('unread the room tells', () => {
         expect(w.transport.calls('mux', 'summary')).toHaveLength(1);
         const m = mux(w.store);
         await m.refreshChannels(ACC, FORUM).catch(() => undefined);
-        const head = m.flat(w.store.state.chats, (c) => chatAcc(c, ACC)).find((x) => isRow(x) && !!x.mux_place?.head) as ChatEntry;
+        const head = m.flat(w.store.state.chats, (c) => chatAcc(c, ACC)).find((x) => isRow(x) && !!x.mux_place?.head) as PlacedRow;
         expect([head.unread, head.unread_mentions]).toEqual([1 + 2 + 4 + 3, 1]);
+        expect(head.mux_place?.head?.channels).toBe(3);
         const items = m.roomItems(w.store.state.chats, ACC, FORUM);
         expect(items.filter(isGhost).map((g) => [g.jid, g.unread])).toEqual([[FISH, 3]]);
         expect(items.filter(isRow).map((r) => r.unread)).toEqual([1, 2, 4]);
-        // Its page asks again.
+        // Its page asks again, and draws the number on the channel never opened.
         m.openPage(ACC, FORUM);
         await w.run();
         expect(w.transport.calls('mux', 'summary')).toHaveLength(2);
+        const el = Object.assign(document.createElement('aim-mux-space'), { store: w.store, acc: ACC, jid: FORUM }) as HTMLElement & { updateComplete: Promise<boolean> };
+        document.body.append(el);
+        await el.updateComplete;
+        const fish = el.shadowRoot!.querySelector(`[data-jid="${FISH}"]`);
+        expect(fish?.querySelector('.end')?.textContent).toContain('3');
         w.done();
     });
 });
@@ -338,6 +375,25 @@ describe("the room's own search for a member", () => {
         expect(filterCandidates(src.people(), 'zor')).toMatchObject([{ nick: 'zora', occupant_id: 'o-zora', jid: `zora@${GW}`, absent: true, unsaid: true }]);
         // Found by a word none of the names shown has.
         expect(filterCandidates([{ nick: 'Kim', absent: true, hit: 'zor' }], 'zor')).toHaveLength(1);
+        w.done();
+    });
+
+    it('reaches the @ list of the composer, by the word typed, with no word of who is offline', async () => {
+        const w = await world([row(FORUM), row(CATS, { source: 'free' })]);
+        const el = Object.assign(document.createElement('aim-composer'), { mentionSource: mentionSource(w.store, ACC, { jid: `${CATS}?join`, groupchat: true }) }) as AimComposer;
+        document.body.append(el);
+        await el.updateComplete;
+        const area = el.shadowRoot!.querySelector('textarea')!;
+        area.value = 'hi @zo';
+        area.setSelectionRange(6, 6);
+        area.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        await w.run(400);
+        w.transport.answer('mux', 'participants', people(['zoe']));
+        await flush();
+        await el.updateComplete;
+        const li = el.shadowRoot!.querySelector('#mention-picker li');
+        expect(li?.querySelector('.nick')?.textContent).toBe('zoe');
+        expect(li?.querySelector('.hint')?.textContent).toBe('');
         w.done();
     });
 

@@ -43,6 +43,8 @@ export function watchNamedChannels(store: Store): void {
     const runs = new Map<string, object>();
     /** `acc channel` -> joined since we last got into its lobby. */
     const within = new Map<string, string>();
+    /** Rooms of several channels whose answer named none: their service may not have known them yet. */
+    const bare = new Set<string>();
     const key = (acc: string, jid: string) => `${acc} ${low(jid)}`;
 
     const rowOf = (acc: string, ch: string): ChatEntry | undefined =>
@@ -102,12 +104,18 @@ export function watchNamedChannels(store: Store): void {
                     async () => {
                         // A member's join alone: of anyone else it would make one.
                         const facts = stands() ? await m.refreshRoom(acc, room) : null;
-                        if (!stands() || !facts?.is_room || facts.member !== true) return;
+                        // One of a single channel has none to name.
+                        if (!stands() || !facts?.is_room || facts.member !== true || facts.channels === 1) return;
                         joined = await patiently(() => store.backend.request<MuxJoined>('mux', 'join', { acc, room }), stands).catch(() => undefined);
                     },
                 ]);
             const named = (joined?.subscriptions ?? []).map((s) => ({ ch: low(s.channel), level: s.level })).filter((s) => s.ch !== room);
-            if (!named.length || !stands()) return;
+            if (!stands()) return;
+            if (!named.length) {
+                bare.add(k);
+                return;
+            }
+            bare.delete(k);
             const hosted = !!(await gatewayOf(store, acc, room));
             if (!m.order(acc, room)) await m.refreshChannels(acc, room);
             const queue = named.filter((s) => hosted || s.level !== 'none').map((s) => s.ch);
@@ -130,14 +138,20 @@ export function watchNamedChannels(store: Store): void {
         }
     };
 
+    m.onOpened((acc, room) => {
+        const k = key(acc, room);
+        if (bare.delete(k) && !runs.has(k) && within.get(k) === room) void join(acc, room);
+    });
     store.backend.on('muc', 'Joined', (a: Record<string, JsonValue>) => {
         const acc = String(a.acc ?? '');
         const room = low(String(a.jid ?? ''));
-        if (!acc || !room || isGuestAccount(acc) || within.has(key(acc, room)) || runs.has(key(acc, room))) return;
+        if (!acc || !room || isGuestAccount(acc) || (within.get(key(acc, room)) ?? room) !== room || runs.has(key(acc, room))) return;
         const of = rowOf(acc, room)?.mux_room;
         if (of && low(of) !== room) return;
         void (async () => {
-            if (of || (await m.knownRoom(acc, room))) await join(acc, room);
+            if (!of && !(await m.knownRoom(acc, room))) return;
+            within.set(key(acc, room), room);
+            await join(acc, room);
         })();
     });
     store.backend.on('muc', 'Left', (a: Record<string, JsonValue>) => {

@@ -698,9 +698,12 @@ class MentionRooms extends Observable {
                     // address's name) are still two.
                     const seen = new Set(here.flatMap((c) => [personKey(c), ...(c.occupant_id ? [`o:${c.occupant_id}`] : [])]));
                     const away: MentionCandidate[] = [];
+                    const own = r.me?.occupant_id;
                     // A gateway's room shows us alone: who is not in it is not said to be offline.
                     const unsaid = throughGateway(this.#store, acc, room) && !!parent();
                     for (const o of absent) {
+                        // Our own lines are not somebody away.
+                        if ((own && o.occupant_id === own) || (!!o.jid && roomOf(o.jid).toLowerCase() === acc.toLowerCase())) continue;
                         const c = candidateOf(o);
                         // A member the lists name without a nick goes by their
                         // address's name, and is mentioned by address -- only
@@ -725,7 +728,7 @@ class MentionRooms extends Observable {
                         const same = [personKey(c), ...(c.occupant_id ? [`o:${c.occupant_id}`] : [])];
                         const at = away.findIndex((x) => same.includes(personKey(x)) || (!!c.occupant_id && x.occupant_id === c.occupant_id));
                         // One here by both keeps their place, found by the word all the same.
-                        if (at >= 0) away[at] = { ...away[at]!, hit: c.hit };
+                        if (at >= 0) away[at] = { ...(c.occupant_id ? { occupant_id: c.occupant_id } : {}), ...away[at]!, hit: c.hit };
                         else if (!same.some((k) => seen.has(k))) away.push(c);
                     }
                     return [...here, ...away];

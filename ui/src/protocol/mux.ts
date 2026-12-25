@@ -983,9 +983,9 @@ function rollUp(
     // badge grey while no loud chat has any.
     const loud = others.filter((r) => !muted(r));
     const unread = others.reduce((n, r) => n + (r.unread ?? 0), 0) + missed.reduce((n, u) => n + u.unread, 0);
-    const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0) + missed.reduce((n, u) => n + u.mentions, 0);
-    // A channel without a row is on a room's default, as loud as one with it.
-    const loudUnread = (!muted(head) && (head.unread ?? 0) > 0) || loud.some((r) => (r.unread ?? 0) > 0) || missed.some((u) => u.unread > 0);
+    const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0);
+    // A channel without a row is on a room's default, mentions only: quiet, as one with it.
+    const loudUnread = (!muted(head) && (head.unread ?? 0) > 0) || loud.some((r) => (r.unread ?? 0) > 0);
     const quiet = loudUnread ? false : muted(head) || unread > 0;
     const at = (r: ChatEntry) => r.last_message?.timestamp ?? r.last_activity ?? 0;
     const newest = others.reduce<ChatEntry | null>((a, r) => (r.last_message && (!a || at(r) > at(a)) ? r : a), null);
