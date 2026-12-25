@@ -25,11 +25,13 @@ export const FOLDS_KEY = 'aim.mux.folds';
 export const UNFOLDED_KEY = 'aim.mux.unfolded';
 /** The MUX rooms and channels whose changed encryption was told on this device (mux.ts `#modeConflict`): "acc jid" -> what each claimed. */
 export const CONFLICTS_KEY = 'aim.mux.conflicts';
+/** The channels put away with a gateway's room that was left (mux-named.ts): "acc jid" -> the room, to be back with it. */
+export const AWAY_KEY = 'aim.mux.away';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -53,7 +55,7 @@ export function forgetLocal(acc?: string): void {
     if (views && typeof views === 'object' && !Array.isArray(views)) {
         localSetJson(ROOM_VIEW_KEY, Object.fromEntries(Object.entries(views).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
     }
-    for (const key of [FOLDS_KEY, CONFLICTS_KEY]) {
+    for (const key of [FOLDS_KEY, CONFLICTS_KEY, AWAY_KEY]) {
         const byRoom = localJson(key);
         if (!byRoom || typeof byRoom !== 'object' || Array.isArray(byRoom)) continue;
         localSetJson(key, Object.fromEntries(Object.entries(byRoom).filter(([k]) => !k.startsWith(`${acc.toLowerCase()} `))));

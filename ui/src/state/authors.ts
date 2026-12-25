@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
 import { unescapeNode } from '../protocol/jid.js';
 import { Observable } from './observable.js';
 import { accChatKey } from './per-account.js';
@@ -45,6 +46,14 @@ export class AuthorNames extends Observable {
         });
     }
 
+    /** What a room says of itself comes from its bare address: under the room's name, a channel's its own. */
+    #roomItself(acc: string, chat: string): Record<string, string> {
+        const s = this.#store.state;
+        const row = s.chats.find((c) => c.groupchat && c.jid === chat && chatAcc(c, s.activeAccount) === acc);
+        const name = (row?.mux_room ? row.name?.split(' · ').pop() : row?.name) ?? '';
+        return name ? { [roomOf(chat)]: name } : {};
+    }
+
     /** The chat's map, asked for on first use; empty until it lands. */
     names(acc: string, chat: string): Record<string, string> {
         if (!acc || !chat) return NO_AUTHORS;
@@ -54,7 +63,7 @@ export class AuthorNames extends Observable {
             this.#store.api.authorGet(acc, chat).then(
                 (map) => {
                     if (!this.#asked.has(k)) return;
-                    this.#names.set(k, { ...(map ?? {}), ...(this.#names.get(k) ?? {}) });
+                    this.#names.set(k, { ...this.#roomItself(acc, chat), ...(map ?? {}), ...(this.#names.get(k) ?? {}) });
                     this.changed();
                 },
                 // Left as it was: the next connected edge asks again.

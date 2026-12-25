@@ -1,7 +1,9 @@
 import type { Mention } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry, Occupant, OccupantHat } from '../protocol/model.js';
-import { roomOf } from '../protocol/model.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
+import type { MuxParticipants } from '../protocol/mux.js';
+import { throughGateway } from './through-gateway.js';
 import { MucRoom } from './muc-room.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
@@ -449,6 +451,12 @@ export interface MentionCandidate {
      * `nick`, never the user's private name for them.
      */
     name?: string;
+    /** A member whose room says nothing of who is here: shown with no word of it. */
+    unsaid?: boolean;
+    /** Their affiliation, where the room's member list told it. */
+    affiliation?: string;
+    /** The query the room found them by, which may be in none of the names shown. */
+    hit?: string;
 }
 
 /** Who a person of the room is, for telling two apart: their address, else their occupant id, else their nick. */
@@ -480,7 +488,19 @@ export interface MentionSource {
      * id or real JID.
      */
     here?(): readonly Occupant[];
+    /**
+     * The word typed after `@`, for the room's own search of its members
+     * (a MUX room, `mux participants`): asked once the typing rests, what
+     * it finds joins `people`; '' as the picker closes, which drops it.
+     */
+    search?(query: string): void;
 }
+
+/** From how many letters the room is asked for its members by name, and how long after the last key. */
+export const SEARCH_FROM = 2;
+export const SEARCH_REST_MS = 300;
+/** How many members one search asks for. */
+const SEARCH_MAX = 20;
 
 /**
  * The picker's list, filtered caseless by the query: those in the room
@@ -499,7 +519,7 @@ export function filterCandidates(list: readonly MentionCandidate[], query: strin
             const n = c.nick.toLowerCase();
             const named = (c.name ?? '').toLowerCase();
             if (n.startsWith(q) || named.startsWith(q)) starts.push(c);
-            else if (n.includes(q) || named.includes(q)) holds.push(c);
+            else if (n.includes(q) || named.includes(q) || c.hit === q) holds.push(c);
         }
         return [...starts, ...holds];
     };
@@ -601,6 +621,48 @@ class MentionRooms extends Observable {
             return (hatsBy = m);
         };
         let peopleSig = '';
+        // The room's own search of its members, by the word typed last.
+        let found: MentionCandidate[] = [];
+        let asked = '';
+        let resting: ReturnType<typeof setTimeout> | undefined;
+        const listeners = new Set<() => void>();
+        const parent = () => {
+            const s = this.#store.state;
+            const row = s.chats.find((c) => c.groupchat && !c.pm && roomOf(c.jid).toLowerCase() === room.toLowerCase() && chatAcc(c, s.activeAccount) === acc);
+            return row?.mux_room ? roomOf(row.mux_room) : '';
+        };
+        const search = (typed: string): void => {
+            const q = typed.trim().toLowerCase();
+            if (q === asked) return;
+            asked = q;
+            clearTimeout(resting);
+            if (!q) found = [];
+            if ([...q].length < SEARCH_FROM) return;
+            const of = parent();
+            if (!of) return;
+            resting = setTimeout(() => {
+                this.#store.backend
+                    .request<MuxParticipants>('mux', 'participants', { acc, room: of, query: q, max: SEARCH_MAX })
+                    .then((page) => {
+                        // Another word was typed meanwhile.
+                        if (asked !== q) return;
+                        found = (Array.isArray(page?.participants) ? page.participants : [])
+                            .filter((p) => p.nick && p.nick !== r.state.myNick && p.jid?.toLowerCase() !== acc.toLowerCase() && !(p.occupant_id && p.occupant_id === r.me?.occupant_id))
+                            .map((p) => ({
+                                nick: p.nick!,
+                                ...(p.jid ? { jid: p.jid } : {}),
+                                ...(p.occupant_id ? { occupant_id: p.occupant_id } : {}),
+                                ...(p.affiliation ? { affiliation: p.affiliation } : {}),
+                                absent: true,
+                                unsaid: true,
+                                hit: q,
+                            }));
+                        for (const fn of [...listeners]) fn();
+                    })
+                    // Refused, or asked to wait: what is there stays.
+                    .catch(() => undefined);
+            }, SEARCH_REST_MS);
+        };
         const entry: MentionRoom = {
             room: r,
             asked: false,
@@ -636,7 +698,12 @@ class MentionRooms extends Observable {
                     // address's name) are still two.
                     const seen = new Set(here.flatMap((c) => [personKey(c), ...(c.occupant_id ? [`o:${c.occupant_id}`] : [])]));
                     const away: MentionCandidate[] = [];
+                    const own = r.me?.occupant_id;
+                    // A gateway's room shows us alone: who is not in it is not said to be offline.
+                    const unsaid = throughGateway(this.#store, acc, room) && !!parent();
                     for (const o of absent) {
+                        // Our own lines are not somebody away, nor is whoever a member list has under our nick.
+                        if ((!!o.nick && o.nick === myNick) || (own && o.occupant_id === own) || (!!o.jid && roomOf(o.jid).toLowerCase() === acc.toLowerCase())) continue;
                         const c = candidateOf(o);
                         // A member the lists name without a nick goes by their
                         // address's name, and is mentioned by address -- only
@@ -655,7 +722,14 @@ class MentionRooms extends Observable {
                         const key = personKey(c);
                         if (seen.has(key) || (c.occupant_id && seen.has(`o:${c.occupant_id}`))) continue;
                         seen.add(key);
-                        away.push({ ...c, absent: true });
+                        away.push({ ...c, absent: true, ...(unsaid ? { unsaid } : {}) });
+                    }
+                    for (const c of found) {
+                        const same = [personKey(c), ...(c.occupant_id ? [`o:${c.occupant_id}`] : [])];
+                        const at = away.findIndex((x) => same.includes(personKey(x)) || (!!c.occupant_id && x.occupant_id === c.occupant_id));
+                        // One here by both keeps their place, found by the word all the same.
+                        if (at >= 0) away[at] = { ...(c.occupant_id ? { occupant_id: c.occupant_id } : {}), ...away[at]!, hit: c.hit };
+                        else if (!same.some((k) => seen.has(k))) away.push(c);
                     }
                     return [...here, ...away];
                 },
@@ -663,7 +737,15 @@ class MentionRooms extends Observable {
                     ask();
                     return r.state.occupants;
                 },
-                subscribe: (fn: () => void) => r.subscribe(() => fn()),
+                subscribe: (fn: () => void) => {
+                    const off = r.subscribe(() => fn());
+                    listeners.add(fn);
+                    return () => {
+                        listeners.delete(fn);
+                        off();
+                    };
+                },
+                search,
             } satisfies MentionSource,
         };
         // A room's people moved: the chats drawing its authors' hats look

@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { isMaking } from './create-room.js';
 import { mux } from './mux.js';
+import { throughGateway } from './through-gateway.js';
 import { isLobby, type MuxSubscription } from '../protocol/mux.js';
 import { FOLLOW_ROOMS } from './preferences.js';
 import { roomWord } from './room-word.js';
@@ -236,11 +237,23 @@ export class RoomFollow extends Observable {
         if (!acc) return;
         this.#read.delete(acc);
         dropAccount(acc, this.#levels);
+        if (!(await this.#readSubs(acc))) return;
+        this.#read.add(acc);
+        // The services of the account's rooms, asked once each, so the menus know.
+        const rows = this.#store.state.chats.filter((c) => c.acc === acc && c.groupchat && !c.pm);
+        await Promise.all([...new Set(rows.map((c) => serviceOf(c.jid)))].filter(Boolean).map((sv) => this.supports(acc, sv)));
+        await this.#store.settings.load([FOLLOW_ROOMS, UNFOLLOWED]).catch(() => undefined);
+        if (!this.#watching || !this.auto) return;
+        for (const c of rows.filter(inRoom)) await this.#auto(acc, bare(c.jid), c.nick ?? '');
+    }
+
+    /** The account's subscriptions read from the server into the store and here; false when it did not answer. */
+    async #readSubs(acc: string): Promise<boolean> {
         let list: JsonValue;
         try {
             list = await this.#store.backend.request<JsonValue>('mucsub', 'subscriptions', { acc });
         } catch {
-            return;
+            return false;
         }
         const subs = new Map<string, string>();
         if (Array.isArray(list)) {
@@ -251,14 +264,28 @@ export class RoomFollow extends Observable {
             }
         }
         this.#subs.set(acc, subs);
-        this.#read.add(acc);
         this.#publish(acc);
-        // The services of the account's rooms, asked once each, so the menus know.
-        const rows = this.#store.state.chats.filter((c) => c.acc === acc && c.groupchat && !c.pm);
-        await Promise.all([...new Set(rows.map((c) => serviceOf(c.jid)))].filter(Boolean).map((sv) => this.supports(acc, sv)));
-        await this.#store.settings.load([FOLLOW_ROOMS, UNFOLLOWED]).catch(() => undefined);
-        if (!this.#watching || !this.auto) return;
-        for (const c of rows.filter(inRoom)) await this.#auto(acc, bare(c.jid), c.nick ?? '');
+        return true;
+    }
+
+    /**
+     * Read again when the last answer names no channel of a MUX room beside
+     * its lobby: a service just up may not know them yet, and the copies of
+     * a channel that is not named are not believed. Asked as we get into
+     * the room and as its page opens.
+     */
+    recheck(acc: string, room: string): void {
+        const subs = this.#subs.get(acc);
+        // What it is the gateway's may have been learnt since.
+        if (subs) this.#publish(acc);
+        const channels = mux(this.#store).order(acc, room) ?? [];
+        if (!subs || channels.some((c) => c !== bare(room) && subs.has(c))) return;
+        void this.#readSubs(acc);
+    }
+
+    /** A MUX room we are no member of any more: neither it nor its CHANNELS are followed. */
+    ended(acc: string, channels: readonly string[]): void {
+        for (const c of channels) this.#set(acc, c, null);
     }
 
     /** A room we got into: followed too, once the account's list is read (the reconcile covers the rooms joined before). */
@@ -418,7 +445,9 @@ export class RoomFollow extends Observable {
     }
 
     #publish(acc: string): void {
-        this.#store.setFollowed(acc, new Set(this.#subs.get(acc)?.keys() ?? []));
+        // A gateway's MUX room sends copies of all its channels: nobody chose to follow one, and opening it joins it.
+        const own = [...(this.#subs.get(acc)?.keys() ?? [])].filter((j) => !(throughGateway(this.#store, acc, j) && this.#muxNow(acc, j)));
+        this.#store.setFollowed(acc, new Set(own));
         this.changed();
     }
 }

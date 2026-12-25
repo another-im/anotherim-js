@@ -532,6 +532,15 @@ export interface MuxGhost {
      * its chat button beside its name.
      */
     chat?: ChatEntry;
+    /** What the room says is unread in a text channel we are not in (`mux summary`), and how much of it names us. */
+    unread?: number;
+    unread_mentions?: number;
+}
+
+/** What a room says is unread in one of its channels (`mux summary`). */
+export interface MuxUnread {
+    unread: number;
+    mentions: number;
 }
 
 /**
@@ -670,7 +679,7 @@ function withLive(acc: string, room: string, items: ListItem[], call: MuxLiveCal
     return [...items.slice(0, 1), ...live, ...items.slice(1)];
 }
 
-function ghostOf(acc: string, room: string, ch: MuxChannel, chat?: ChatEntry): MuxGhost {
+function ghostOf(acc: string, room: string, ch: MuxChannel, chat?: ChatEntry, said?: MuxUnread): MuxGhost {
     const jid = ch.jid.toLowerCase();
     return {
         mux_ghost: true,
@@ -681,6 +690,7 @@ function ghostOf(acc: string, room: string, ch: MuxChannel, chat?: ChatEntry): M
         kind: ch.kind ?? 'text',
         ...(ch.requires?.length ? { requires: ch.requires } : {}),
         ...(chat ? { chat } : {}),
+        ...(said?.unread && (ch.kind ?? 'text') === 'text' ? { unread: said.unread, unread_mentions: said.mentions } : {}),
     };
 }
 
@@ -704,13 +714,20 @@ function chatGhost(acc: string, room: string, r: ChatEntry): MuxGhost {
  * (`chats`, by channel) with that row on it; then the chats of voice
  * channels the list does not name yet.
  */
-function ghostsOf(acc: string, room: string, all: readonly MuxChannel[] | null, chats: ReadonlyMap<string, ChatEntry>, take: (ch: MuxChannel) => boolean): MuxGhost[] {
+function ghostsOf(
+    acc: string,
+    room: string,
+    all: readonly MuxChannel[] | null,
+    chats: ReadonlyMap<string, ChatEntry>,
+    take: (ch: MuxChannel) => boolean,
+    said?: ReadonlyMap<string, MuxUnread>,
+): MuxGhost[] {
     const out: MuxGhost[] = [];
     const named = new Set<string>();
     for (const ch of all ?? []) {
         const j = ch.jid.toLowerCase();
         named.add(j);
-        if (j !== room && (chats.has(j) || take(ch))) out.push(ghostOf(acc, room, ch, chats.get(j)));
+        if (j !== room && (chats.has(j) || take(ch))) out.push(ghostOf(acc, room, ch, chats.get(j), said?.get(j)));
     }
     for (const [j, r] of chats) if (!named.has(j)) out.push(chatGhost(acc, room, r));
     return out;
@@ -788,6 +805,8 @@ interface RoomListOpts {
     muted?: (c: ChatEntry) => boolean;
     /** A room's channels as its list says, in its order; null while not read. */
     channels: (acc: string, room: string) => readonly MuxChannel[] | null;
+    /** What the room says is unread by channel (lower-case JIDs), for those without a row. */
+    said?: (acc: string, room: string) => ReadonlyMap<string, MuxUnread>;
 }
 
 /**
@@ -843,7 +862,10 @@ export function roomRows(given: readonly ChatEntry[], opts: RoomListOpts): ListI
         const others = [...plain, ...chats.values()].filter((r) => r !== head);
         const count = Math.max(others.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
         // The newest message across the room's channels, and their unread (a muted channel's not).
-        const { row: shownHead, from, quiet } = rollUp(head, others, muted);
+        // ...and what the room says of its channels without a row, but for those shown on their own.
+        const have = new Set(rows.filter((r) => opts.acc(r) === acc && r.groupchat).map(channelOfRow));
+        const missed = [...(opts.said?.(acc, room) ?? [])].filter(([j]) => j !== room && !have.has(j) && !listed.has(j)).map(([, u]) => u);
+        const { row: shownHead, from, quiet } = rollUp(head, others, muted, missed);
         const item: ListItem = { ...shownHead, mux_place: { head: { room, channels: count, quiet, ...(live ? { live } : {}), ...(from ? { from } : {}) } } };
         (live ? top : out).push(item);
         // The shown voice channels without a chat row (one with it stands where its chat's row stood).
@@ -872,7 +894,7 @@ export function roomWorkspaceRows(
     rows: readonly ChatEntry[],
     acc: string,
     room: string,
-    opts: Pick<RoomListOpts, 'acc' | 'channels' | 'live'> & { only?: (ch: MuxChannel) => boolean; heads?: boolean },
+    opts: Pick<RoomListOpts, 'acc' | 'channels' | 'live' | 'said'> & { only?: (ch: MuxChannel) => boolean; heads?: boolean },
 ): ListItem[] {
     const r = room.toLowerCase();
     const all = opts.channels(acc, r);
@@ -885,7 +907,7 @@ export function roomWorkspaceRows(
     // A pinned channel keeps its own place, and is no channel without a chat.
     const have = new Set(rows.filter(ofRoom).map((c) => channelOfRow(c)));
     // A groups' tab in front (a category, chatlist-view.ts): only its channels never joined.
-    const ghosts = ghostsOf(acc, r, all, chats, (ch) => !have.has(ch.jid.toLowerCase()) && (!opts.only || opts.only(ch)));
+    const ghosts = ghostsOf(acc, r, all, chats, (ch) => !have.has(ch.jid.toLowerCase()) && (!opts.only || opts.only(ch)), opts.said?.(acc, r));
     const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
     const items: ListItem[] = inRoomOrder(r, members, ghosts, order).map((x) => (isGhost(x) ? x : { ...x, mux_place: { inner: { room: r } } }));
     // In one of its voice calls: the live channel with who is in it where its channel stands.
@@ -946,16 +968,23 @@ export function foldable(c: ChatEntry): boolean {
 
 /**
  * The room's row with what its other channels hold: a newer last message
- * (and `from`, the channel it came from), and their unread (a muted channel's too) and mentions (a muted one's not).
+ * (and `from`, the channel it came from), and their unread (a muted channel's too) and mentions (a muted one's not);
+ * `missed`: what the room says is unread in its channels without a row.
  */
-function rollUp(head: ChatEntry, others: readonly ChatEntry[], muted: (c: ChatEntry) => boolean): { row: ChatEntry; from: string; quiet: boolean } {
-    if (!others.length) return { row: head, from: '', quiet: muted(head) };
+function rollUp(
+    head: ChatEntry,
+    others: readonly ChatEntry[],
+    muted: (c: ChatEntry) => boolean,
+    missed: readonly MuxUnread[] = [],
+): { row: ChatEntry; from: string; quiet: boolean } {
+    if (!others.length && !missed.length) return { row: head, from: '', quiet: muted(head) };
     // Every channel's unread, a muted one's too, as its own row shows it (the owner, 2026-12-17:
     // the space's count the sum of its channels'); a mention a loud channel's alone, and the
     // badge grey while no loud chat has any.
     const loud = others.filter((r) => !muted(r));
-    const unread = others.reduce((n, r) => n + (r.unread ?? 0), 0);
+    const unread = others.reduce((n, r) => n + (r.unread ?? 0), 0) + missed.reduce((n, u) => n + u.unread, 0);
     const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0);
+    // A channel without a row is on a room's default, mentions only: quiet, as one with it.
     const loudUnread = (!muted(head) && (head.unread ?? 0) > 0) || loud.some((r) => (r.unread ?? 0) > 0);
     const quiet = loudUnread ? false : muted(head) || unread > 0;
     const at = (r: ChatEntry) => r.last_message?.timestamp ?? r.last_activity ?? 0;

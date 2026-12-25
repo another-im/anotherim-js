@@ -36,6 +36,16 @@ describe('the room people the picker offers', () => {
         expect(transport.calls('muc', 'people')).toHaveLength(1);
     });
 
+    it('offers nobody away under our own nick: a member list may have us by another address', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(2))!;
+        src.people();
+        transport.answer('muc', 'my_nick', 'me');
+        transport.answer('muc', 'people', peopleAnswer([{ nick: 'me', self: true }, { nick: 'me', jid: '1000@gw.example', present: false }, { nick: 'Bob', present: false }]));
+        await flush();
+        expect(src.people().map((c) => c.nick)).toEqual(['Bob']);
+    });
+
     it('asks for the recent senders too, and offers the absent after those here, by occupant id and address where known (the user, 2026-11-20)', async () => {
         const { transport, store } = await seededStore({ [ACC]: [] });
         const src = mentionSource(store, ACC, room(7))!;
