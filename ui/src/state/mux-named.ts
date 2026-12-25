@@ -233,6 +233,7 @@ export function watchNamedChannels(store: Store): void {
             if (!stands()) return;
             const queue = all.filter((ch) => wanted(acc, room, ch)).slice(0, ROOM_MAX);
             for (const ch of queue) named.add(key(acc, ch));
+            let began = false;
             await Promise.all(
                 queue.map((ch, rank) => {
                     const x = key(acc, ch);
@@ -246,8 +247,10 @@ export function watchNamedChannels(store: Store): void {
                             within.set(x, room);
                             l.joined++;
                             try {
+                                const was = m.begun(acc, ch);
                                 if (await readFrom(acc, ch)) await enter(acc, room, ch);
                                 else within.delete(x);
+                                if (!was && m.begun(acc, ch)) began = true;
                             } catch (err) {
                                 l.joined--;
                                 within.delete(x);
@@ -260,6 +263,8 @@ export function watchNamedChannels(store: Store): void {
                     ).catch(() => undefined);
                 }),
             );
+            // A line that came between the room's count and a first join is read with the rest: counted by asking once more.
+            if (began && hosted && stands()) await m.refreshUnread(acc, room);
         } catch {
             // The room refused, or the stream went: the next time in its lobby asks again.
         } finally {

@@ -7,7 +7,7 @@ import { isGhost, isRow, type PlacedRow } from '../src/protocol/mux.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
 import { authorOf, authors } from '../src/state/authors.js';
 import { filterCandidates, mentionSource } from '../src/state/mentions.js';
-import { SAID_MS, mux } from '../src/state/mux.js';
+import { SAID_AGAIN_MS, SAID_MS, mux } from '../src/state/mux.js';
 import { JOIN_GAP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named.js';
 import { roomFollow } from '../src/state/room-follow.js';
 import { Store } from '../src/state/store.js';
@@ -70,7 +70,7 @@ async function world(rows: ChatEntry[], over: { listed?: string[]; archive?: Rec
     auto.set('mux.room', (a) => ({ jid: String(a.jid), is_room: String(a.jid) === FORUM || String(a.jid) === TEAM, member: over.member ?? true, members: 4321, online: 1, features: [] }));
     auto.set('mux.channels', (a) => (lists[String(a.room)] ?? []).map((jid, position) => ({ jid, name: jid, kind: 'text', position })));
     auto.set('mux.join', (a) => ({ room: String(a.room), nick: 'Ann', occupant_id: 'me', subscriptions: [{ channel: String(a.room), level: 'all', origin: 'explicit' }, ...w.named] }) as unknown as JsonValue);
-    auto.set('mux.summary', () => (over.said ?? []) as unknown as JsonValue);
+    auto.set('mux.summary', () => (over.said ?? []).map((x) => ({ ...x })) as unknown as JsonValue);
     auto.set('search.services', () => [{ jid: GW, name: 'Gateway', identities: [{ category: 'gateway', type: 'x', name: 'Gateway' }], features: [] }] as unknown as JsonValue);
     auto.set('disco.info', (a) => ({ identities: a.jid === GW ? [{ category: 'gateway', type: 'x', name: 'Gateway' }] : [], features: [], forms: [] }) as unknown as JsonValue);
     auto.set('message.own_read', (a) => ({ timestamp: points.get(String(a.chat)) ?? 0, unread: 0, unread_again_ts: 0 }));
@@ -446,6 +446,56 @@ describe('a channel joined by itself for the first time', () => {
         expect(w.transport.calls('message', 'mark_displayed').map(([a]) => a)).toEqual([{ acc: ACC, chat: `${CATS}?join`, id: 'm59' }]);
         mux(w.store).viewed(ACC, `${CATS}?join`, 'm59');
         expect(w.transport.calls('message', 'mark_displayed')).toHaveLength(1);
+        w.done();
+    });
+
+    it("asks once more after the joins, for a line that came between the room's count and the join", async () => {
+        const said = [{ channel: CATS, unread: 2, mentions: 0 }];
+        const w = await world([row(FORUM)], { named: [topic(CATS)], archive: { [CATS]: lines(9) }, said });
+        w.ev('mux', 'Joined', { room: FORUM, nick: 'Ann', occupant_id: 'me' });
+        w.ev('muc', 'Joined', { jid: FORUM, nick: 'Ann' });
+        // Written after the first count, before we are in: in the first page, which starts read.
+        await w.run(1);
+        said[0] = { channel: CATS, unread: 3, mentions: 1 };
+        await w.run();
+        expect(w.transport.calls('mux', 'summary')).toHaveLength(2);
+        await mux(w.store).refreshChannels(ACC, FORUM);
+        expect(rowsOf(w)).toEqual([[FORUM, 0, 0], [CATS, 3, 1]]);
+        // Nothing starts read at the next stream: one question.
+        w.ev('conn', 'State', { state: 'disconnected' });
+        w.ev('conn', 'State', { state: 'connected' });
+        w.ev('mux', 'Joined', { room: FORUM, nick: 'Ann', occupant_id: 'me' });
+        await w.lobby();
+        expect(w.transport.calls('mux', 'summary')).toHaveLength(3);
+        w.done();
+    });
+
+    it('takes no answer for unknown, not for none, and asks again', async () => {
+        const w = await world([row(FORUM)], { named: [], said: [{ channel: FISH, unread: 3, mentions: 0 }] });
+        const m = mux(w.store);
+        await m.refreshChannels(ACC, FORUM);
+        await m.refreshUnread(ACC, FORUM);
+        const fish = () => m.roomItems(w.store.state.chats, ACC, FORUM).filter(isGhost).find((g) => g.jid === FISH)?.unread ?? 0;
+        expect(fish()).toBe(3);
+        const was = w.transport.auto.get('mux.summary')!;
+        w.transport.auto.delete('mux.summary');
+        void m.refreshUnread(ACC, FORUM);
+        await flush();
+        w.transport.deliver(['error', w.transport.calls('mux', 'summary')[1]![1]!, 'no', { condition: 'resource-constraint', type: 'wait' }] as never);
+        await flush();
+        expect(fish()).toBe(3);
+        w.transport.auto.set('mux.summary', () => [{ channel: FISH, last: 'x', unread: 5, mentions: 0 }]);
+        await w.run(SAID_AGAIN_MS[0]! + 100);
+        expect(fish()).toBe(5);
+        // A refusal is an answer.
+        w.transport.auto.delete('mux.summary');
+        void m.refreshUnread(ACC, FORUM);
+        await flush();
+        const n = w.transport.calls('mux', 'summary').length;
+        w.transport.deliver(['error', w.transport.calls('mux', 'summary').at(-1)![1]!, 'no', { condition: 'forbidden', type: 'auth' }] as never);
+        w.transport.auto.set('mux.summary', was);
+        await w.run(60_000);
+        expect(w.transport.calls('mux', 'summary')).toHaveLength(n);
         w.done();
     });
 

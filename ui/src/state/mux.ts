@@ -59,6 +59,7 @@ import { WEB_APPS, guestWebLink, isGuestAccount, roomServer, webAppOf } from './
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { localJson, localSet, localSetJson } from './local.js';
+import { BackendError } from '../protocol/backend.js';
 import type { MsgKey } from '../protocol/message-key.js';
 import { BEGUN_KEY, CONFLICTS_KEY, FOLDS_KEY, SINCE_KEY, UNFOLDED_KEY } from './local-keys.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
@@ -122,6 +123,8 @@ interface Account {
     said: Map<string, Map<string, MuxUnread>>;
     /** When each room was asked for it (ms). */
     saidAt: Map<string, number>;
+    /** The rooms whose last question got no answer. */
+    unsaid: Set<string>;
     /** The question out for it. */
     saidRun: Map<string, Promise<void>>;
     /** The answer to a join the user asked for, until its channels are joined (state/mux-named.ts). */
@@ -327,6 +330,7 @@ export class Mux extends Observable {
                 guestJids: new Map(),
                 said: new Map(),
                 saidAt: new Map(),
+                unsaid: new Set(),
                 saidRun: new Map(),
                 answers: new Map(),
             };
@@ -1617,7 +1621,7 @@ export class Mux extends Observable {
         if (!acc || isGuestAccount(acc)) return Promise.resolve();
         const s = this.#account(acc);
         s.saidAt.set(k, Date.now());
-        const run = this.#readUnread(acc, k, s).finally(() => {
+        const run = this.#askUnread(acc, k, s).finally(() => {
             if (s.saidRun.get(k) === run) s.saidRun.delete(k);
         });
         s.saidRun.set(k, run);
@@ -1629,8 +1633,30 @@ export class Mux extends Observable {
         return this.#account(acc).saidRun.get(low(room)) ?? Promise.resolve();
     }
 
-    async #readUnread(acc: string, k: string, s: Account): Promise<void> {
+    /**
+     * The question, again behind the caller's back while it stays without an
+     * answer: a service that says to wait or says nothing leaves the numbers
+     * unknown, never none. An answer older than what has come here since is
+     * asked for once more. A refusal is one.
+     */
+    async #askUnread(acc: string, k: string, s: Account, tries = 0): Promise<void> {
+        const got = await this.#readUnread(acc, k, s);
+        const known = got !== 'unknown';
+        if (known) s.unsaid.delete(k);
+        else s.unsaid.add(k);
+        const pause = known ? (got === 'old' && !tries ? SAID_AGAIN_MS[0] : undefined) : SAID_AGAIN_MS[tries];
+        if (pause === undefined) return;
+        const at = s.saidAt.get(k);
+        setTimeout(() => {
+            // Asked anew meanwhile, or away: left to that, and to the next connect.
+            if (s.saidAt.get(k) === at && this.#accounts.get(acc) === s && this.#store.state.connState[acc] === 'connected') void this.#askUnread(acc, k, s, tries + 1);
+        }, pause);
+    }
+
+    async #readUnread(acc: string, k: string, s: Account): Promise<'known' | 'old' | 'unknown'> {
         try {
+            const mine = new Map(this.rowsOf(acc, k).map((c) => [low(c.jid), c]));
+            const begunHere = numbers(BEGUN_KEY);
             const hosted = !!(await gatewayBehind(this.#store, acc, k));
             const since: Record<string, string> = {};
             const from = strings(SINCE_KEY);
@@ -1638,21 +1664,24 @@ export class Mux extends Observable {
                 if (!s.channels.has(k)) await this.refreshChannels(acc, k);
                 for (const c of s.channels.get(k) ?? []) {
                     const ch = low(c.jid);
-                    const row = this.#chatRow(acc, ch);
+                    const row = mine.get(ch);
                     if (ch === k || (c.kind ?? 'text') !== 'text' || row?.room_state === 'joined' || (row?.source === 'bookmarks' && !row.autojoin)) continue;
                     since[ch] = row?.last_message?.server_id || from[foldKey(acc, ch)] || '';
                 }
-                if (!Object.keys(since).length) return;
+                if (!Object.keys(since).length) return 'known';
             }
             const rows = await this.#ask<Array<{ channel?: string; last?: string; unread?: number; mentions?: number }>>('summary', { acc, room: k, ...(hosted ? {} : { since }) });
-            if (!Array.isArray(rows)) return;
+            if (!Array.isArray(rows)) return 'known';
+            // As they are now: lines may have come while it was asked.
+            for (const c of this.rowsOf(acc, k)) mine.set(low(c.jid), c);
+            let old = false;
             const was = s.said.get(k);
             const said = new Map<string, MuxUnread>();
             let first = false;
             for (const r of rows) {
                 const ch = low(String(r.channel ?? ''));
-                const row = this.#chatRow(acc, ch);
-                const begun = this.#begunAt(acc, ch) !== undefined;
+                const row = mine.get(ch);
+                const begun = foldKey(acc, ch) in begunHere;
                 const last = String(r.last ?? '');
                 if (ch === k) continue;
                 if (!hosted) {
@@ -1670,6 +1699,8 @@ export class Mux extends Observable {
                         continue;
                     }
                 } else if (!begun && (row?.room_state === 'joined' || (row?.last_message && !row.unread && row.last_message.server_id === last))) continue;
+                // The room had not seen the newest line here yet when it counted, or had more: its number is of another moment.
+                if (hosted && begun && row?.unread && last && row.last_message?.server_id && row.last_message.server_id !== last) old = true;
                 const more = {
                     unread: Math.max(0, (Number(r.unread) || 0) - (hosted ? (row?.unread ?? 0) : 0)),
                     mentions: Math.max(0, (Number(r.mentions) || 0) - (hosted ? (row?.unread_mentions ?? 0) : 0)),
@@ -1679,8 +1710,10 @@ export class Mux extends Observable {
             if (first) localSetJson(SINCE_KEY, from);
             s.said.set(k, said);
             this.changed();
-        } catch {
-            // Not a member, or a service without it: the rows' own counts stand.
+            return old ? 'old' : 'known';
+        } catch (err) {
+            // Not a member, or a service without it: the rows' own counts stand. To wait, or no answer: not known.
+            return err instanceof BackendError && !!err.condition && err.type !== 'wait' ? 'known' : 'unknown';
         }
     }
 
@@ -1688,7 +1721,8 @@ export class Mux extends Observable {
     #focused = (): void => {
         for (const [acc, s] of this.#accounts) {
             if (this.#store.state.connState[acc] !== 'connected') continue;
-            for (const [room, said] of s.said) if (said.size && Date.now() - (s.saidAt.get(room) ?? 0) >= SAID_MS) void this.refreshUnread(acc, room);
+            const rooms = new Set([...s.unsaid, ...[...s.said].filter(([, said]) => said.size).map(([room]) => room)]);
+            for (const room of rooms) if (Date.now() - (s.saidAt.get(room) ?? 0) >= SAID_MS) void this.refreshUnread(acc, room);
         }
     };
 
@@ -1699,6 +1733,11 @@ export class Mux extends Observable {
     /** A channel joined by itself starts read up to AT (mux-named.ts): the room's number stands for it until it is read here. */
     begin(acc: string, channel: string, at: number): void {
         localSetJson(BEGUN_KEY, { ...numbers(BEGUN_KEY), [foldKey(acc, low(channel))]: at });
+    }
+
+    /** Whether a channel started read here and was not read since. */
+    begun(acc: string, channel: string): boolean {
+        return this.#begunAt(acc, low(channel)) !== undefined;
     }
 
     /** Channels whose first page is on its way into the store and not read yet, `acc jid`: their rows count nothing. */
@@ -1786,6 +1825,8 @@ const strings = (key: string) => kept(key, (v): v is string => typeof v === 'str
 
 /** How long what a room said of its unread is good for, as the window is looked at again. */
 export const SAID_MS = 60_000;
+/** The pauses before a question for it that got no answer goes again. */
+export const SAID_AGAIN_MS = [3_000, 10_000, 30_000];
 
 const NOTHING_SAID: ReadonlyMap<string, MuxUnread> = new Map();
 
