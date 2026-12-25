@@ -187,6 +187,7 @@ pub fn summary_of(json: &str) -> Summary {
         subscribe: text("kind") == "subscribe",
         status: if text("kind") == "subscribe" { text("status") } else { String::new() },
         sealed: text("kind") == "sealed",
+        unknown: !matches!(text("kind").as_str(), "message" | "call" | "callend" | "read" | "subscribe" | "wake" | "sealed"),
         any: text("kind") == "sealed" && v.get("any").is_some_and(|a| a.as_bool() == Some(true) || a.as_u64() == Some(1) || a.as_str() == Some("1")),
         // The server's unix ms; anything but a whole non-negative number reads as none.
         t: v.get("t").and_then(|t| t.as_u64()).unwrap_or(0),
@@ -303,6 +304,7 @@ mod tests {
         for json in [r#"{"kind":"wake","any":true}"#, r#"{"kind":"message","chat":"a@b","any":1}"#, "wake", "[]", ""] {
             let s = summary_of(json);
             assert!(!s.sealed && !s.any, "{json}");
+            assert_eq!(s.unknown, !json.contains("wake\"") && !json.contains("message"), "{json}");
         }
     }
 

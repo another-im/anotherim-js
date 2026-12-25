@@ -122,7 +122,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
                 .as_deref()
                 .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
                 .map(|json| summary_of(&json));
-            if crate::push_notice::unopened_wake(&body.kind, body.enc.as_deref(), summary.is_some()) {
+            if crate::push_notice::unopened_wake(&body.kind, body.enc.as_deref(), summary.as_ref()) {
                 return ret(&env, serde_json::json!({ "acc": "", "kind": crate::push_notice::PushKind::Sealed.android_word() }).to_string());
             }
             // The tag names the account over UnifiedPush; an FCM push has no

@@ -647,7 +647,7 @@ without it, the app is the same and offers no Google push.
   wakes or nudges a running backend and is dropped. One with an envelope is
   opened (`PushRoute.wakeBody`), since apushd passes no word of a sealed
   wake on to Google: kind `sealed` is the next section's, as is one that
-  does not open; any other is dropped the same.
+  does not open or is of a kind not known; any other is dropped the same.
 - **Upper case.** mod_apush writes the account (and the sender) nodeprepped,
   lower case, while the app names an account as it was typed. The account
   a summary names is the app's that equals it but for case
@@ -683,7 +683,7 @@ together, and the phone reads for itself.
   room's; false or absent: not known. Fields not known are ignored; a
   summary for an account not on this device is dropped (`push_android.rs`).
 - **A wake whose envelope does not open** (a key made again, somebody else's
-  server) may have taken a sealed wake's place while the phone slept, FCM
+  server), or whose summary is of a kind not known here, may have taken a sealed wake's place while the phone slept, FCM
   keeping the last alone. It is taken for one without `any`: a run reads
   every account and nothing shows for it. Since anybody who has the token can
   send one, it is under the wait of the pushes that name no chat, by a count

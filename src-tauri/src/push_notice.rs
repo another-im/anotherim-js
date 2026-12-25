@@ -80,6 +80,8 @@ pub struct Summary {
     /// Its `any`: the sender said that somebody is mentioned (`sender` and
     /// `name` are then the room's, `id` the message's), never whom.
     pub any: bool,
+    /// Its `kind` is none this app knows (a later server's), or missing.
+    pub unknown: bool,
 }
 
 /// A JID as notice keys compare it: the local part and the domain
@@ -327,14 +329,15 @@ pub fn push_kind(body_kind: &str, summary: Option<&Summary>) -> PushKind {
     }
 }
 
-/// Whether a wake carries an envelope (`enc`) that did not open (`opened`):
-/// sealed to a key since made again, or not the server's at all. In Doze it
+/// Whether a wake carries an envelope (`enc`) that says nothing to this app:
+/// it did not open (`summary` none), sealed to a key since made again or not
+/// the server's at all, or its kind is not known here. In Doze it
 /// may have taken a sealed wake's place, so Android reads for it as for one,
 /// for every account (the push names none that can be believed) and under
 /// PushWait's wait.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub fn unopened_wake(body_kind: &str, enc: Option<&str>, opened: bool) -> bool {
-    matches!(body_kind, "wake" | "sealed") && enc.is_some_and(|e| !e.is_empty()) && !opened
+pub fn unopened_wake(body_kind: &str, enc: Option<&str>, summary: Option<&Summary>) -> bool {
+    matches!(body_kind, "wake" | "sealed") && enc.is_some_and(|e| !e.is_empty()) && summary.is_none_or(|s| s.unknown)
 }
 
 /// What the Linux connector does with a push the live session is not in
@@ -677,10 +680,14 @@ mod tests {
             assert_eq!(push_kind(body, Some(&Summary::default())), PushKind::Nothing, "{body}");
             assert_eq!(push_kind(body, None), PushKind::Nothing, "{body}");
         }
-        assert!(unopened_wake("wake", Some("BOX"), false) && unopened_wake("sealed", Some("BOX"), false));
-        for (body, enc, opened) in [("wake", None, false), ("wake", Some(""), false), ("wake", Some("BOX"), true), ("message", Some("BOX"), false), ("read", Some("BOX"), false)] {
-            assert!(!unopened_wake(body, enc, opened), "{body} {enc:?}");
+        let later = Summary { unknown: true, ..Default::default() };
+        for body in ["wake", "sealed"] {
+            assert!(unopened_wake(body, Some("BOX"), None) && unopened_wake(body, Some("BOX"), Some(&later)), "{body}");
+            assert!(!unopened_wake(body, None, None) && !unopened_wake(body, Some(""), None), "{body}");
+            // the keepalive's own, and the rooms'
+            assert!(!unopened_wake(body, Some("BOX"), Some(&Summary::default())) && !unopened_wake(body, Some("BOX"), Some(&sealed)), "{body}");
         }
+        assert!(!unopened_wake("message", Some("BOX"), None) && !unopened_wake("read", Some("BOX"), Some(&later)));
         assert_eq!(notice_chat(Some(&sealed)), "team@m?join");
         assert_eq!(notice("wake", "ann@x", Some(&sealed)).0, "Team");
         assert!(is_ours("ann@x", ["Ann@X", "bob@x"]) && !is_ours("eve@x", ["Ann@X"]) && !is_ours("", ["Ann@X"]));
