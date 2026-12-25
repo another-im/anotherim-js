@@ -25,7 +25,7 @@ mockHandler('chats.mute', (args, ctx) => {
     chat.notify = chat.groupchat && (args.mentions === true || args.mentions === 1) ? 'mentions' : 'none';
     chat.quiet = false;
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
-    return null;
+    return policy(ctx, ctx.jid);
 });
 
 mockHandler('chats.unmute', (_args, ctx) => {
@@ -33,14 +33,14 @@ mockHandler('chats.unmute', (_args, ctx) => {
     if (!chat) return null;
     // A room goes back to its level before the mute, to mentions only where none is known; one that
     // is not muted stays as it is. A 1:1 chat is on every message.
-    if (chat.groupchat && !isTrue(chat.muted)) return null;
+    if (chat.groupchat && !isTrue(chat.muted)) return policy(ctx, ctx.jid);
     const was = before(ctx).get(chat.jid);
     before(ctx).delete(chat.jid);
     const to = chat.groupchat ? (was ?? { muted: 1, notify: 'mentions', quiet: false }) : { muted: 0, notify: 'all', quiet: false };
     chat.muted_until = '';
     Object.assign(chat, to);
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
-    return null;
+    return policy(ctx, ctx.jid);
 });
 
 // `notify set -muted 0 ?-quiet B?`: every message, quiet or not.
@@ -68,11 +68,13 @@ mockHandler('notify.set', (args, ctx) => {
 });
 
 // The policy as set, what the app reads after an unmute (state/room-mirror.ts).
-mockHandler('notify.get', (args, ctx) => {
-    const jid = String(args.chat ?? '').replace(/\?join$/, '');
+mockHandler('notify.get', (args, ctx) => policy(ctx, String(args.chat ?? '').replace(/\?join$/, '')));
+
+/** The policy that holds now: what `notify get` answers, and (libtacky 1.5.0-rc2) `chats mute` and `chats unmute`. */
+function policy(ctx: MockContext, jid: string) {
     const chat = ctx.chats.find((c) => c.jid === jid);
     return { muted: isTrue(chat?.muted), mentions: chat?.notify === 'mentions', quiet: chat?.quiet === true };
-});
+}
 
 const isTrue = (v: unknown) => v === true || v === 1 || v === '1';
 

@@ -107,4 +107,27 @@ describe('the time line of a message with reactions and readers', () => {
             }
         }
     });
+
+    it('a reaction in the clear on an encrypted message wears the open lock, on the pill, in the list and by its giver', async () => {
+        const reactions = { '\u{1f525}': { reactors: ['mira', 'me'], mine: true, unsealed: ['mira'] }, '\u{1f44d}': { reactors: ['reed'], mine: false } };
+        for (const room of [true, false]) {
+            const one = await row({ encryption: 'omemo', reactions: { '\u{1f525}': reactions['\u{1f525}'] } }, { room });
+            const pill = one.shadowRoot!.querySelector<HTMLButtonElement>('.reactions .reaction')!;
+            expect(pill.querySelector<HTMLElement>('.state.clear')!.title).toBe('Not end-to-end encrypted');
+            expect(pill.getAttribute('aria-label')).toBe('\u{1f525} mira (Not end-to-end encrypted), me');
+            pill.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+            await one.updateComplete;
+            const card = one.shadowRoot!.querySelector('[data-testid="reactors-card"]')!;
+            expect([...card.querySelectorAll('li')].map((li) => !!li.querySelector('.state.clear'))).toEqual([true, false]);
+            expect(card.querySelector('.seen-clear')!.textContent!.trim()).toBe('Not end-to-end encrypted');
+            one.remove();
+        }
+        const el = await row({ encryption: 'omemo', reactions });
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
+        await el.updateComplete;
+        expect([...el.shadowRoot!.querySelectorAll('.reactions-pop .reaction')].map((b) => !!b.querySelector('.state.clear'))).toEqual([true, false]);
+        // None in the clear, or a library that does not say: no mark.
+        const plain = await row({ encryption: 'omemo', reactions: { '\u{1f525}': { reactors: ['mira'], mine: false } } });
+        expect(plain.shadowRoot!.querySelector('.state.clear')).toBeNull();
+    });
 });

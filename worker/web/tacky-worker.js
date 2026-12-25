@@ -191,12 +191,14 @@ let backendDirs = null;
 
 /*
  * A path a sealed `file <Transfer>` named (libtacky transfer.tcl
- * `-transfer-sealed`: the ciphertext of a Megolm or Matrix file, never its
- * key), and nothing else: absolute, no `.` or `..` segment, and for `read`
- * under the backend's cache's `attachments/` (where libtacky stages the
- * ciphertext it uploads), for `write` a `.part` under its data's
- * `attachments/` (where a download lands before it is checked and
- * decrypted). The store's databases are beside both and never reachable.
+ * `-transfer-sealed`: the ciphertext of a Megolm or Matrix file, or of a
+ * Delta Chat mail that travels by link, never its key), and nothing else:
+ * absolute, no `.` or `..` segment, and for `read` under the backend's
+ * cache's `attachments/` (where libtacky stages the ciphertext it uploads),
+ * for `write` a `.part` under its data's `attachments/` or a mail, a `.pgp`
+ * under its cache's `attachments/chatmail-in/` (where a download lands before
+ * it is checked and decrypted). The store's databases are beside them and
+ * never reachable.
  */
 function sealedPath(raw, op) {
     const path = String(raw ?? '');
@@ -206,7 +208,8 @@ function sealedPath(raw, op) {
     const ok = (backendDirs ?? transientDirs()).some(({ cache, data }) =>
         op === 'read'
             ? path.startsWith(`${cache}/attachments/`)
-            : path.startsWith(`${data}/attachments/`) && path.endsWith('.part'));
+            : (path.startsWith(`${data}/attachments/`) && path.endsWith('.part')) ||
+              (path.startsWith(`${cache}/attachments/chatmail-in/`) && path.endsWith('.pgp')));
     if (!ok) throw new Error('not a sealed transfer path');
     return path;
 }
@@ -367,8 +370,8 @@ async function main() {
      * What Tacky itself asks and keeps in memory (OAuth's metadata,
      * registration and token, ejabberd's sign-in page) comes to the page as
      * `file <Transfer>`, and ui/src/protocol/worker-http.ts fetches it.
-     * -transfer-sealed 1: so does a Megolm chat's file, which only Tacky
-     * can encrypt and open -- its ciphertext, by its path here, which the
+     * -transfer-sealed 1: so do a Megolm chat's file and a Delta Chat mail
+     * too large to go inline, which only Tacky can encrypt and open -- its ciphertext, by its path here, which the
      * page reads (`read`) to PUT or fills (`write`) from its GET.
      * -error-detail 1: a refused call brings its code as a fourth element
      * (ui/src/protocol/frames.ts); libtacky before 1.5.0-rc1 does not start

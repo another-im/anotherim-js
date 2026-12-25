@@ -445,6 +445,13 @@ describe('events the screens wait for', () => {
         expect(rig.seen('message', 'EditRefused')).toEqual([expect.objectContaining({ acc, jid: PAVEL, timestamp: ts, condition: 'not-acceptable' })]);
     });
 
+    it('names who reacted in the clear on an encrypted message', async () => {
+        rig = await mockRig();
+        await rig.tell('mock', 'message', { jid: PAVEL, message: { encryption: 'omemo', content: { type: 'text', body: 'sealed' } } });
+        await rig.tell('mock', 'peerReacts', { jid: PAVEL, who: PAVEL, emoji: '\u{1f525}', unsealed: 1 });
+        expect(rig.seen('message', 'Reactions').at(-1)).toMatchObject({ jid: PAVEL, reactions: { '\u{1f525}': { reactors: [PAVEL], mine: false, unsealed: [PAVEL] } } });
+    });
+
     it('refuses the sync store\'s next publish once', async () => {
         rig = await mockRig();
         await rig.tell('mock', 'syncRefused', {});

@@ -204,6 +204,7 @@
   "If your keyring is locked, unlock it and try again.": "Kui võtmehoidla on lukus, ava see ja proovi uuesti.",
   "Import messages only, keep my key here": "Impordi ainult sõnumid, jäta minu võti siia",
   "Link {network} under Service discovery to add its contacts.": "Kontaktide lisamiseks seo {network} jaotises Teenuste avastamine.",
+  "Message too large to show": "Sõnum on kuvamiseks liiga suur",
   "No fingerprint or face is set up. Use your screen lock.": "Sõrmejälge ega nägu pole seadistatud. Kasuta ekraanilukku.",
   "Replace my key with the backup’s": "Asenda minu võti varukoopia omaga",
   "Set a screen lock on the phone, then try again.": "Sea telefonile ekraanilukk ja proovi uuesti.",
@@ -1734,6 +1735,8 @@
   "Portable document (.xml), for other XMPP software": "Kaasaskantav dokument (.xml) muu XMPP-tarkvara jaoks",
   "Postcode": "Postiindeks",
   "This channel was made without end-to-end encryption": "See kanal loodi ilma otspunktkrüpteerimiseta",
+  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "See kood avab kõik sinu OpenPGP sõnumid, ka vanad. Hoia seda hoolega.",
+  "This device keeps its own OpenPGP key. This code opens the older messages.": "See seade jätab alles oma OpenPGP võtme. See kood avab vanemad sõnumid.",
   "This device may still be on {acc}'s encryption list": "See seade võib olla veel konto {acc} krüpteerimisloendis",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "Sellel telefonil pole sõrmejälje- ega näoavamist. Kasuta ekraanilukku.",
   "This phone's key no longer opens your data.": "Selle telefoni võti ei ava enam sinu andmeid.",
@@ -3797,7 +3800,6 @@
   "There is no backup of the key on the server.": "Serveris pole võtme varukoopiat.",
   "This backup is another app's and can't be used here.": "See varukoopia on teisest rakendusest ja siin ei sobi.",
   "This chat uses OpenPGP, which is off.": "See vestlus kasutab OpenPGP-d, mis on väljas.",
-  "Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Hoia seda koodi kindlas kohas: see toob sinu OpenPGP võtme uude seadmesse. Vanemad sõnumid võivad seal suletuks jääda.",
   "This invite has another key than the one known so far.": "Kutses on teine võti kui seni teada.",
   "This invite is too new for this app.": "See kutse on selle rakenduse jaoks liiga uus.",
   "This is not an invite.": "See pole kutse.",
@@ -3830,7 +3832,6 @@
   "This invite has another key than the one known so far. Compare it with them first.": "Kutses on teine võti kui seni teada. Võrdle seda enne temaga.",
   "Turn on Delta Chat in My keys first.": "Lülita enne «Minu võtmete» all Delta Chat sisse.",
   "The invite has expired. Ask {name} for a new one.": "Kutse on aegunud. Küsi uus: {name}.",
-  "This device already has another OpenPGP key.": "Selles seadmes on juba teine OpenPGP võti.",
   "{n} key of yours to review": {
     "one": "{n} sinu võti vajab ülevaatamist",
     "other": "{n} sinu võtit vajavad ülevaatamist"

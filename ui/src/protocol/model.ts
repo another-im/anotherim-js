@@ -65,7 +65,12 @@ export interface Message {
     reply_to_ts: number;
     /** The id of the row this one answers (XEP-0461), when it is stored here. */
     reply_to_id?: string;
-    reactions: Record<string, { reactors: string[]; mine: boolean }>;
+    /**
+     * `unsealed` (libtacky 1.5.0-rc2): those of `reactors` whose reaction to
+     * an encrypted message came, or ours went, in the clear, which the server
+     * could have written; absent when none did.
+     */
+    reactions: Record<string, { reactors: string[]; mine: boolean; unsealed?: string[] }>;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
     /**
@@ -81,7 +86,7 @@ export interface Message {
     fail_reason?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
-    /** `omemo`, `mtproto` (a Telegram secret chat's row), '' for none, or `unreadable:<ns>` (an older build's rows may say `mls`). */
+    /** `omemo`, `mtproto` (a Telegram secret chat's row), '' for none, or `unreadable:<ns>` (an older build's rows may say `mls`; `unreadable:too-large`, {@link isTooLarge}). */
     encryption?: string;
     /**
      * A Telegram secret chat's message with a self-destruct timer: its
@@ -548,6 +553,23 @@ export function keyChangedWords(): string {
     return t("Not shown: the sender's encryption key changed");
 }
 
+/** libtacky's own words in the place of a message over the size it reads (its msglimit.tcl). */
+const TOO_LARGE_BODY = '[A message here was too large to be read.]';
+
+/**
+ * A message over the size libtacky reads (since 1.5.0-rc2, its setting
+ * `message_max_kib`): who sent it and when is all there is. It counts,
+ * previews and alerts as any message does, and is no encrypted one that waits.
+ */
+export function isTooLarge(m: Pick<Message, 'encryption'>): boolean {
+    return m.encryption === 'unreadable:too-large';
+}
+
+/** What a row, a notice and the chat list say in the place of such a message. */
+export function tooLargeWords(): string {
+    return t('Message too large to show');
+}
+
 /**
  * A row that stands for a message this device could not read and that nothing
  * is made of: not the last thing said, nor kept by itself. One refused for a
@@ -809,6 +831,7 @@ export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
+    if (isTooLarge(m)) return tooLargeWords();
     if (m.unreadable) {
         const words = placeholderWords(m);
         if (words) return words;
@@ -1191,6 +1214,7 @@ export function noticeWords(body: string, m: Message | undefined, file?: NoticeF
         if (kind) return (m.me && body.startsWith('* ') ? body : (m.content?.caption ?? '')).replace(/\s+/g, ' ').trim() || (messageAttachments(m)[0]?.kind === 'animation' ? mediaWord(m, kind) : withLength(mediaWord(m, kind), file));
     }
     const text = body.trim();
+    if (text === TOO_LARGE_BODY) return tooLargeWords();
     const named = fileKindWord(file?.kind ?? '');
     if (/^aes(?:gcm|cbc):\/\/\S+$/i.test(text)) return named ? withLength(named, file) : t('File');
     if (text) return body;
