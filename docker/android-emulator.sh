@@ -375,6 +375,12 @@ if wants push && [ -n "$page" ]; then
         adb shell input keyevent KEYCODE_WAKEUP
         adb shell svc power stayon true
         adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+        # The shade as a person sees it, both notices in it.
+        sleep 2
+        adb shell cmd statusbar expand-notifications
+        sleep 3
+        adb exec-out screencap -p > "$out/shade-push.png"
+        adb shell cmd statusbar collapse
     fi
 fi
 
