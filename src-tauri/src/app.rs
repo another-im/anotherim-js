@@ -2063,6 +2063,14 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     }
                     ok
                 })
+                // A page loading anew (the language changed, the device lock)
+                // knows nothing of the apps it opened: they go, one laid over
+                // it above all, which nothing there could close any more.
+                .on_page_load(|webview, payload| {
+                    if page_windows::is_page(webview.label()) && payload.event() == tauri::webview::PageLoadEvent::Started {
+                        crate::apphost::opener_gone(webview.app_handle(), webview.label());
+                    }
+                })
                 .build(),
         )
         // No webview asks Microsoft's SmartScreen or Apple's Safe Browsing

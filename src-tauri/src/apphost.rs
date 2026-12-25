@@ -370,7 +370,8 @@ pub fn apphost_docks() -> bool {
     }
 }
 
-/// An app's webview by label, wherever it is shown.
+/// An app's webview by label, wherever it is shown, for the seal's test.
+#[cfg(test)]
 pub(crate) fn find_webview(app: &AppHandle, label: &str) -> Option<tauri::Webview> {
     app.get_webview_window(label).map(|w| w.as_ref().clone())
 }
@@ -1040,7 +1041,7 @@ pub(crate) fn gone(app: &AppHandle, label: &str) {
     }
 }
 
-/// A page window is gone: the app windows it opened go with it.
+/// A page window is gone, or its page loads anew: the apps it opened go with it.
 pub(crate) fn opener_gone(app: &AppHandle, opener: &str) {
     for label in HOSTS.opened_by(opener) {
         close(app, &label);

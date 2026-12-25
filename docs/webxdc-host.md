@@ -46,8 +46,8 @@ the frame is held off by its remote origin, which no capability names, and by
 the token.
 
 When the window goes, the opener gets `apphost://closed {label}`. App windows
-also close with their opener, and when the main window closes, hides or
-quits.
+also close with their opener, when its page loads anew, and when the main window
+closes, hides or quits.
 
 `capabilities/apphost.json` grants `app-*` the three commands that take the
 token and nothing else: no `core:*` and no event permission. In Tauri 2.12 a JS

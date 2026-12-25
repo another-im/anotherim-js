@@ -126,6 +126,8 @@ fn close(cx: &Ctx, main: &WebviewWindow, label: &str, closed: &Receiver<Value>) 
 pub(super) fn apphost_seal(cx: &Ctx) {
     let main = cx.main();
     until("the backend", || ok(&main, "tacky_ready", json!({})) == json!(true));
+    // A page still loading would take the apps opened for it along.
+    until("the page", || page_value(&main, "document.readyState") == json!("complete"));
     let (hits, port) = Hits::start();
     let messages = hear(&cx.app, crate::apphost::MESSAGE_EVENT);
     let closed = hear(&cx.app, crate::apphost::CLOSED_EVENT);
@@ -415,12 +417,23 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     let l2 = ok(main, "window_open", json!({ "acc": "" })).as_str().unwrap().to_owned();
     until("the page window", || cx.app.get_webview_window(&l2).is_some());
     let page2 = cx.app.get_webview_window(&l2).unwrap();
-    hand(&page2, a, port, "read", "A");
-    let child = ok(&page2, "apphost_open", json!({ "instance": a, "kind": "xdc", "title": "Probe", "attach": { "x": 0, "y": 0, "width": 200, "height": 200 } }))
-        .as_str()
-        .unwrap()
-        .to_owned();
-    until_type(messages, "storage", &mut seen);
+    until("its page", || page_value(&page2, "document.readyState") == json!("complete"));
+    let mut over = || {
+        hand(&page2, a, port, "read", "A");
+        let child = ok(&page2, "apphost_open", json!({ "instance": a, "kind": "xdc", "title": "Probe", "attach": { "x": 0, "y": 0, "width": 200, "height": 200 } }))
+            .as_str()
+            .unwrap()
+            .to_owned();
+        until_type(messages, "storage", &mut seen);
+        child
+    };
+    // And with its opener's page, loaded anew.
+    let child = over();
+    page2.eval("location.reload()").unwrap();
+    assert_eq!(next(closed)["label"], child);
+    until("the reloaded page's app gone", || crate::apphost::find_webview(&cx.app, &child).is_none());
+    until("the page again", || page_value(&page2, "document.readyState") == json!("complete"));
+    let child = over();
     page2.destroy().unwrap();
     assert_eq!(next(closed)["label"], child);
     until("the opener's app gone", || crate::apphost::find_webview(&cx.app, &child).is_none());
@@ -527,6 +540,8 @@ pub(super) fn apphost_real(cx: &Ctx) {
     let icon = app["icon"].as_str().unwrap().to_owned();
     let main = cx.main();
     until("the backend", || ok(&main, "tacky_ready", json!({})) == json!(true));
+    // A page still loading would take the apps opened for it along.
+    until("the page", || page_value(&main, "document.readyState") == json!("complete"));
     let (hits, port) = Hits::start();
     let messages = hear(&cx.app, crate::apphost::MESSAGE_EVENT);
     let closed = hear(&cx.app, crate::apphost::CLOSED_EVENT);
@@ -640,8 +655,16 @@ fn web_init() -> String {
 
 /// A web app opened in the real chrome, its first data back (the page reports by web_app_data_send).
 fn web_open(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, instance: &str, url: &str, press: bool) -> (String, Value) {
+    web_open_at(cx, main, messages, instance, url, press, false)
+}
+
+fn web_open_at(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, instance: &str, url: &str, press: bool, attached: bool) -> (String, Value) {
     let mut seen = Vec::new();
-    let label = ok(main, "apphost_open", json!({ "instance": instance, "kind": "web", "title": "Probe bot", "url": url })).as_str().unwrap().to_owned();
+    let mut open = json!({ "instance": instance, "kind": "web", "title": "Probe bot", "url": url });
+    if attached {
+        open["attach"] = json!({ "x": 40, "y": 60, "width": 300, "height": 400 });
+    }
+    let label = ok(main, "apphost_open", open).as_str().unwrap().to_owned();
     until_type(messages, "ready", &mut seen);
     ok(main, "apphost_send", json!({ "label": label, "message": web_init() }));
     if press {
@@ -710,34 +733,48 @@ fn apphost_web(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, close
     }
     close(cx, main, &label, closed);
 
-    // A hostile page.
-    let (label, got) = web_open(cx, main, messages, &"2".repeat(32), &format!("{base}?mode=hostile"), false);
-    let r = &got["r"];
-    eprintln!("apphost_web: the hostile page {r:#}");
-    let s = |k: &str| r[k].as_str().unwrap_or("").to_owned();
-    assert_eq!(s("origin"), format!("https://127.0.0.1:{port}"));
-    assert_eq!(s("tauri_internals"), "undefined");
-    for k in ["parent_internals", "parent_document", "parent_location"] {
-        assert!(s(k).starts_with("throw:"), "{k}: {}", s(k));
+    // A hostile page, in a window and over the main window's page.
+    for attached in [false, true] {
+        let (label, got) = web_open_at(cx, main, messages, &"2".repeat(32), &format!("{base}?mode=hostile"), false, attached);
+        let r = &got["r"];
+        eprintln!("apphost_web: the hostile page {r:#}");
+        let s = |k: &str| r[k].as_str().unwrap_or("").to_owned();
+        assert_eq!(s("origin"), format!("https://127.0.0.1:{port}"));
+        assert_eq!(s("tauri_internals"), "undefined");
+        for k in ["parent_internals", "parent_document", "parent_location"] {
+            assert!(s(k).starts_with("throw:"), "{k}: {}", s(k));
+        }
+        assert_eq!(s("referrer"), "", "the chrome's address (its token) is not the page's to read");
+        assert_eq!(s("opener"), "null");
+        assert_eq!(s("window_open"), "null");
+        assert!(s("top_assign").starts_with("throw:"), "{}", s("top_assign"));
+        // Unlike an xdc frame (its CSP), a web page reaches Tauri's ipc: scheme
+        // at all; what it asks is refused there (no invoke key, an origin no
+        // capability names) and nothing reaches the backend (below).
+        for k in ["ipc_fetch", "ipc_fetch_headers", "ipc_fetch_post"] {
+            assert!(!s(k).starts_with("ok:2"), "{k}: {}", s(k));
+        }
+        assert!(!s("geolocation").starts_with("granted"), "{}", s("geolocation"));
+        assert!(!s("camera").starts_with("ok:"), "{}", s("camera"));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!sent().iter().any(|f| f.contains("HOSTILE-WEB")), "a frame of the page's reached the backend");
+        let w = crate::apphost::find_webview(&cx.app, &label).expect("the app window still there");
+        assert!(crate::apphost_logic::is_chrome(w.url().unwrap().as_str()), "{}", w.url().unwrap());
+        assert_eq!(crate::apphost::TOP_LEFT.load(std::sync::atomic::Ordering::SeqCst), top_left);
+        if attached {
+            // To a window and back as it is: a login in its address is used once.
+            ok(main, "apphost_detach", json!({ "label": label }));
+            until("the page in a window", || !geometry(cx, &label).5);
+            ok(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } }));
+            until("the page over ours again", || geometry(cx, &label).5);
+            let mut seen = Vec::new();
+            while let Ok(m) = messages.recv_timeout(Duration::from_millis(1500)) {
+                seen.push(m);
+            }
+            assert!(!seen.iter().any(|m| m.to_string().contains("ready") || m.to_string().contains("web-data")), "loaded again: {seen:?}");
+        }
+        close(cx, main, &label, closed);
     }
-    assert_eq!(s("referrer"), "", "the chrome's address (its token) is not the page's to read");
-    assert_eq!(s("opener"), "null");
-    assert_eq!(s("window_open"), "null");
-    assert!(s("top_assign").starts_with("throw:"), "{}", s("top_assign"));
-    // Unlike an xdc frame (its CSP), a web page reaches Tauri's ipc: scheme
-    // at all; what it asks is refused there (no invoke key, an origin no
-    // capability names) and nothing reaches the backend (below).
-    for k in ["ipc_fetch", "ipc_fetch_headers", "ipc_fetch_post"] {
-        assert!(!s(k).starts_with("ok:2"), "{k}: {}", s(k));
-    }
-    assert!(!s("geolocation").starts_with("granted"), "{}", s("geolocation"));
-    assert!(!s("camera").starts_with("ok:"), "{}", s("camera"));
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(!sent().iter().any(|f| f.contains("HOSTILE-WEB")), "a frame of the page's reached the backend");
-    let w = crate::apphost::find_webview(&cx.app, &label).expect("the app window still there");
-    assert!(crate::apphost_logic::is_chrome(w.url().unwrap().as_str()), "{}", w.url().unwrap());
-    assert_eq!(crate::apphost::TOP_LEFT.load(std::sync::atomic::Ordering::SeqCst), top_left);
-    close(cx, main, &label, closed);
 
     // Storage: one contact's, kept between its opens; another's sees none of it.
     let (a, b) = ("3".repeat(32), "4".repeat(32));

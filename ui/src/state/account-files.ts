@@ -79,7 +79,11 @@ export class AccountFiles {
     constructor(store: Store) {
         this.#store = store;
         // Heard in every window, whichever one logged it out.
-        store.backend.on('account', 'Removed', (a) => store.keepFilesOf(String(a.acc ?? ''), false));
+        store.backend.on('account', 'Removed', (a) => {
+            store.keepFilesOf(String(a.acc ?? ''), false);
+            // A guest's too, who leaves without a log out.
+            if (a.acc) void appCache(store).forget(String(a.acc));
+        });
         store.backend.on('account', 'Added', (a) => store.keepFilesOf(String(a.acc ?? ''), true));
     }
 
