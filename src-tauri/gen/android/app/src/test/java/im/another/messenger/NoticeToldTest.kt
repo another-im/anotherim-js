@@ -254,4 +254,27 @@ class NoticeToldTest {
     assertFalse("it rings", quiet(Robo.chat(team)!!))
   }
 
+  @Test fun whatLibtackyHasLongKnownIsNotKept() {
+    push(bob, "bob@x", "A1")
+    Robo.nm.cancelAll()
+    now += 60_000
+    NoticeTold.taken(app, "ann@x", "bob@x", listOf("A1"))
+    now += NoticeTold.KNOWN_MS - 120_000
+    NoticeTold.tell(app)
+    newProcess()
+    assertTrue(NoticeTold.has(app, bob, listOf("A1")))
+    now += 120_000
+    NoticeTold.tell(app)
+    newProcess()
+    assertFalse(NoticeTold.has(app, bob, listOf("A1")))
+  }
+
+  @Test fun whatLibtackyDoesNotKnowYetIsKept() {
+    push(bob, "bob@x", "A1")
+    Robo.nm.cancelAll()
+    now += 30 * 24 * 3600_000L
+    push(team, "team@muc.x", "R1")
+    newProcess()
+    assertTrue(NoticeTold.has(app, bob, listOf("A1")))
+  }
 }
