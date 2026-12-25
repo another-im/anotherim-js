@@ -194,17 +194,25 @@ the pushes:
   30 s after such a notice is not shown: it is that message's, which a
   connected session had as the push woke the phone
   (`ShellNotifications.chatTold`).
-- **Whose filter.** Preferences, Privacy, "Filter muted chats on the
-  server" (`push_server_mute_lists`, off by default; `state/push.ts`
-  SERVER_MUTE_LISTS): off, every registration is declared with
-  `set_target` `muteLists: false`, so libtacky leaves apushMuted and
-  apushMentionsOnly off it and the user's own server never learns whom
-  they muted -- the device rules above (and the web worker's mirror,
-  `push-mirror.ts`) are then the only filter, a room left on its default
-  of mentions only included (`mute.ts` `pushMute`); on, the lists ride
-  along as before and the server drops a muted chat's push. A flip
-  registers every account again. A libtacky from before the argument
-  (v1.0.0-beta6 and older) ignores it and always sends the lists.
+- **Whose filter.** Settings, Notifications, "Filter notifications on the
+  server" (`push_server_mute_lists`, `state/push.ts` SERVER_MUTE_LISTS). Off
+  for an account, its registration is declared with `set_target`
+  `muteLists: false`, so libtacky leaves apushMuted and apushMentionsOnly off
+  it and the user's own server never learns whom they muted -- the device
+  rules above (and the web worker's mirror, `push-mirror.ts`) are then the
+  only filter, a room left on its default of mentions only included
+  (`mute.ts` `pushMute`); on, the lists ride along and the server drops a
+  muted chat's push. The person's word, `1` or `0`, holds for every account.
+  Never touched (the setting is empty; only the switch writes it), each
+  account is judged by itself: on where its own disco#info names our module
+  (`https://ns.another.im/push/apush/0`), off on any other server, one with
+  Prosody's `tigase:push:filter:muted:0` too, which would otherwise be given
+  the muted chats. Asked at each registration, so at each connect; without an
+  answer, and in the call tier, the registration stays as it was. A change
+  registers the account again over the standing registration, and the shell
+  keeps what was declared for a new token (`PushTargets`). The switch shows
+  what is in force, and names the servers when that is not for all accounts
+  (`serverMuteListsShown`).
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.
@@ -671,8 +679,8 @@ together, and the phone reads for itself.
   `sealedMentions: true`, a new token's by `PushTargets` too). libtacky
   (1.5.0-rc2; an older one ignores it) puts `apushSealed` = `1` on the
   enable where the account's server names the feature, the target has a
-  device key and the mute lists go to the server ("Filter muted chats on
-  the server"), and "Mentions by nickname" is off; anywhere else nothing
+  device key and the mute lists go to the server ("Filter notifications
+  on the server"), and "Mentions by nickname" is off; anywhere else nothing
   changes. Whether it is in force is in `push target_states`
   (`Push.sealedWakes`, asked as the line is drawn): only then does "With
   the app closed, mentions here do not ring." go.

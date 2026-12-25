@@ -305,6 +305,7 @@
   "Otherwise a call is a notification": "Si no, la llamada es un aviso normal",
   "Runs in the background; Ctrl+Q quits": "Sigue en segundo plano; sal con Ctrl+Q",
   "Saves battery; the server sees muted chats": "Ahorra batería; el servidor ve qué silencias",
+  "Only for {servers}": "Solo para {servers}",
   "Sending a link shows the site your IP": "Al enviar, el sitio ve tu IP",
   "Sign in on another device with a code": "Entra en otro dispositivo con un código",
   "Sound, rooms, microphone, camera": "Sonido, salas, micrófono, cámara",

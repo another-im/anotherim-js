@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { Push, SERVER_MUTE_LISTS, lastPushWords, pushRoute, serverMuteLists, type PushState, type PushStatus } from '../state/push.js';
+import { Push, SERVER_MUTE_LISTS, lastPushWords, pushRoute, serverMuteListsShown, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, childRow, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon } from './icon.js';
@@ -497,18 +497,18 @@ export class AimNotificationSettings extends LitElement {
 
     /*
      * Whether push registrations carry the mute lists (`state/push.ts`
-     * SERVER_MUTE_LISTS; off by default). Off, the
+     * SERVER_MUTE_LISTS). Never touched, it shows what is in force: on where
+     * our module is, and with accounts on other servers too, for whom. Off, the
      * device keeps a muted chat's push quiet; on, the server drops it, and
      * learns whom you muted. A flip registers every account again. A push
      * setting, so on this page; its line says what the server learns.
      */
     #serverMutesRow() {
+        const { on, servers } = serverMuteListsShown(this.store, pushOf(this.store).state);
         return toggleRow({
             title: t('Filter notifications on the server'),
-            subtitle: t(
-                'Saves battery; the server sees muted chats',
-            ),
-            checked: serverMuteLists(this.store),
+            subtitle: servers.length ? t('Only for {servers}', { servers: servers.join(', ') }) : t('Saves battery; the server sees muted chats'),
+            checked: on,
             cls: 'server-mute-lists',
             onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
         });

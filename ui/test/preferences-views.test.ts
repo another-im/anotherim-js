@@ -970,6 +970,23 @@ describe('the preferences sheet', () => {
         expect(sw().getAttribute('aria-checked')).toBe('false');
         expect(sw().closest('.row')!.textContent).toContain('Filter notifications on the server');
         expect(sw().closest('.row')!.textContent).toContain('the server sees muted chats');
+        // Never touched, it shows what is in force, and for whom where not for all.
+        const push = pushOf(store);
+        const state = push.state;
+        const force = vi.spyOn(push, 'state', 'get');
+        const draws = async (filters: Record<string, boolean>, on: string, words: string) => {
+            force.mockReturnValue({ ...state, enabled: true, filters });
+            store.settings.set('notify_throttle', String(++n));
+            await el.updateComplete;
+            await late(el);
+            expect(sw().getAttribute('aria-checked')).toBe(on);
+            expect(sw().closest('.row')!.textContent).toContain(words);
+        };
+        let n = 0;
+        await draws({ 'ann@another.im': true, 'bob@far.example': false }, 'true', 'Only for another.im');
+        await draws({ 'ann@another.im': true }, 'true', 'the server sees muted chats');
+        await draws({ 'bob@far.example': false }, 'false', 'the server sees muted chats');
+        force.mockRestore();
         const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
         sw().click();
         await vi.waitFor(async () => {

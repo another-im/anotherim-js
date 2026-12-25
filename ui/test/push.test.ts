@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { FCM_NS, KEY_NODE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
+import { APUSH_NS, FCM_NS, KEY_NODE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, serverMuteListsShown, type PushEnv, type ShellPush } from '../src/state/push.js';
 import { AccountsState } from '../src/state/accounts.js';
 import { derivedTagFor, type PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
@@ -601,6 +601,135 @@ describe('Push', () => {
         }
     });
 
+    describe('"Filter notifications on the server", by what the person said and what the server runs', () => {
+        const ANN = 'ann@another.im';
+        const BOB = 'bob@far.example';
+        const OURS = ['urn:xmpp:push:0', APUSH_NS];
+        const PLAIN = ['urn:xmpp:push:0'];
+        /** Prosody's mod_cloud_notify_filters. */
+        const TIGASE = ['urn:xmpp:push:0', 'tigase:push:filter:muted:0'];
+
+        async function filtered(value: string, records: Array<Partial<PushRecord> & { acc: string }> = []) {
+            const shell = { ...fcmShell(), registered: vi.fn() };
+            const t = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+            t.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value });
+            for (const r of records) t.records.set(r.acc, { tag: 'TAG', privateKey: null, publicKey: 'X25519PUB=', node: 'fcm-token-1', service: 'push.another.im', module: 'androidFromDisco', ...r });
+            /** One connect's registration; `features` the account's server's, null for no answer. Whether it asked the server. */
+            const connect = async (acc: string, features: string[] | null) => {
+                const asked = () => t.transport.calls('disco', 'info').filter(([a]) => a.jid === acc).length;
+                const before = asked();
+                const done = t.push.register(acc);
+                await settle();
+                answerDiscovery(t.transport, [WEBPUSH_NS, FCM_NS]);
+                await settle();
+                t.transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
+                await settle();
+                const did = asked() > before;
+                if (did && features) t.transport.answer('disco', 'info', { identities: [], features, forms: [] });
+                else if (did) t.transport.fail('disco', 'info', 'remote-server-timeout');
+                await settle();
+                t.transport.answer('push', 'set_target', '');
+                await done;
+                return did;
+            };
+            const lists = () => t.transport.calls('push', 'set_target').map(([a]) => [a.acc, a.muteLists]);
+            const shown = () => serverMuteListsShown(t.store, t.push.state);
+            return { ...t, shell, connect, lists, shown };
+        }
+
+        it('never touched it is on where our module is alone; a choice stands on every server, which is not asked', async () => {
+            for (const [value, features, on] of [
+                ['', OURS, true], ['', PLAIN, false], ['', TIGASE, false],
+                ['1', OURS, true], ['1', PLAIN, true], ['1', TIGASE, true],
+                ['0', OURS, false], ['0', PLAIN, false], ['0', TIGASE, false],
+            ] as const) {
+                const w = await filtered(value);
+                expect(await w.connect(ANN, [...features]), `${value} ${features}`).toBe(value === '');
+                expect(w.lists()).toEqual([[ANN, on]]);
+                expect(w.records.get(ANN)!.muteLists).toBe(on);
+                // What the shell declares a new token with (PushTargets.kt).
+                expect(w.shell.registered.mock.lastCall![0].muteLists).toBe(on);
+                expect(w.shown()).toEqual({ on, servers: [] });
+            }
+        });
+
+        it('two accounts are judged each by its own server, and the switch says for whom', async () => {
+            const w = await filtered('');
+            await w.connect(ANN, OURS);
+            await w.connect(BOB, TIGASE);
+            expect(w.lists()).toEqual([[ANN, true], [BOB, false]]);
+            expect(w.shown()).toEqual({ on: true, servers: ['another.im'] });
+            // The person turns it off: both, and no server named.
+            w.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '0' });
+            expect(w.shown()).toEqual({ on: false, servers: [] });
+            await w.push.forget(ANN);
+            w.transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '' });
+            expect(w.shown()).toEqual({ on: false, servers: [] });
+        });
+
+        it('an old installation is registered again with the lists at its first connect, the registration never withdrawn', async () => {
+            const w = await filtered('', [{ acc: ANN, muteLists: false }]);
+            await settle();
+            expect(w.shown()).toEqual({ on: false, servers: [] });
+            await w.connect(ANN, OURS);
+            await w.connect(ANN, OURS);
+            expect(w.lists()).toEqual([[ANN, true], [ANN, true]]);
+            expect(new Set(w.transport.calls('push', 'set_target').map(([a]) => a.node))).toEqual(new Set(['fcm-token-1']));
+            expect(w.transport.calls('push', 'remove_target')).toHaveLength(0);
+            // One whose switch was turned off stays as it was.
+            const off = await filtered('0', [{ acc: ANN, muteLists: false }]);
+            await off.connect(ANN, OURS);
+            expect(off.lists()).toEqual([[ANN, false]]);
+        });
+
+        it('follows a server that gets our module, or loses it; no answer changes nothing', async () => {
+            const w = await filtered('');
+            for (const f of [PLAIN, null, OURS, null, PLAIN]) await w.connect(ANN, f);
+            expect(w.lists().map(([, on]) => on)).toEqual([false, false, true, true, false]);
+        });
+
+        it('a registration made before the switch was read goes again once it is, never touched', async () => {
+            seedFilter.unread = true;
+            try {
+                const { transport, store, push, records } = await setup({ shell: fcmShell(), x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+                records.set(ANN, { acc: ANN, tag: 'TAG', privateKey: null, publicKey: 'X25519PUB=', node: 'fcm-token-1', service: 'push.another.im', module: 'androidFromDisco', muteLists: false });
+                const real = store.state;
+                vi.spyOn(store, 'state', 'get').mockReturnValue({ ...real, connState: { [ANN]: 'connected' } });
+                const own = { identities: [], features: OURS, forms: [] };
+                const discovered = async () => {
+                    answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
+                    await settle();
+                    transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
+                    await settle();
+                };
+                const first = push.register(ANN);
+                await settle();
+                await discovered();
+                expect(transport.calls('push', 'set_target').map(([a]) => a.muteLists)).toEqual([false]);
+                transport.answer('push', 'set_target', '');
+                await first;
+                // The switch reads as never touched: the server is asked, and the registration goes again.
+                transport.answerSettings(() => '');
+                await settle();
+                transport.answer('disco', 'info', own);
+                await settle();
+                await discovered();
+                transport.answer('disco', 'info', own);
+                await settle();
+                expect(transport.calls('push', 'set_target').map(([a]) => a.muteLists)).toEqual([false, true]);
+                transport.answer('push', 'set_target', '');
+                await settle();
+                // Once: the second look finds it as it should be.
+                transport.answer('disco', 'info', own);
+                await settle();
+                expect(transport.calls('push', 'set_target')).toHaveLength(2);
+                expect(records.get(ANN)!.muteLists).toBe(true);
+            } finally {
+                seedFilter.unread = false;
+            }
+        });
+    });
+
     it('over FCM, a server whose apushd lists no FCM module is no service: nothing registers, and the delivery check falls back', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const shell = fcmShell();
@@ -925,6 +1054,18 @@ describe('Push in the call tier (storage `call`: the messages locked)', () => {
         });
         transport.answer('push', 'set_target', '');
         await done;
+    });
+
+    it('locked, a new token goes as the registration was, and asks the server nothing', async () => {
+        const { transport, push, shell } = await locked({ token: 'fcm-token-2', envelope_key: 'X25519PUB=' }, { muteLists: true });
+        transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '' });
+        const done = push.register(ANN);
+        await settle();
+        expect(transport.calls('disco', 'info')).toHaveLength(0);
+        expect(transport.calls('push', 'set_target').at(-1)![0]).toMatchObject({ node: 'fcm-token-2', muteLists: true });
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect((shell.registered as ReturnType<typeof vi.fn>).mock.lastCall![0].muteLists).toBe(true);
     });
 
     it('a record from an older page, with no module kept, waits for the unlock', async () => {
