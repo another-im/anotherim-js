@@ -16,7 +16,7 @@ import { fileWords } from './file-words.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { rawReason } from './reason.js';
-import { uploadDeletes } from './upload-delete.js';
+import { addressOf, uploadDeletes } from './upload-delete.js';
 import { sha256Base64, uploadSealed } from './uploads.js';
 
 /**
@@ -374,7 +374,7 @@ export class DraftFiles {
     /** The draft's copy taken off the server, once the server answered; never one a message may point to, or another entry names. */
     async #offServer(acc: string, id: string, f: DraftFile | null): Promise<void> {
         if (!f?.url || f.link) return;
-        const at = pathOf(f.url);
+        const at = addressOf(f.url);
         if (!at || syncStore(this.#store).entries(acc, DRAFT_FILES).some(([key, v]) => !key.endsWith(`/${id}`) && v.value.includes(at))) return;
         await uploadDeletes(this.#store).ask(acc, f.url);
     }
@@ -664,11 +664,6 @@ export class DraftFiles {
         );
         return this.#device;
     }
-}
-
-/** Where a link's file lies, without the scheme and the key. */
-function pathOf(url: string): string {
-    return url.replace(/^[a-z]+:\/\//i, '').replace(/#.*$/, '');
 }
 
 function keyFor(jid: string, id: string): string {
