@@ -2,7 +2,7 @@ import { t } from '../i18n/index.js';
 import { sameChat } from '../protocol/model.js';
 import { type Call, ringingAtUs } from './calls.js';
 import type { AppState, Store } from './store.js';
-import { plainName } from './stranger-name.js';
+import { plainName, titleWithAddress } from './stranger-name.js';
 
 /**
  * An incoming call's own desktop notice: the caller's
@@ -55,7 +55,7 @@ export class CallNotices {
         this.#up.add(c.key);
         const row = this.#store.state.chats.find((x) => sameChat(x, c.acc, c.peer));
         this.#shell.show(c.key, {
-            title: row ? plainName(this.#store, c.acc, row) : c.peer,
+            title: row ? plainName(this.#store, c.acc, row, titleWithAddress) : c.peer,
             body: c.video ? t('Incoming video call') : t('Incoming call'),
             answer: t('Answer'),
             decline: t('Decline'),

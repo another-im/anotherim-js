@@ -893,7 +893,7 @@ describe('Push', () => {
 describe('notice (the service worker)', () => {
     it('names the sender and counts, from a sealed summary, never quoting', () => {
         const n = notice({ kind: 'message', t: 'T' }, { acc: 'ann@another.im' }, { sender: 'pavel@another.im', count: 1, kind: 'message' });
-        expect(n.title).toBe('pavel');
+        expect(n.title).toBe('pavel@another.im');
         expect(n.options.body).toBe('1 new message');
         expect(n.options.tag).toBe('ann@another.im\u001fpavel@another.im');
         // The page's notice for the same chat carries the same tag, so it replaces
@@ -942,11 +942,11 @@ describe('notice (the service worker)', () => {
 
     it('rings for a call until it is answered or dismissed', () => {
         const n = notice({ kind: 'call' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
-        expect(n.title).toBe('Call from mira');
+        expect(n.title).toBe('Call from mira@example.org');
         expect(n.options.requireInteraction).toBe(true);
         // the summary's kind alone is a call too
         const k = notice({ kind: 'message' }, undefined, { sender: 'mira@example.org', count: 1, kind: 'call' });
-        expect([k.title, k.options.body]).toEqual(['Call from mira', 'Open another.im to answer.']);
+        expect([k.title, k.options.body]).toEqual(['Call from mira@example.org', 'Open another.im to answer.']);
         expect(notice({ kind: 'call' }, undefined, null).title).toBe('Incoming call');
     });
 
@@ -956,7 +956,7 @@ describe('notice (the service worker)', () => {
         const call = notice({ kind: 'call' }, { acc: 'ann@another.im' }, { sender: 'mira@example.org', count: 1, kind: 'call' });
         const ended = notice({ kind: 'callend' }, { acc: 'ann@another.im' }, { sender: 'mira@example.org', count: 1, kind: 'callend', reason: 'elsewhere' });
         expect(ended.options.tag).toBe(call.options.tag);
-        expect([ended.title, ended.options.body]).toEqual(['mira', 'Answered on another device']);
+        expect([ended.title, ended.options.body]).toEqual(['mira@example.org', 'Answered on another device']);
         expect([ended.options.silent, ended.options.renotify, ended.options.requireInteraction]).toEqual([true, false, false]);
         const missed = notice({ kind: 'message' }, { acc: 'ann@another.im' }, { sender: 'mira@example.org', count: 1, kind: 'callend', reason: 'retracted' });
         expect(missed.options.body).toBe('Missed call');

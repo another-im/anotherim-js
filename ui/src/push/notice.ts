@@ -1,6 +1,7 @@
 import { normJid, unescapeNode } from '../protocol/jid.js';
 import type { Summary } from './envelope.js';
 import type { PushRecord } from './keystore.js';
+import { whoIs } from './who.js';
 
 /** What apushd sends a browser (apushd's README, "What it sends"): `{v: 2, kind, t, enc}`. */
 export interface PushBody {
@@ -61,10 +62,10 @@ export function wantsContact(status = ''): string {
 /**
  * What a push's notification says. A push never carries a message's text
  * (mod_apush sends none), only who, how many and what. With a sealed summary
- * it names the sender -- by the roster name the page mirrored, else the
- * server's (the roster's, or a room's bookmark), else the address's local
- * part unescaped (XEP-0106, as the chat list shows it); in a room
- * "nick · room" -- and counts: "3 new messages", or "Mentioned
+ * it names the sender -- by the name the page mirrored, else by the address,
+ * after the name the server gives where it gives one (`who.ts`: that may be
+ * the sender's own word); in a room "nick · room", the room by its bookmark's
+ * name or its address's local part -- and counts: "3 new messages", or "Mentioned
  * you" for a push the summary flags a mention of this user; a call is
  * "Call from ...". Without one (a browser with no X25519, a keyless registration, a
  * server that sealed nothing) it can only say that something came, and for
@@ -89,8 +90,7 @@ export function notice(
     const sender = summary?.sender ?? '';
     const ended = body.kind === 'callend' || summary?.kind === 'callend';
     const call = !ended && (body.kind === 'call' || summary?.kind === 'call');
-    const named = ctx.name || summary?.name || unescapeNode(sender.split('@')[0] ?? '') || sender;
-    const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
+    const who = summary && sender ? called(summary, ctx.name ?? '', call) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const count = summary?.count ?? 1;
     // A push naming no sender (stock mod_cloud_notify, the public path, an
@@ -136,6 +136,15 @@ export function notice(
             data: { acc, jid: noticeChat(summary) },
         },
     };
+}
+
+/** Who a summary's `sender` is, for a title; `mirrored`: the name the page wrote for them. */
+function called(s: Summary, mirrored: string, call: boolean): string {
+    const { sender, name = '', claimed = '', nick } = s;
+    if (nick && !call) return `${nick} · ${mirrored || name || unescapeNode(sender.split('@')[0] ?? '') || sender}`;
+    // The server's word for nobody known: the address again.
+    const known = name.toLowerCase() === sender.toLowerCase() ? '' : name;
+    return mirrored || whoIs(known || claimed, sender, call ? 'Call from '.length : 0);
 }
 
 /** A call's push notice tag: the chat's with `\u001fcall`, never the chat's message notice's. */

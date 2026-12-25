@@ -283,10 +283,10 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         expect(n.withdrawn).toEqual([`${ANN}\u001f${MIRA}`]);
     });
 
-    it('names a stranger by the address’s local part', async () => {
+    it('names a stranger by the whole address', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Sealed', { acc: ANN, chat: 'new@example.org', kind: 'chat' });
-        expect(n.shown[0]![1].title).toBe('new');
+        expect(n.shown[0]![1].title).toBe('new@example.org');
     });
 
     // The owner, 2026-12-21: a Telegram contact's message on a locked phone
@@ -297,7 +297,7 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         transport.event('notify', 'Sealed', { acc: ANN, chat: '5550001234@telegram.example.org', kind: 'chat', name: ' Ivan Petrov ' });
         transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', name: 'Not Mira' });
         transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob', name: 'Bobby' });
-        expect(n.shown.map(([, a]) => a.title)).toEqual(['Ivan Petrov (5550001234@telegram.example.org)', 'Mira', 'bob · Loud']);
+        expect(n.shown.map(([, a]) => a.title)).toEqual(['Ivan Petrov (5550…@telegram.example.org)', 'Mira', 'bob · Loud']);
     });
 
     it('keeps a muted chat quiet, and a room on its default of mentions', async () => {

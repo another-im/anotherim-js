@@ -8,6 +8,7 @@ import { isSelfChat, selfTitle } from './self-chat.js';
 import { shownJid } from '../protocol/jid.js';
 import { inRosterOf, ownName, personName } from './person-name.js';
 import { shortJid } from '../views/format.js';
+import { fitted, noticeWho, plainWords } from '../push/who.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it. A
@@ -152,7 +153,7 @@ export function strangerAddress(store: Store | null | undefined, acc: string, c:
 export function withAddress(name: string, address: string): string {
     // A name that is the address itself (no name known: libtacky's and the
     // rows' fallback) stands alone, never "jid (jid)".
-    return address && address.toLowerCase() !== name.trim().toLowerCase() ? `${name} (${address})` : name;
+    return address && address.toLowerCase() !== name.trim().toLowerCase() ? `${plainWords(name)} (${address})` : name;
 }
 
 /** Whether the row is a person of the account's roster. */
@@ -165,13 +166,18 @@ function isContact(store: Store | null | undefined, acc: string, c: Named): bool
  * (state/person-name.ts), else the name, with the address beside it when
  * nobody vouched for it.
  */
-export function plainName(store: Store | null | undefined, acc: string, c: Named): string {
+export function plainName(store: Store | null | undefined, acc: string, c: Named, join = withAddress): string {
     const own = ownName(store, acc, c);
     if (own) return own;
     // One of the roster without a name as the list calls them; a stranger by the whole address.
     const nameless = !c.name || c.name.toLowerCase() === bareJid(c.jid).toLowerCase();
     const name = nameless && isContact(store, acc, c) ? personName(store, acc, { ...c, name: '' }) || shortJid(c.jid) : c.name || shownJid(c.jid);
-    return withAddress(name, strangerAddress(store, acc, c));
+    return join(name, strangerAddress(store, acc, c));
+}
+
+/** `withAddress` for a notice's title: both fitted into the line, the domain's end kept (push/who.ts). */
+export function titleWithAddress(name: string, address: string): string {
+    return withAddress(name, address) === name ? name : noticeWho(name, address);
 }
 
 /**
@@ -185,5 +191,5 @@ export function plainName(store: Store | null | undefined, acc: string, c: Named
 export function chatTitle(store: Store | null | undefined, acc: string, c: Named & Partial<Pick<ChatEntry, 'self'>>): string {
     // The chat with ourselves as the list names it: our name, or "Saved messages".
     if (isSelfChat(c, acc)) return selfTitle(store, acc);
-    return c.name || ownName(store, acc, c) || isContact(store, acc, c) ? plainName(store, acc, c) : shownJid(roomOf(c.jid));
+    return c.name || ownName(store, acc, c) || isContact(store, acc, c) ? plainName(store, acc, c, titleWithAddress) : fitted(shownJid(roomOf(c.jid)));
 }

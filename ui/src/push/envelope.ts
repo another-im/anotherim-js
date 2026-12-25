@@ -13,7 +13,7 @@
  * after the ciphertext, where the envelope puts it before.
  *
  * The plaintext is JSON: `{"v":2,"kind":"message"|"call"|"callend"|"wake","account",
- * "chat","name"?,"nick"?,"count"?,"id"?,"archive_id"?,"media"?,"mention"?,
+ * "chat","name"?,"claimed"?,"nick"?,"count"?,"id"?,"archive_id"?,"media"?,"mention"?,
  * "silent"?,"reason"?}`, `callend` the end of the call `id` names (answered
  * or declined on another device, or `reason` `retracted`: the caller gave up), `mention` only ever `true`, on a groupchat push that mentions
  * this user; `silent` only ever `true`, on a message sent quietly
@@ -35,8 +35,14 @@ export interface Summary {
     kind: 'message' | 'call' | 'callend' | 'subscribe';
     /** `reason` of a `callend`: `retracted` (the caller gave up) or `elsewhere` (another device of the account took or declined it). */
     reason?: string;
-    /** `name`: the roster's name for the contact, or the room's in the bookmarks. */
+    /**
+     * `name`: a room's name in the bookmarks. In a 1:1 the roster's, or the
+     * bare address where that has none. Nothing in the summary vouches for
+     * it, so it is no name to show alone.
+     */
     name?: string;
+    /** `claimed`: what a 1:1 sender the roster has no name for calls themselves. */
+    claimed?: string;
     /** `nick`: in a room, who wrote. */
     nick?: string;
     /** `mention: true`: a groupchat push that mentions this user; absent on every other push. */
@@ -95,6 +101,7 @@ export function summaryOf(json: string): Summary {
     if (out.kind === 'subscribe' && str(f['status'])) out.status = str(f['status']);
     if (out.kind === 'callend' && str(f['reason'])) out.reason = str(f['reason']);
     if (str(f['name'])) out.name = str(f['name']);
+    if (str(f['claimed'])) out.claimed = str(f['claimed']);
     if (str(f['nick'])) out.nick = str(f['nick']);
     // Only a JSON `true`: mod_apush leaves the field out otherwise.
     if (f['mention'] === true) out.mention = true;

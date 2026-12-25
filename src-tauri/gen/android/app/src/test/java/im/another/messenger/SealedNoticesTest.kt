@@ -62,7 +62,7 @@ class SealedNoticesTest {
 
   @Test fun theTitleIsTheNameShowingElseTheAddress() {
     val bob = SealedNotices.parse(sealed("bob@x"))!!
-    assertEquals("bob", SealedNotices.title(bob, null))
+    assertEquals("bob@x", SealedNotices.title(bob, null))
     assertEquals("Bob Smith", SealedNotices.title(bob, "Bob Smith"))
     assertEquals("mira · room", SealedNotices.title(SealedNotices.parse(sealed("room@muc.x", "pm", "mira"))!!, ""))
   }
@@ -75,7 +75,7 @@ class SealedNoticesTest {
     // the address beside a name nobody vouched for, as the page's title has it (NL3)
     assertEquals("Ivan Petrov (5550001234@telegram.x)", SealedNotices.title(tg, null))
     assertEquals("Ivan", SealedNotices.title(tg, "Ivan"))
-    assertEquals("5550001234", SealedNotices.title(SealedNotices.parse(sealed("5550001234@telegram.x"))!!, null))
+    assertEquals("5550001234@telegram.x", SealedNotices.title(SealedNotices.parse(sealed("5550001234@telegram.x"))!!, null))
     assertEquals("mira · room", SealedNotices.title(SealedNotices.parse(sealed("room@muc.x", "pm", "mira").put("name", "Mira M"))!!, null))
     assertEquals("Secret chat", SealedNotices.title(SealedNotices.parse(sealed("bob@x/phone", "secret").put("name", "Bob"))!!, null))
     SealedNotices.show(app, sealed("5550001234@telegram.x").put("name", "Ivan Petrov"))
@@ -119,7 +119,7 @@ class SealedNoticesTest {
     SealedNotices.show(app, sealed("bob@x"))
     var n = chat("ann@x", "bob@x")!!
     assertEquals(PushNotices.newMessages(1), text(n))
-    assertEquals("bob", title(n))
+    assertEquals("bob@x", title(n))
     SealedNotices.show(app, sealed("bob@x"))
     n = chat("ann@x", "bob@x")!!
     assertEquals(PushNotices.newMessages(2), text(n))

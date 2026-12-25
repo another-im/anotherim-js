@@ -3,7 +3,7 @@ import { mutes } from './mute.js';
 import { noticeKey } from '../push/notice.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import { hidesSomebody } from './hidden-senders.js';
-import { plainName } from './stranger-name.js';
+import { plainName, titleWithAddress } from './stranger-name.js';
 import { workspaces } from './workspaces.js';
 
 /*
@@ -70,7 +70,7 @@ export function noticeChats(store: Store): Record<string, NoticeChat> {
         const quiet = silenced(acc, c.jid, true) ? 2 : silenced(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
         // A stranger's chosen name is kept with their address beside it (state/stranger-name.ts).
         const page = c.kind === 'secret' || (room && hidesSomebody(store, acc, jid));
-        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet, ...(room && c.nick ? { nick: c.nick } : {}), ...(page ? { page } : {}) };
+        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c, titleWithAddress) : '', room, quiet, ...(room && c.nick ? { nick: c.nick } : {}), ...(page ? { page } : {}) };
     }
     return chats;
 }

@@ -1,7 +1,7 @@
 import type { Store } from './store.js';
 import { pushMute } from './mute.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
-import { plainName } from './stranger-name.js';
+import { plainName, titleWithAddress } from './stranger-name.js';
 import { Coalesced, steadySchedule } from './batch.js';
 
 /**
@@ -75,7 +75,7 @@ export class PushMirror {
             accounts.add(acc);
             const k = `${acc}\n${roomOf(c.jid)}`;
             // A stranger's chosen name goes with their address beside it (state/stranger-name.ts).
-            if (c.name && !seen.has(k)) seen.set(k, plainName(this.#store, acc, c));
+            if (c.name && !seen.has(k)) seen.set(k, plainName(this.#store, acc, c, titleWithAddress));
             // A room on mentions only is mirrored as muted with mentions
             // getting through: the worker shows a push silent unless its
             // summary flags it a mention, as the shells do (`pushMute`).

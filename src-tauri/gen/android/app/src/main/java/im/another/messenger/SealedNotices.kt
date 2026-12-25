@@ -127,13 +127,15 @@ object SealedNotices {
     if (!known.isNullOrEmpty() && s.kind != "groupchat") return known
     // A name nobody vouched for stands with the address, as the page's
     // title has it (stranger-name.ts withAddress; the push review, NL3).
-    if (s.kind == "chat" && s.name.isNotEmpty()) return withAddress(s.name, s.chat.substringBefore('/'))
+    if (s.kind == "chat" && s.name.isNotEmpty()) return withAddress(s.name, NoticeWho.address(s.chat))
+    // One with no name by the whole address.
+    if (s.kind == "chat") return withAddress("", NoticeWho.address(s.chat))
     return if (s.kind in setOf("pm", "groupchat") && s.nick.isNotEmpty()) "${s.nick} · ${local(s.chat)}" else local(s.chat)
   }
 
-  /** "Name (address)", the name alone where it is the address. */
+  /** "Name (address)", or the address alone, in one line ([NoticeWho.title]). */
   fun withAddress(name: String, address: String): String =
-    if (address.isEmpty() || address.equals(name.trim(), ignoreCase = true)) name else "$name ($address)"
+    NoticeWho.title(name, address)
 
   /** The page's words for a secret chat's notice (state/notifications.ts). */
   const val SECRET_TITLE = "Secret chat"

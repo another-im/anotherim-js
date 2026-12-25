@@ -5,12 +5,14 @@ import { useSharedPinNotices } from './pin-lines.js';
 import { isNotice, keyChangedWords, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
+import { noticeWho, whoIs } from '../push/who.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
 import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
 import { t, tn } from '../i18n/index.js';
-import { addressText, chatTitle, plainName, withAddress } from './stranger-name.js';
+import { onAccountRemoved } from './per-account.js';
+import { addressText, chatTitle, plainName, titleWithAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf, mtprotoPeerOfJid } from './secret-chat.js';
 import { drafts } from './drafts.js';
@@ -330,6 +332,8 @@ export interface Notifier {
      * was read. Android's shell withdraws its own (ShellNotifications).
      */
     withdrawSenderless?(acc: string): void;
+    /** Withdraw every notice of the account, its pushes' too, whichever page posted it. The shells do their own. */
+    withdrawAccount?(acc: string): void;
     /**
      * Whether the notifier gathers the chats' notices itself, as Android's
      * shell does (a notice per chat with its messages, and a group summary
@@ -435,6 +439,7 @@ export class Notifications {
         // A connected account's senderless push notice goes: the session
         // catches up from here and alerts for each chat that deserves it.
         store.onConnected((acc) => this.#withdrawSenderless(acc));
+        onAccountRemoved(store.backend, (acc) => this.#accountGone(acc));
         const onNotify = (args: Record<string, unknown>) => {
             const acc = wireStr(args.acc);
             const jid = wireStr(args.jid);
@@ -521,7 +526,7 @@ export class Notifications {
             const chatName = row
                 ? chatTitle(this.#store, acc, row)
                 : !room && nick
-                  ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
+                  ? titleWithAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
                   : roomOf(jid);
             // A 1:1 action from someone tacky knows no name for reads with
             // their local part, not their address (meLocalName).
@@ -693,11 +698,11 @@ export class Notifications {
             // A 1:1 the kept context names no one for: the name the message
             // gives its sender (libtacky 1.5.0's `name`, its XEP-0172 <nick/>),
             // with the address beside it as for any name nobody vouched for
-            // (the row-less 1:1 of onNotify), else the address's local part.
+            // (the row-less 1:1 of onNotify), else the whole address.
             const said = kind === 'chat' ? wireStr(args.name).trim() : '';
             const title =
                 kind === 'chat'
-                    ? known?.name || (said ? withAddress(said, addressText(chat, gatewayFor(this.#store, acc, chat))) : local(chat))
+                    ? known?.name || (said ? noticeWho(said, addressText(chat, gatewayFor(this.#store, acc, chat))) : whoIs('', chat))
                     : nick
                       ? `${nick} · ${roomName}`
                       : roomName;
@@ -744,7 +749,7 @@ export class Notifications {
             if (mutes(this.#store).silences(acc, jid, false) || workspaces(this.#store).silences(acc, jid, false)) return;
             const contact = st.chats.find((c) => sameChat(c, acc, peer));
             const named = here?.name ? here : contact?.name ? contact : null;
-            const name = named ? plainName(this.#store, acc, named) : peer;
+            const name = named ? plainName(this.#store, acc, named, titleWithAddress) : peer;
             this.#deliver(keyFor(acc, jid), {
                 acc,
                 jid,
@@ -787,6 +792,20 @@ export class Notifications {
         // `onSealed` told of it goes, as `<OwnRead>` withdraws a notice.
         for (const name of ['SealedRead', '<SealedRead>'])
             store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid, timestamp: args.timestamp }));
+    }
+
+    /** The account is gone from here: its notices, with what they say, and what is held of them. */
+    #accountGone(acc: string): void {
+        const of = noticeKey(acc, '');
+        for (const m of [this.#held, this.#sealed, this.#told]) {
+            for (const key of [...m.keys()]) {
+                if (!key.startsWith(of)) continue;
+                m.delete(key);
+                this.#notifier.withdraw(key);
+            }
+        }
+        this.#notifier.withdrawAccount?.(acc);
+        this.#seen.clear();
     }
 
     /** Whether a `<Sealed>` naming any of `ids` was told for the chat `key` already; these noted, the oldest going past SEALED_IDS_MAX. */
@@ -1298,6 +1317,14 @@ export class WebNotifier implements Notifier {
 
     withdrawSenderless(acc: string): void {
         for (const key of senderlessKeys(acc)) this.withdraw(key);
+    }
+
+    withdrawAccount(acc: string): void {
+        const of = noticeKey(acc, '');
+        for (const key of [...this.#open.keys()]) if (key.startsWith(of)) this.withdraw(key);
+        void this.#registrations().then(async (regs) => {
+            for (const reg of regs) for (const n of await reg.getNotifications().catch(() => [])) if (n.tag.startsWith(of)) n.close();
+        });
     }
 
     async #registrations(): Promise<readonly ServiceWorkerRegistration[]> {

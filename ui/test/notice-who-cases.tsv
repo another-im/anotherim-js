@@ -1,0 +1,16 @@
+# How a notice names somebody unknown: name, address, title. <hex> is a character by its code.
+# Read by src-tauri/src/push_notice.rs, ui/test/notice-who.test.ts and NoticeWhoTest.kt.
+Mom	mallory@evil.example	Mom (mallory@evil.example)
+another.im	another.im@evil.example	another.im (another.im@evil.example)
+	another.im security@evil.example	another.im security@evil.example
+Mallory	mallory@evil.example	Mallory (mallory@evil.example)
+mallory@evil.example	mallory@evil.example	mallory@evil.example
+<202e>moM<200b><a> the<9>first	eve@evil.example	moM the first (eve@evil.example)
+Your bank's support team in Tallinn	support.of.the.bank.in.tallinn@evil.example	Your bank'… (support.of.t…@evil.example)
+	support.of.your.bank.in.tallinn.estonia@evil.example	support.of.your.bank.in.ta…@evil.example
+Mom	a@support.another.im.login-verify.evil.example	Mom (a…@…-verify.evil.example)
+	someone@support.another.im.login-verify.evil.example	som…@…other.im.login-verify.evil.example
+Мама	мама@почта.пример.рф	Мама (мама@почта.пример.рф)
+🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄	5550001234@telegram.example.org	🍄🍄🍄🍄🍄🍄🍄🍄🍄🍄… (5550…@telegram.example.org)
+Alice	@alice:a-long-homeserver-name.matrix.example	Alice (…erver-name.matrix.example)
+Bank	evil.example	Bank (evil.example)

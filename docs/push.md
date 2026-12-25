@@ -328,6 +328,14 @@ the pushes:
   replaced it), and shows nothing for one whose envelope does not open;
   the browser's worker replaces it, silently,
   with "Answered on another device" or "Missed call".
+- **Who it is from.** In a 1:1 the summary's `name` is the roster's, or the
+  bare address again where the roster has none, and `claimed` then what the
+  sender calls themselves. The app does not lean on it: the title is the
+  name alone only where the page wrote it for the worker (`push-mirror.ts`)
+  or the chat's Android shortcut has it, else "Name (address)", or the
+  address (`push/who.ts`, `push_notice.rs` `notice_who`, `NoticeWho.kt`; one
+  set of cases, `ui/test/notice-who-cases.tsv`), fitted into 40 characters
+  with the end of the domain kept.
 - **Contact request.** The user, 2026-11-18: a subscription request made
   no push, since a presence goes to no session without a priority and is
   no message. anotherim-server's mod_apush (feat/r14-subscribe-push, hook
@@ -545,7 +553,8 @@ the pushes:
   read as a push's ("Mira", "2 new messages"; a room only where it is set
   to every message). A 1:1 chat with no name kept is titled by the name
   its message gives (libtacky 1.5.0's `name`, the message's XEP-0172
-  `<nick/>`, as a gateway names its contacts), else by its address; on
+  `<nick/>`, as a gateway names its contacts) with the address beside it,
+  else by its address; on
   Android a push for a message the call tier told of first is not shown
   again but lends its name to a notice titled by the address, and the
   sealed notice's ids count as a push's, so the unlock's readable notice

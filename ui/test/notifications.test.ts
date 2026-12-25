@@ -262,6 +262,13 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(read).not.toHaveBeenCalled();
     });
 
+    it("withdraws a chat's notice when its account is logged out", async () => {
+        const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })], [WORK]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        for (const acc of [ANN, WORK]) transport.event('notify', 'Notify', { acc, jid: MIRA, title: 'Mira', body: 'hi', unread: 1, timestamp: Date.now() * 1000 });
+        transport.event('account', 'Removed', { acc: ANN });
+        expect(n.withdrawn.filter((k) => k.endsWith(MIRA))).toEqual([keyFor(ANN, MIRA)]);
+    });
+
     it("sends a reply the shell named by the notice's key alone to the list's own row, a room as a room", async () => {
         // A toast from before the page reloaded (the lock's reload): the key's spelling, lower case and a room bare.
         const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: 'Lobby@rooms.example.net?join', name: 'Lobby', groupchat: true })], [WORK]: [] });
@@ -988,6 +995,16 @@ describe('WebNotifier', () => {
         expect(web.ready()).toBe(false);
         vi.stubGlobal('Notification', undefined);
         expect(web.ready()).toBe(false);
+    });
+
+    it("takes down all of a logged-out account's notices, a push's of an earlier page too, and no other's", async () => {
+        const close = vi.fn();
+        const tags = [keyFor(ANN, MIRA), `${keyFor(ANN, MIRA)}\u001fcall`, keyFor(ANN, '*'), keyFor(WORK, MIRA)];
+        const reg = { getNotifications: async () => tags.map((tag) => ({ tag, close: () => close(tag) })) };
+        Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistrations: async () => [reg] }, configurable: true });
+        new WebNotifier(() => undefined).withdrawAccount(ANN);
+        await flush();
+        expect(close.mock.calls.map(([t]) => t)).toEqual(tags.slice(0, 3));
     });
 
     it('without a worker, shows one notice per chat, replacing the last, and a click opens that chat', async () => {
