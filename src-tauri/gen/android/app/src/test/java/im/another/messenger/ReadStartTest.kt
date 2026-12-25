@@ -31,7 +31,6 @@ class ReadStartTest {
     MainActivity.inFront = false
     now = System.currentTimeMillis()
     ShellNotifications.clock = { now }
-    ReadStart.began = now
   }
 
   private var elapsed = 1_000_000L
@@ -82,17 +81,19 @@ class ReadStartTest {
     assertNotNull("not taken for read", Robo.chat(bob))
   }
 
-  @Test fun aNoticeFromBeforeTheProcessGoes() {
+  /** Bob's notice is up, unread; the system kills the app; carol's push starts it again, and the event names bob. */
+  @Test fun anUnreadNoticeFromBeforeTheProcessStaysToo() {
+    val carol = "ann@x\u001fcarol@x"
     push("m1")
-    pass(60_000)
-    ReadStart.began = now
-    pass(1_000)
+    pass(600_000)
+    PushNotices.forgetTold()
+    NoticeMarks.dropCache()
+    ShellNotifications.showSealed(app, carol, "carol", PushNotices.newMessages(1), "ann@x", "carol@x", 1, ids = listOf("c1"), t = now)
+    pass(2_000)
     up()
     sealedRead()
-    assertNull(Robo.chat(bob))
-    // and its message is read: not told again
-    sealed("m1", ts = now - 61_000)
-    assertNull(Robo.chat(bob))
+    assertNotNull(Robo.chat(bob))
+    assertNotNull(Robo.chat(carol))
   }
 
   @Test fun aRealReadWithdrawsAFreshNotice() {
@@ -131,7 +132,8 @@ class ReadStartTest {
     up()
     event(NativeCalls.SEALED_READ, JSONObject().put("chat", "team@muc.x").put("timestamp", now * 1000))
     assertEquals(1, Robo.nm.activeNotifications.count { it.id == NoticeIds.MENTION_ID })
-    ReadStart.began = System.currentTimeMillis() + 1_000
+    // a later one takes it
+    pass(ReadStart.WINDOW_MS)
     event(NativeCalls.SEALED_READ, JSONObject().put("chat", "team@muc.x").put("timestamp", now * 1000))
     assertEquals(0, Robo.nm.activeNotifications.count { it.id == NoticeIds.MENTION_ID })
   }

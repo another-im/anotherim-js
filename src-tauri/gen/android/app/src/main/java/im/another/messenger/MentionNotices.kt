@@ -34,7 +34,6 @@ object MentionNotices {
   const val ROWS = 50
 
   private const val EXTRA_T = "im.another.messenger.mentionAt"
-  private const val EXTRA_AT = "im.another.messenger.mentionPosted"
   private const val EXTRA_IDS = "im.another.messenger.mentionIds"
 
   /** Show the room `key`'s (PushNotices.keyOf); `t` the server's time of the message, 0 not known. */
@@ -71,7 +70,7 @@ object MentionNotices {
       .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setContentIntent(tap)
-      .addExtras(Bundle().apply { putLong(EXTRA_T, t); putLong(EXTRA_AT, System.currentTimeMillis()); putStringArray(EXTRA_IDS, ids.toTypedArray()) })
+      .addExtras(Bundle().apply { putLong(EXTRA_T, t); putStringArray(EXTRA_IDS, ids.toTypedArray()) })
       .build()
     NotificationManagerCompat.from(context).notify(k, NoticeIds.MENTION_ID, n)
     PushLog.say("notice: a room's quiet line posted ( ${PushLog.chat(acc, jid)})")
@@ -123,13 +122,6 @@ object MentionNotices {
       if (at > 0 && t + NoticeMarks.SKEW_MS < at) return
     }
     withdraw(context, key)
-  }
-
-  /** [read] as the backend starts (ReadStart): only one posted before this process goes. */
-  fun readAtStart(context: Context, key: String) {
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val mine = showing(nm).firstOrNull { it.tag == ChatNotices.key(key) } ?: return
-    if (mine.notification.extras.getLong(EXTRA_AT) < ReadStart.began) withdraw(context, key)
   }
 
   /** Those of the rooms `drop` picks go. */

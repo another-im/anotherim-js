@@ -699,27 +699,6 @@ object ShellNotifications {
   }
 
   /**
-   * The chat was read somewhere up to a point nobody knows, as the call
-   * tier's backend says while it starts (ReadStart): a notice from before
-   * this process goes, with the messages it told of read; one that told of
-   * a message since stays, and nothing newer is taken for read.
-   */
-  @Synchronized
-  fun readAtStart(context: Context, acc: String, chat: String) {
-    if (acc.isEmpty() || chat.isEmpty()) return
-    val key = PushNotices.keyOf(acc, chat)
-    MentionNotices.readAtStart(context, key)
-    if (ReadStart.told(context, key)) {
-      PushLog.say("notice: read before this start, one told since is kept (${PushLog.chat(acc, chat)})")
-      return
-    }
-    PushLog.say("notice: read before this start (${PushLog.chat(acc, chat)})")
-    withdrawChat(context, key)
-    val k = ChatNotices.key(key)
-    NoticeMarks.markRead(context, k, NoticeMarks.newest(NoticeMarks.load(context)[k]), clock())
-  }
-
-  /**
    * The chats' notices showing now (ChatNotices.shade): the active list's,
    * read back from their extras, and what this process just posted.
    */

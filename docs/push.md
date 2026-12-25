@@ -330,9 +330,9 @@ the pushes:
   put it up, drops a summary a push job kept for it (`PushConnect.forget`)
   and starts the chat's count from one again. The page does the same for
   `<SealedRead>` while it is in front. (For the first minute of a
-  backend's session `<SealedRead>` takes down only a notice from before the
-  process, `ReadStart.kt`: libtacky 1.5.0-rc1 and -rc2 say it of chats read
-  long ago, stamped now.) Each read carries its time
+  backend's session `<SealedRead>` takes down nothing, `ReadStart.kt`:
+  libtacky 1.5.0-rc1 and -rc2 say it of chats read long ago, stamped
+  now.) Each read carries its time
   (`<OwnRead>`'s read point message, `<SealedRead>`'s arrival): a read of a
   message older than the newest one the chat's notice told of (another
   device's read point landing after a newer message rang here) leaves the

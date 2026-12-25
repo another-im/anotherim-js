@@ -74,14 +74,11 @@ object NativeCalls {
       runCatching { ReadStart.up(JSONObject(json).optString("acc")) }
       return
     }
-    // The call tier's word of where the chats were read as it starts: no
-    // read of what was told since (ReadStart).
+    // The call tier's word of where the chats were read as it starts may be no read at all (ReadStart).
     if (name == SEALED_READ) {
       val args = runCatching { JSONObject(json) }.getOrNull()
       if (args != null && ReadStart.own(args.optString("acc"))) {
-        Handler(Looper.getMainLooper()).post {
-          CallsShell.current()?.let { ShellNotifications.readAtStart(it.app, args.optString("acc"), args.optString("chat")) }
-        }
+        PushLog.say("notice: a read point told as the session starts, nothing withdrawn (${PushLog.chat(args.optString("acc"), args.optString("chat"))})")
         return
       }
     }
