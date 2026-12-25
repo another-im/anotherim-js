@@ -1,7 +1,7 @@
 import { httpGet, HttpError } from '../protocol/http.js';
 import { t, tn } from '../i18n/index.js';
 import { decryptMedia, isAesgcmUrl, parseAesgcmUrl, TAG_BYTES } from '../protocol/media.js';
-import { toBase64 } from '../protocol/bytes.js';
+import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import { wireThumbnail } from '../protocol/thumbs.js';
 import { writeFile } from '../protocol/transport.js';
 import type { Drafts, QueuedFile } from './drafts.js';
@@ -44,6 +44,11 @@ import { sha256Base64 } from './uploads.js';
  * entry stands until libtacky has the row (state/file-words.ts): a page that
  * ends before that leaves the file in the draft.
  *
+ * THE RULE: a file a person attached on this device leaves it only by a
+ * person's act, here (its cross, a send, the chat removed or left) or on
+ * another device (its entry deleted there). Never because something of ours
+ * was tidied: a draft that moves, a row that went, a store read anew.
+ *
  * What another device wrote is input (`readEntry`): a link only aesgcm:// over
  * https, names and sizes bounded, the picture small. Its file is fetched when
  * the person taps the tile or sends it, never by itself, no more of it than
@@ -61,6 +66,8 @@ export const CHAT_MAX = 10;
 export const ACCOUNT_MAX = 50;
 /** How long a draft lies, in a chat whose files do not go up by themselves, until its files do. */
 export const LEAVE_MS = 30_000;
+/** How often a file that is refused goes up for its draft. */
+const TRIES = 2;
 /** The most characters of a file's picture, a data: URI; and its long side, tried from the first. */
 const THUMB_MAX = 4096;
 const THUMB_SIDES = [120, 80, 48];
@@ -167,13 +174,14 @@ export async function fetchDraftFile(acc: string, f: DraftFile, onPart?: (part: 
     try {
         sealed = await httpGet(at.url, { acc, maxBytes: most, signal: abort.signal, onProgress: (p) => (p.loaded > most || p.total > most ? abort.abort() : tell(p.loaded)) });
     } catch (err) {
-        // Answered with more than the entry said, or with a no: it is not there any more.
-        const no = err instanceof HttpError && [401, 403, 404, 410].includes(err.status);
-        throw new DraftFileError(no || abort.signal.aborted ? 'gone' : 'now');
+        // Only a plain "not there" is one: it takes the link from every device.
+        const no = err instanceof HttpError && [404, 410].includes(err.status);
+        throw new DraftFileError(no ? 'gone' : 'now');
     }
-    if (sealed.byteLength !== most) throw new DraftFileError('gone');
+    // Something else than the file: not believed, and the link kept, for the next time.
+    if (sealed.byteLength !== most) throw new DraftFileError('now');
     const plain = await decryptMedia(sealed, at).catch(() => null);
-    if (!plain || plain.byteLength !== f.size || (await sha256Base64(plain)) !== f.hash) throw new DraftFileError('gone');
+    if (!plain || plain.byteLength !== f.size || (await sha256Base64(plain)) !== f.hash) throw new DraftFileError('now');
     return new File([plain], f.name, { type: f.type });
 }
 
@@ -191,6 +199,12 @@ interface Own {
     apart: boolean;
     /** The upload under way (`file upload -id`), 0 for none. */
     up: number;
+    /** Uploads that were refused. */
+    tries: number;
+    /** The draft's one file with a picture in its entry. */
+    pictured: boolean;
+    /** Its entry stands under this JID already: another device moved the draft first. */
+    movedTo?: string;
     timer?: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -219,6 +233,9 @@ export class DraftFiles {
     #mine = '';
     #open = '';
     #seq = 0;
+    /** Files to go up, one at a time: each is read whole. */
+    #line: Own[] = [];
+    #going = false;
 
     constructor(store: Store, drafts: Drafts) {
         this.#store = store;
@@ -253,8 +270,6 @@ export class DraftFiles {
         store.onConnected((acc) => {
             for (const o of this.#own.values()) if (o.acc === acc && this.#open !== `${acc}\n${o.jid}`) this.#goUp(o);
         });
-        // A chat removed here, a room left: nothing of its draft is kept.
-        store.backend.on('chatlist', 'Remove', (args) => this.#sweep(String(args.acc ?? ''), String(args.jid ?? '')));
         onAccountRemoved(store.backend, (acc) => {
             for (const [id, o] of this.#own) if (o.acc === acc) this.#forget(id);
             for (const [id, c] of this.#cloud) if (c.acc === acc) this.#uncloud(id);
@@ -282,9 +297,10 @@ export class DraftFiles {
             kept: false,
             apart: false,
             up: 0,
+            tries: 0,
+            // The first picture's alone, so ten of them stay small.
+            pictured: q.mime.startsWith('image/') && !all.some((x) => x.jid === jid && ('pictured' in x ? x.pictured : x.entry.thumb)),
         };
-        // The first file's alone, so ten of them stay small.
-        const pictured = all.some((x) => x.jid === jid && x.entry.thumb);
         this.#own.set(o.id, o);
         o.entry.dev = await this.#dev();
         const status = await this.#store.api.wire.sync.status<{ state?: string }>({ acc }).catch(() => null);
@@ -294,7 +310,7 @@ export class DraftFiles {
         this.#write(o);
         // Settled meanwhile that the chat's upload does not take it, and the chat left.
         if (o.apart && this.#open !== `${acc}\n${jid}`) this.#goUp(o);
-        if (pictured || !q.mime.startsWith('image/')) return;
+        if (!o.pictured) return;
         const t = await tinyPicture(q.file);
         if (!t || !this.#own.has(o.id)) return;
         Object.assign(o.entry, t);
@@ -343,14 +359,24 @@ export class DraftFiles {
         else this.#delete(c.acc, c.jid, c.id);
     }
 
-    /** The draft is another chat's from now on (`chatlist <Moved>`): its entries with it. */
+    /** The draft is another chat's from now on (`chatlist <Moved>`): its entries with it, the new before the old goes. */
     moved(acc: string, from: string, to: string): void {
         for (const x of [...this.#own.values(), ...this.#cloud.values()]) {
             if (x.acc !== acc || x.jid !== from) continue;
-            this.#delete(acc, from, x.id);
             x.jid = to;
-            this.#put(x);
+            if ('up' in x) {
+                delete x.movedTo;
+                this.#write(x);
+            } else this.#put(x);
+            this.#delete(acc, from, x.id);
         }
+    }
+
+    /** The person removed the chat, or left the room: nothing of its draft is kept, on any device. */
+    chatGone(acc: string, jid: string): void {
+        for (const [id, o] of this.#own) if (o.acc === acc && o.jid === jid) (this.#forget(id), this.#drafts.dropTile(acc, jid, o.tile));
+        for (const [id, c] of this.#cloud) if (c.acc === acc && c.jid === jid) (this.#uncloud(id), this.#drafts.dropTile(acc, jid, tileId(id)));
+        for (const [key] of syncStore(this.#store).entries(acc, `${DRAFT_FILES}${jid}/`)) syncStore(this.#store).put(acc, key, null);
     }
 
     // -- Send ----------------------------------------------------------
@@ -455,22 +481,34 @@ export class DraftFiles {
         if (own) {
             if (!entry) {
                 // Sent, or taken out, on another device. What went up of it stays: a message may point to it.
-                if (v) return;
+                if (v || jid !== own.jid || own.movedTo) return;
                 this.#forget(id);
-                this.#drafts.dropTile(acc, own.jid, own.tile);
+                // A store read anew that has it no more is nobody's act: the file stays, this device's alone.
+                if (!read) this.#drafts.dropTile(acc, own.jid, own.tile);
+            } else if (jid !== own.jid) {
+                // The other device heard first that the draft is another chat's: this one's turn comes (`moved`).
+                own.movedTo = jid;
             } else if (entry.gone && !entry.url && own.entry.url) {
                 // Another device found the link dead; the file is here.
                 Object.assign(own.entry, { url: '', hash: '', link: false });
                 own.apart = true;
+                own.tries = 0;
                 this.#goUp(own);
             }
             return;
         }
+        const was = this.#cloud.get(id);
         if (!entry || isSecretChatJid(this.#store.state.chats, acc, jid)) {
+            // Its draft moved, and the old place was cleared.
+            if (was && was.jid !== jid) return;
             if (this.#uncloud(id)) this.#drafts.dropTile(acc, jid, tileId(id));
             return;
         }
-        const c: Cloud = this.#cloud.get(id) ?? { id, acc, jid, entry, left: read };
+        if (was && was.jid !== jid) {
+            this.#drafts.dropTile(acc, was.jid, tileId(id));
+            was.jid = jid;
+        }
+        const c: Cloud = was ?? { id, acc, jid, entry, left: read };
         if (!this.#cloud.has(id) && [...this.#cloud.values()].filter((x) => x.acc === acc && x.jid === jid).length >= CHAT_MAX) return;
         if (c.entry.hash !== entry.hash) this.#fetched.delete(id);
         c.entry = entry;
@@ -503,12 +541,6 @@ export class DraftFiles {
         if (syncStore(this.#store).get(acc, key) !== undefined) syncStore(this.#store).put(acc, key, null);
     }
 
-    #sweep(acc: string, jid: string): void {
-        for (const [id, o] of this.#own) if (o.acc === acc && o.jid === jid) (this.#forget(id), this.#drafts.dropTile(acc, jid, o.tile));
-        for (const [id, c] of this.#cloud) if (c.acc === acc && c.jid === jid) (this.#uncloud(id), this.#drafts.dropTile(acc, jid, tileId(id)));
-        for (const [key] of syncStore(this.#store).entries(acc, `${DRAFT_FILES}${jid}/`)) syncStore(this.#store).put(acc, key, null);
-    }
-
     /** The file is this page's no more: an upload for the draft stops. */
     #forget(id: string): void {
         const o = this.#own.get(id);
@@ -519,25 +551,38 @@ export class DraftFiles {
         o.up = 0;
     }
 
-    /** Put the file up for the draft alone, sealed, once: nothing of it is sent to anyone. */
+    /** Whether the file is to go up for the draft alone, sealed: nothing of it is sent to anyone. */
+    #wantsUp(o: Own): boolean {
+        return o.kept && o.apart && !o.up && !o.entry.url && o.tries < TRIES && o.entry.size <= UP_MAX && !heldOf(o.file) && this.#own.get(o.id) === o && this.#store.state.connState[o.acc] === 'connected';
+    }
+
     #goUp(o: Own): void {
-        if (!o.kept || !o.apart || o.up || o.entry.url || o.entry.size > UP_MAX || heldOf(o.file) || !this.#own.has(o.id)) return;
-        if ((this.#store.state.connState[o.acc] ?? '') !== 'connected') return;
+        if (!this.#wantsUp(o) || this.#line.includes(o)) return;
         clearTimeout(o.timer);
-        const up = -(Date.now() * 100 + (++this.#seq % 100));
-        o.up = up;
-        void this.#upload(o, up).then(
-            (got) => {
-                if (o.up !== up) return;
+        this.#line.push(o);
+        if (!this.#going) void this.#next();
+    }
+
+    async #next(): Promise<void> {
+        this.#going = true;
+        for (let o = this.#line.shift(); o; o = this.#line.shift()) {
+            if (!this.#wantsUp(o)) continue;
+            const up = -(Date.now() * 100 + (++this.#seq % 100));
+            o.up = up;
+            try {
+                const got = await this.#upload(o, up);
+                if (o.up !== up) continue;
                 o.up = 0;
                 Object.assign(o.entry, got, { link: false, gone: false });
                 this.#write(o);
-            },
-            // No service, no room: it stays on this device, and is tried again the next time the draft is left.
-            () => {
-                if (o.up === up) o.up = 0;
-            },
-        );
+            } catch {
+                // No service, no room: it stays on this device. Tried again the next time the draft is left, a few times.
+                if (o.up !== up) continue;
+                o.up = 0;
+                o.tries++;
+            }
+        }
+        this.#going = false;
     }
 
     async #upload(o: Own, up: number): Promise<{ url: string; hash: string }> {
@@ -598,10 +643,13 @@ function hex(bytes: number): string {
 async function tinyPicture(file: File): Promise<{ thumb: string; w: number; h: number } | null> {
     const held = heldOf(file)?.thumb;
     if (held) return held.dataUrl.length <= THUMB_MAX ? { thumb: held.dataUrl, w: held.width, h: held.height } : null;
+    // The whole picture is decoded once: the smaller ones are made of the first.
+    let from: Blob = file;
     for (const side of THUMB_SIDES) {
-        const t = await wireThumbnail(file, side).catch(() => null);
+        const t = await wireThumbnail(from, side).catch(() => null);
         if (!t) return null;
         if (t.dataUrl.length <= THUMB_MAX) return { thumb: t.dataUrl, w: t.width, h: t.height };
+        from = new Blob([fromBase64(t.dataUrl.slice(t.dataUrl.indexOf(',') + 1)) as BlobPart], { type: t.dataUrl.slice(5, t.dataUrl.indexOf(';')) });
     }
     return null;
 }

@@ -4103,7 +4103,7 @@
   "Attach it again": "Добавьте заново",
   "Could not load {name}": "Не удалось загрузить {name}",
   "Not on the server": "Нет на сервере",
-  "Not here yet": "Пока не здесь",
+  "Not here yet": "Ещё не загружен",
   "Send without the file?": {
     "one": "Отправить без файла?",
     "few": "Отправить без файлов?",

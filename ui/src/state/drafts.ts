@@ -772,7 +772,11 @@ export class Drafts extends Observable {
             this.files?.moved(acc, from, to);
             this.onText?.(acc, to, this.words(acc, to));
             if (d.editing) this.onEdit?.(acc, to);
-        } else for (const q of d?.tray ?? []) this.files?.left(q.id);
+        } else if (d?.tray.length) {
+            // The words there stand; files a person attached are never let go for that.
+            this.#put(acc, to, { tray: [...there.tray, ...d.tray] });
+            this.files?.moved(acc, from, to);
+        }
         if (d) this.onText?.(acc, from, '');
         if (d?.editing) this.onEdit?.(acc, from);
     }

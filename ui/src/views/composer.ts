@@ -1491,10 +1491,10 @@ export class AimComposer extends LitElement {
     }
 
     override render() {
-        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
+        const canSend = !!this.draft.trim() || (this.#goes > 0 && !this.editing) || this.emptySends;
         const mic = !this.emptySends && !this.textOnly && composerAction({
             draft: this.draft,
-            tray: this.tray.length,
+            tray: this.#goes,
             editing: this.editing,
             recorder: this.voice,
             disabled: this.disabled,
@@ -1628,7 +1628,7 @@ export class AimComposer extends LitElement {
         this.#watchPictures();
         this.#offLayer ??= onDismissLayer(
             this.#dismissLayer,
-            () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.length),
+            () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.some((f) => !f.cloud)),
         );
         globalThis.addEventListener?.('resize', this.#refit);
         globalThis.visualViewport?.addEventListener('resize', this.#refit);
@@ -2736,13 +2736,18 @@ export class AimComposer extends LitElement {
             e.preventDefault();
             e.stopPropagation();
             this.#fire('cancel-banner', {});
-        } else if (e.key === 'Escape' && this.tray.length) {
+        } else if (e.key === 'Escape' && this.tray.some((f) => !f.cloud)) {
             // The next layer down: a pasted picture that was not meant goes
             // with one key, not a hunt for the cross on its tile.
             e.preventDefault();
             e.stopPropagation();
             this.#clearTray();
         }
+    }
+
+    /** The tray's files Send can send: not another device's that is not up. */
+    get #goes(): number {
+        return this.tray.filter((f) => !f.cloud || f.cloud === 'up').length;
     }
 
     /** Esc and the back gesture empty the tray of what was attached here: another device's file goes by its cross alone. */
@@ -2909,7 +2914,7 @@ export class AimComposer extends LitElement {
 
     /** Words, a file or an empty send this field takes: something for Send to send. */
     #sendable(): boolean {
-        return !!this.draft.trim() || this.emptySends || (this.tray.length > 0 && !this.editing);
+        return !!this.draft.trim() || this.emptySends || (this.#goes > 0 && !this.editing);
     }
 
     /**

@@ -1,3 +1,4 @@
+import type { Drafts } from './drafts.js';
 import { refusalRequires } from '../protocol/requires.js';
 import { rawReason, reason } from './reason.js';
 import { needsAppText } from './requires.js';
@@ -286,6 +287,7 @@ export class ChatActions extends Observable {
             ? s.chats.find((c) => c.groupchat && roomOf(c.jid) === roomOf(jid) && chatAcc(c, s.activeAccount) === acc)
             : s.chats.find((c) => sameChat(c, acc, jid));
         if (row && isSelfChat(row, acc)) return;
+        this.#store.peekFeature<Drafts>('drafts')?.files?.chatGone(acc, row?.jid ?? jid);
         this.close(acc, row?.jid ?? jid, follow);
     }
 

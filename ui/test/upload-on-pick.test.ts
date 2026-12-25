@@ -59,7 +59,7 @@ async function open(hostUploads = true) {
     // A file's send is asked, not told (issue #193): seen the same.
     const request = backend.request.bind(backend);
     backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
-        if (m === 'message' && n === 'send_file') sent.push({ n, ...(a as object) });
+        if (m === 'message' && (n === 'send_file' || n === 'send_album')) sent.push({ n, ...(a as object) });
         return request(m, n, a as never);
     }) as typeof backend.request;
     const acc = store.state.activeAccount;
