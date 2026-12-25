@@ -482,9 +482,11 @@ function fileToCome(m: Message, file?: number): boolean {
 contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, thread }, store) => {
     if (m.retracted || messageCall(m)) return [];
     return [
-        // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
+        // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it),
+        // nor a message too large to read, which is not here.
         !isMtproto(chat) &&
-            !isSecret(chat) && {
+            !isSecret(chat) &&
+            !isTooLarge(m) && {
                 label: t('Forward…'),
                 icon: 'forwardTo',
                 // Announced and not here yet: there is nothing to pass on.
