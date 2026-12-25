@@ -249,6 +249,10 @@ export class Mux extends Observable {
             s.membership.set(room, false);
             s.said.delete(room);
         });
+        store.backend.on('muc', 'Joined', (a: Record<string, JsonValue>) => {
+            const ch = low(String(a.jid ?? ''));
+            for (const said of this.#accounts.get(String(a.acc ?? ''))?.said.values() ?? []) said.delete(ch);
+        });
         // A reconnect: what failed to be read is asked again at once.
         store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
             if (a.state !== 'connected') return;
@@ -1587,7 +1591,9 @@ export class Mux extends Observable {
         try {
             const rows = await this.#ask<Array<{ channel?: string; unread?: number; mentions?: number }>>('summary', { acc, room: k });
             if (!Array.isArray(rows)) return;
-            this.#account(acc).said.set(k, new Map(rows.map((r) => [low(String(r.channel ?? '')), { unread: Number(r.unread) || 0, mentions: Number(r.mentions) || 0 }])));
+            // For a channel we are in the row counts, read or not: what was said of it would be old once we are out.
+            const said = rows.map((r): [string, MuxUnread] => [low(String(r.channel ?? '')), { unread: Number(r.unread) || 0, mentions: Number(r.mentions) || 0 }]);
+            this.#account(acc).said.set(k, new Map(said.filter(([ch]) => this.#chatRow(acc, ch)?.room_state !== 'joined')));
             this.changed();
         } catch {
             // Not a member, or a service without it: the rows' own counts stand.
@@ -1601,6 +1607,8 @@ export class Mux extends Observable {
         let out: ChatEntry[] | null = null;
         rows.forEach((c, i) => {
             if (!c.mux_room || c.room_state === 'joined' || low(c.jid) === low(c.mux_room)) return;
+            // One that was left counts no more.
+            if (c.source === 'bookmarks' && !c.autojoin) return;
             const u = this.#said(accOf(c), c.mux_room).get(low(c.jid));
             if (!u || u.unread <= (c.unread ?? 0)) return;
             out ??= [...rows];

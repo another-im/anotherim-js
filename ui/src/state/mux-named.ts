@@ -1,10 +1,14 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { chatAcc, isClosedChat, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { MuxJoined } from '../protocol/mux.js';
+import { chatActions } from './chat-actions.js';
 import { gatewayChats, gatewayOf } from './gateway-chat.js';
 import { isGuestAccount } from './guest-link.js';
 import { BackendError } from '../protocol/backend.js';
 import { mux } from './mux.js';
+import { throughGateway } from './through-gateway.js';
+import { localJson, localSetJson } from './local.js';
+import { AWAY_KEY } from './local-keys.js';
 import { missingFeatures } from './requires.js';
 import { roomFollow } from './room-follow.js';
 import type { Store } from './store.js';
@@ -32,6 +36,10 @@ const low = (jid: string) => roomOf(jid).toLowerCase();
  * room's mute. A refused one is not asked again before the next time, but
  * for a service that says to wait.
  *
+ * A gateway's room that was left, here or on its own side, goes from the
+ * list with its channels, and so does a channel deleted there; what was
+ * written is kept, and a room joined again brings its channels back.
+ *
  * The main window's (boot.ts).
  */
 export function watchNamedChannels(store: Store): void {
@@ -56,9 +64,34 @@ export function watchNamedChannels(store: Store): void {
         for (const k of [...runs.keys()]) if (room ? k === key(acc, room) : k.startsWith(`${acc} `)) runs.delete(k);
     };
 
+    const away = (): Record<string, string> => (localJson(AWAY_KEY) as Record<string, string> | null) ?? {};
+    const awayKey = (acc: string, jid: string) => `${acc.toLowerCase()} ${low(jid)}`;
+    /** The rows of a gateway's room out of the list: all of them with the room, or the CHANNELS deleted. */
+    const putAway = (acc: string, room: string, channels?: readonly string[]) => {
+        if (!throughGateway(store, acc, room)) return;
+        const gone = m.rowsOf(acc, room).filter((c) => !channels || channels.includes(low(c.jid)));
+        for (const c of gone) chatActions(store).close(acc, c.jid, false);
+        if (channels || !gone.length) return;
+        localSetJson(AWAY_KEY, { ...away(), ...Object.fromEntries(gone.filter((c) => !isClosedChat(c)).map((c) => [awayKey(acc, c.jid), room])) });
+    };
+    /** Joined again: the rows that went with the room are back. */
+    const bringBack = (acc: string, room: string) => {
+        const all = Object.entries(away());
+        const mine = all.filter(([k, r]) => r === room && k.startsWith(`${acc.toLowerCase()} `)).map(([k]) => k);
+        if (!mine.length) return;
+        for (const c of store.state.chats)
+            if (c.groupchat && chatAcc(c, store.state.activeAccount) === acc && mine.includes(awayKey(acc, c.jid))) {
+                back.add(key(acc, c.jid));
+                store.backend.notify('chatlist', 'reopen', { acc, jid: c.jid });
+            }
+        localSetJson(AWAY_KEY, Object.fromEntries(all.filter(([k]) => !mine.includes(k))));
+    };
+    /** Rows brought back, whose word of it may still be on its way. */
+    const back = new Set<string>();
+
     const wanted = (acc: string, room: string, ch: string): boolean => {
         const row = rowOf(acc, ch);
-        if (within.has(key(acc, ch)) || row?.source === 'bookmarks' || (row && isClosedChat(row))) return false;
+        if (within.has(key(acc, ch)) || row?.source === 'bookmarks' || (row && isClosedChat(row) && !back.has(key(acc, ch)))) return false;
         const listed = m.channel(acc, room, ch);
         if ((row?.mux_kind ?? listed?.kind ?? 'text') !== 'text') return false;
         return !missingFeatures(store, acc, row ?? listed).length;
@@ -151,7 +184,9 @@ export function watchNamedChannels(store: Store): void {
         void (async () => {
             if (!of && !(await m.knownRoom(acc, room))) return;
             within.set(key(acc, room), room);
+            bringBack(acc, room);
             await join(acc, room);
+            back.clear();
         })();
     });
     store.backend.on('muc', 'Left', (a: Record<string, JsonValue>) => {
@@ -160,7 +195,13 @@ export function watchNamedChannels(store: Store): void {
         within.delete(key(acc, room));
         over(acc, room);
     });
-    store.backend.on('mux', 'Left', (a: Record<string, JsonValue>) => over(String(a.acc ?? ''), low(String(a.room ?? ''))));
+    store.backend.on('mux', 'Left', (a: Record<string, JsonValue>) => {
+        over(String(a.acc ?? ''), low(String(a.room ?? '')));
+        putAway(String(a.acc ?? ''), low(String(a.room ?? '')));
+    });
+    store.backend.on('mux', 'ChannelsChanged', (a: Record<string, JsonValue>) => {
+        if (Array.isArray(a.removed) && a.removed.length) putAway(String(a.acc ?? ''), low(String(a.room ?? '')), a.removed.map((j) => low(String(j))));
+    });
     store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
         if (a.state !== 'connected') over(String(a.acc ?? ''));
     });

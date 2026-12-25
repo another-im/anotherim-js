@@ -264,6 +264,34 @@ describe('the channels a room names in <joined/>', () => {
     });
 });
 
+describe("a gateway's room that was left", () => {
+    const closed = (w: Awaited<ReturnType<typeof world>>) => w.transport.calls('chatlist', 'close').map(([a]) => String(a.jid));
+
+    it('goes from the list with its channels, and brings them back when it is joined again', async () => {
+        const w = await world([row(FORUM), row(CATS, { source: 'free' }), row(TEAM, { mux_room: TEAM })], { named: [topic(CATS)] });
+        await w.lobby();
+        w.ev('mux', 'Left', { room: FORUM, reason: 'left' });
+        await w.run();
+        expect(closed(w).sort()).toEqual([`${FORUM}?join`, `${CATS}?join`].sort());
+        w.ev('mux', 'Left', { room: TEAM, reason: 'left' });
+        expect(closed(w)).toHaveLength(2);
+        for (const jid of [FORUM, CATS]) w.ev('chatlist', 'Item', { item: row(jid, { source: 'free', closed: true, room_state: 'idle' }) as unknown as JsonValue });
+        const n = w.joins().length;
+        await w.lobby();
+        expect(w.transport.calls('chatlist', 'reopen').map(([a]) => a.jid).sort()).toEqual([`${FORUM}?join`, `${CATS}?join`].sort());
+        expect(w.joins().slice(n)).toEqual([CATS]);
+        w.done();
+    });
+
+    it('has a channel deleted there go from the list alone', async () => {
+        const w = await world([row(FORUM), row(CATS, { source: 'free' }), row(DOGS, { source: 'free' })]);
+        w.ev('mux', 'ChannelsChanged', { room: FORUM, changed: [], removed: [CATS] });
+        await w.run();
+        expect(closed(w)).toEqual([`${CATS}?join`]);
+        w.done();
+    });
+});
+
 describe('unread the room tells', () => {
     it("counts on the room's row and on a channel's never opened, and not twice for one we are in", async () => {
         const w = await world([row(FORUM, { unread: 1 }), row(CATS, { source: 'free', unread: 2 }), row(DOGS, { source: 'free', room_state: 'idle' })], {
@@ -286,6 +314,10 @@ describe('unread the room tells', () => {
         const items = m.roomItems(w.store.state.chats, ACC, FORUM);
         expect(items.filter(isGhost).map((g) => [g.jid, g.unread])).toEqual([[FISH, 3]]);
         expect(items.filter(isRow).map((r) => r.unread)).toEqual([1, 2, 4]);
+        // Left: it counts no more.
+        w.ev('chatlist', 'Item', { item: row(DOGS, { autojoin: false, room_state: 'idle' }) as unknown as JsonValue });
+        await w.run();
+        expect(m.roomItems(w.store.state.chats, ACC, FORUM).filter(isRow).map((r) => r.unread)).toEqual([1, 2, 0]);
         // Its page asks again, and draws the number on the channel never opened.
         m.openPage(ACC, FORUM);
         await w.run();
