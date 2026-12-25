@@ -147,7 +147,7 @@ export class AimLogView extends LitElement {
         if (this.tail === null) return html`<p class="dim">${t('Reading…')}</p>`;
         if (!this.tail.path)
             return html`<p class="dim none">
-                ${t('No log file yet. Turn on “Write a log file” and reproduce the problem.')}
+                ${t('No log file yet. Turn on “Enable logging” and reproduce the problem.')}
             </p>`;
         if (!this.tail.text) return html`<p class="dim empty">${t('The log is empty.')}</p>`;
         return html`<pre>${this.tail.text}</pre>`;

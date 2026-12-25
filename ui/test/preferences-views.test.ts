@@ -8,6 +8,7 @@ import { tags } from '../src/state/tags.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { gateways } from '../src/state/gateways.js';
 import { Store } from '../src/state/store.js';
 import { CLEAN_PHOTO_METADATA, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, cleansPhotos, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
@@ -1318,6 +1319,16 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.mtproto-enabled')).toBeTruthy();
         expect(root.querySelector('.matrix-e2e-enabled')).toBeTruthy();
         expect(root.querySelector('.file-transfer-p2p, .follow-rooms')).toBeNull();
+        // A server that lists no Telegram gateway: no switch for what none carries; back once one is listed.
+        const acc = store.state.accounts[0]!;
+        const rooms2 = { jid: 'conference.x', name: 'Rooms', category: 'conference', type: 'text', features: [], identities: [] };
+        gateways(store).apply(acc, [rooms2]);
+        await el.updateComplete;
+        expect(root.querySelector('.mtproto-enabled')).toBeNull();
+        expect(root.querySelector('.matrix-e2e-enabled')).toBeTruthy();
+        gateways(store).apply(acc, [rooms2, { ...rooms2, jid: 'tg.x', category: 'gateway', type: 'telegram', identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] }]);
+        await el.updateComplete;
+        expect(root.querySelector('.mtproto-enabled')).toBeTruthy();
         await backend.stop();
     });
 

@@ -62,6 +62,13 @@ afterEach(() => {
 });
 
 describe('a phone number at the telephone gateway', () => {
+    it('asks for a username or a number only where a gateway could find one', async () => {
+        const field = async (services: unknown[]) => (await sheet(services)).root.querySelector<HTMLInputElement>('#add-text')!.placeholder;
+        expect(await field([{ jid: 'conference.x', name: 'Rooms', category: 'conference', type: 'text', features: [], identities: [] }])).toBe('Address');
+        document.body.replaceChildren();
+        expect(await field([SIP])).toBe('Address, @username or phone number');
+    });
+
     it('says it is being looked up, then the gateway’s refusal in the row', async () => {
         const { transport, el, root, type } = await sheet([SIP]);
         // The gateway is asked once the typing pauses.

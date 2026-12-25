@@ -1411,7 +1411,7 @@ export class AimChatView extends LitElement {
             .pick-float .pick-pill {
                 height: 48px;
                 line-height: 46px;
-                padding: 0 24px;
+                padding: 0 12px;
                 border-radius: 24px;
                 font-size: 16px;
             }

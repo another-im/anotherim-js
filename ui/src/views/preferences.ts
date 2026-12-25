@@ -82,6 +82,7 @@ import {
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, tn, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
+import { gateways } from '../state/gateways.js';
 import { historySync } from '../state/history-sync.js';
 import { deliveryOf } from '../state/delivery.js';
 import { historyRows } from './account-fields.js';
@@ -920,6 +921,7 @@ export class AimPreferences extends LitElement {
         // re-rendered on all of the app's traffic while open. Only a change
         // in what is drawn bumps now.
         let drawn = this.#drawnState();
+        for (const acc of this.store.state.accounts) gateways(this.store).ensure(acc);
         this.#off.push(
             this.#prefs.subscribe(bump),
             // The accounts' names (state/account-color.ts accountLabel).
@@ -939,6 +941,8 @@ export class AimPreferences extends LitElement {
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
+            // "Telegram secret chats": a server says late that it has no such gateway.
+            gateways(this.store).subscribe(bump),
             historySync(this.store).subscribe(bump),
             deliveryOf(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
@@ -2441,7 +2445,8 @@ export class AimPreferences extends LitElement {
 
     /**
      * Expert settings' second card, Experimental: "Telegram secret
-     * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
+     * chats", on by default (libtacky's `mtproto_enabled`, unset is on),
+     * not where every account's server said it has no Telegram gateway;
      * "Megolm encryption", on by default (libtacky's
      * `matrix_e2e_enabled`, unset is on: megolm/0 between XMPP accounts,
      * no gateway needed, and Matrix contacts through one). Both are installation settings
@@ -2458,7 +2463,7 @@ export class AimPreferences extends LitElement {
     #experimentalRows(p: Preferences): unknown[] {
         const built = buildProtocols(this.store);
         return [
-            !built.has('mtproto') ? nothing : toggleRow({
+            !built.has('mtproto') || !gateways(this.store).may('telegram') ? nothing : toggleRow({
                 title: t('Telegram secret chats'),
                 subtitle: t('Through the gateway, on this device only.'),
                 checked: p.get(MTPROTO_ENABLED) !== '0',

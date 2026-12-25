@@ -157,6 +157,13 @@ export class AimServerInfo extends LitElement {
             :host {
                 display: contents;
             }
+
+            /* Three buttons on a phone's width, in longer words too. */
+            @media (max-width: 480px) {
+                .foot .btn--quiet {
+                    padding-inline: 8px;
+                }
+            }
         `,
     ];
 

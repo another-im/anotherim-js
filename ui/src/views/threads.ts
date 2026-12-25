@@ -138,7 +138,7 @@ export class AimThreadsSheet extends LitElement {
                       )}
                   </ul>`
                 : html`<p class="dim">${t('No threads in this chat yet.')}</p>`}
-            <button slot="actions" class="btn btn--quiet" @click=${this.close}>${t('Cancel')}</button>
+            <button slot="actions" class="btn btn--quiet" @click=${this.close}>${t('Close')}</button>
         </aim-sheet>`;
     }
 

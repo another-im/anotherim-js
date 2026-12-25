@@ -217,6 +217,12 @@ export class Gateways extends Observable {
         return this.#listed.has(acc);
     }
 
+    /** Whether a gateway to this network may be there for some account: listed, or a server has not said yet. */
+    may(kind: string): boolean {
+        const { accounts } = this.#store.state;
+        return !accounts.length || accounts.some((acc) => !this.known(acc) || this.list(acc).some((g) => g.kind === kind));
+    }
+
     list(acc: string): Gateway[] {
         return this.#byAcc.get(acc) ?? [];
     }
@@ -418,7 +424,7 @@ export function resolutionText(r: GatewayResolution | null): string {
             case 'lookup-unsupported':
                 return t('This gateway cannot find people by number.');
             case 'not-an-address':
-                return t('Type an address like name@server, or a phone number.');
+                return t('Type an address like name@server.');
             default:
                 return r.label || r.error || t('No such address on this server.');
         }

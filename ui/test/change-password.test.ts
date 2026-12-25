@@ -84,6 +84,19 @@ describe('Change password (#94)', () => {
         expect(transport.calls('account', 'add')).toEqual([]);
     });
 
+    it('asks for the current password when it is left empty, and sends nothing', async () => {
+        const { transport, type, open, change, errorText } = await page();
+        await open();
+        await type('password-new', 'new secret');
+        await type('password-repeat', 'new secret');
+        await change();
+        expect(errorText()).toBe('Type the current password.');
+        await type('password-current', 'wrong');
+        await change();
+        expect(errorText()).toBe('The current password is not right.');
+        expect(transport.calls('account', 'change_password')).toEqual([]);
+    });
+
     it('opens with no error, and keeps Change disabled while the new password is empty (issue #252 K91)', async () => {
         const { root, type, open, errorText } = await page();
         await open();

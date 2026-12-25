@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
@@ -169,7 +169,7 @@ export function voiceMenu(store: Store, acc: string, channel: string, o: VoiceOc
                         items: targets.map((c) => ({ label: c.name || c.jid, icon: 'volumeUp', run: act({ action: 'move', to: c.jid }) })),
                     }),
             });
-        items.push({ label: t('Disconnect'), icon: 'callEnd', danger: true, separator: (may.mute || !!local) && !targets.length, run: act({ action: 'disconnect' }) });
+        items.push({ label: tc('someone in a call', 'Disconnect'), icon: 'callEnd', danger: true, separator: (may.mute || !!local) && !targets.length, run: act({ action: 'disconnect' }) });
     }
     return items;
 }

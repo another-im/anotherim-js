@@ -167,7 +167,12 @@ export class AimMuxLobby extends LitElement {
                 display: inline-flex;
                 align-items: center;
                 gap: 6px;
-                margin-right: auto;
+                /* A row each, the icon under the members' faces, the words with the whole width. */
+                flex: 1 1 100%;
+                justify-content: flex-start;
+                margin-inline: -8px;
+                padding-inline: 8px 0;
+                text-align: start;
             }
         `,
     ];

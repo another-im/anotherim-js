@@ -1349,7 +1349,7 @@ export class AimContactInfo extends LitElement {
         const time = localTime(v.tz, Date.now(), formatLocale());
         return html`${facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`))}
         ${v.pronouns ? this.#fact(v.pronouns, t('Pronouns'), 'vcard vcard-pronouns') : nothing}
-        ${v.note ? this.#fact(html`<span class="about">${linkify(v.note)}</span>`, t('About'), 'vcard vcard-desc') : nothing}
+        ${v.note ? this.#fact(html`<span class="about">${linkify(v.note)}</span>`, tc('profile', 'About'), 'vcard vcard-desc') : nothing}
         ${v.tel.map((n) => {
             const href = telHref(n);
             const copy = html`<button type="button" class="tool copy-tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>
