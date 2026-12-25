@@ -10,6 +10,7 @@ import type { RoomMirror } from './room-mirror.js';
 import type { PushTold } from './push-told.js';
 import { accountFiles } from './account-files.js';
 import { forgetLocal } from './local-keys.js';
+import { wipe } from '../push/keystore.js';
 import { forgetGifs } from './gif-shelf.js';
 import { forgetShelfCache } from './synced-shelf.js';
 import type { AppStore } from './apps.js';
@@ -1053,6 +1054,8 @@ export class StorageControl extends Observable {
             // The page's own entries naming accounts and chats go too.
             this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
             forgetLocal();
+            // What the service worker names and mutes its notices by, and the push keys (push/keystore.ts).
+            void wipe().catch((err: unknown) => console.warn('anotherim: what the pushes kept was not deleted', errorText(err)));
             // What the pushes told of (state/push-told.ts), and the Android shell's own notes of it.
             void this.#store.peekFeature<PushTold>('push-told')?.forgetAll().catch(() => undefined);
             androidShell()?.storeGone?.();

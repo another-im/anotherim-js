@@ -190,3 +190,15 @@ function tagOf(bytes: Uint8Array): string {
     for (const c of bytes.slice(0, 9)) s += String.fromCharCode(c);
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_');
 }
+
+/** Everything here gone (Start over): every account's record and key, the names and the mutes. */
+export function wipe(): Promise<void> {
+    if (typeof indexedDB === 'undefined') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.deleteDatabase(DB);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+        // Another page has it open for a moment: it goes as that one lets go.
+        req.onblocked = () => resolve();
+    });
+}
