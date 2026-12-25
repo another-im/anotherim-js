@@ -406,6 +406,30 @@ describe('another client’s change read back', () => {
         expect(transport.calls('chatlist', 'unpin').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
     });
 
+    // Issue #311: XEP-0469's pin in a bookmark another client makes.
+    it('takes the pin a room just bookmarked by another client comes with, once its row is there', async () => {
+        const NEW = 'new@rooms.another.im';
+        const { transport } = await watching([everyRoom()]);
+        transport.event('bookmarks', 'Changed', { acc: ACC, action: 'add', jid: NEW });
+        await flush();
+        transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ jid: `${NEW}?join`, name: 'new' }) as never });
+        await rows(transport, [bookmark(), bookmark({ jid: NEW, pinned: 1 })]);
+        await new Promise((r) => setTimeout(r, 5));
+        expect(transport.calls('chatlist', 'pin').map(([a]) => a.jid)).toEqual([`${NEW}?join`]);
+        // Nothing back to the bookmark.
+        expect(pins(transport)).toEqual([]);
+    });
+
+    it('takes no pin from a whole list read again: what is new there may be old', async () => {
+        const NEW = 'new@rooms.another.im';
+        const { transport } = await watching([everyRoom(), everyRoom({ jid: `${NEW}?join` })]);
+        transport.event('bookmarks', 'Changed', { acc: ACC, action: 'clear' });
+        await flush();
+        await rows(transport, [bookmark(), bookmark({ jid: NEW, pinned: 1 })]);
+        await new Promise((r) => setTimeout(r, 5));
+        expect(own(transport)).toEqual([]);
+    });
+
     it('ends our timed level when another client sets the room', async () => {
         const { transport, store } = await watching([everyRoom()]);
         mutes(store).mute(ACC, `${ROOM}?join`, 3600);
