@@ -702,7 +702,9 @@ together, and the phone reads for itself.
   names the person and is not told yet, when another push waits for the same
   account, and when the catch-up brought messages of a chat that may alert, a
   direct message's. While a named message is not found the run goes on, its
-  60 s at most: its room may be slow to join. It may also be here already,
+  60 s at most: its room may be slow to join. Where the wake named the room, that
+  room's `<CatchupDone>` counts as found, since a correction's wake names the
+  correction, which no row keeps. It may also be here already,
   from a run that was ended, so the room (without `any`, the account's rooms on
   mentions only) is read once the account is settled. A room that catches up
   holds the run 20 s at most. Every account is waited for and its rooms read:

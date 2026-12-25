@@ -563,6 +563,9 @@ object PushConnect {
     /** The messages read, by [msg]: false for one this device cannot read; and those that name us, which libtacky is to tell of. */
     private val judged = HashMap<String, Boolean>()
     private val naming = HashSet<String>()
+    /** The room (chatKey) of a message whose wake named one; the rooms whose catch-up ended, true where the archive gave what there was. */
+    private val roomOf = HashMap<String, String>()
+    private val roomsDone = HashMap<String, Boolean>()
     /** By account, the chats the catch-up brought messages of whose alerts may still be held, and the rooms catching up, since when. */
     private val brought = HashMap<String, HashSet<String>>()
     private val rooms = HashMap<String, HashMap<String, Long>>()
@@ -576,6 +579,7 @@ object PushConnect {
       for ((acc, mine) in pending.groupBy { k(it.acc) }) {
         val ids = mine.filter { it.sealed }.flatMap { it.ids }
         if (mine.any { it.sealed }) looks = true
+        for (p in mine) if (p.sealed && p.jid.isNotEmpty()) for (id in p.ids) roomOf[msg(acc, id)] = chatKey(p.key)
         if (ids.isNotEmpty()) looked[acc] = looked[acc].orEmpty() + ids
         if (mine.any { !it.sealed }) others.add(acc)
       }
@@ -587,8 +591,14 @@ object PushConnect {
     var looks = false
       private set
 
-    /** Whether a message a sealed wake of `acc` named has not been found yet. */
-    fun looking(acc: String): Boolean = !callOnly && looked[k(acc)].orEmpty().any { msg(acc, it).let { m -> m !in judged && m !in naming } }
+    /**
+     * Whether a message a sealed wake of `acc` named has not been found yet.
+     * One whose room is known is, once that room's catch-up ended: a
+     * correction's wake names the correction, which is kept as its message
+     * and counted as none.
+     */
+    fun looking(acc: String): Boolean =
+      !callOnly && looked[k(acc)].orEmpty().any { msg(acc, it).let { m -> m !in judged && m !in naming && roomOf[m] !in roomsDone } }
 
     /** Whether they are all read and, where one names us, told of. */
     private fun allJudged(a: String): Boolean = looked[a].orEmpty().all { msg(a, it) in judged }
@@ -603,8 +613,9 @@ object PushConnect {
       for (id in ids) judged[msg(acc, id)] = readable
     }
 
-    /** `message <CatchupStarted>` / `<CatchupDone>` for one room, which has an archive of its own. */
-    fun room(acc: String, jid: String, done: Boolean, now: Long) {
+    /** `message <CatchupStarted>` / `<CatchupDone>` for one room, which has an archive of its own; `read` false where the walk ended short. */
+    fun room(acc: String, jid: String, done: Boolean, now: Long, read: Boolean = true) {
+      if (done) roomsDone.merge(chatKey(PushNotices.keyOf(acc, jid)), read) { a, b -> a || b }
       if (done) rooms[k(acc)]?.remove(jid) else rooms.getOrPut(k(acc)) { HashMap() }[jid] = now
     }
 
@@ -631,7 +642,7 @@ object PushConnect {
       if (!succeeded(p.acc, now)) return true
       val said = p.ids.map { judged[msg(p.acc, it)] }
       if (false in said) return true
-      return (said.isEmpty() || null in said) && chatKey(p.key) !in fetched
+      return (said.isEmpty() || null in said) && chatKey(p.key) !in fetched && roomsDone[chatKey(p.key)] != true
     }
 
     /**

@@ -49,6 +49,9 @@ object NativeFake {
   val openedFcm = CopyOnWriteArrayList<Boolean>()
   val maps = CopyOnWriteArrayList<String>()
 
+  /** How often the shade's notices were asked for. */
+  @Volatile var shadeReads = 0
+
   /** MediaLibrary. */
   @Volatile var mediaLoads = 0
 
@@ -168,6 +171,13 @@ class ShadowMediaLibrary {
  */
 @Implements(android.app.NotificationManager::class)
 class ShadowGroupNotificationManager : org.robolectric.shadows.ShadowNotificationManager() {
+  /** Each is a call to the system's process on a phone (NativeFake.shadeReads). */
+  @Implementation
+  override fun getActiveNotifications(): Array<android.service.notification.StatusBarNotification> {
+    NativeFake.shadeReads++
+    return super.getActiveNotifications()
+  }
+
   @Implementation
   override fun cancel(tag: String?, id: Int) {
     val gone = activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification

@@ -253,14 +253,21 @@ class HeadlessSession(
 
   private fun looked(acc: String, chat: String, count: Int, rows: JSONArray) {
     var silent = count <= LOOK_ROWS
-    for (i in 0 until rows.length()) if (!judged(acc, chat, rows.optJSONObject(i) ?: continue)) silent = false
+    val others = ArrayList<String>()
+    for (i in 0 until rows.length()) if (!judged(acc, rows.optJSONObject(i) ?: continue, others)) silent = false
+    namesOthers(acc, chat, others)
     // A room told of by its mentions alone, with none in it: no alert of it is held.
     val rule = PushMutes.rules(ctx, acc)[chat.removeSuffix("?join").lowercase()] ?: return
     if (count > 0 && silent && !rule.quiet && PushMutes.holds(rule.until, now())) run.nothingIn(acc, chat)
   }
 
-  /** One message read: false where it names us, which its `notify <Notify>` or its read is to settle. */
-  private fun judged(acc: String, chat: String, m: JSONObject): Boolean {
+  /** The messages `ids` of a room were read and name nobody here: asked of the shade once for them all. */
+  private fun namesOthers(acc: String, chat: String, ids: List<String>) {
+    if (ids.isNotEmpty() && chat.endsWith("?join")) MentionNotices.namesAnother(ctx, PushNotices.keyOf(acc, chat), ids)
+  }
+
+  /** One message read: false where it names us, which its `notify <Notify>` or its read is to settle; the ids of one that names another go to `others`. */
+  private fun judged(acc: String, m: JSONObject, others: MutableList<String>): Boolean {
     if (flag(m.opt("is_outgoing"))) return true
     val ids = listOf(m.optString("origin_id"), m.optString("server_id")).filter { it.isNotEmpty() }
     if (flag(m.opt("mentions_me"))) {
@@ -269,7 +276,7 @@ class HeadlessSession(
     }
     val readable = m.optString("unreadable").isEmpty()
     run.judge(acc, ids, readable)
-    if (readable && chat.endsWith("?join")) MentionNotices.namesAnother(ctx, PushNotices.keyOf(acc, chat), ids)
+    if (readable) others.addAll(ids)
     return true
   }
 
@@ -441,14 +448,17 @@ class HeadlessSession(
           // The account's archive (jid ""), or one chat's share of it:
           // that chat's unread count is its own from here (PushConnect.Run.readEvidence).
           "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t) else {
-            run.room(acc, args.optString("jid"), true, t)
+            run.room(acc, args.optString("jid"), true, t, read = args.optString("reason").isEmpty())
             run.fetched(acc, args.optString("jid"), args.optInt("count"))
             look(acc, args.optString("jid"), args.optInt("count"))
           }
           // A file's notice says what it is: tacky's body is only its caption.
           "New" -> {
             val m = args.optJSONObject("message")
-            if (m != null) judged(acc, args.optString("jid"), m)
+            if (m != null) ArrayList<String>().let { others ->
+              judged(acc, m, others)
+              namesOthers(acc, args.optString("jid"), others)
+            }
             NoticeWords.install(ctx)
             val word = PushConnect.mediaWord(m)
             if (m != null && word != null && !flag(m.opt("is_outgoing"))) {

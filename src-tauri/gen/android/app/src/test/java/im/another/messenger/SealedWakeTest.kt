@@ -338,6 +338,56 @@ class SealedWakeTest {
     assertEquals(listOf("$room?join"), NativeFake.sent.map { JSONArray(it) }.filter { it.getString(1) == "history" }.map { it.getJSONObject(2).getString("chat") })
   }
 
+  @Test fun aCorrectionsWakeIsReadOnceItsRoomCaughtUp() {
+    // Named by the correction's own id, which no row keeps, and counted as no message.
+    val t0 = 1_000_000L
+    val p = PushConnect.Pending(PushNotices.keyOf("ann@x", room), "ann@x", "$room?join", "Team", "", 1, true, t0, ids = listOf("c1"), sealed = true, any = true)
+    fun run(done: Boolean, read: Boolean = true) = PushConnect.Run(t0).apply {
+      PushConnect.readHoldMs = PushConnect.READ_HOLD_MS
+      expect(listOf("ann@x"))
+      look(listOf(p))
+      state("ann@x", "connected", t0)
+      catchup("ann@x", true, t0)
+      room("ann@x", "other@m?join", true, t0)
+      if (done) room("ann@x", "$room?join", true, t0, read)
+    }
+    val after = t0 + PushConnect.READ_HOLD_MS
+    assertNull("another room's does not count", run(done = false).over(after, false))
+    assertTrue(run(done = false).mentionLeft(p, after))
+    val read = run(done = true)
+    assertNull("an alert may still be held", read.over(after - 1, false))
+    assertEquals("done", read.over(after, false))
+    assertFalse("read here: nobody is told of it", read.mentionLeft(p, after))
+    // A room with no archive gave nothing to read: no longer looked for, and the quiet line stands.
+    val none = run(done = true, read = false)
+    assertEquals("done", none.over(after, false))
+    assertTrue(none.mentionLeft(p, after))
+    // And so in a whole run.
+    PushConnect.readHoldMs = 0
+    wake("c1", any = true)
+    backend(listOf(connected(), catchup(false), catchup(false, "$room?join"), catchup(true, "$room?join", 0), catchup(true)))
+    val s = System.currentTimeMillis()
+    run()
+    assertTrue(System.currentTimeMillis() - s < 10_000)
+    assertTrue(posted().isEmpty())
+  }
+
+  @Test fun theShadeIsAskedOnceForARoomsRows() {
+    left()
+    wake("m99")
+    val rows = (0 until 49).map { row("r$it") } + row("m99")
+    val asks = ArrayList<Int>()
+    for (n in listOf(1, 50)) {
+      val before = NativeFake.shadeReads
+      backend(listOf(connected(), catchup(false), catchup(true, "$room?join", n), catchup(true)), mapOf("$room?join" to rows.takeLast(n)))
+      run()
+      asks.add(NativeFake.shadeReads - before)
+      wake("m99")
+    }
+    assertTrue("no oftener for 50 rows than for one: $asks", asks[1] <= asks[0])
+    assertNotNull(mention())
+  }
+
   @Test fun aRoomSlowToJoinIsWaitedForPastTheReadPointsHold() {
     PushConnect.readHoldMs = 1000
     wake()
