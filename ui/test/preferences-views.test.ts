@@ -958,7 +958,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers "Filter notifications on the server" on Notifications and calls\' Notifications card, off by default, a flip registering push again', async () => {
+    it('offers "Filter notifications on the server" on Notifications and calls\' Notifications card, on where the account\'s server runs our module, a flip registering push again', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'notifications' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -970,14 +970,35 @@ describe('the preferences sheet', () => {
         expect(sw().getAttribute('aria-checked')).toBe('false');
         expect(sw().closest('.row')!.textContent).toContain('Filter notifications on the server');
         expect(sw().closest('.row')!.textContent).toContain('the server sees muted chats');
-        const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
-        sw().click();
-        await vi.waitFor(async () => {
+        // Never touched, it shows what is in force, and for whom where not for all.
+        const push = pushOf(store);
+        const state = push.state;
+        const force = vi.spyOn(push, 'state', 'get');
+        const draws = async (filters: Record<string, boolean>, on: string, words: string) => {
+            force.mockReturnValue({ ...state, enabled: true, filters });
+            store.settings.set('notify_throttle', String(++n));
             await el.updateComplete;
-            expect(flip).toHaveBeenCalledWith(true);
-            expect(store.settings.get('push_server_mute_lists')).toBe('1');
-            expect(sw().getAttribute('aria-checked')).toBe('true');
-        }, WAIT);
+            await late(el);
+            expect(sw().getAttribute('aria-checked')).toBe(on);
+            expect(sw().closest('.row')!.textContent).toContain(words);
+        };
+        let n = 0;
+        await draws({ 'ann@another.im': true, 'bob@far.example': false }, 'true', 'Only for another.im. The server sees muted chats.');
+        await draws({ 'ann@another.im': true }, 'true', 'the server sees muted chats');
+        await draws({ 'bob@far.example': false }, 'false', 'Not supported by this server');
+        expect(sw().disabled).toBe(true);
+        await draws({ 'ann@another.im': true }, 'true', 'the server sees muted chats');
+        const flip = vi.spyOn(push, 'setServerMuteLists');
+        for (const [on, kept] of [[false, '0'], [true, '']] as const) {
+            sw().click();
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(flip).toHaveBeenLastCalledWith(on);
+                expect(store.settings.get('push_server_mute_lists')).toBe(kept);
+                expect(sw().getAttribute('aria-checked')).toBe(String(on));
+            }, WAIT);
+        }
+        force.mockRestore();
         await backend.stop();
     });
 

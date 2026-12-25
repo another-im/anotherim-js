@@ -310,6 +310,7 @@
   "Otherwise a call is a notification": "Інакше дзвінок — звичайне сповіщення",
   "Runs in the background; Ctrl+Q quits": "Працює у фоні; вихід — Ctrl+Q",
   "Saves battery; the server sees muted chats": "Заощаджує батарею; сервер бачить, що вимкнено",
+  "Only for {servers}. The server sees muted chats.": "Лише для {servers}. Сервер бачить, що вимкнено.",
   "Sending a link shows the site your IP": "Під час надсилання сайт бачить ваш IP",
   "Sign in on another device with a code": "Вхід на іншому пристрої за кодом",
   "Sound, rooms, microphone, camera": "Звук, групи, мікрофон, камера",

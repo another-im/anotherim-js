@@ -302,6 +302,7 @@
   "Otherwise a call is a notification": "Muidu on kõne tavaline teavitus",
   "Runs in the background; Ctrl+Q quits": "Töötab taustal; välju Ctrl+Q-ga",
   "Saves battery; the server sees muted chats": "Säästab akut; server näeb vaigistatud vestlusi",
+  "Only for {servers}. The server sees muted chats.": "Ainult: {servers}. Server näeb vaigistatud vestlusi.",
   "Sending a link shows the site your IP": "Saatmisel näeb sait sinu IP-d",
   "Sign in on another device with a code": "Logi teises seadmes sisse koodiga",
   "Sound, rooms, microphone, camera": "Heli, ruumid, mikrofon, kaamera",

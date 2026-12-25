@@ -235,3 +235,42 @@ describe('the mute list for the shell', () => {
         expect(sent).toHaveLength(count);
     });
 });
+
+describe('what the Android shell alone is told', () => {
+    const room = (jid: string, over: Partial<ChatEntry> = {}) => chat({ jid: `${jid}?join`, groupchat: true, notify: 'mentions', muted: true, ...over });
+
+    it('the mutes with their ends, also where the server is given the lists', async () => {
+        const { store } = await seeded([room(TEAM, { muted_until: '2999-01-01T00:00:00Z' })]);
+        store.settings.set('push_server_mute_lists', '1');
+        store.feature('push', () => ({ state: { enabled: true, filters: { [ACC]: true }, accounts: { [ACC]: { status: 'on' } } } }));
+        const { shell, sent } = fakeShell();
+        shellMuteSync(store, shell);
+        expect(sent).toEqual([[ACC, [{ jid: TEAM, until: '2999-01-01T00:00:00Z', mentions: true }]]]);
+    });
+
+    it('a room whose messages the backend caught up with, never a contact, the account or an empty one', async () => {
+        const { transport, store } = await seeded([chat({ jid: REED }), room(TEAM)]);
+        const told: string[] = [];
+        const { shell } = fakeShell();
+        shellMuteSync(store, { ...shell, caughtUp: (acc, jid) => void told.push(`${acc} ${jid}`) });
+        for (const [jid, count] of [['', 3], [REED, 2], [`${TEAM}?join`, 0], [`${TEAM}?join`, 2]] as const) transport.event('message', 'CatchupDone', { acc: ACC, jid, count });
+        await flush();
+        expect(told).toEqual([`${ACC} ${TEAM}?join`]);
+    });
+
+    it('the chat on screen, as it changes and as the page is seen again', async () => {
+        const { store } = await seeded([chat({ jid: REED }), room(TEAM)]);
+        const opened: string[] = [];
+        const { shell } = fakeShell();
+        shellMuteSync(store, { ...shell, opened: (key) => void opened.push(key) });
+        expect(opened).toEqual([]);
+        void store.openChat(`${TEAM}?join`, ACC);
+        await flush();
+        expect(opened).toEqual([`${ACC}\u001f${TEAM}`]);
+        const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        seen.mockRestore();
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(opened).toEqual([`${ACC}\u001f${TEAM}`, '', `${ACC}\u001f${TEAM}`]);
+    });
+});

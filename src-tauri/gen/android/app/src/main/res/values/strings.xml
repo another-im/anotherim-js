@@ -30,6 +30,8 @@
     <string name="channel_messages_description">New messages and calls</string>
     <string name="channel_quiet">Quiet messages</string>
     <string name="channel_quiet_description">Messages sent without sound</string>
+    <string name="channel_somebody_mentioned">Somebody was mentioned</string>
+    <string name="channel_somebody_mentioned_description">Encrypted rooms on mentions only, where a message cannot be read</string>
     <string name="channel_connection">Connection</string>
     <string name="channel_connection_description">Shown while another.im stays connected in the background</string>
     <string name="channel_saved">Saved files</string>
@@ -52,6 +54,7 @@
         <item quantity="other">%d attachments</item>
     </plurals>
     <string name="notice_mentioned">Mentioned you</string>
+    <string name="notice_somebody_mentioned">Somebody was mentioned in %1$s</string>
     <string name="notice_mentioned_count">Mentioned you · %1$s</string>
     <string name="notice_messages_from">%1$s from %2$s</string>
     <string name="notice_open_to_answer">Open another.im to answer.</string>

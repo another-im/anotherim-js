@@ -55,6 +55,9 @@ export const KEY_NODE = 'https://ns.another.im/push/webpush/0#key';
  */
 export const FCM_NS = 'https://ns.another.im/push/fcm/0';
 
+/** How soon a target's sealed wakes are asked about again (`Push.sealedWakes`). */
+const SEALED_ASK_MS = 2000;
+
 /**
  * another.im's public App Server (apushd's public path, docs/push.md
  * "Other servers"): an account whose own server speaks standard XEP-0357
@@ -84,12 +87,15 @@ export type PushStatus =
     | 'error';
 
 /**
- * "Filter notifications on the server" (Preferences, Privacy): `1` lets
+ * "Filter notifications on the server" (Settings, Notifications): `1` lets
  * libtacky put the account's mute lists (apushMuted, apushMentionsOnly) on
- * every push registration, so the server drops a muted chat's push; unset
- * or `0`, the default, keeps them off (`push set_target` `muteLists`), the
- * user's own server never learns whom they muted, and the device filters
- * (`shell-mutes.ts`, `push-mirror.ts`).
+ * every push registration, so the server drops a muted chat's push; `0`
+ * keeps them off (`push set_target` `muteLists`), the user's own server
+ * never learns whom they muted, and the device filters (`shell-mutes.ts`,
+ * `push-mirror.ts`). Unset, never touched, it is on for an account whose
+ * server runs our module (APUSH_NS), which holds such a push back and tells
+ * of a mention, and off for every other. The switch writes `0`, and turned
+ * on again it unsets it; `1`, on for every server, is an older version's.
  */
 export const SERVER_MUTE_LISTS = 'push_server_mute_lists';
 
@@ -115,23 +121,29 @@ const PUBLIC_RENEW_MS = 24 * 3600_000;
 const PUBLIC_BACKOFF_MS = 60_000;
 const PUBLIC_BACKOFF_MAX_MS = 3600_000;
 
-/** Whether the registrations carry the mute lists. */
-export function serverMuteLists(store: Store): boolean {
-    return store.settings.get(SERVER_MUTE_LISTS, '0') === '1';
+/** Our module at the account's server, in its own disco#info: it takes the mute lists. */
+export const APUSH_NS = 'https://ns.another.im/push/apush/0';
+/** How long a registration waits for that disco#info. */
+const APUSH_ASK_MS = 10_000;
+
+/** What the person said of the server filter; null while never touched or turned on again, or not read yet. */
+export function serverMuteListsChosen(store: Store): boolean | null {
+    const v = store.settings.get(SERVER_MUTE_LISTS);
+    return v === '' ? null : v === '1';
 }
 
 /**
- * The same, for a registration about to be declared: where the switch is
- * not read yet (a cold start's register may come before the early read's
- * answer, and the cache's "unread" reads as off) what the registration
- * said before, never a silent "off" that strips the lists from the server
- * (0.9.4: muted chats pushed with "Filter notifications on the server"
- * on). Once the read answers, a registration that disagrees goes again
- * (Push's constructor).
+ * The switch as it stands: the person's word, else on where any registered
+ * account's server filters, with those servers named when others' do not.
+ * `none`: no registered account's does, so there is nothing to turn on.
  */
-export function serverMuteListsKnown(store: Store, before?: boolean): boolean {
-    if (!store.settings.has(SERVER_MUTE_LISTS)) return before ?? false;
-    return serverMuteLists(store);
+export function serverMuteListsShown(store: Store, push: Pick<PushState, 'enabled' | 'filters'>): { on: boolean; servers: string[]; none?: true } {
+    const chosen = serverMuteListsChosen(store);
+    if (chosen !== null) return { on: chosen, servers: [] };
+    const all = push.enabled ? Object.entries(push.filters ?? {}) : [];
+    const on = all.filter(([, yes]) => yes);
+    if (all.length && !on.length) return { on: false, servers: [], none: true };
+    return { on: on.length > 0, servers: on.length < all.length ? [...new Set(on.map(([acc]) => acc.slice(acc.indexOf('@') + 1)))] : [] };
 }
 
 export interface AccountPush {
@@ -141,6 +153,11 @@ export interface AccountPush {
     service: string;
     /** Registered with PUBLIC_SERVICE because the account's own server has none of ours. */
     public?: boolean;
+    /**
+     * The account's server wakes this device for its encrypted rooms on
+     * mentions only (`Push.sealedWakes`); absent until libtacky was asked.
+     */
+    sealed?: boolean;
 }
 
 export interface PushState {
@@ -153,6 +170,8 @@ export interface PushState {
     off?: boolean;
     permission: NotificationPermission | 'unsupported';
     accounts: Record<string, AccountPush>;
+    /** The accounts registered here and whether their registration carries the mute lists. */
+    filters?: Record<string, boolean>;
     /**
      * Whose push service carries the pushes, where it is a third party's:
      * the browser vendor's (`pushVendor`), '' where unknown or none.
@@ -270,6 +289,12 @@ export interface ShellPush {
      */
     reads?: boolean;
     /**
+     * It connects for a sealed wake (docs/push.md, "Encrypted rooms on
+     * mentions only"): the Android shell alone. Every target is declared with
+     * `sealedMentions`; libtacky knows where the server takes it.
+     */
+    sealedMentions?: boolean;
+    /**
      * The subscription the shell keeps now, without registering anything:
      * what a session of the call tier compares with the node registered
      * (Push `#registerLocked`). Fields '' or absent where there is none.
@@ -311,6 +336,8 @@ export class Push {
     #inflight = new Map<string, Promise<void>>();
     /** A public registration that failed: when it may be tried again, and the next delay (`PUBLIC_BACKOFF_MS`). */
     #publicBackoff = new Map<string, { until: number; delay: number; why: string }>();
+    /** When each account's sealed wakes were last asked about. */
+    #sealedAsked = new Map<string, number>();
     /** Bumped by `forget`, so a registration still running for that account stops short. */
     #epoch = new Map<string, number>();
 
@@ -355,9 +382,16 @@ export class Push {
         if (decided === null && env.optIn && env.supported()) void this.#keepStanding();
         env.onSubscriptionChange?.(() => void this.reregister());
         // Read once, early, where push is on: the first registration waits
-        // for a connect, by which time the answer is in; unread, it reads as
-        // off, the default.
+        // for a connect, by which time the answer is in.
         if (this.#state.enabled) {
+            void this.#env.keystore.all().then(
+                (recs) => {
+                    // One without them may only not have been asked yet: its connect says.
+                    const filters = Object.fromEntries(recs.filter((r) => r.node && r.muteLists).map((r) => [r.acc, true]));
+                    this.#patch({ filters: { ...filters, ...this.#state.filters } });
+                },
+                () => undefined,
+            );
             void store.settings
                 .read(SERVER_MUTE_LISTS)
                 .then(() => this.#muteListsDrift())
@@ -421,12 +455,48 @@ export class Push {
         // Twice at most: the first may join a registration already in
         // flight, made with the switch unread.
         for (let round = 0; round < 2; round++) {
-            const on = serverMuteLists(this.#store);
             const recs = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
-            const off = recs.filter((r) => r.node && !r.public && (r.muteLists ?? false) !== on);
-            if (!off.length) return;
-            await Promise.all(off.map((r) => this.register(r.acc)));
+            const off = await Promise.all(
+                recs.map(async (r) => {
+                    if (!r.node || r.public) return false;
+                    // Never touched, and not connected: its connect registers it.
+                    if (serverMuteListsChosen(this.#store) === null && this.#store.state.connState[r.acc] !== 'connected') return false;
+                    return (r.muteLists ?? false) !== (await this.#muteLists(r.acc, r.muteLists));
+                }),
+            );
+            const again = recs.filter((_, i) => off[i]);
+            if (!again.length) return;
+            await Promise.all(again.map((r) => this.register(r.acc)));
         }
+    }
+
+    /**
+     * Whether `acc`'s registration carries the mute lists: the person's word
+     * on the switch, else whether its server runs our module. `before`, what
+     * the registration said last, where the switch is not read yet (a cold
+     * start's register may come first; `#muteListsDrift` follows) or the server
+     * gives no answer: never a silent "off" that strips the lists from it.
+     */
+    async #muteLists(acc: string, before?: boolean): Promise<boolean> {
+        if (!this.#store.settings.has(SERVER_MUTE_LISTS)) return before ?? false;
+        return serverMuteListsChosen(this.#store) ?? (await this.#ownModule(acc)) ?? before ?? false;
+    }
+
+    /** Whether the account's own disco#info names our module; null without an answer. */
+    async #ownModule(acc: string): Promise<boolean | null> {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), APUSH_ASK_MS)));
+        const asked = this.#store.backend.request('disco', 'info', { acc, jid: acc }).catch(() => null);
+        const info = (await Promise.race([asked, late])) as { features?: unknown } | null;
+        clearTimeout(timer);
+        return Array.isArray(info?.features) ? info.features.includes(APUSH_NS) : null;
+    }
+
+    /** `acc` is registered with the mute lists or without; undefined: registered no more. */
+    #filtering(acc: string, on: boolean | undefined): void {
+        if (this.#state.filters?.[acc] === on) return;
+        const { [acc]: _was, ...rest } = this.#state.filters ?? {};
+        this.#patch({ filters: on === undefined ? rest : { ...rest, [acc]: on } });
     }
 
     /**
@@ -458,10 +528,11 @@ export class Push {
     /**
      * The server filter turned on or off: kept, then every account that is
      * registered goes again, so each registration carries the lists or
-     * stops carrying them at once.
+     * stops carrying them at once. On is where our module runs, as never
+     * touched: another server has no use for the lists and learns nothing.
      */
     async setServerMuteLists(on: boolean): Promise<void> {
-        await this.#store.settings.set(SERVER_MUTE_LISTS, on ? '1' : '0');
+        await this.#store.settings.set(SERVER_MUTE_LISTS, on ? '' : '0');
         await this.reregister();
     }
 
@@ -575,6 +646,7 @@ export class Push {
 
     async #drop(rec: PushRecord): Promise<void> {
         await this.#env.keystore.remove(rec.acc).catch(() => undefined);
+        this.#filtering(rec.acc, undefined);
         await this.#env.shell?.map(rec.tag, '').catch(() => undefined);
         if (rec.retiredTag) await this.#env.shell?.map(rec.retiredTag, '').catch(() => undefined);
     }
@@ -708,21 +780,22 @@ export class Push {
             options.apushCalls = 'also';
             if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
             if (this.#env.shell?.reads) options.apushRead = '1';
-            const muteLists = serverMuteListsKnown(this.#store, kept?.muteLists ?? rec.muteLists);
+            const muteLists = await this.#muteLists(acc, kept?.muteLists ?? rec.muteLists);
             // Declared before for this very node and module: libtacky keeps it
             // with its secret and enables it on each fresh session.
             // The reader's choice of the mute lists turned since goes out again,
             // for libtacky to hear it.
-            const standing = !!kept && kept.node === node && kept.module === module && !!kept.muteLists === muteLists;
+            const wakes = this.#wakes();
+            const standing = !!kept && kept.node === node && kept.module === module && !!kept.muteLists === muteLists && !!kept.sealed === 'sealedMentions' in wakes;
             if (pub && !standing) {
                 // The secret is the App Server's, handed out for this node and
                 // tag; libtacky sends pushModule, the secret and the tag, and the
                 // apush fields only to an account server with a mod_apush.
                 const { pushModule: _module, ...apush } = options;
-                await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module, tag: rec.tag, options: apush, muteLists });
+                await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module, tag: rec.tag, options: apush, muteLists, ...wakes });
                 this.#publicBackoff.delete(acc);
             } else if (!pub) {
-                await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
+                await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists, ...wakes });
             }
             if (forgotten()) {
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node });
@@ -740,7 +813,8 @@ export class Push {
             }
             const registeredAt = pub ? (standing ? kept?.registeredAt : Date.now()) : undefined;
             const { retiredTag, ...current } = rec;
-            await this.#env.keystore.put({ ...current, node, service, stale: false, module, muteLists, public: pub, vapid: pub ? key : undefined, registeredAt });
+            await this.#env.keystore.put({ ...current, node, service, stale: false, module, muteLists, sealed: 'sealedMentions' in wakes, public: pub, vapid: pub ? key : undefined, registeredAt });
+            this.#filtering(acc, muteLists);
             // The new tag is registered: a push under the old one names no account now.
             if (retiredTag) await this.#env.shell?.map(retiredTag, '').catch(() => undefined);
             // A public target needs a secret made for its node: the Android
@@ -824,9 +898,10 @@ export class Push {
         const options: Record<string, JsonValue> = { pushModule: rec.module, apushCalls: 'also' };
         if (publicKey) options.apushEncryptionPublicKey = publicKey;
         if (shell?.reads) options.apushRead = '1';
-        const muteLists = serverMuteListsKnown(this.#store, rec.muteLists);
+        // This tier asks the server nothing: never touched, it stays as registered.
+        const muteLists = serverMuteListsChosen(this.#store) ?? rec.muteLists ?? false;
         try {
-            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: rec.service, node, options, muteLists });
+            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: rec.service, node, options, muteLists, ...this.#wakes() });
         } catch (err) {
             // The old registration still stands; the unlock's connect tries again.
             console.warn(`anotherim: push: the new token for ${acc} was not declared while locked`, errorText(err));
@@ -864,9 +939,10 @@ export class Push {
         const apush: Record<string, JsonValue> = { apushCalls: 'also' };
         if (publicKey) apush.apushEncryptionPublicKey = publicKey;
         if (this.#env.shell?.reads) apush.apushRead = '1';
-        const muteLists = serverMuteListsKnown(this.#store, rec.muteLists);
+        // This tier asks the server nothing: never touched, it stays as registered.
+        const muteLists = serverMuteListsChosen(this.#store) ?? rec.muteLists ?? false;
         try {
-            await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module: rec.module!, tag: rec.tag, options: apush, muteLists });
+            await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module: rec.module!, tag: rec.tag, options: apush, muteLists, ...this.#wakes() });
             this.#publicBackoff.delete(acc);
         } catch (err) {
             const why = errorText(err);
@@ -910,6 +986,44 @@ export class Push {
         } catch {
             return false;
         }
+    }
+
+    /** What a target is declared with beside the rest, on a shell that connects for a sealed wake. */
+    #wakes(): { sealedMentions?: true } {
+        return this.#env.shell?.sealedMentions ? { sealedMentions: true } : {};
+    }
+
+    /**
+     * Whether a mention in an encrypted room on mentions only rings here
+     * with the app closed: true, false, or null while it is not known.
+     * libtacky says so per target (`push target_states`) and tells of no
+     * change, so each question has it asked again, at most every SEALED_ASK_MS;
+     * a new answer is told to the listeners. An older libtacky says nothing of
+     * it: false.
+     */
+    sealedWakes(acc: string): boolean | null {
+        const row = this.#state.accounts[acc];
+        if (!this.#env.shell?.sealedMentions || !this.#state.enabled || row?.status !== 'on') return false;
+        const now = Date.now();
+        const last = this.#sealedAsked.get(acc);
+        if (last === undefined || now < last || now - last >= SEALED_ASK_MS) {
+            this.#sealedAsked.set(acc, now);
+            this.#store.backend.request('push', 'target_states', { acc }).then(
+                (r) => this.#sealedSaid(acc, r),
+                () => this.#sealedSaid(acc, []),
+            );
+        }
+        return row.sealed ?? null;
+    }
+
+    #sealedSaid(acc: string, reply: JsonValue): void {
+        const rows = (Array.isArray(reply) ? reply : []) as Array<{ sealedMentions?: unknown; state?: unknown }>;
+        const row = this.#state.accounts[acc];
+        if (!row) return;
+        const on = rows.some((r) => flag(r.sealedMentions));
+        // Not answered yet: what was known stands.
+        if (!on && rows.some((r) => 'sealedMentions' in r && r.state === 'pending')) return;
+        if (row.sealed !== on) this.#patch({ accounts: { ...this.#state.accounts, [acc]: { ...row, sealed: on } } });
     }
 
     /** The account's push service with `feature` (Web Push's or FCM's), from tacky's disco sweep of its server. */
@@ -1033,6 +1147,9 @@ export class Push {
         const was = this.#state.accounts[acc];
         const row: AccountPush = { status, detail, service: service ?? was?.service ?? '' };
         if (pub ?? (service === undefined && was?.public)) row.public = true;
+        if (was?.sealed !== undefined) row.sealed = was.sealed;
+        // Registered again: libtacky may say another thing of it now.
+        if (status === 'on') this.#sealedAsked.delete(acc);
         this.#patch({ accounts: { ...this.#state.accounts, [acc]: row } });
     }
 
@@ -1305,6 +1422,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
         },
         shell: {
             reads: true,
+            sealedMentions: true,
             subscribe: (vapid) => {
                 // One registration per key at a time: every account that
                 // connects asks (Push.register on each `connected`), and the

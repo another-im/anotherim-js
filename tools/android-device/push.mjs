@@ -52,5 +52,6 @@ function webpush(plain, uaPublic, authSecret) {
   return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, ct])
 }
 
-const body = JSON.stringify({ v: 2, kind: JSON.parse(summary).kind === 'call' ? 'call' : 'chat', t: tag, enc: seal(summary, envelopeKey) })
+const kind = JSON.parse(summary).kind
+const body = JSON.stringify({ v: 2, kind: kind === 'call' || kind === 'sealed' ? kind : 'chat', t: tag, enc: seal(summary, envelopeKey) })
 process.stdout.write(webpush(Buffer.from(body), b64url(p256dh), b64url(auth)).toString('base64') + '\n')

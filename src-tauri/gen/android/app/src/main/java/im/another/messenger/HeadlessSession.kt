@@ -60,7 +60,7 @@ class HeadlessSession(
     // The summaries went up when their pushes came, maybe in a process
     // gone since: their messages are told of by a push, so the readable
     // notice for one replaces the summary without a second sound.
-    for (p in PushConnect.pending(ctx)) if (p.shown) PushNotices.noteTold(p.key, p.ids, byPush = true)
+    for (p in PushConnect.pending(ctx)) if (p.shown && !p.sealed) PushNotices.noteTold(p.key, p.ids, byPush = true)
     calls.onMain {
       calls.coordinator.addListener(callsChanged)
       callsChanged()
@@ -73,12 +73,15 @@ class HeadlessSession(
   }
 
   private fun loop(): Boolean {
-    // `storage info` first: a split store runs in the call tier
-    // (PushConnect.callOnly), then `storage status` as before.
-    send(PushConnect.request("storage", "info", JSONObject(), INFO))
-    // Nobody is looking (XEP-0352): the server may hold presence and chat
-    // states back. Never answered, so no token.
+    // Nobody is looking (XEP-0352), before anything else: libtacky takes
+    // the person for present until told, and an account signed in as active
+    // would have the server send every presence, and end its long wait
+    // between two wakes. The activity says 1 (NetworkWatch.foreground),
+    // nothing here does. Never answered, so no token.
     send(PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
+    // `storage info`: a split store runs in the call tier
+    // (PushConnect.callOnly), then `storage status`.
+    send(PushConnect.request("storage", "info", JSONObject(), INFO))
     var why: String? = null
     while (why == null) {
       // A call that is up outlasts the job's time and its service: the end
@@ -93,6 +96,7 @@ class HeadlessSession(
       val text = HeadlessBackend.poll(pollMs)
       if (text != null) PushConnect.parse(text)?.let { take(it) }
       why = if (inCall.get()) run.broken else over(run, now(), ringing.get())
+      if (run.looks) for (acc in chats.keys) if (run.settled(acc, now())) search(acc)
     }
     val decidedAt = now()
     if (why == null || HeadlessBackend.adopted()) {
@@ -112,6 +116,8 @@ class HeadlessSession(
     calls.onMain { calls.coordinator.backendGone() }
     val taken = PushConnect.take(ctx, decidedAt)
     for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
+    // Shown for a run that was late, and read by it since.
+    for (p in taken) if (p.sealed && p.shown && !run.mentionLeft(p, decidedAt)) MentionNotices.withdraw(ctx, p.key)
     PushConnectWorker.fallback(ctx, run.fallback(taken, decidedAt))
     return true
   }
@@ -181,6 +187,11 @@ class HeadlessSession(
           if (token !in lastFrames) return
           return NoticeActions.done(ctx, e, NoticeActions.Outcome.Done)
         }
+        lookTokens.remove(token)?.let { (acc, chat, count) ->
+          run.awaiting.remove(token)
+          looked(acc, chat, count, data as? JSONArray ?: JSONArray())
+          return
+        }
         targetTokens.remove(token)?.let { c ->
           run.awaiting.remove(token)
           if (c.public) PushTargets.stood(ctx, c.acc)
@@ -197,6 +208,76 @@ class HeadlessSession(
         }
       }
     }
+  }
+
+  /** The rooms being read for a sealed wake's message, by token: the account, the chat and how many messages the catch-up brought there. */
+  private val lookTokens = HashMap<String, Triple<String, String, Int>>()
+
+  private var lookSeq = 0
+
+  /**
+   * A room's catch-up brought `count` messages in a run for a sealed wake. libtacky tells of a mention there by its
+   * `notify <Notify>`, held up to 10 s for the read points, and says nothing
+   * where there is none: the room's newest rows say so at once.
+   */
+  private fun look(acc: String, chat: String, count: Int) {
+    if (count <= 0 || run.callOnly || !chat.endsWith("?join") || !run.looks) return
+    ask(acc, chat, count)
+  }
+
+  /** The accounts [search] was done for. */
+  private val searched = HashSet<String>()
+
+  /**
+   * The message a wake named may be here already, brought by a run that was
+   * ended before it told of it: no catch-up brings it again. Its room is
+   * read once `acc` is settled, or, where the wake named none, the
+   * account's rooms on mentions only, [SEARCH_ROOMS] at most.
+   */
+  private fun search(acc: String) {
+    if (!run.looks || !run.looking(acc) || !searched.add(PushNotices.noticeJid(acc))) return
+    val mine = PushConnect.pending(ctx).filter { it.sealed && PushNotices.noticeJid(it.acc) == PushNotices.noticeJid(acc) }
+    val named = mine.map { it.jid }.filter { it.isNotEmpty() }
+    val rules = PushMutes.rules(ctx, acc)
+    val rooms = if (mine.all { it.jid.isNotEmpty() }) named
+    else chats[acc].orEmpty().filter { (jid, c) -> c.groupchat && rules[jid.removeSuffix("?join").lowercase()]?.let { it.mentions && !it.quiet } == true }.keys.take(SEARCH_ROOMS) + named
+    for (chat in rooms.distinct()) ask(acc, chat, 0)
+  }
+
+  private fun ask(acc: String, chat: String, count: Int) {
+    val token = "$LOOK${lookSeq++}"
+    lookTokens[token] = Triple(acc, chat, count)
+    run.awaiting.add(token)
+    send(PushConnect.request("message", "history", JSONObject().put("acc", acc).put("chat", chat).put("limit", LOOK_ROWS), token))
+  }
+
+  private fun looked(acc: String, chat: String, count: Int, rows: JSONArray) {
+    var silent = count <= LOOK_ROWS
+    val others = ArrayList<String>()
+    for (i in 0 until rows.length()) if (!judged(acc, rows.optJSONObject(i) ?: continue, others)) silent = false
+    namesOthers(acc, chat, others)
+    // A room told of by its mentions alone, with none in it: no alert of it is held.
+    val rule = PushMutes.rules(ctx, acc)[chat.removeSuffix("?join").lowercase()] ?: return
+    if (count > 0 && silent && !rule.quiet && PushMutes.holds(rule.until, now())) run.nothingIn(acc, chat)
+  }
+
+  /** The messages `ids` of a room were read and name nobody here: asked of the shade once for them all. */
+  private fun namesOthers(acc: String, chat: String, ids: List<String>) {
+    if (ids.isNotEmpty() && chat.endsWith("?join")) MentionNotices.namesAnother(ctx, PushNotices.keyOf(acc, chat), ids)
+  }
+
+  /** One message read: false where it names us, which its `notify <Notify>` or its read is to settle; the ids of one that names another go to `others`. */
+  private fun judged(acc: String, m: JSONObject, others: MutableList<String>): Boolean {
+    if (flag(m.opt("is_outgoing"))) return true
+    val ids = listOf(m.optString("origin_id"), m.optString("server_id")).filter { it.isNotEmpty() }
+    if (flag(m.opt("mentions_me"))) {
+      run.names(acc, ids)
+      return false
+    }
+    val readable = m.optString("unreadable").isEmpty()
+    run.judge(acc, ids, readable)
+    if (readable) others.addAll(ids)
+    return true
   }
 
   private val targetTokens = HashMap<String, PushTargets.Change>()
@@ -304,7 +385,8 @@ class HeadlessSession(
         if (c.public) PushTargets.refused(ctx, c.acc, now())
         Log.w(PushConnect.TAG, "push ${c.method} for a new node refused: $message")
         PushTargets.want(ctx, true)
-      } else chatTokens.remove(token)?.let { acc ->
+      } else if (lookTokens.remove(token) != null) run.awaiting.remove(token)
+      else chatTokens.remove(token)?.let { acc ->
         chats[acc] = emptyMap()
         flush(acc)
       }
@@ -362,13 +444,21 @@ class HeadlessSession(
       "message" -> {
         run.activity(t)
         when (name) {
-          "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t)
+          "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t) else run.room(acc, args.optString("jid"), false, t)
           // The account's archive (jid ""), or one chat's share of it:
           // that chat's unread count is its own from here (PushConnect.Run.readEvidence).
-          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t) else run.fetched(acc, args.optString("jid"), args.optInt("count"))
+          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t) else {
+            run.room(acc, args.optString("jid"), true, t, read = args.optString("reason").isEmpty())
+            run.fetched(acc, args.optString("jid"), args.optInt("count"))
+            look(acc, args.optString("jid"), args.optInt("count"))
+          }
           // A file's notice says what it is: tacky's body is only its caption.
           "New" -> {
             val m = args.optJSONObject("message")
+            if (m != null) ArrayList<String>().let { others ->
+              judged(acc, m, others)
+              namesOthers(acc, args.optString("jid"), others)
+            }
             NoticeWords.install(ctx)
             val word = PushConnect.mediaWord(m)
             if (m != null && word != null && !flag(m.opt("is_outgoing"))) {
@@ -406,6 +496,7 @@ class HeadlessSession(
       "notify" -> {
         run.activity(t)
         if (name != "Notify") return
+        run.judge(acc, PushNotices.idsOf(args))
         if (acc in chats) show(args) else parked.getOrPut(acc) { ArrayList() }.add(args)
       }
     }
@@ -438,6 +529,13 @@ class HeadlessSession(
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
     private const val TARGET = PushConnect.TOKEN_PREFIX + "target-"
     private const val ERRAND = PushConnect.TOKEN_PREFIX + "errand-"
+    private const val LOOK = PushConnect.TOKEN_PREFIX + "look-"
+
+    /** How many of a room's newest messages [look] reads. */
+    private const val LOOK_ROWS = MentionNotices.ROWS
+
+    /** How many rooms [search] reads. */
+    private const val SEARCH_ROOMS = 30
 
     private fun now() = System.currentTimeMillis()
 

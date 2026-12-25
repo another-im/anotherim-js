@@ -332,6 +332,21 @@ class PushServiceRoboTest {
     assertTrue(PushConnect.pending(app).isEmpty())
   }
 
+  @Test fun aTimedMuteIsTheDevicesToKeepAndEndsByItself() {
+    // Muted for 8 hours, mentions kept, then every message again: our module's lists have no end for it, so the
+    // server pushes meanwhile, whatever "Filter notifications on the server" says.
+    fun muted(until: java.time.Instant) = PushMutes.save(app, "ann@x", """[{"jid":"room@muc.x","until":"$until","mentions":true}]""")
+    open("""{"acc":"ann@x","jid":"room@muc.x"}""")
+    muted(java.time.Instant.now().plusSeconds(8 * 3600))
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertNull(Robo.chat("ann@x\u001froom@muc.x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+    // Its end passed, the list the same: it rings.
+    muted(java.time.Instant.now().minusSeconds(1))
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertEquals(PushNotices.CHANNEL, Robo.chat("ann@x\u001froom@muc.x")!!.channelId)
+  }
+
   @Test fun aMutedChatsPushIsDroppedOrKeptQuietForAMention() {
     PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true},{"jid":"q@x","until":"never","mentions":true,"quiet":true}]""")
     val before = Robo.notices().size

@@ -2,6 +2,7 @@ import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { AndroidShell } from './android-shell.js';
 import { pushMute } from './mute.js';
 import { keyFor } from './notifications.js';
+import { wireStr } from '../protocol/coerce.js';
 import type { Store } from './store.js';
 
 /**
@@ -37,6 +38,10 @@ export interface MuteShell {
     pushMutes(acc: string, json: string): void | Promise<unknown>;
     /** Withdraw the notice keyed `acc\u001fjid` (`keyFor`). */
     withdraw(key: string): void;
+    /** The chat in front of the reader, by its notice's key, '' for none (Android, MentionNotices.kt). */
+    opened?(key: string): void;
+    /** The backend caught up with messages of `acc`'s room (Android, MentionNotices.kt). */
+    caughtUp?(acc: string, jid: string): void;
 }
 
 export interface MuteRow {
@@ -79,7 +84,29 @@ export class ShellMuteSync {
             // A push that did not decrypt named no account either.
             this.#shell.withdraw(keyFor('', ''));
         });
+        if (shell.caughtUp)
+            for (const name of ['CatchupDone', '<CatchupDone>'])
+                store.backend.on('message', name, (args) => {
+                    const jid = wireStr(args.jid);
+                    if (jid.endsWith('?join') && Number(args.count) > 0) shell.caughtUp!(wireStr(args.acc), jid);
+                });
+        if (shell.opened) {
+            store.subscribe(() => this.#open());
+            document.addEventListener('visibilitychange', () => this.#open());
+            this.#open();
+        }
         this.#scan();
+    }
+
+    #opened = '';
+
+    /** The chat on screen, told as it changes and as the page comes back to it. */
+    #open(): void {
+        const { activeAccount, openChat } = this.#store.state;
+        const key = openChat && activeAccount && document.visibilityState !== 'hidden' ? keyFor(activeAccount, openChat) : '';
+        if (key === this.#opened) return;
+        this.#opened = key;
+        this.#shell.opened?.(key);
     }
 
     /** Every account's rows, as the store holds them, sent per account. */
@@ -131,7 +158,7 @@ export class ShellMuteSync {
  */
 export function muteShell(android: AndroidShell | null, inTauri: boolean): MuteShell | null {
     if (android) {
-        return { pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key) };
+        return { pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key), opened: (key) => android.chatOpened?.(key), caughtUp: (acc, jid) => android.roomCaughtUp?.(acc, jid) };
     }
     if (!inTauri) return null;
     const call = async (cmd: string, args: Record<string, unknown>) => {

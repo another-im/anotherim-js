@@ -31,7 +31,8 @@ class FcmService : FirebaseMessagingService() {
     PushLog.say("fcm: received, kind ${data["apushKind"]?.ifEmpty { null } ?: "-"}, enc ${!data["apushEncrypted"].isNullOrEmpty()}, priority ${message.priority}")
     // A wake (apushd's keepalive for a session the server holds): nothing
     // to show, but the backend that should hold that session looks at it.
-    val body = PushRoute.fcmBody(data) ?: return PushServiceImpl.wake(this)
+    // One with an envelope may be for the encrypted rooms on mentions only: deliver opens it.
+    val body = PushRoute.fcmBody(data) ?: PushRoute.wakeBody(data) ?: return PushServiceImpl.wake(this)
     PushServiceImpl.deliver(this, body, fcm = true)
   }
 

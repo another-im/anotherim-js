@@ -25,6 +25,8 @@
     <string name="channel_messages_description">Uued sõnumid ja kõned</string>
     <string name="channel_quiet">Vaiksed sõnumid</string>
     <string name="channel_quiet_description">Ilma helita saadetud sõnumid</string>
+    <string name="channel_somebody_mentioned">Kedagi mainiti</string>
+    <string name="channel_somebody_mentioned_description">Krüptitud toad ainult mainimistega, kus sõnumit ei saa lugeda</string>
     <string name="channel_connection">Ühendus</string>
     <string name="channel_connection_description">Näidatakse, kui another.im on taustal ühenduses</string>
     <string name="channel_saved">Salvestatud failid</string>
@@ -47,6 +49,7 @@
         <item quantity="other">%d manust</item>
     </plurals>
     <string name="notice_mentioned">Mainis sind</string>
+    <string name="notice_somebody_mentioned">Kedagi mainiti: %1$s</string>
     <string name="notice_mentioned_count">Mainis sind · %1$s</string>
     <string name="notice_messages_from">%2$s: %1$s</string>
     <string name="notice_open_to_answer">Vastamiseks ava another.im.</string>

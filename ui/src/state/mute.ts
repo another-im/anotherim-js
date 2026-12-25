@@ -43,7 +43,7 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
  * through (a push the summary flags a mention rings, any other is shown
  * silent rather than dropped). A chat muted here counts, and
  * so does a room on mentions only that is not muted -- a room's default --
- * which the server's apush lists held back too: with those lists declined (Preferences, "Filter muted chats on the
+ * which the server's apush lists held back too: with those lists declined (Settings, "Filter notifications on the
  * server" off) the device is the only filter.
  */
 export function pushMute(

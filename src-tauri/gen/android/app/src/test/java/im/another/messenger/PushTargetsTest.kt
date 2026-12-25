@@ -80,7 +80,7 @@ class PushTargetsTest {
     val c = all.single { it.acc == "ann@far" }
     assertEquals("set_public_target", c.method)
     assertEquals(
-      JSONObject().put("acc", "ann@far").put("serviceJid", "push.another.im").put("node", "fcm-token-2").put("module", "android").put("tag", "T1").put("muteLists", false).toString(),
+      JSONObject().put("acc", "ann@far").put("serviceJid", "push.another.im").put("node", "fcm-token-2").put("module", "android").put("tag", "T1").put("muteLists", false).put("sealedMentions", true).toString(),
       c.setTarget.toString(),
     )
     assertEquals("fcm-token-1", c.removeTarget.getString("node"))
@@ -110,6 +110,19 @@ class PushTargetsTest {
     assertEquals(JSONObject().put("apushCalls", "also").put("apushEncryptionPublicKey", "KEY=").put("apushRead", "1").toString(), args.getJSONObject("options").toString())
     assertTrue(args.getBoolean("muteLists"))
     assertEquals("android", args.getString("module"))
+  }
+
+  @Test fun aNewNodeAsksForSealedWakes() {
+    for (via in listOf("fcm", "public")) {
+      val t = PushTargets.parse(
+        JSONObject().put("acc", "ann@x").put("service", "push.x").put("node", "old").put("options", JSONObject().put("pushModule", "fcm"))
+          .put("muteLists", true).put("tag", "TAG").put("via", via).put("way", "fcm").toString()
+      )!!
+      val args = PushTargets.changes(listOf(t), JSONObject().put("via", "fcm").put("token", "new")).single().setTarget
+      assertEquals(via, true, args.opt("sealedMentions"))
+      // An argument of its own, never one of the server's options.
+      assertFalse(args.optJSONObject("options")?.has("sealedMentions") ?: false)
+    }
   }
 
   @Test fun aRefusedPublicRegistrationWaitsOneMinuteDoublingToAnHourAndOneThatStoodWaitsNoMore() {
