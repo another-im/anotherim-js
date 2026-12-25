@@ -224,12 +224,10 @@ class PushServiceImpl : PushService() {
       // look above, no run is queued, and the quiet notice goes up at once.
       if (jid.isEmpty()) {
         if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
-          PushConnect.remember(context, push, true, now, shown = false)
-          // Kept for the end of the account's wait, if one is on; a call's never is.
-          val wait = if (push.call) 0L else PushWait.delay(context, acc, now)
-          if (wait > 0) PushConnectWorker.later(context, wait) else PushConnectWorker.enqueue(context)
-          PushConnectWorker.watch(context, wait)
-          PushLog.say("push: names no chat, a headless run tells of what came${if (wait > 0) " in ${(wait + 999) / 1000} s" else ""} ($who)")
+          PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
+          PushConnectWorker.enqueue(context)
+          PushConnectWorker.watch(context)
+          PushLog.say("push: names no chat, a headless run tells of what came ($who)")
         } else {
           // No run of ours to wait for, and nothing here says that backend
           // will tell (frozen with its wake put off, its messages locked
@@ -309,16 +307,19 @@ class PushServiceImpl : PushService() {
         return
       }
       if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
+        // One that did not open may be anybody's.
+        if (push.acc.isEmpty() && !PushConnect.unopenedDue(context, now)) {
+          PushLog.say("push: a wake that did not open, less than a minute after the last, dropped")
+          return
+        }
         PushConnect.remember(context, push, true, now)
-        // One that did not open may be anybody's: under a wait (PushWait).
-        val wait = if (push.acc.isEmpty()) PushWait.delay(context, "", now) else 0L
-        if (wait > 0) PushConnectWorker.later(context, wait) else PushConnectWorker.enqueue(context)
+        PushConnectWorker.enqueue(context)
         if (push.any) PushConnectWorker.watch(context)
-        PushLog.say("push: a sealed wake, a headless run reads the encrypted rooms${if (wait > 0) " in ${(wait + 999) / 1000} s" else ""} ($who)")
+        PushLog.say("push: a sealed wake, a headless run reads the encrypted rooms ($who)")
         return
       }
       PushLog.say("push: a sealed wake, the running backend looks ($who)")
-      if (push.any && ShellNotifications.shut(context)) MentionNotices.show(context, push.key, push.title, push.acc, push.chat, push.ids, push.t)
+      if (push.any) MentionNotices.whereClosed(context, push.key, push.title, push.acc, push.chat, push.ids, push.t)
     }
 
     /** The connector's distributors, listed once (PushRegistration says why). */

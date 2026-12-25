@@ -120,7 +120,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     if (!NetworkWatch.hasInternet(ctx)) {
       Log.i(PushConnect.TAG, "no network: the summaries")
       NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
-      fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
+      // A sealed wake that shows nothing is the next run's to read, if that comes soon.
+      val soon = System.currentTimeMillis() - PushConnect.SEALED_KEPT_MS
+      fallback(ctx, PushConnect.takeWhere(ctx) { !it.sealed || it.any || it.unopened || it.at < soon })
       return
     }
     val err = HeadlessSession.begin(ctx)
@@ -138,10 +140,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       ctx, CallsShell.get(ctx),
       halted = { if (isStopped) "stopped by the system" else null },
       over = { run, now, ringing ->
-        val kept = PushConnect.pending(ctx)
+        // A wake that did not open changes nothing of a run that another push has.
+        val kept = PushConnect.pending(ctx).let { all -> all.filter { !it.unopened }.ifEmpty { all } }
         run.look(kept)
         // A sealed wake may stand for another account's, which it replaced on its way: all are waited for.
-        if (pushesOnly) run.only(if (run.looks || kept.any { it.sealed }) emptyList() else kept.map { it.acc })
+        if (pushesOnly) run.only(if (run.looks) emptyList() else kept.map { it.acc })
         run.over(now, ringing)
       },
     ).go()
@@ -185,8 +188,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     for (e in NoticeActions.take(ctx)) NoticeActions.done(ctx, e, NoticeActions.send(e))
     // A push that named no chat too, quietly: nothing here says the
     // running backend reads (a held session opens the call tier only).
-    // A sealed wake is left to that backend, unless the messages are shut with the phone.
-    val left = PushConnect.take(ctx, Long.MAX_VALUE).filter { !it.sealed || ShellNotifications.shut(ctx) }
+    val (sealed, left) = PushConnect.take(ctx, Long.MAX_VALUE).partition { it.sealed }
+    // A sealed wake is left to that backend, where it can read.
+    for (p in sealed) if (p.any && !p.shown) MentionNotices.whereClosed(ctx, p.key, p.title, p.acc, p.jid, p.ids, p.t)
     if (!MainActivity.inFront) fallback(ctx, left)
   }
 
@@ -196,9 +200,6 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     /** The periodic catch-up's run, apart ([enqueue]). */
     const val WORK_CATCH_UP = "push-connect-catch-up"
-
-    /** The run at the end of a wait ([later]). */
-    const val WORK_LATER = "push-connect-later"
 
     /** How long a run waits that found the other chain's going (WorkManager's least). */
     const val RETRY_MS = 10_000L
@@ -229,30 +230,6 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MS, TimeUnit.MILLISECONDS)
         .build()
       WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
-    }
-
-    /**
-     * Run the job in `delay` ms for a push kept in a wait (PushWait), or
-     * sooner where another's wait ends first: one, for every push kept
-     * meanwhile. Ordinary work, since Android delays no
-     * expedited job; it neither holds back nor spends what a push's own run
-     * may use.
-     */
-    fun later(context: Context, delay: Long) {
-      val now = System.currentTimeMillis()
-      val soonest = PushConnect.pending(context).filter { (it.senderless || it.unopened) && !it.shown }
-        .map { PushWait.delay(context, it.acc, now) }.filter { it > 0 }.minOrNull() ?: delay
-      val work = OneTimeWorkRequest.Builder(PushConnectWorker::class.java)
-        .setInitialDelay(minOf(delay, soonest), TimeUnit.MILLISECONDS)
-        .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MS, TimeUnit.MILLISECONDS)
-        .build()
-      WorkManager.getInstance(context).enqueueUniqueWork(WORK_LATER, ExistingWorkPolicy.REPLACE, work)
-    }
-
-    /** The screen is on (DeviceLock): what is kept in a wait runs now. */
-    fun screenOn(context: Context) {
-      if (PushConnect.pending(context).none { (it.senderless || it.unopened) && !it.shown }) return
-      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) enqueue(context)
     }
 
     /**
@@ -297,12 +274,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
      * shows ([fallback]) and it is kept as shown, so the run, whenever the
      * system starts it, still connects for it and shows it no second time.
      * In this process only: one that dies meanwhile leaves it to the run.
-     * `wait`: how long the run itself is put off (PushWait).
      */
-    fun watch(context: Context, wait: Long = 0L) {
+    fun watch(context: Context) {
       val app = context.applicationContext ?: context
       val armed = System.currentTimeMillis()
-      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ late(app, armed) }, LATE_MS + wait)
+      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ late(app, armed) }, LATE_MS)
     }
 
     private fun late(context: Context, armed: Long) {

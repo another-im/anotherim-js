@@ -1,10 +1,8 @@
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
-import { isEncryptedChannel } from '../protocol/mux.js';
 import type { AndroidShell } from './android-shell.js';
 import { pushMute } from './mute.js';
 import { keyFor } from './notifications.js';
-import { omemoRooms } from './omemo-room.js';
-import type { Push } from './push.js';
+import { wireStr } from '../protocol/coerce.js';
 import type { Store } from './store.js';
 
 /**
@@ -42,8 +40,8 @@ export interface MuteShell {
     withdraw(key: string): void;
     /** The chat in front of the reader, by its notice's key, '' for none (Android, MentionNotices.kt). */
     opened?(key: string): void;
-    /** It wants the encrypted rooms on mentions only told apart (Android, PushWait.kt). */
-    sealed?: boolean;
+    /** The backend caught up with messages of `acc`'s room (Android, MentionNotices.kt). */
+    caughtUp?(acc: string, jid: string): void;
 }
 
 export interface MuteRow {
@@ -54,18 +52,16 @@ export interface MuteRow {
     mentions: boolean;
     /** A quiet chat (every message, no sound): a push flagged a mention rings, any other is shown silent. */
     quiet?: true;
-    /** An encrypted room on mentions only: a server that names no chat pushes each of its messages (Android's PushWait.kt). */
-    sealed?: true;
 }
 
-/** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order; `encrypted` says which rooms are. */
-export function muteRows(chats: readonly ChatEntry[], now = Date.now(), encrypted: (c: ChatEntry) => boolean = () => false): MuteRow[] {
+/** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order. */
+export function muteRows(chats: readonly ChatEntry[], now = Date.now()): MuteRow[] {
     const rows = new Map<string, MuteRow>();
     for (const c of chats) {
         const m = pushMute(c, now);
         if (!m) continue;
         const jid = roomOf(c.jid);
-        rows.set(jid, { jid, ...m, ...(m.mentions && !m.quiet && encrypted(c) ? { sealed: true as const } : {}) });
+        rows.set(jid, { jid, ...m });
     }
     return [...rows.values()].sort((a, b) => (a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0));
 }
@@ -88,27 +84,18 @@ export class ShellMuteSync {
             // A push that did not decrypt named no account either.
             this.#shell.withdraw(keyFor('', ''));
         });
-        if (shell.sealed) omemoRooms(store).subscribe(() => this.#scan(true));
+        if (shell.caughtUp)
+            for (const name of ['CatchupDone', '<CatchupDone>'])
+                store.backend.on('message', name, (args) => {
+                    const jid = wireStr(args.jid);
+                    if (jid.endsWith('?join') && Number(args.count) > 0) shell.caughtUp!(wireStr(args.acc), jid);
+                });
         if (shell.opened) {
             store.subscribe(() => this.#open());
             document.addEventListener('visibilitychange', () => this.#open());
             this.#open();
         }
         this.#scan();
-    }
-
-    #push: Push | undefined;
-
-    /** The registrations settle which accounts' rooms are asked about (`#encrypted`). */
-    #followPush(): void {
-        if (this.#push || !this.#shell.sealed) return;
-        this.#push = this.#store.peekFeature<Push>('push');
-        let was = this.#push?.state.accounts;
-        this.#push?.subscribe((s) => {
-            if (s.accounts === was) return;
-            was = s.accounts;
-            this.#scan(true);
-        });
     }
 
     #opened = '';
@@ -122,20 +109,10 @@ export class ShellMuteSync {
         this.#shell.opened?.(key);
     }
 
-    /**
-     * Whether `acc`'s room `c` is encrypted. A plain room is asked of only
-     * where it matters: an account whose pushes name no chat.
-     */
-    #encrypted(acc: string, c: ChatEntry): boolean {
-        if (c.mux_encryption) return isEncryptedChannel(c) && c.mux_encryption !== 'unknown';
-        return !!c.groupchat && !!this.#store.peekFeature<Push>('push')?.state.accounts[acc]?.public && omemoRooms(this.#store).get(acc, c.jid).enabled;
-    }
-
     /** Every account's rows, as the store holds them, sent per account. */
-    #scan(again = false): void {
-        this.#followPush();
+    #scan(): void {
         const { chats, activeAccount, accounts, accountsKnown } = this.#store.state;
-        if (!again && chats === this.#seen && accounts === this.#seenAccounts) return;
+        if (chats === this.#seen && accounts === this.#seenAccounts) return;
         this.#seen = chats;
         this.#seenAccounts = accounts;
         // A removed account's list is emptied, so the shell keeps no mutes
@@ -159,7 +136,7 @@ export class ShellMuteSync {
     }
 
     #send(acc: string, chats: readonly ChatEntry[]): void {
-        const json = JSON.stringify(muteRows(chats, Date.now(), this.#shell.sealed ? (c) => this.#encrypted(acc, c) : undefined));
+        const json = JSON.stringify(muteRows(chats));
         if (this.#sent.get(acc) === json) return;
         this.#sent.set(acc, json);
         const failed = (err: unknown) => {
@@ -181,7 +158,7 @@ export class ShellMuteSync {
  */
 export function muteShell(android: AndroidShell | null, inTauri: boolean): MuteShell | null {
     if (android) {
-        return { pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key), opened: (key) => android.chatOpened?.(key), sealed: true };
+        return { pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key), opened: (key) => android.chatOpened?.(key), caughtUp: (acc, jid) => android.roomCaughtUp?.(acc, jid) };
     }
     if (!inTauri) return null;
     const call = async (cmd: string, args: Record<string, unknown>) => {

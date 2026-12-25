@@ -179,7 +179,7 @@ the pushes:
   keeps the shell told of each account's muted chats
   (`state/shell-mutes.ts` → the bridge's `pushMutes(acc, json)` →
   `PushMutes.kt`, the `push_mutes` preferences, `[{jid, until,
-  mentions, quiet, sealed}]`), and `onMessage` asks it: a chat muted outright shows
+  mentions, quiet}]`), and `onMessage` asks it: a chat muted outright shows
   nothing, mention or not; one muted with mentions getting through
   (`notify` `mentions`, a room's default) alerts for a push whose summary
   says `mention: true` (PushCrypto.open hands Kotlin `mention`) and shows
@@ -686,8 +686,9 @@ together, and the phone reads for itself.
   server), or whose summary is of a kind not known here, may have taken a sealed wake's place while the phone slept, FCM
   keeping the last alone. It is taken for one without `any`: a run reads
   every account and nothing shows for it. Since anybody who has the token can
-  send one, it is under the wait of the pushes that name no chat, by a count
-  of its own and whatever the chats are (`PushWait`).
+  send one, such wakes alone have one run a minute (`unopenedDue`): the
+  others are dropped, nothing is kept or planned for them, and a run that
+  another push has goes on as if they had not come.
 - **The run** (`PushServiceImpl.sealedWake`) is connect-on-push's: it reads
   the messages, and libtacky's `notify <Notify>` rings if one names the
   person. Nothing goes up for the push. It says `conn set_active 0` before
@@ -698,17 +699,24 @@ together, and the phone reads for itself.
   wait `READ_HOLD_MS` for the read points: a room's rows are read after its
   `<CatchupDone>` (`message history`, `mentions_me`), as libtacky says
   nothing where there is nothing to tell. The wait stands while a message
-  names the person and is not told yet, while a room still catches up (20 s
-  at most), when another push waits for the same account, and when the
-  catch-up brought messages of a chat that may alert, a direct message's.
-  Every account is waited for and its rooms read: FCM and a push app keep
-  one sealed wake for the whole phone, the last.
+  names the person and is not told yet, when another push waits for the same
+  account, and when the catch-up brought messages of a chat that may alert, a
+  direct message's. While a named message is not found the run goes on, its
+  60 s at most: its room may be slow to join. It may also be here already,
+  from a run that was ended, so the room (without `any`, the account's rooms on
+  mentions only) is read once the account is settled. A room that catches up
+  holds the run 20 s at most. Every account is waited for and its rooms read:
+  FCM and a push app keep one sealed wake for the whole phone, the last.
 - **"Somebody was mentioned in Team"** (`MentionNotices`), only with `any`:
-  the messages are locked, the run failed or has not started 30 s on, or this
+  the messages are closed (the run is in the call tier, or a backend that is up
+  says so by `storage status`: behind the lock screen a store that is not
+  split still reads), the run failed or has not started 30 s on, or this
   device cannot decrypt the message. Quiet, on a low channel of its own with
   no badge, one a room, replaced by the next. It goes when the room is
   opened (the bridge's `chatOpened`), read here or elsewhere, or told of by a
-  notice of its own, and when a late run read that it names somebody else.
+  notice of its own, and when its message is read and names somebody else: by
+  a later run, or by the app's backend, whose page tells the shell of each
+  room caught up with, after an unlock too (`roomCaughtUp`).
   It marks nothing as told of, so the real mention still rings.
 
 ## Other servers, through push.another.im
@@ -786,17 +794,6 @@ so no shell sounds on its word alone:
   and not started), and a run for pushes alone waits only for the accounts
   they name (`PushConnect.Run.only`); libtacky still connects every enabled
   account.
-  **The wait** (`PushWait`), for such pushes alone: a server that names no
-  chat pushes for every message of a muted room. For an account with a chat
-  muted outright or an encrypted room on mentions only (the mute list's
-  `sealed`), a run that found nothing to tell puts the next one off for 30 s,
-  later ones for 60 s; one that told of something, or a call that rang, ends
-  the wait. The pushes that come in a wait are kept, and one run at its end
-  takes them (`PushConnectWorker.later`). None while the screen is on, and it
-  going on starts the run. A push that names its chat, a call's (as far as
-  the push says so) and a sealed wake do not wait and take what is kept
-  along. A direct message on such a server may thus be told up to a minute
-  late, and a call missed where its push does not say that it is one.
 - **Desktop** (`unifiedpush.rs` `catch_up`, `push_notice.rs` `desktop_act`):
   the backend catches up -- a push start makes the app with its window
   hidden, as the tray's hidden start does; a running app's backend is told

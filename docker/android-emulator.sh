@@ -364,8 +364,8 @@ if wants push && [ -n "$page" ]; then
         done
         app_notices > "$out/notices-sealed.txt"
         notices > "$out/dumpsys-notification-sealed.txt"
-        order=$(tail -n +"$mark" "$out/logcat.txt" | grep -oE 'push: a sealed wake, a headless run|connect-on-push: run (started|ended)|notice: somebody mentioned, whom not known' | tr '\n' ';')
-        if grep -q "$words" "$out/notices-sealed.txt" && [[ "$order" == "push: a sealed wake, a headless run;connect-on-push: run started;notice: somebody mentioned"* ]]; then
+        order=$(tail -n +"$mark" "$out/logcat.txt" | grep -oE 'push: a sealed wake, a headless run|connect-on-push: run (started|ended)|notice: a room.s quiet line posted' | tr '\n' ';')
+        if grep -q "$words" "$out/notices-sealed.txt" && [[ "$order" == "push: a sealed wake, a headless run;connect-on-push: run started;notice: a room's quiet line posted"* ]]; then
             result PASS push-sealed "nothing for the push, the quiet notice after its run failed ($order $(grep -m1 "$words" "$out/notices-sealed.txt" | tr '\t' ' '))"
         else
             result FAIL push-sealed "no quiet notice, or not after the run (${order:-nothing in the log})"

@@ -998,6 +998,10 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun withdraw(key: String) = ShellNotifications.withdraw(this@MainActivity, key)
 
+    /** The backend caught up with a room's messages (MentionNotices.caughtUp). */
+    @JavascriptInterface
+    fun roomCaughtUp(acc: String, jid: String) = MentionNotices.caughtUp(this@MainActivity, acc, jid)
+
     /** The chat on the page, by its notice's key, "" for none: "Somebody was mentioned" goes for it (MentionNotices). */
     @JavascriptInterface
     fun chatOpened(key: String) = MentionNotices.opened(this@MainActivity, key)

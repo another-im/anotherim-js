@@ -357,7 +357,6 @@ object DeviceLock {
             // Back within the phone's lock delay: no keyguard came, and no
             // USER_PRESENT will (unlocked() unseals).
             unlocked(ctx)
-            PushConnectWorker.screenOn(ctx)
           }
           Intent.ACTION_USER_PRESENT -> {
             ShellNotifications.present()

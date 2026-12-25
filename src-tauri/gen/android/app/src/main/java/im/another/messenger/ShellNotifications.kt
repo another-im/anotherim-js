@@ -250,17 +250,9 @@ object ShellNotifications {
     chatToldAt.clear()
   }
 
-  /** Whether a chat of `acc` ("" for any account's) was told of by a notice at or after `since` (PushWait: a run that found something). */
-  @Synchronized
-  fun toldSince(acc: String, since: Long): Boolean =
-    if (acc.isEmpty()) chatToldAt.values.any { it >= since } else (chatToldAt[senderlessKey(PushNotices.keyOf(acc, ""))] ?: Long.MIN_VALUE) >= since
-
   /** Whether the chat `key` has a notice of its own showing. */
   @Synchronized
   fun showing(context: Context, key: String): Boolean = ChatNotices.key(key) in shade(context, clock())
-
-  /** Whether the messages are shut with the phone, as far as the notices know: what comes cannot be read here now. */
-  fun shut(context: Context): Boolean = sealing || locked(context)
 
   /**
    * The messages lock with the phone (DeviceLock's close): every chat's notice that shows messages is

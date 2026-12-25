@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.Looper
 import android.os.PowerManager
 import androidx.work.Configuration
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -34,7 +33,7 @@ import java.time.Duration
  * The server's wake for the encrypted rooms on mentions only (docs/push.md):
  * a run reads them and libtacky's notify rings; "Somebody was mentioned in
  * Team" only where nothing here can read, and only on the sender's word.
- * And the wait before a run for pushes that name no chat (PushWait).
+ * And that pushes which name no chat have their run at once, as ever.
  */
 @RunWith(RobolectricTestRunner::class)
 class SealedWakeTest {
@@ -104,7 +103,7 @@ class SealedWakeTest {
     JSONObject().put("origin_id", id).put("is_outgoing", false).put("mentions_me", me).apply { if (unreadable.isNotEmpty()) put("unreadable", unreadable) }
 
   /** libtacky behind the run; `rows` what `message history` holds, by chat. */
-  private fun backend(events: List<String>, rows: Map<String, List<JSONObject>> = emptyMap(), accounts: List<String> = listOf("ann@x"), status: String = "unlocked") {
+  private fun backend(events: List<String>, rows: Map<String, List<JSONObject>> = emptyMap(), accounts: List<String> = listOf("ann@x"), status: String = "unlocked", chats: List<String> = emptyList()) {
     val left = ArrayList(events)
     NativeFake.onSend = { text ->
       val f = JSONArray(text)
@@ -115,7 +114,7 @@ class SealedWakeTest {
         "account list" -> NativeFake.frames.add(result(token, JSONArray(accounts)))
         "message history" -> NativeFake.frames.add(result(token, JSONArray(rows[f.getJSONObject(2).getString("chat")] ?: emptyList<JSONObject>())))
         "chatlist get" -> {
-          NativeFake.frames.add(result(token, JSONArray()))
+          NativeFake.frames.add(result(token, JSONArray(chats.map { JSONObject().put("jid", it).put("groupchat", true) })))
           NativeFake.frames.addAll(left)
           left.clear()
         }
@@ -232,16 +231,28 @@ class SealedWakeTest {
     assertNotNull(mention())
   }
 
-  @Test fun theAppsOwnBackendIsLeftToTellUnlessTheMessagesAreShut() {
+  /** The app's own backend in this process, out of sight, its store as `status` says. */
+  private fun appUp(status: String) {
     NativeFake.appUp = true
+    NativeFake.reply = { m, meth, _ -> if ("$m $meth" == "storage status") """{"ok":"$status"}""" else """{"ok":null}""" }
+  }
+
+  @Test fun theAppsOwnBackendIsLeftToTellUnlessItsMessagesAreClosed() {
+    // Behind the lock screen, but the store is not split: it reads on there.
+    appUp("unlocked")
+    ShellNotifications.sealAll(app)
+    shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).apply { setIsDeviceSecure(true); setKeyguardLocked(true) }
     wake(any = true)
     assertEquals(0, queued())
     assertEquals(1, infos(PushWakeWorker.WORK).size)
+    DeviceLock.drain()
     assertTrue(posted().isEmpty())
-    ShellNotifications.sealAll(app)
+    appUp("call")
     wake("m2")
-    assertTrue(posted().isEmpty())
+    DeviceLock.drain()
+    assertTrue("not without the sender's word", posted().isEmpty())
     wake("m3", any = true)
+    DeviceLock.drain()
     assertNotNull(mention())
   }
 
@@ -284,9 +295,9 @@ class SealedWakeTest {
 
   // -- the early end -----------------------------------------------------------
 
-  private fun timed(events: List<String>, rows: Map<String, List<JSONObject>> = mapOf("$room?join" to listOf(row("m1")))): Long {
+  private fun timed(events: List<String>, rows: Map<String, List<JSONObject>> = mapOf("$room?join" to listOf(row("m1"))), chats: List<String> = emptyList()): Long {
     PushConnect.readHoldMs = PushConnect.READ_HOLD_MS
-    backend(events, rows)
+    backend(events, rows, chats = chats)
     val t0 = System.currentTimeMillis()
     run()
     return System.currentTimeMillis() - t0
@@ -319,6 +330,32 @@ class SealedWakeTest {
     assertNotNull(Robo.chat(PushNotices.keyOf("bob@y", "his@m")))
   }
 
+  @Test fun aMessageAnEndedRunLeftBehindIsFoundWithNoCatchUpBringingIt() {
+    // Of a wake that names no room: the account's rooms on mentions only are read once.
+    wake()
+    val b = listOf(connected(), catchup(true))
+    timed(b, mapOf("$room?join" to listOf(row("m1"))), chats = listOf("$room?join", "loud@m?join")).let { assertTrue("ran $it ms", it < PushConnect.READ_HOLD_MS - 2000) }
+    assertEquals(listOf("$room?join"), NativeFake.sent.map { JSONArray(it) }.filter { it.getString(1) == "history" }.map { it.getJSONObject(2).getString("chat") })
+  }
+
+  @Test fun aRoomSlowToJoinIsWaitedForPastTheReadPointsHold() {
+    PushConnect.readHoldMs = 1000
+    wake()
+    backend(listOf(connected(), catchup(true)))
+    var at = 0L
+    NativeFake.onPoll = {
+      if (at == 0L && NativeFake.sent.any { it.contains("chatlist") }) at = System.currentTimeMillis() + 7000
+      if (at > 0 && System.currentTimeMillis() >= at) {
+        at = Long.MAX_VALUE
+        NativeFake.frames.add(catchup(false, "$room?join"))
+        NativeFake.frames.add(catchup(true, "$room?join", 1))
+        NativeFake.frames.add(notify("$room?join", "ann, look", "m1", mention = true))
+      }
+    }
+    run()
+    assertNotNull(Robo.chat(PushNotices.keyOf("ann@x", room)))
+  }
+
   @Test fun theEarlyEndDoesNotSwallowADirectMessage() {
     // The catch-up brought one: its alert is held for the read points, up to 10 s.
     wake()
@@ -346,6 +383,18 @@ class SealedWakeTest {
     val sealed = PushConnect.Pending("ann@x\u001f", "ann@x", "", "", "", 1, true, t0, ids = listOf("m1"), sealed = true)
     val quiet = t0 + PushConnect.QUIET_MS
     assertNull("not read", settled(sealed).over(quiet, false))
+    // Looked for as long as a run may last, and no longer; not for an account that failed.
+    val slow = settled(sealed)
+    assertNull(slow.over(t0 + PushConnect.READ_HOLD_MS + 5000, false))
+    assertNull(slow.over(t0 + PushConnect.BUDGET_MS - 1, false))
+    assertEquals("budget", slow.over(t0 + PushConnect.BUDGET_MS, false))
+    assertEquals("done", settled(sealed).apply { fail("ann@x") }.over(t0 + PushConnect.READ_HOLD_MS + 5000, false))
+    // A wake that did not open names no message: its run is there for the rooms.
+    val blind = settled(PushConnect.Pending("\u001f", "", "", "", "", 1, true, t0, sealed = true))
+    blind.room("ann@x", "other@m?join", false, t0 + 1000)
+    assertNull("a room is being read", blind.over(t0 + PushConnect.READ_HOLD_MS + 5000, false))
+    blind.room("ann@x", "other@m?join", true, t0 + 13_000)
+    assertEquals("done", blind.over(t0 + PushConnect.READ_HOLD_MS + 5000, false))
     val read = settled(sealed)
     read.judge("Ann@X", listOf("m1"))
     assertEquals("done", read.over(quiet, false))
@@ -369,6 +418,24 @@ class SealedWakeTest {
     val both = settled(sealed, PushConnect.Pending("ann@x\u001fbob@x", "ann@x", "bob@x", "", "", 1, false, t0))
     both.judge("ann@x", listOf("m1"))
     assertNull("another push waits", both.over(quiet, false))
+  }
+
+  @Test fun aWakeWithNoNetworkIsTheNextRunsToReadForAnHour() {
+    online(false)
+    wake()
+    run()
+    assertEquals(listOf("m1"), PushConnect.pending(app).single().ids)
+    // With the sender's word it was told of by the quiet notice.
+    wake("m2", any = true)
+    run()
+    assertEquals(1, PushConnect.pending(app).size)
+    app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).let { p ->
+      val a = JSONArray(p.getString("pending", ""))
+      a.getJSONObject(0).put("at", System.currentTimeMillis() - PushConnect.SEALED_KEPT_MS - 1)
+      p.edit().putString("pending", a.toString()).commit()
+    }
+    run()
+    assertTrue(PushConnect.pending(app).isEmpty())
   }
 
   // -- the quiet notice goes ---------------------------------------------------
@@ -410,6 +477,38 @@ class SealedWakeTest {
     assertTrue(PushConnect.pending(app).isEmpty())
   }
 
+  @Test fun theQuietNoticeGoesOnceItsMessageIsReadAndNamesAnother() {
+    val before = PushServiceImpl.background
+    PushServiceImpl.background = { it.run() }
+    try {
+      fun history(vararg rows: JSONObject) { NativeFake.reply = { m, meth, _ -> if ("$m $meth" == "message history") JSONObject().put("ok", JSONArray(rows.toList())).toString() else """{"ok":null}""" } }
+      left()
+      // Another message, one not to be read, one that names us: the real notice takes its place.
+      for (r in listOf(row("m0"), row("m1", unreadable = "sealed"), row("m1", me = true))) {
+        history(r)
+        MentionNotices.caughtUp(app, "ann@x", "$room?join")
+        assertNotNull(mention())
+      }
+      history(row("m0"), row("m1"))
+      MentionNotices.caughtUp(app, "ann@x", "other@m?join")
+      assertNotNull(mention())
+      MentionNotices.caughtUp(app, "ann@x", "$room?join")
+      assertNull(mention())
+      // Nothing is asked with none showing.
+      NativeFake.requests.clear()
+      MentionNotices.caughtUp(app, "ann@x", "$room?join")
+      assertTrue(NativeFake.requests.isEmpty())
+      // And a run that reads it.
+      left()
+      wake("m9")
+      backend(listOf(connected(), catchup(false), catchup(true, "$room?join", 2), catchup(true)), mapOf("$room?join" to listOf(row("m1"), row("m9"))))
+      run()
+      assertNull(mention())
+    } finally {
+      PushServiceImpl.background = before
+    }
+  }
+
   @Test fun aNoticeOfTheRoomItselfTakesItsPlaceAndNoneGoesUpBesideOne() {
     left()
     ShellNotifications.showMessage(app, PushNotices.keyOf("ann@x", room), "Team", "ann, look", "ann@x", "$room?join", "mira", 1, ids = listOf("m5"))
@@ -441,6 +540,7 @@ class SealedWakeTest {
     run()
     assertTrue("nor when the run fails", posted().isEmpty())
     online(true)
+    app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().remove("unopened_at").commit()
     unopened("sealed")
     backend(
       listOf(connected(), connected("bob@y"), catchup(true), catchup(true, acc = "bob@y"), notify("$room?join", "bob, look", "m1", mention = true, acc = "bob@y")),
@@ -450,45 +550,39 @@ class SealedWakeTest {
     assertNotNull("read for every account", Robo.chat(PushNotices.keyOf("bob@y", room)))
   }
 
-  @Test fun wakesThatDoNotOpenWaitWhateverTheChatsAre() {
-    screen(false)
-    PushMutes.save(app, "ann@x", "[]")
+  @Test fun wakesThatDoNotOpenHaveOneRunAMinuteAndTheOthersAreDropped() {
     assertTrue(asksForARun { unopened() })
     emptyRun()
     assertFalse(asksForARun { repeat(5) { unopened() } })
-    assertEquals(1, planned().size)
-    // The rooms' own wakes do not wait for it, and their run takes it along.
+    assertTrue("nothing is kept or planned for them", PushConnect.pending(app).isEmpty())
+    assertEquals(1, infos(PushConnectWorker.WORK).size)
+    // What is not one of them is not held back.
     assertTrue(asksForARun { wake() })
-    emptyRun()
-    assertTrue(PushConnect.pending(app).isEmpty())
-    assertTrue(PushWait.delay(app, "", System.currentTimeMillis()) in 55_000L..60_000L)
-    unopened()
-    emptyRun(notify("bob@x", "hi", "d1"))
-    assertEquals(0L, PushWait.delay(app, "", System.currentTimeMillis()))
+    PushConnect.take(app, Long.MAX_VALUE)
+    // A minute on, and with the clock set back.
+    for (at in listOf(61_000L, -5_000L)) {
+      app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().putLong("unopened_at", System.currentTimeMillis() - at).commit()
+      assertTrue("$at", asksForARun { unopened() })
+      PushConnect.take(app, Long.MAX_VALUE)
+    }
   }
 
-  @Test fun theRunPlannedIsForTheWaitThatEndsFirst() {
-    screen(false)
-    PushMutes.save(app, "ann@x", """[{"jid":"bob@x","until":"never","mentions":false}]""")
-    val now = System.currentTimeMillis()
-    PushWait.ended(app, "", false, now)
-    PushWait.ended(app, "", false, now)
-    PushWait.ended(app, "ann@x", false, now)
-    senderless()
+  @Test fun aWakeThatDoesNotOpenChangesNothingOfAnotherPushsRun() {
+    // The run is for ann's push: cid@z, which never connects, does not hold it.
+    contentless()
     unopened()
-    assertTrue("${planned().single().initialDelayMillis}", planned().single().initialDelayMillis <= PushWait.FIRST_MS)
+    backend(listOf(connected(), catchup(true)), accounts = listOf("ann@x", "cid@z"))
+    val t0 = System.currentTimeMillis()
+    run()
+    assertTrue("ran ${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 10_000)
   }
 
-  // -- the wait ----------------------------------------------------------------
+  // -- a push that names no chat: no wait of any kind -------------------------
 
-  private fun senderless(acc: String = "ann@x", kind: String = "alert") {
-    NativeFake.opened = JSONObject().put("acc", acc).put("title", "another.im").put("body", "New message ($acc)").put("kind", kind).toString()
+  /** One as a server without our module sends it: no envelope, and no word of a call's. */
+  private fun contentless(acc: String = "ann@x") {
+    NativeFake.opened = JSONObject().put("acc", acc).put("title", "another.im").put("body", "New message ($acc)").put("kind", "alert").toString()
     PushServiceImpl.deliver(app, byteArrayOf(1))
-  }
-
-  private fun waits() {
-    screen(false)
-    PushMutes.save(app, "ann@x", """[{"jid":"$room","until":"never","mentions":true,"sealed":true}]""")
   }
 
   private fun emptyRun(vararg events: String) {
@@ -496,86 +590,39 @@ class SealedWakeTest {
     run()
   }
 
-  private fun planned() = infos(PushConnectWorker.WORK_LATER).filter { it.state == WorkInfo.State.ENQUEUED }
-  private fun waitNow() = PushWait.delay(app, "ann@x", System.currentTimeMillis())
-
-  @Test fun aRunThatFoundNothingPutsTheNextOffAndOneIsPlannedAtTheEnd() {
-    waits()
-    senderless()
-    assertEquals("the first at once", 1, queued())
-    emptyRun()
-    assertTrue("${waitNow()}", waitNow() in 28_000L..30_000L)
-    senderless()
-    senderless()
-    assertEquals("not at once", 1, queued())
-    assertEquals("one for both", 1, planned().size)
-    assertEquals(1, PushConnect.pending(app).size)
-    emptyRun()
-    assertTrue("${waitNow()}", waitNow() in 58_000L..60_000L)
-    senderless()
-    emptyRun()
-    assertTrue("a minute at most", waitNow() in 58_000L..60_000L)
-    senderless()
-    emptyRun(notify("bob@x", "hi", "d1"))
-    assertEquals("found something", 0L, waitNow())
-    senderless()
-    emptyRun()
-    assertTrue("from the start again", waitNow() in 28_000L..30_000L)
-  }
-
-  @Test fun whatNamesItsChatACallAndASealedWakeDoNotWait() {
-    waits()
-    senderless()
-    emptyRun()
-    senderless()
-    assertEquals(1, planned().size)
-    assertFalse("another waits with it", asksForARun { senderless() })
-    assertTrue("a call", asksForARun { senderless(kind = "voip") })
-    assertTrue("a sealed wake", asksForARun { wake() })
-    assertTrue("a named chat", asksForARun {
-      NativeFake.opened = JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("count", 1).toString()
-      PushServiceImpl.deliver(app, byteArrayOf(1))
-    })
-  }
-
-  @Test fun noWaitWhileTheScreenIsOnNorWithoutSuchARoomOrAMutedChat() {
-    waits()
-    senderless()
-    emptyRun()
-    assertTrue(waitNow() > 0)
-    assertFalse(asksForARun { senderless() })
-    screen(true)
-    assertEquals(0L, waitNow())
-    assertTrue("what was kept runs now", asksForARun { PushConnectWorker.screenOn(app) })
+  @Test fun aContentlessPushStartsItsRunAtOnceHoweverManyFoundNothing() {
+    // A stock server's call comes so too: held back, it would be missed.
     screen(false)
-    for ((rules, wait) in listOf(
-      "[]" to false,
-      """[{"jid":"a@m","until":"never","mentions":true}]""" to false,
-      """[{"jid":"a@m","until":"","mentions":true,"quiet":true}]""" to false,
-      """[{"jid":"a@m","until":"2020-01-01T00:00:00Z","mentions":false}]""" to false,
-      """[{"jid":"bob@x","until":"never","mentions":false}]""" to true,
-    )) {
-      PushMutes.save(app, "ann@x", rules)
-      assertEquals(rules, wait, waitNow() > 0)
+    PushMutes.save(app, "ann@x", """[{"jid":"$room","until":"never","mentions":false}]""")
+    repeat(3) {
+      assertTrue("push $it", asksForARun { contentless() })
+      emptyRun()
     }
-    assertEquals("another account has its own", 0L, PushWait.delay(app, "bob@y", System.currentTimeMillis()))
+    repeat(3) {
+      unopened()
+      contentless()
+    }
+    assertTrue(asksForARun { contentless() })
   }
 
-  @Test fun theLateNoticeWaitsForThePlannedRun() {
-    waits()
-    senderless()
-    emptyRun()
-    Robo.nm.cancelAll()
-    senderless()
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
-    assertTrue(posted().isEmpty())
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
-    assertEquals(1, posted().size)
-  }
-
-  @Test fun aClockSetBackEndsTheWait() {
-    assertEquals(0L, PushWait.left(100_000, 30_000, 10_000))
-    assertEquals(30_000L, PushWait.left(100_000, 30_000, 70_000))
-    assertEquals(0L, PushWait.left(100_000, 30_000, 100_000))
+  @Test fun aPushDuringARunHasTheNextOneAndTheRunGoesOn() {
+    for (push in listOf<() -> Unit>({ contentless() }, { contentless("bob@y") })) {
+      contentless()
+      backend(listOf(connected(), catchup(false)))
+      var asked: Boolean? = null
+      NativeFake.onPoll = {
+        if (asked == null && NativeFake.sent.any { it.contains("chatlist") } && NativeFake.frames.isEmpty()) {
+          asked = asksForARun { push(); unopened() }
+          NativeFake.frames.add(notify("bob@x", "lunch?", "d1"))
+          NativeFake.frames.add(catchup(true))
+        }
+      }
+      run()
+      assertEquals(true, asked)
+      assertNotNull("the run under way told of its message", Robo.chat(PushNotices.keyOf("ann@x", "bob@x")))
+      Robo.nm.cancelAll()
+      PushNotices.forgetTold()
+      app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
+    }
   }
 }
