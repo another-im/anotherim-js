@@ -873,6 +873,7 @@ describe('Send, from the other device', () => {
 });
 
 describe('an upload is taken off the server', () => {
+    const out = (x: Device) => x.d.unattach(ANN, PAVEL, x.tray()[0]!.id);
     async function pair(chat = PAVEL) {
         const [a, b] = await two(chat);
         const gone: Record<'a' | 'b', string[]> = { a: [], b: [] };
@@ -901,7 +902,21 @@ describe('an upload is taken off the server', () => {
         return { a, b, gone, url, later };
     }
 
-    it.each(['a', 'b'] as const)('ten minutes after a person took it out, by that device alone (%s)', async (who) => {
+    it('not once it is up: taken out, by either, it stays there', async () => {
+        for (const who of ['a', 'b'] as const) {
+            vi.useRealTimers();
+            server.clear();
+            const p = await pair();
+            out(p[who]);
+            await until(() => expect([p.a.tray(), p.b.tray()]).toEqual([[], []]));
+            await p.later();
+            expect(p.gone).toEqual({ a: [], b: [] });
+            expect(server.size).toBe(1);
+        }
+    });
+
+    // Skipped: the later delete is off (DELETE_LATER in draft-files.ts) until it knows what was sent from another device.
+    it.skip.each(['a', 'b'] as const)('ten minutes after a person took it out, by that device alone (%s)', async (who) => {
         const p = await pair();
         const x = p[who];
         x.d.unattach(ANN, PAVEL, x.tray()[0]!.id);
@@ -954,7 +969,8 @@ describe('an upload is taken off the server', () => {
         expect(p.gone).toEqual({ a: [], b: [] });
     });
 
-    it('a refusal is quiet, and not tried again', async () => {
+    // Skipped: as above.
+    it.skip('a refusal is quiet, and not tried again', async () => {
         const p = await pair();
         const toast = vi.spyOn(p.a.store.ui, 'toast');
         const ask = vi.spyOn(p.a.store.api, 'fileDeleteUpload').mockRejectedValue(new Error('unsupported'));

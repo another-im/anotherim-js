@@ -78,6 +78,8 @@ export const LEAVE_MS = 30_000;
 const TRIES = 2;
 /** How long after a file was taken out its upload goes: a message of another device that sent it meanwhile is here by then. */
 export const DELETE_AFTER = 600_000;
+/** Off: a device that was away does not know that the file was sent from another. What went up stays on the server. */
+const DELETE_LATER: boolean = false;
 /** An upload younger than this cannot have been deleted by another device. */
 const SURELY_THERE = 300_000;
 /** The most characters of a file's picture, a data: URI; and its long side, tried from the first. */
@@ -391,7 +393,7 @@ export class DraftFiles {
         const { url, at } = x.entry;
         if ('up' in x) x.out = true;
         this.left(tile);
-        if (url) setTimeout(() => void this.#unlink(acc, jid, url, at).catch(() => undefined), DELETE_AFTER);
+        if (DELETE_LATER && url) setTimeout(() => void this.#unlink(acc, jid, url, at).catch(() => undefined), DELETE_AFTER);
     }
 
     /**
