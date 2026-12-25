@@ -2866,6 +2866,44 @@ fn page_notices(cx: &Ctx) {
     main.show().unwrap();
 }
 
+/// A page whose web process is killed (a crash, the system short of memory)
+/// is loaded again and works, in the window it was in; one that dies again
+/// and again is left alone (web_process.rs).
+fn dead_page(cx: &Ctx) {
+    let main = cx.main();
+    main.navigate(main.url().unwrap().join("/index.html").unwrap()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    // A page that was loaded anew, and answers; none within `wait`: false.
+    let fresh = |n: usize, wait: Duration| {
+        let end = Instant::now() + wait;
+        let head = format!(r#"["probe","fresh-{n}""#);
+        while Instant::now() < end {
+            main.eval(format!(
+                "window.__old || window.__TAURI_INTERNALS__.invoke('tacky_send', {{ frame: JSON.stringify(['probe', 'fresh-{n}', location.pathname]) }})"
+            ))
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            if sent().iter().any(|f| f.starts_with(&head)) {
+                return true;
+            }
+        }
+        false
+    };
+    for n in 0..=crate::web_process::MAX {
+        assert_eq!(page_value(&main, "window.__old = 1"), json!(1));
+        let pids: Vec<String> = webkit_children().into_iter().filter(|(comm, _)| comm.contains("Web")).map(|(_, pid)| pid).collect();
+        assert!(!pids.is_empty());
+        assert!(std::process::Command::new("kill").arg("-9").args(&pids).status().unwrap().success());
+        if n == crate::web_process::MAX {
+            assert!(!fresh(n, Duration::from_secs(3)), "a page that keeps dying is not loaded for ever");
+            break;
+        }
+        assert!(fresh(n, WAIT), "the page is back after its process was killed ({n})");
+    }
+    main.reload().unwrap();
+    assert!(fresh(99, WAIT));
+}
+
 /// A request of the shell's own the backend never answers: given up on.
 fn unanswered(_cx: &Ctx) {
     assert_eq!(crate::app::shell_request("fake", "quiet", "{}").unwrap_err(), "the backend did not answer fake quiet");
@@ -2881,8 +2919,8 @@ fn quit(cx: &Ctx) {
 }
 
 /// The processes this one started that run WebKit (its web and network
-/// processes), by their parent and their name.
-fn webkit_children() -> Vec<String> {
+/// processes), by their parent and their name; each with its pid.
+fn webkit_children() -> Vec<(String, String)> {
     let me = std::process::id().to_string();
     let mut found = Vec::new();
     for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
@@ -2893,7 +2931,7 @@ fn webkit_children() -> Vec<String> {
         let ppid = stat[close + 1..].split_whitespace().nth(1).unwrap_or("");
         let comm = stat.find('(').map(|o| stat[o + 1..close].to_owned()).unwrap_or_default();
         if ppid == me && comm.contains("WebKit") {
-            found.push(comm);
+            found.push((comm, entry.file_name().to_string_lossy().into_owned()));
         }
     }
     found
@@ -3617,6 +3655,7 @@ fn the_app_on_a_real_display() {
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("page_notices", page_notices),
+                ("dead_page", dead_page),
                 ("apphost_seal", apphost_seal::apphost_seal),
                 ("apphost_real", apphost_seal::apphost_real),
                 ("apphost_page", apphost_seal::apphost_page),

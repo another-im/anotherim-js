@@ -45,6 +45,7 @@ new words: the end-to-end tests find controls by their English labels.
 - Android without a screen lock: your messages stay open while you use an app
   opened from a chat
 - Android: when an app opened from a chat crashes, only its window closes
+- Linux and macOS: a window whose page crashed loads it again by itself
 
 ## 0.11-rc2 — 2026-12-25
 

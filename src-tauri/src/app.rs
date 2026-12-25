@@ -452,6 +452,7 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         no_native_menu(window, true);
         own_file_chooser(window);
         no_empty_paste(window);
+        revive_on_death(window);
         if crate::files::NATIVE_DROPS {
             own_drags(window);
         }
@@ -461,6 +462,38 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
+}
+
+/// The page of `window` loaded again: its web process is gone (web_process.rs).
+#[cfg(all(unix, not(target_os = "android")))]
+fn revive(label: &str, reload: impl FnOnce() -> Result<(), String>) {
+    static RELOADS: Mutex<Option<crate::web_process::Reloads>> = Mutex::new(None);
+    let again = RELOADS.lock().map(|mut r| r.get_or_insert_default().again(label, std::time::Instant::now())).unwrap_or(false);
+    if !again {
+        eprintln!("anotherim: {label}: its page's process is gone again and again; left as it is");
+        return;
+    }
+    eprintln!("anotherim: {label}: its page's process is gone, the page loaded again");
+    if let Err(err) = reload() {
+        eprintln!("anotherim: {label}: the page was not loaded again: {err}");
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn revive_on_death(window: &tauri::WebviewWindow) {
+    let label = window.label().to_owned();
+    let done = window.with_webview(move |wv| {
+        use webkit2gtk::WebViewExt;
+        wv.inner().connect_web_process_terminated(move |view, _| {
+            revive(&label, || {
+                view.reload();
+                Ok(())
+            });
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: a page whose process dies will stay blank, the webview was not reached: {err}");
+    }
 }
 
 /// WebKitGTK's compositor set to paint whole frames (webkit_damage.rs):
@@ -1934,6 +1967,14 @@ fn reopen(app: &AppHandle, has_visible_windows: bool) {
 /// window events (the glue's tests build the same one, app_tests.rs).
 pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     let builder = tauri::Builder::default();
+    // On Linux each window's own signal (`revive_on_death`). An app's window
+    // is its opener's to close and open again.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|w| {
+        if !crate::apphost_logic::is_app_label(w.label()) {
+            revive(w.label(), || w.reload().map_err(|e| e.to_string()));
+        }
+    });
     // One instance, however many times the app is launched -- for the
     // default store. Not on Android, where the system runs one activity
     // anyway and the plugin does not build.
