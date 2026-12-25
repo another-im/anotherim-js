@@ -60,7 +60,8 @@ class HeadlessSession(
     // The summaries went up when their pushes came, maybe in a process
     // gone since: their messages are told of by a push, so the readable
     // notice for one replaces the summary without a second sound.
-    for (p in PushConnect.pending(ctx)) if (p.shown && !p.sealed) PushNotices.noteTold(p.key, p.ids, byPush = true)
+    // One shown without a sound for its chat's rule is known on disk alone (NoticeTold), or a mention would not ring.
+    for (p in PushConnect.pending(ctx)) if (p.shown && !p.sealed && !p.quiet) PushNotices.noteTold(p.key, p.ids, byPush = true)
     calls.onMain {
       calls.coordinator.addListener(callsChanged)
       callsChanged()

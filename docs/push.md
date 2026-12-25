@@ -869,8 +869,10 @@ so no shell sounds on its word alone:
   that alerts, the push may be a room's.
 
   Not covered: a message its sender asked not to be kept (`no-store`) and the
-  server pushed all the same is in no archive. Stock Prosody and ejabberd hand
-  it over only when the phone's old session has run out, and it is told then.
+  server pushed all the same is in no archive. The run gets it as the old
+  session is resumed or, with none, from the offline store; where neither
+  has it yet (another session of the phone still held), it is told once that
+  one runs out.
   A call's push naming no caller (an unsealed `kind: call`) is the same: it
   rings for the run's propose, never on its own word. A burst of pushes
   shares one run (`PushConnectWorker.enqueue` adds none while one is queued

@@ -1,6 +1,7 @@
 package im.another.messenger
 
 import android.app.Notification
+import androidx.core.app.NotificationCompat
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -401,6 +402,18 @@ class SenderlessPushTest {
     assertTrue(left("""{"default":"roster","always":[],"never":[]}"""))
     assertTrue(left("""{"default":"never","always":[],"never":[]}"""))
     assertTrue("a server that will not say", left(null))
+  }
+
+  @Test fun aMentionInAQuietRoomRingsInTheRunItsSilentPushStarted() {
+    // By the mute list the push goes up without a sound; what it was, only the session reads.
+    PushMutes.save(app, "ann@x", """[{"jid":"team@muc.x","until":"","mentions":true,"quiet":true}]""")
+    NativeFake.opened = JSONObject().put("acc", "ann@x").put("jid", "team@muc.x").put("chat", "team@muc.x?join").put("title", "Team").put("count", 1).put("ids", JSONArray(listOf("o-R9", "R9"))).toString()
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    backend(listOf("ann@x"), listOf(connected("ann@x"), event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "team@muc.x").put("nick", "cy")
+      .put("body", "ann: look").put("mention", 1).put("unread", 1).put("id", "o-R9").put("server_id", "R9").put("timestamp", System.currentTimeMillis() * 1000)), caughtUp("ann@x")))
+    run()
+    val n = Robo.chat("ann@x\u001fteam@muc.x")!!
+    assertFalse("it rings", NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY)
   }
 
   @Test fun aCallThatRangOrThatAnotherDeviceTookLeavesNoNotice() {

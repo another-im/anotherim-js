@@ -199,12 +199,14 @@ object ShellNotifications {
     // Asked only for one that would ring: an older message of the chat, told
     // of already and still unread, comes first in a catch-up and must not
     // take the ring of the new one after it.
-    val repeat = burst && !silent && !quiet && post.alert && !PushNotices.alerts(key, now)
+    // Nor does the silent push's place in that window, or its count, hold back the mention it was for (`hushed`).
+    val alert = post.alert || hushed
+    val repeat = burst && !silent && !quiet && alert && !PushNotices.alerts(key, now) && !hushed
     // Put back quietly, it rang for nothing: what did ring stays as counted,
     // or the new message after it would pass for rung (ChatNotices.readable).
     val was = shade[key].takeIf { quiet }
     val notice = if (was != null) post.notice.copy(rung = was.rung, rungAt = was.rungAt) else post.notice
-    post(context, notice, silent || quiet || repeat || !post.alert, shade, quietChannel)
+    post(context, notice, silent || quiet || repeat || !alert, shade, quietChannel)
     chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = false)
     NoticeMarks.markShown(context, key, ts, now)
