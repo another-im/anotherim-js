@@ -306,7 +306,7 @@ SAMPLE_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quick
 XDC_FRAME_CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
                  "style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; "
                  "connect-src data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; "
-                 "frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
+                 "webrtc 'block'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
 
 
 TAURI_CONF = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'src-tauri' / 'tauri.conf.json').read_text())

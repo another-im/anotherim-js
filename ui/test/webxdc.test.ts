@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
@@ -11,6 +13,7 @@ import {
     MAX_SUMMARY,
     WEBXDC_API,
     XDC_FRAME_CSP,
+    NO_RTC_SCRIPT,
     bundleXdc,
     frameInstance,
     instanceId,
@@ -97,6 +100,9 @@ function runApi(cfg: Parameters<typeof webxdcScript>[0], storageThrows = false):
 }
 
 const posted = (w: FakeWin) => w.parent.postMessage.mock.calls.map((c) => c[0] as Record<string, unknown>);
+
+/** A file of the repository, by its path in it. */
+const repo = (f: string) => readFileSync(resolve(__dirname, '../..', f), 'utf8');
 
 describe('webxdc.js', () => {
     it('has who we are at once, as the spec has it', () => {
@@ -244,11 +250,28 @@ describe('the app helpers', () => {
         ]);
         const html = bundleXdc(files, 'OURS();');
         expect(html.indexOf('OURS();')).toBeLessThan(html.indexOf('window.x = 1'));
+        expect(html).toMatch(/<head><script>\(function \(\) \{\n {2}var names = \["RTCPeerConnection"/);
         expect(html).not.toContain('THEIRS');
         expect(html).not.toContain('src="webxdc.js"');
         expect(html).toContain('<\\/script>');
         expect(html).toContain('data:image/png;base64,');
         expect(() => bundleXdc(new Map(), '')).toThrow(/index.html/);
+    });
+
+    it('takes WebRTC off the app\u2019s window, by the shells\u2019 own words', () => {
+        const shell = repo('src-tauri/src/apphost_logic.rs');
+        expect(shell).toContain(`NO_RTC_SCRIPT: &str = r#"${NO_RTC_SCRIPT}"#`);
+        const win = { RTCPeerConnection: class {}, webkitRTCPeerConnection: class {} } as Record<string, unknown>;
+        new Function('window', 'Navigator', NO_RTC_SCRIPT)(win, class {});
+        expect([win.RTCPeerConnection, win.webkitRTCPeerConnection]).toEqual([undefined, undefined]);
+        expect(() => Object.defineProperty(win, 'RTCPeerConnection', { value: 1 })).toThrow();
+    });
+
+    it('is served under one policy by the web image and make web-serve', () => {
+        expect(XDC_FRAME_CSP).toContain("webrtc 'block'");
+        expect(repo('docker/web-image.nginx.conf')).toContain(`"${XDC_FRAME_CSP}" always`);
+        const [, py] = /^XDC_FRAME_CSP = \(\n([^)]*)\)/m.exec(repo('tools/serve.py'))!;
+        expect([...py!.matchAll(/"([^"]*)"/g)].map((m) => m[1]).join('')).toBe(XDC_FRAME_CSP);
     });
 
     it('serves the loader page sandboxed, framed by the site alone', () => {
