@@ -70,6 +70,8 @@ mockHandler('notify.set', (args, ctx) => {
 // The policy as set, what the app reads after an unmute (state/room-mirror.ts).
 mockHandler('notify.get', (args, ctx) => policy(ctx, String(args.chat ?? '').replace(/\?join$/, '')));
 
+mockHandler('notify.told', (args) => jidsOf(args.ids).length);
+
 /** The policy that holds now: what `notify get` answers, and (libtacky 1.5.0-rc2) `chats mute` and `chats unmute`. */
 function policy(ctx: MockContext, jid: string) {
     const chat = ctx.chats.find((c) => c.jid === jid);

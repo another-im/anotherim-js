@@ -355,6 +355,12 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
     Ok(())
 }
 
+/// Whether this chat's notice is on screen, as far as this process knows.
+#[tauri::command]
+pub fn notice_showing(key: String, notices: tauri::State<'_, Notices>) -> bool {
+    notices.ids.lock().is_ok_and(|ids| ids.contains_key(&key))
+}
+
 /// Withdraw this chat's notice, if one is up.
 ///
 /// Async, the close on a blocking thread (L-3): a command without `async`

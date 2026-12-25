@@ -190,6 +190,34 @@ describe('a push for a message sent quietly', () => {
     });
 });
 
+describe('what a push told of (push/told.ts)', () => {
+    async function told(fields: Record<string, string | number | boolean>, with_ = mirror(), kind: 'message' | 'call' = 'message') {
+        const { rec, pub } = await account();
+        const { told: row } = await pushNotice({ kind, t: 'T', enc: await seal(pub, summary({ chat: 'bob@example.org', id: 'm1', archive_id: 'A1', t: 5, ...fields })) }, rec, with_);
+        return row && { acc: row.acc, chat: row.chat, id: row.id, t: row.t, count: row.count };
+    }
+
+    it('is the message by its archive id, else its own, in its chat and account', async () => {
+        expect(await told({ count: 3 })).toEqual({ acc: 'ann@another.im', chat: 'bob@example.org', id: 'A1', t: 5, count: 3 });
+        expect(await told({ archive_id: '' })).toMatchObject({ id: 'm1', count: 1 });
+        expect(await told({ archive_id: '', id: '' })).toMatchObject({ id: '', t: 5 });
+        expect(await told({ chat: 'team@conf.another.im', nick: 'carol', mention: true }, mirror({}, [], ['team@conf.another.im']))).toMatchObject({ chat: 'team@conf.another.im', id: 'A1' });
+        expect(await told({ silent: true })).toMatchObject({ id: 'A1' });
+    });
+
+    it('is nothing for a call, a muted chat\u2019s, one that names no message, or one that does not open', async () => {
+        expect(await told({ kind: 'call' }, mirror(), 'call')).toBeUndefined();
+        expect(await told({ kind: 'callend' })).toBeUndefined();
+        expect(await told({ kind: 'subscribe' })).toBeUndefined();
+        expect(await told({}, mirror({}, ['bob@example.org']))).toBeUndefined();
+        expect(await told({ chat: 'team@conf.another.im' }, mirror({}, [], ['team@conf.another.im']))).toBeUndefined();
+        expect(await told({ archive_id: '', id: '', t: 0 })).toBeUndefined();
+        expect(await told({ chat: '' })).toBeUndefined();
+        const { rec } = await account();
+        expect((await pushNotice({ kind: 'message', t: 'T', enc: 'AAAA' }, rec, mirror())).told).toBeUndefined();
+    });
+});
+
 describe('a burst of pushes for one chat', () => {
     it('rings once while the notice is up, and again after the window or once it was read', () => {
         const t0 = 1_000_000;

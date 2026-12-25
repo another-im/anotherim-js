@@ -58,6 +58,10 @@ use crate::push_mutes::Decision;
 /// `Register` at once and sends the endpoint later, by `NewEndpoint`).
 const ENDPOINT_EVENT: &str = "unifiedpush://endpoint";
 
+/// The event the page hears that a push was shown on (state/push-told.ts).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+const TOLD_EVENT: &str = "pushes://told";
+
 pub struct UnifiedPush {
     path: PathBuf,
     keys: Mutex<Keys>,
@@ -336,6 +340,29 @@ pub fn load_mutes(app: &AppHandle) -> PushMutes {
     PushMutes::load(dir.join("push-mutes.tsv"))
 }
 
+/// What this connector's notices told of, from where it was left (push_told.rs).
+pub fn load_told(app: &AppHandle) -> crate::push_told::PushTold {
+    let dir = crate::profile::subdir(&app.path().app_data_dir().unwrap_or_else(|_| crate::config_file::session_dir()));
+    crate::push_told::PushTold::load(dir.join("push-told.tsv"), |path, bytes| crate::config_file::save(path, bytes, true))
+}
+
+/// The messages the pushes told of, for the page to tell libtacky (ui/src/state/push-told.ts).
+#[tauri::command]
+pub fn pushes_told(app: AppHandle) -> Vec<serde_json::Value> {
+    let rows = app.try_state::<crate::push_told::PushTold>().map(|t| t.rows()).unwrap_or_default();
+    rows.iter()
+        .map(|r| serde_json::json!({ "key": r.key(), "acc": r.acc, "chat": r.chat, "id": r.id, "t": r.t, "count": r.count, "at": r.at }))
+        .collect()
+}
+
+/// Those (`key`) libtacky knows of now.
+#[tauri::command]
+pub fn pushes_told_drop(app: AppHandle, keys: Vec<String>) {
+    if let Some(t) = app.try_state::<crate::push_told::PushTold>() {
+        t.done(&keys);
+    }
+}
+
 #[tauri::command]
 pub async fn unifiedpush_unregister(app: AppHandle) -> Result<(), String> {
     off_main(app, |app| {
@@ -430,6 +457,9 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if !call && summary.as_ref().is_some_and(|s| live.lock().is_ok_and(|l| l.knows(&crate::push_notice::notice_key(&acc, &s.sender), s))) {
         return;
     }
+    // The message, by the id the push gives it: what `notify told` names.
+    let (id, t, count) =
+        summary.as_ref().map(|s| (if s.archive_id.is_empty() { s.id.clone() } else { s.archive_id.clone() }, s.t, s.count)).unwrap_or_default();
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A call over elsewhere (mod_apush's callend push: answered or declined
     // on another device, or given up by the caller): the call's notice, keyed
@@ -470,6 +500,10 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let shown = crate::notify::show_for(&notices, key.clone(), &title, &text, decision == Decision::Silent || quiet || repeat);
     if call && shown.is_ok() {
         notices.call_shown(&key);
+    }
+    if kind == crate::push_notice::PushKind::Message && shown.is_ok() {
+        app.state::<crate::push_told::PushTold>().shown(crate::push_told::Row { acc, chat: jid, id, t, count, at: now_ms() });
+        let _ = app.emit(TOLD_EVENT, ());
     }
 }
 

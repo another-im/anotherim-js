@@ -7,6 +7,7 @@
 import { openEnvelope, summaryOf, type Summary } from './envelope.js';
 import { mentionGetsThrough, mutedNow, notice, type PushBody } from './notice.js';
 import type { PushRecord } from './keystore.js';
+import { toldRow, type ToldRow } from './told.js';
 
 /** What the page mirrored for the worker (`keystore.ts` names and mutes). */
 export interface Mirror {
@@ -41,8 +42,12 @@ export async function openSummary(body: PushBody, rec: PushRecord | undefined): 
     }
 }
 
-/** The notice a push becomes. */
-export async function pushNotice(body: PushBody, rec: PushRecord | undefined, mirror: Mirror): Promise<ReturnType<typeof notice>> {
+/**
+ * The notice a push becomes, and what it tells of (`told.ts`): a message of a
+ * named chat. Nothing for a muted chat's, shown only since the browser wants
+ * a notice for every push: a mention found in it later still rings.
+ */
+export async function pushNotice(body: PushBody, rec: PushRecord | undefined, mirror: Mirror): Promise<ReturnType<typeof notice> & { told?: ToldRow }> {
     const summary = await openSummary(body, rec);
     // The roster name and the mute list the page mirrored (NOTIFY.md §2, push.md).
     const acc = rec?.acc ?? '';
@@ -52,5 +57,8 @@ export async function pushNotice(body: PushBody, rec: PushRecord | undefined, mi
     // A mention rings in a chat muted but for mentions; any other push of a
     // muted chat is shown silent (an older mirrored row, with no `mentions`,
     // reads as a mute outright until the page writes it again).
-    return notice(body, rec, summary, { name, muted: mutedNow(mute?.until) && !mentionGetsThrough(summary, mute) });
+    const muted = mutedNow(mute?.until) && !mentionGetsThrough(summary, mute);
+    const out = notice(body, rec, summary, { name, muted });
+    if (!acc || !summary?.sender || muted || summary.kind !== 'message' || body.kind === 'call' || body.kind === 'callend' || !(summary.message || summary.t)) return out;
+    return { ...out, told: toldRow(acc, sender, summary.message ?? '', summary.t ?? 0, summary.count, Date.now()) };
 }

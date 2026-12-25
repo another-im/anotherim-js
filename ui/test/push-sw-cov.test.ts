@@ -19,6 +19,13 @@ const { rec, store } = vi.hoisted(() => {
     };
     return { rec, store };
 });
+const told = vi.hoisted(() => ({ rows: [] as unknown[], put: vi.fn() }));
+vi.mock('../src/push/told.js', async (orig) => ({ ...(await orig<typeof import('../src/push/told.js')>()), toldStore: { put: told.put } }));
+const summary = vi.hoisted(() => ({ now: null as unknown }));
+vi.mock('../src/push/envelope.js', async (orig) => ({
+    ...(await orig<typeof import('../src/push/envelope.js')>()),
+    openEnvelope: async () => JSON.stringify(summary.now),
+}));
 vi.mock('../src/push/keystore.js', () => ({
     keystore: store,
     names: { get: async () => undefined },
@@ -241,6 +248,35 @@ describe('the service worker’s push', () => {
         const behind = await load({ windows: [{ focused: false, visibilityState: 'hidden' }] });
         await fire(behind.listeners.get('push'), pushOf({ v: 2, t: 'T1' }));
         expect(behind.shown).toHaveLength(1);
+    });
+});
+
+describe('what the worker’s notices told of', () => {
+    const push = { data: { json: () => ({ v: 2, kind: 'message', t: 'T1', enc: 'x' }) } };
+    beforeEach(() => {
+        rec.privateKey = {} as CryptoKey;
+        summary.now = { v: 2, kind: 'message', account: rec.acc, chat: 'bob@another.im', id: 'm1', archive_id: 'A1', t: 7, count: 2 };
+        told.put.mockReset();
+    });
+    afterEach(() => void (rec.privateKey = null));
+
+    it('is kept once the notice is up, and a page that is here hidden hears of it', async () => {
+        const behind = { focused: false, visibilityState: 'hidden', postMessage: vi.fn() };
+        const w = await load({ windows: [behind] });
+        told.put.mockImplementation(async () => void expect(w.shown).toHaveLength(1));
+        await fire(w.listeners.get('push'), push);
+        expect(told.put).toHaveBeenCalledWith(expect.objectContaining({ acc: rec.acc, chat: 'bob@another.im', id: 'A1', t: 7, count: 2 }));
+        expect(behind.postMessage.mock.calls.map(([m]) => m)).toEqual([{ type: 'anotherim:push' }, { type: 'anotherim:push-told' }]);
+        // Not kept: the notice stands all the same.
+        told.put.mockRejectedValue(new Error('idb'));
+        await fire(w.listeners.get('push'), push);
+        expect(w.shown).toHaveLength(2);
+    });
+
+    it('is nothing where the page in front tells of it itself', async () => {
+        const w = await load({ windows: [{ focused: true, visibilityState: 'visible' }] });
+        await fire(w.listeners.get('push'), push);
+        expect(told.put).not.toHaveBeenCalled();
     });
 });
 

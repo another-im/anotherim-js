@@ -21,6 +21,7 @@ import { wireStr } from '../protocol/coerce.js';
 import { keyOf } from '../protocol/message-key.js';
 import { inform } from '../trace.js';
 import { fromHidden } from './hidden-senders.js';
+import type { PushTold } from './push-told.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -250,6 +251,8 @@ export interface Alert {
     sealed?: boolean;
     /** Sent quietly (`notify <Notify>`/`<Sealed>` `silent`): shown without sound, vibration or banner. */
     silent?: boolean;
+    /** News of a message told of before (`notify <Notify>` `edited`): what a push told says nothing of it. */
+    edited?: boolean;
     /**
      * The message's id and archive id (`notify <Notify>`/`<Sealed>` `id`,
      * `server_id`), where libtacky names them: the Android shell matches a
@@ -390,6 +393,7 @@ export class Notifications {
      * off the event itself where the row is not here (`file_kind`).
      */
     #seen = new Map<string, Message>();
+    #pushTold: PushTold | null;
     /** Whether the page told libtacky this chat is on screen (`screen` below). */
     #screen: (acc: string, jid: string) => boolean;
 
@@ -410,14 +414,16 @@ export class Notifications {
      * hid is not on screen whatever `focused` answers: WebKitGTK's
      * `hasFocus()` can say true again in a window minimised or left behind
      * another app after the page hid the chat, and libtacky, told the chat
-     * was hidden, alerts for it (interop #67).
+     * was hidden, alerts for it (interop #67). `told`: what the pushes told
+     * of with this page away (push-told.ts), none where the shell sees to it.
      */
     constructor(
         store: Store,
         notifier: Notifier,
         focused: () => boolean = windowFocused,
-        opts: { sound?: (() => void) | null; chatSound?: (() => void) | null; clock?: NoticeClock; screen?: (acc: string, jid: string) => boolean } = {},
+        opts: { sound?: (() => void) | null; chatSound?: (() => void) | null; clock?: NoticeClock; screen?: (acc: string, jid: string) => boolean; told?: PushTold | null } = {},
     ) {
+        this.#pushTold = opts.told ?? null;
         this.#store = store;
         this.#screen = opts.screen ?? (() => true);
         this.#notifier = notifier;
@@ -552,6 +558,7 @@ export class Notifications {
                 // A quiet chat's alert (libtacky 1.3, `-quiet`): shown as a
                 // message sent quietly is, with no sound.
                 ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
+                ...(flag(args.edited) ? { edited: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
                 ...stampOf(args),
                 ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
@@ -850,6 +857,15 @@ export class Notifications {
     /** A notice that passed every rule: shown, or held back by the throttle. */
     #deliver(key: string, alert: Alert): void {
         this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
+        // Told of by a push already: its words over that notice, quietly, and
+        // nothing where the person swiped it away.
+        if (!alert.edited && this.#pushTold?.knows(alert.acc, alert.jid, alert.ids ?? [], alert.at ?? 0)) {
+            void this.#pushTold.showing(key).then((up) => {
+                // Read meanwhile: `#told` went with it.
+                if (up && this.#told.has(key)) this.#show(key, { ...alert, silent: true });
+            });
+            return;
+        }
         const span = throttleMs(this.#store);
         if (span && this.#until > this.#clock.now()) {
             const was = this.#held.get(key);

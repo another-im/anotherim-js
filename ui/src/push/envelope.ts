@@ -45,6 +45,10 @@ export interface Summary {
     silent?: true;
     /** `status` of a `subscribe` (anotherim-server's): the line the contact request carried. */
     status?: string;
+    /** The message as the push names it: `archive_id`, else `id`; absent where it names neither. */
+    message?: string;
+    /** `t`: when the server made the push, unix ms; absent from an older one. */
+    t?: number;
 }
 
 export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<string> {
@@ -97,6 +101,10 @@ export function summaryOf(json: string): Summary {
     // A quiet chat's push (mod_apush's `quiet`, libtacky#57) is shown as one
     // sent quietly, even from a server that sets `quiet` alone.
     if (f['silent'] === true || f['quiet'] === true) out.silent = true;
+    // A call's `id` is the call's.
+    if (out.kind === 'message' && (str(f['archive_id']) || str(f['id']))) out.message = str(f['archive_id']) || str(f['id']);
+    const t = Number(f['t'] ?? 0);
+    if (Number.isFinite(t) && t > 0) out.t = t;
     return out;
 }
 

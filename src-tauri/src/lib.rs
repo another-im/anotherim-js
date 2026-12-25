@@ -275,6 +275,9 @@ pub mod outbox;
 // (`src/unifiedpush.rs`'s `push_mutes`): plain `std`, tested alone under
 // `make test-shell` like the above.
 pub mod push_mutes;
+// What the connector's notices told of, for the page to tell libtacky
+// (`src/unifiedpush.rs`): plain `std`, tested alone under `make test-shell`.
+pub mod push_told;
 // The bytes of a file the page hands `src/files.rs`, raw or Android's JSON
 // array: plain `std`, tested alone under `make test-shell` like the above.
 pub mod ipc_body;

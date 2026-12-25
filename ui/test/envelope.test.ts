@@ -20,7 +20,7 @@ async function recipient(): Promise<CryptoKey> {
 
 describe('openEnvelope', () => {
     it("opens mod_apush's envelopes into the JSON summary", async () => {
-        expect(summaryOf(await openEnvelope(ENVELOPE, await recipient()))).toEqual({ sender: 'pavel@another.im', count: 3, kind: 'message', name: 'Pavel' });
+        expect(summaryOf(await openEnvelope(ENVELOPE, await recipient()))).toEqual({ sender: 'pavel@another.im', count: 3, kind: 'message', name: 'Pavel', message: 'm1' });
         expect(summaryOf(await openEnvelope(CALL, await recipient()))).toEqual({ sender: 'mira@example.org', count: 1, kind: 'call', name: 'Mira' });
         expect(summaryOf(await openEnvelope(ROOM, await recipient()))).toEqual({
             sender: 'team@conf.another.im',

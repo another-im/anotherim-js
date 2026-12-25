@@ -29,6 +29,7 @@ import { installNoZoom } from './views/no-zoom.js';
 import { installUndoKeys } from './views/undo-keys.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
+import { browserToldSource, pushTold, tauriToldSource } from './state/push-told.js';
 import { chatScreen } from './state/chat-screen.js';
 import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
 import { tauriAttentionShell, windowAttention } from './state/window-attention.js';
@@ -427,6 +428,8 @@ export async function main(): Promise<void> {
                           chatSound: sounds ? chatSound() : null,
                           // The chat on screen as libtacky was told it (interop #67).
                           screen: (acc, jid) => chatScreen(s).showingChat(acc, jid),
+                          // What the pushes told of with this page away. Android's shell sees to its own (NoticeTold.kt).
+                          told: pushTold(s, android ? null : inTauri ? tauriToldSource : mockPage ? null : browserToldSource()),
                       },
                   ),
           );

@@ -17,6 +17,7 @@ import { pushNotice } from './handle.js';
 import { ringsAgain, type PushBody } from './notice.js';
 import { keystore, mutes, names } from './keystore.js';
 import { resubscribe } from './resubscribe.js';
+import { toldStore } from './told.js';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -138,7 +139,7 @@ async function onPush(event: PushEvent): Promise<void> {
     if (windows.some((w) => w.focused && w.visibilityState === 'visible')) return;
 
     // Who and how many, never what was said (`notice.ts`).
-    const { title, options } = await pushNotice(body, rec, { names, mutes });
+    const { title, options, told } = await pushNotice(body, rec, { names, mutes });
     // A repeat inside the window (`notice.ts` ringsAgain) replaces the notice
     // without a second sound: one message pushed three times rings once.
     const tag = options.tag ?? '';
@@ -151,6 +152,11 @@ async function onPush(event: PushEvent): Promise<void> {
         options.silent = true;
     }
     await self.registration.showNotification(title, options);
+    if (!told) return;
+    // Shown: the app does not ring for it again (state/push-told.ts). A page
+    // that is here, hidden, reads it now.
+    await toldStore.put(told).catch(() => undefined);
+    for (const w of windows) w.postMessage?.({ type: 'anotherim:push-told' });
 }
 
 // The browser rotated the subscription: renew it, mark the registrations
