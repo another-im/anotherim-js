@@ -3927,6 +3927,7 @@
   "Wait until the message is sent, then open a thread.": "Дочекайтеся, поки повідомлення надішлеться, і відкрийте гілку.",
   "What this room is about.": "Про що ця кімната.",
   "What your server offers.": "Що пропонує ваш сервер.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Поки невідомо, чи зашифровано чат {chat}: сервер, можливо, зможе це прочитати.",
   "Which devices of this account are verified": "Які пристрої цього облікового запису перевірено",
   "Wrong username or password.": "Неправильне ім’я користувача або пароль.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "Ви не входите до {jid}. Можливо, вас обманом просять розв’язати це за когось.",

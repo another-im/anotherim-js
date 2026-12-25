@@ -3689,6 +3689,7 @@
   "Wait until the message is sent, then open a thread.": "Oota, kuni sõnum on saadetud, ja ava siis lõim.",
   "What this room is about.": "Millest see ruum räägib.",
   "What your server offers.": "Mida sinu server pakub.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Pole veel teada, kas {chat} on krüptitud: server võib saada seda lugeda.",
   "Which devices of this account are verified": "Millised selle konto seadmed on kontrollitud",
   "Wrong username or password.": "Vale kasutajanimi või parool.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "Sa ei liitu ruumiga {jid}. See võib olla pettus, et lahendaksid selle kellegi teise eest.",

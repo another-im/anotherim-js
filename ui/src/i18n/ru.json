@@ -3927,6 +3927,7 @@
   "Wait until the message is sent, then open a thread.": "Дождитесь отправки сообщения и откройте ветку.",
   "What this room is about.": "О чём эта комната.",
   "What your server offers.": "Что предлагает ваш сервер.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Пока неизвестно, зашифрован ли чат {chat}: сервер, возможно, сможет это прочитать.",
   "Which devices of this account are verified": "Какие устройства этого аккаунта проверены",
   "Wrong username or password.": "Неверное имя пользователя или пароль.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "Вы не входите в {jid}. Возможно, вас обманом просят решить это за кого-то.",

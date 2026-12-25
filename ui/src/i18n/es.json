@@ -3802,6 +3802,7 @@
   "Wait until the message is sent, then open a thread.": "Espera a que se envíe el mensaje y abre el hilo.",
   "What this room is about.": "De qué trata esta sala.",
   "What your server offers.": "Lo que ofrece tu servidor.",
+  "Whether {chat} is encrypted is not known yet: the server may be able to read this.": "Aún no se sabe si {chat} está cifrado: el servidor podría leer esto.",
   "Which devices of this account are verified": "Qué dispositivos de esta cuenta están verificados",
   "Wrong username or password.": "Usuario o contraseña incorrectos.",
   "You are not joining {jid}. This may be a trick to make you solve it for someone else.": "No estás entrando en {jid}. Puede ser un truco para que lo resuelvas por otra persona.",
