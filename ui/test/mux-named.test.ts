@@ -7,7 +7,7 @@ import { isGhost, isRow, type PlacedRow } from '../src/protocol/mux.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
 import { authorOf, authors } from '../src/state/authors.js';
 import { filterCandidates, mentionSource } from '../src/state/mentions.js';
-import { mux } from '../src/state/mux.js';
+import { SAID_MS, mux } from '../src/state/mux.js';
 import { JOIN_GAP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named.js';
 import { roomFollow } from '../src/state/room-follow.js';
 import { Store } from '../src/state/store.js';
@@ -57,9 +57,12 @@ const row = (jid: string, over: Partial<ChatEntry> = {}): ChatEntry =>
 type Sub = { channel: string; level: string; origin?: string };
 const topic = (channel: string, level = 'all'): Sub => ({ channel, level, origin: 'explicit' });
 
-async function world(rows: ChatEntry[], over: { named?: Sub[]; member?: boolean; refuse?: string; said?: Array<{ channel: string; unread: number; mentions: number }> } = {}) {
+async function world(rows: ChatEntry[], over: { listed?: string[]; archive?: Record<string, Array<{ id: string; timestamp: number; mentions_me?: boolean }>>; named?: Sub[]; member?: boolean; refuse?: string; said?: Array<{ channel: string; unread: number; mentions: number }> } = {}) {
     const { transport, backend } = await fakeBackend();
-    const lists: Record<string, string[]> = { [FORUM]: [FORUM, CATS, DOGS, FISH], [TEAM]: [TEAM, DEV] };
+    const lists: Record<string, string[]> = { [FORUM]: [FORUM, CATS, DOGS, FISH, ...(over.listed ?? [])], [TEAM]: [TEAM, DEV, ...(over.listed ?? [])] };
+    /** What each channel's archive holds, and this device's read points. */
+    const archive = over.archive ?? {};
+    const points = new Map<string, number>();
     const w = { named: over.named ?? [topic(CATS), topic(DOGS)], members: null as null | (() => JsonValue) };
     const ev = (m: string, n: string, a: Record<string, JsonValue>) => transport.event(m, n, { acc: ACC, ...a });
     const auto = transport.auto;
@@ -70,12 +73,30 @@ async function world(rows: ChatEntry[], over: { named?: Sub[]; member?: boolean;
     auto.set('mux.summary', () => (over.said ?? []) as unknown as JsonValue);
     auto.set('search.services', () => [{ jid: GW, name: 'Gateway', identities: [{ category: 'gateway', type: 'x', name: 'Gateway' }], features: [] }] as unknown as JsonValue);
     auto.set('disco.info', (a) => ({ identities: a.jid === GW ? [{ category: 'gateway', type: 'x', name: 'Gateway' }] : [], features: [], forms: [] }) as unknown as JsonValue);
+    auto.set('message.own_read', (a) => ({ timestamp: points.get(String(a.chat)) ?? 0, unread: 0, unread_again_ts: 0 }));
+    // An empty store asks the archive: the page is in it from then on, unread until the read point passes it.
+    auto.set('message.history', (a) => {
+        const chat = String(a.chat);
+        const page = (archive[chat.replace('?join', '')] ?? []).slice(-Number(a.limit));
+        if (page.length) ev('chatlist', 'Item', { item: row(chat.replace('?join', ''), { source: 'free', autojoin: false, room_state: 'idle', unread: page.length, unread_mentions: page.filter((x) => x.mentions_me).length, last_message: page.at(-1) } as never) as unknown as JsonValue });
+        return page as unknown as JsonValue;
+    });
+    auto.set('message.mark_own_read', (a) => {
+        const chat = String(a.chat);
+        const at = (archive[chat.replace('?join', '')] ?? []).find((x) => x.id === a.id)!.timestamp;
+        points.set(chat, at);
+        ev('message', 'OwnRead', { jid: chat, timestamp: at });
+        const now = store.state.chats.find((c) => c.jid === chat);
+        if (now) ev('chatlist', 'Item', { item: { ...now, unread: 0, unread_mentions: 0 } as unknown as JsonValue });
+        return '';
+    });
     // A join answered as libtacky tells it: the row is in, then the answer.
     auto.set('muc.join', (a) => {
         const jid = String(a.jid);
         if (jid !== over.refuse) {
             ev('muc', 'Joined', { jid, nick: 'Ann' });
-            ev('chatlist', 'Item', { item: row(jid, { source: 'free', autojoin: false }) as unknown as JsonValue });
+            const had = store.state.chats.find((c) => c.jid === `${jid}?join`);
+            ev('chatlist', 'Item', { item: { ...(had ?? {}), ...row(jid, { source: 'free', autojoin: false, unread: had?.unread ?? 0, unread_mentions: had?.unread_mentions ?? 0 }) } as unknown as JsonValue });
         }
         return '';
     });
@@ -120,7 +141,7 @@ describe('the channels a room names in <joined/>', () => {
     });
 
     it('are paced: thirty are not sent at once', async () => {
-        const w = await world([row(FORUM)], { named: Array.from({ length: 30 }, (_, i) => topic(`-100.${i + 20}@${GW}`)) });
+        const w = await world([row(FORUM)], { named: Array.from({ length: 30 }, (_, i) => topic(`-100.${i + 20}@${GW}`)), listed: Array.from({ length: 30 }, (_, i) => `-100.${i + 20}@${GW}`) });
         w.ev('muc', 'Joined', { jid: FORUM, nick: 'Ann' });
         await w.run(1);
         expect(w.joins().length).toBeLessThanOrEqual(4);
@@ -281,7 +302,7 @@ describe('the channels a room names in <joined/>', () => {
     });
 
     it('joins none once the room was left', async () => {
-        const w = await world([row(FORUM)], { named: Array.from({ length: 30 }, (_, i) => topic(`-100.${i + 20}@${GW}`)) });
+        const w = await world([row(FORUM)], { named: Array.from({ length: 30 }, (_, i) => topic(`-100.${i + 20}@${GW}`)), listed: Array.from({ length: 30 }, (_, i) => `-100.${i + 20}@${GW}`) });
         w.ev('muc', 'Joined', { jid: FORUM, nick: 'Ann' });
         await w.run(1);
         const n = w.joins().length;
@@ -312,6 +333,33 @@ describe("a gateway's room that was left", () => {
         await w.lobby();
         expect(w.transport.calls('chatlist', 'reopen').map(([a]) => a.jid).sort()).toEqual([`${FORUM}?join`, `${CATS}?join`].sort());
         expect(w.joins().slice(n)).toEqual([CATS]);
+        w.done();
+    });
+
+    it('stays where the service had no such room once, and goes with a word where we were put out', async () => {
+        const w = await world([row(FORUM), row(CATS, { source: 'free' })]);
+        w.ev('chatlist', 'Item', { item: row(FORUM, { autojoin: false, room_state: 'idle' }) as unknown as JsonValue });
+        w.ev('mux', 'Left', { room: FORUM, reason: 'removed' });
+        await w.run();
+        expect(closed(w)).toEqual([]);
+        expect(w.store.ui.state.toast).toBeFalsy();
+        w.ev('chatlist', 'Item', { item: row(FORUM, { source: 'free', autojoin: false, room_state: 'idle', name: 'Forum' }) as unknown as JsonValue });
+        w.ev('mux', 'Left', { room: FORUM, reason: 'removed' });
+        await w.run(400);
+        expect(closed(w)).toHaveLength(2);
+        expect(JSON.stringify(w.store.ui.state.toast)).toContain('You are no longer a member of this room.');
+        w.done();
+    });
+
+    it("does not take an answer nobody used for the next stream's", async () => {
+        const w = await world([row(FORUM)], { named: [topic(CATS)] });
+        void mux(w.store).join(ACC, FORUM);
+        await w.run();
+        w.ev('conn', 'State', { state: 'disconnected' });
+        w.ev('conn', 'State', { state: 'connected' });
+        w.w.named.splice(0, 1, topic(DOGS));
+        await w.lobby();
+        expect(w.joins()).toEqual([DOGS]);
         w.done();
     });
 
@@ -363,6 +411,227 @@ describe('unread the room tells', () => {
         await el.updateComplete;
         const fish = el.shadowRoot!.querySelector(`[data-jid="${FISH}"]`);
         expect(fish?.querySelector('.end')?.textContent).toContain('3');
+        w.done();
+    });
+});
+
+describe('a channel joined by itself for the first time', () => {
+    const lines = (n: number, mentions: number[] = []) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, timestamp: 1000 + i, server_id: `s${i}`, mentions_me: mentions.includes(i) }));
+    const rowsOf = (w: Awaited<ReturnType<typeof world>>) =>
+        mux(w.store)
+            .roomItems(w.store.state.chats, ACC, FORUM)
+            .filter(isRow)
+            .map((r) => [r.jid.split('?')[0], r.unread, r.unread_mentions]);
+
+    it('starts read before the join, shows what the room says is unread, and counts what comes after', async () => {
+        const w = await world([row(FORUM)], { named: [topic(CATS), topic(DOGS)], archive: { [CATS]: lines(60, [3, 58]), [DOGS]: lines(4) }, said: [{ channel: CATS, unread: 7, mentions: 1 }, { channel: DOGS, unread: 0, mentions: 0 }] });
+        w.ev('mux', 'Joined', { room: FORUM, nick: 'Ann', occupant_id: 'me' });
+        await w.lobby();
+        const order = w.transport.sent.filter((f) => (f[2] as { chat?: string; jid?: string })?.chat === `${CATS}?join` || (f[2] as { jid?: string })?.jid === CATS).map((f) => `${f[0]}.${f[1]}`);
+        expect(order).toEqual(['message.own_read', 'message.history', 'message.mark_own_read', 'muc.join']);
+        expect(w.transport.calls('message', 'mark_own_read').map(([a]) => [a.chat, a.id])).toEqual([[`${CATS}?join`, 'm59'], [`${DOGS}?join`, 'm3']]);
+        // Here alone: nobody is told of it.
+        expect(w.transport.calls('message', 'mark_displayed')).toEqual([]);
+        await mux(w.store).refreshChannels(ACC, FORUM);
+        expect(rowsOf(w)).toEqual([[FORUM, 0, 0], [CATS, 7, 1], [DOGS, 0, 0]]);
+        const cats = () => w.store.state.chats.find((c) => c.jid === `${CATS}?join`)!;
+        w.ev('chatlist', 'Item', { item: { ...cats(), unread: 1, unread_mentions: 1 } as unknown as JsonValue });
+        await w.run();
+        expect(rowsOf(w)[1]).toEqual([CATS, 8, 2]);
+        // Read here: the row counts alone, and the read goes out though the read point stands past it.
+        mux(w.store).viewed(ACC, `${CATS}?join`, 'm59');
+        w.ev('chatlist', 'Item', { item: { ...cats(), unread: 0, unread_mentions: 0 } as unknown as JsonValue });
+        await w.run();
+        expect(rowsOf(w)[1]).toEqual([CATS, 0, 0]);
+        expect(w.transport.calls('message', 'mark_displayed').map(([a]) => a)).toEqual([{ acc: ACC, chat: `${CATS}?join`, id: 'm59' }]);
+        mux(w.store).viewed(ACC, `${CATS}?join`, 'm59');
+        expect(w.transport.calls('message', 'mark_displayed')).toHaveLength(1);
+        w.done();
+    });
+
+    it('counts nothing of the first page while it lands', async () => {
+        const w = await world([row(FORUM)], { named: [topic(CATS)], archive: { [CATS]: lines(50) } });
+        w.transport.auto.delete('message.mark_own_read');
+        await w.lobby();
+        expect(w.store.state.chats.find((c) => c.jid === `${CATS}?join`)?.unread).toBe(50);
+        await mux(w.store).refreshChannels(ACC, FORUM);
+        expect(rowsOf(w)).toEqual([[FORUM, 0, 0], [CATS, 0, 0]]);
+        w.done();
+    });
+
+    it('is not joined when its first page did not come, and is when the room refuses it', async () => {
+        const w = await world([row(FORUM)], { named: [topic(CATS), topic(DOGS)] });
+        w.transport.auto.delete('message.history');
+        await w.lobby();
+        const [cats, dogs] = w.transport.calls('message', 'history');
+        w.transport.deliver(['error', cats![1]!, 'no answer'] as never);
+        w.transport.deliver(['error', dogs![1]!, 'no archive', { condition: 'service-unavailable', type: 'cancel' }] as never);
+        await w.run();
+        expect(w.joins()).toEqual([DOGS]);
+        w.done();
+    });
+
+    it('is joined as it is where this device has something of it', async () => {
+        const w = await world([row(FORUM), row(CATS, { source: 'free', room_state: 'idle', unread: 2, last_message: { id: 'x', timestamp: 5 } as never })], { named: [topic(CATS)], archive: { [CATS]: lines(9) } });
+        await w.lobby();
+        expect(w.joins()).toEqual([CATS]);
+        expect(w.transport.calls('message', 'history')).toEqual([]);
+        expect(w.transport.calls('message', 'mark_own_read')).toEqual([]);
+        w.done();
+    });
+});
+
+describe('what a service may name', () => {
+    it('is joined only where the room lists it, on its own domain, as a text channel', async () => {
+        const elsewhere = 'x@conference.elsewhere';
+        const hidden = `-100.99@${GW}`;
+        const w = await world([row(FORUM)], { named: [topic(elsewhere), topic(hidden), topic(`bea@${GW}`), topic(CATS)], listed: [elsewhere] });
+        await w.lobby();
+        expect(w.joins()).toEqual([CATS]);
+        w.done();
+        const none = await world([row(FORUM)], { named: [topic(CATS)] });
+        none.transport.auto.set('mux.channels', () => []);
+        await none.lobby();
+        expect(none.joins()).toEqual([]);
+        none.done();
+    });
+
+    it('is joined thirty a room and a hundred in all, the first named of every room before the rest', async () => {
+        const rooms = Array.from({ length: 5 }, (_, i) => `-20${i}@${GW}`);
+        const topics = (r: string) => Array.from({ length: 40 }, (_, i) => r.replace('@', `.${i + 2}@`));
+        const w = await world(rooms.map((r) => row(r, { mux_room: r })), {});
+        w.transport.auto.set('mux.room', (a) => ({ jid: String(a.jid), is_room: true, member: true, channels: 41 }));
+        w.transport.auto.set('mux.channels', (a) => [String(a.room), ...topics(String(a.room))].map((jid, position) => ({ jid, name: jid, kind: 'text', position })));
+        w.transport.auto.set('mux.join', (a) => ({ room: a.room!, nick: 'Ann', subscriptions: topics(String(a.room)).map((c) => topic(c)) }) as unknown as JsonValue);
+        for (const r of rooms) w.ev('muc', 'Joined', { jid: r, nick: 'Ann' });
+        await w.run(200 * JOIN_GAP_MS);
+        const joins = w.joins();
+        expect(joins).toHaveLength(100);
+        const of = (r: string) => joins.filter((j) => j.startsWith(r.split('@')[0]!));
+        for (const r of rooms) {
+            expect(of(r).length).toBeLessThanOrEqual(30);
+            expect(of(r)).toContain(topics(r)[0]);
+            expect(of(r)).not.toContain(topics(r)[30]);
+        }
+        // Past the bounds: joined as it is opened.
+        const last = topics(rooms[0]!)[39]!;
+        w.ev('chatlist', 'Item', { item: row(last, { mux_room: rooms[0]!, source: 'free', room_state: 'idle' }) as unknown as JsonValue });
+        void w.store.openChat(`${last}?join`, ACC);
+        await w.run();
+        expect(w.joins().at(-1)).toBe(last);
+        w.done();
+    });
+});
+
+describe('a topic on the screen', () => {
+    const free = (jid: string) => row(jid, { source: 'free', room_state: 'idle', autojoin: false });
+
+    it('is joined again with a new stream though the room does not name it', async () => {
+        const w = await world([row(FORUM), free(FISH)], { named: [topic(CATS)] });
+        await w.lobby();
+        void w.store.openChat(`${FISH}?join`, ACC);
+        await w.run();
+        expect(w.joins()).toEqual([CATS, FISH]);
+        w.ev('conn', 'State', { state: 'disconnected' });
+        for (const jid of [FISH, CATS]) w.ev('chatlist', 'Item', { item: free(jid) as unknown as JsonValue });
+        w.ev('conn', 'State', { state: 'connected' });
+        await w.lobby();
+        expect(w.joins().slice(2).sort()).toEqual([CATS, FISH].sort());
+        w.done();
+    });
+
+    it('is joined at a start once we are in the lobby', async () => {
+        const w = await world([row(FORUM), free(FISH)], { named: [] });
+        void w.store.openChat(`${FISH}?join`, ACC);
+        await w.run();
+        expect(w.joins()).toEqual([]);
+        await w.lobby();
+        expect(w.joins()).toEqual([FISH]);
+        w.done();
+    });
+
+    it('is tried again by its opening when it refused us', async () => {
+        const w = await world([row(FORUM), free(CATS)], { named: [topic(CATS)] });
+        w.transport.auto.delete('muc.join');
+        await w.lobby();
+        w.transport.deliver(['error', w.transport.calls('muc', 'join')[0]![1]!, 'no', { condition: 'internal-server-error', type: 'cancel' }] as never);
+        await w.run();
+        expect(w.joins()).toEqual([CATS]);
+        void w.store.openChat(`${CATS}?join`, ACC);
+        await w.run();
+        expect(w.joins()).toEqual([CATS, CATS]);
+        w.done();
+    });
+
+    it('is given up after three pauses by one that says to wait, and other rooms go on meanwhile', async () => {
+        const w = await world([row(FORUM), row(TEAM, { mux_room: TEAM })], { named: [topic(CATS), topic(DOGS), topic(FISH), topic(DEV)] });
+        const wait = (n: number) => w.transport.deliver(['error', w.transport.calls('muc', 'join')[n]![1]!, 'no', { condition: 'resource-constraint', type: 'wait' }] as never);
+        w.transport.auto.delete('muc.join');
+        w.ev('muc', 'Joined', { jid: FORUM, nick: 'Ann' });
+        await w.run();
+        for (const n of [0, 1, 2]) wait(n);
+        await flush();
+        w.ev('muc', 'Joined', { jid: TEAM, nick: 'Ann' });
+        await w.run(500);
+        expect(w.joins()).toContain(DEV);
+        for (const pause of [...WAIT_MS, 60_000]) {
+            await w.run(pause);
+            w.transport.calls('muc', 'join').forEach(([a], n) => a.jid !== DEV && wait(n));
+            await flush();
+        }
+        expect(w.joins().filter((j) => j === CATS)).toHaveLength(1 + WAIT_MS.length);
+        w.done();
+    });
+});
+
+describe('unread of an ordinary MUX room', () => {
+    /** mux 0.4.0-rc2 (members.tcl OnSummary): numbers for the channels the question names, 0 for the rest. */
+    const service = (w: Awaited<ReturnType<typeof world>>, archive: Record<string, string[]>) =>
+        w.transport.auto.set('mux.summary', (a) => {
+            const since = (a.since ?? {}) as Record<string, string>;
+            return Object.entries(archive).map(([channel, ids]) => ({ channel, last: ids.at(-1) ?? '', unread: since[channel] ? ids.length - 1 - ids.indexOf(since[channel]!) : 0, mentions: 0 })) as unknown as JsonValue;
+        });
+
+    it('is asked from the newest message here, or from where the channel was first heard of', async () => {
+        const w = await world([row(TEAM, { mux_room: TEAM }), row(DEV, { mux_room: TEAM, source: 'free', room_state: 'idle', last_message: { id: 'x', timestamp: 5, server_id: 'b' } as never })], { listed: [`team.ops@${PLAIN}`] });
+        const archive: Record<string, string[]> = { [TEAM]: ['l'], [DEV]: ['a', 'b', 'c', 'd'], [`team.ops@${PLAIN}`]: ['p', 'q'] };
+        service(w, archive);
+        const m = mux(w.store);
+        await m.refreshUnread(ACC, TEAM);
+        expect(w.transport.calls('mux', 'summary')[0]![0]).toEqual({ acc: ACC, room: TEAM, since: { [DEV]: 'b', [`team.ops@${PLAIN}`]: '' } });
+        const numbers = () => m.roomItems(w.store.state.chats, ACC, TEAM).filter((x) => isRow(x) || isGhost(x)).map((x) => [(x as ChatEntry).jid.split('?')[0], x.unread ?? 0]);
+        expect(numbers()).toEqual([[TEAM, 0], [DEV, 2], [`team.ops@${PLAIN}`, 0]]);
+        archive[`team.ops@${PLAIN}`]!.push('r', 's', 't');
+        await m.refreshUnread(ACC, TEAM);
+        expect(numbers()).toEqual([[TEAM, 0], [DEV, 2], [`team.ops@${PLAIN}`, 3]]);
+        w.done();
+    });
+
+    it('is not asked where we are in every channel', async () => {
+        const w = await world([row(TEAM, { mux_room: TEAM }), row(DEV, { mux_room: TEAM })]);
+        await mux(w.store).refreshUnread(ACC, TEAM);
+        expect(w.transport.calls('mux', 'summary')).toEqual([]);
+        w.done();
+    });
+});
+
+describe("the forum's grey number", () => {
+    it('goes when it was read on another device, asked again as the window is looked at, once a minute', async () => {
+        const w = await world([row(FORUM)], { named: [], said: [{ channel: FISH, unread: 3, mentions: 0 }] });
+        const m = mux(w.store);
+        await m.refreshChannels(ACC, FORUM);
+        await m.refreshUnread(ACC, FORUM);
+        const fish = () => m.roomItems(w.store.state.chats, ACC, FORUM).filter(isGhost).find((g) => g.jid === FISH)?.unread ?? 0;
+        expect(fish()).toBe(3);
+        w.transport.auto.set('mux.summary', () => [{ channel: FISH, last: 'x', unread: 0, mentions: 0 }]);
+        window.dispatchEvent(new Event('focus'));
+        await flush();
+        expect(fish()).toBe(3);
+        await vi.advanceTimersByTimeAsync(SAID_MS);
+        window.dispatchEvent(new Event('focus'));
+        await flush();
+        await flush();
+        expect(fish()).toBe(0);
         w.done();
     });
 });
@@ -488,6 +757,21 @@ describe("the room's own search for a member", () => {
         expect(li?.querySelector('.hint')?.textContent).toBe('');
         expect(li?.classList.contains('away')).toBe(false);
         w.done();
+    });
+
+    it('never tells the service whom an encrypted message is to name: the members read are looked through here', async () => {
+        for (const enc of ['omemo', undefined]) {
+            const w = await world([row(TEAM, { mux_room: TEAM }), row(DEV, { mux_room: TEAM, mux_encryption: enc } as never)]);
+            w.transport.auto.set('mux.participants', () => people(['Zoe', 'Bob']));
+            const src = mentionSource(w.store, ACC, { jid: `${DEV}?join`, groupchat: true })!;
+            src.search!('zo');
+            await w.run(400);
+            const asked = w.transport.calls('mux', 'participants').map(([a]) => a);
+            expect(asked.length).toBeGreaterThan(0);
+            for (const a of asked) expect(a).not.toHaveProperty('query');
+            expect(filterCandidates(src.people(), 'zo').map((c) => c.nick)).toEqual(['Zoe']);
+            w.done();
+        }
     });
 
     it('keeps what is there when the room asks to wait', async () => {

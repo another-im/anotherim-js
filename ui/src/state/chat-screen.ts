@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import type { Mux } from './mux.js';
 import { keyOf } from '../protocol/message-key.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable } from './observable.js';
@@ -205,6 +206,7 @@ export class ChatScreen extends Observable {
         this.#viewed = timestamp;
         const k = keyOf(m);
         const send = scope ? () => this.#store.api.threadMarkRead(acc, jid, k, scope) : () => this.#store.api.chatView(acc, jid, k);
+        this.#store.peekFeature<Mux>('mux')?.viewed(acc, jid, k);
         const now = Date.now();
         if (!this.#heldTimer && now - this.#viewSent >= VIEW_EVERY_MS) {
             this.#viewSent = now;

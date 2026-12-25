@@ -2,7 +2,9 @@ import type { Mention } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry, Occupant, OccupantHat } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
-import type { MuxParticipants } from '../protocol/mux.js';
+import type { MuxParticipant, MuxParticipants } from '../protocol/mux.js';
+import type { Mux } from './mux.js';
+import type { OmemoRooms } from './omemo-room.js';
 import { throughGateway } from './through-gateway.js';
 import { MucRoom } from './muc-room.js';
 import { Observable } from './observable.js';
@@ -631,6 +633,25 @@ class MentionRooms extends Observable {
             const row = s.chats.find((c) => c.groupchat && !c.pm && roomOf(c.jid).toLowerCase() === room.toLowerCase() && chatAcc(c, s.activeAccount) === acc);
             return row?.mux_room ? roomOf(row.mux_room) : '';
         };
+        /** Whether what is written here goes in the clear for sure: a room its members encrypt does not, whatever it says of itself. */
+        const clear = () => {
+            const s = this.#store.state;
+            const row = s.chats.find((c) => c.groupchat && !c.pm && roomOf(c.jid).toLowerCase() === room.toLowerCase() && chatAcc(c, s.activeAccount) === acc);
+            if (row?.mux_encryption !== 'none') return false;
+            if (throughGateway(this.#store, acc, room)) return true;
+            const omemo = this.#store.peekFeature<OmemoRooms>('omemo-room')?.get(acc, row.jid);
+            return !!omemo?.known && !omemo.enabled;
+        };
+        /** The members found by `q`: the room's own search, or, where it may not hear whom an encrypted message is to name, its list as read, looked through here. */
+        const lookUp = async (of: string, q: string): Promise<MuxParticipant[]> => {
+            if (clear()) {
+                const page = await this.#store.backend.request<MuxParticipants>('mux', 'participants', { acc, room: of, query: q, max: SEARCH_MAX });
+                return Array.isArray(page?.participants) ? page.participants : [];
+            }
+            const m = this.#store.peekFeature<Mux>('mux');
+            if (m && !m.members(acc, of)) await m.refreshMembers(acc, of);
+            return (m?.members(acc, of)?.list ?? []).filter((p) => p.nick?.toLowerCase().includes(q)).slice(0, SEARCH_MAX);
+        };
         const search = (typed: string): void => {
             const q = typed.trim().toLowerCase();
             if (q === asked) return;
@@ -641,12 +662,11 @@ class MentionRooms extends Observable {
             const of = parent();
             if (!of) return;
             resting = setTimeout(() => {
-                this.#store.backend
-                    .request<MuxParticipants>('mux', 'participants', { acc, room: of, query: q, max: SEARCH_MAX })
-                    .then((page) => {
+                lookUp(of, q)
+                    .then((members) => {
                         // Another word was typed meanwhile.
                         if (asked !== q) return;
-                        found = (Array.isArray(page?.participants) ? page.participants : [])
+                        found = members
                             .filter((p) => p.nick && p.nick !== r.state.myNick && p.jid?.toLowerCase() !== acc.toLowerCase() && !(p.occupant_id && p.occupant_id === r.me?.occupant_id))
                             .map((p) => ({
                                 nick: p.nick!,
