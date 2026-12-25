@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { aesgcmUrl, encryptMedia } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { ACCOUNT_MAX, askWithoutCloud, CHAT_MAX, DRAFT_FILES, LEAVE_MS, readEntry, UP_MAX } from '../src/state/draft-files.js';
+import { ACCOUNT_MAX, askWithoutCloud, CHAT_MAX, DELETE_AFTER, DRAFT_FILES, LEAVE_MS, readEntry, UP_MAX } from '../src/state/draft-files.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { drafts, type QueuedFile } from '../src/state/drafts.js';
 import { Store } from '../src/state/store.js';
@@ -753,5 +753,124 @@ describe('Send, from the other device', () => {
         const d = await device(c.transport);
         await settle(300);
         expect(d.tray()).toEqual([]);
+    });
+});
+
+describe('an upload is taken off the server', () => {
+    async function pair(chat = PAVEL) {
+        const [a, b] = await two(chat);
+        const gone: Record<'a' | 'b', string[]> = { a: [], b: [] };
+        for (const [k, x] of [
+            ['a', a],
+            ['b', b],
+        ] as const) {
+            const { request } = x.backend;
+            x.backend.request = ((m: string, n: string, args: { url?: string }) => {
+                if (m === 'file' && n === 'delete_upload') {
+                    gone[k].push(String(args.url));
+                    server.delete(pathOf(String(args.url)));
+                }
+                return request(m, n, args as never);
+            }) as typeof x.backend.request;
+        }
+        a.d.attach(ANN, chat, [file()]);
+        if (chat !== PAVEL) await a.store.openChat(PAVEL);
+        await until(() => expect(states(b.tray())).toEqual(['trip.pdf:up']));
+        const { url } = a.entry()!;
+        vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const later = async () => {
+            await vi.advanceTimersByTimeAsync(DELETE_AFTER + 1000);
+            await settle();
+        };
+        return { a, b, gone, url, later };
+    }
+
+    it.each(['a', 'b'] as const)('ten minutes after a person took it out, by that device alone (%s)', async (who) => {
+        const p = await pair();
+        const x = p[who];
+        x.d.unattach(ANN, PAVEL, x.tray()[0]!.id);
+        await until(() => expect([p.a.tray(), p.b.tray()]).toEqual([[], []]));
+        await vi.advanceTimersByTimeAsync(DELETE_AFTER - 60_000);
+        expect(p.gone).toEqual({ a: [], b: [] });
+        await p.later();
+        await until(() => expect(p.gone[who]).toEqual([p.url]));
+        expect(p.gone[who === 'a' ? 'b' : 'a']).toEqual([]);
+        expect(server.size).toBe(0);
+    });
+
+    it('never because it was sent: one sends, the other sees it vanish, and the message\u2019s file stays', async () => {
+        const p = await pair();
+        await p.b.d.files!.ready(ANN, PAVEL);
+        p.b.d.send(ANN, PAVEL);
+        await until(() => expect(p.a.tray()).toEqual([]));
+        await p.later();
+        expect(p.gone).toEqual({ a: [], b: [] });
+        expect(server.size).toBe(1);
+    });
+
+    it('nor for a chat that was removed', async () => {
+        const p = await pair();
+        chatActions(p.b.store).removeContactAndClose(ANN, PAVEL);
+        await until(() => expect(p.a.tray()).toEqual([]));
+        await p.later();
+        expect(p.gone).toEqual({ a: [], b: [] });
+    });
+
+    it('nor while a message of the chat points to it: sent there as it was taken out here', async () => {
+        const p = await pair();
+        p.a.d.unattach(ANN, PAVEL, p.a.tray()[0]!.id);
+        // The other device's message, come here as our own.
+        await p.a.store.api.withLink(() => p.a.store.api.messageSendFile(ANN, PAVEL, { url: p.url, name: 'trip.pdf', size: 8, mime: 'application/pdf' }, true));
+        await p.later();
+        expect(p.gone).toEqual({ a: [], b: [] });
+        expect(server.size).toBe(1);
+    });
+
+    it.each([
+        ['not connected', (x: Device) => void x.backend.notify('conn', 'set_online', { online: 0 } as never)],
+        ['not in step', (x: Device) => void vi.spyOn(syncStore(x.store), 'synced').mockReturnValue(false)],
+        ['rows that cannot be read', (x: Device) => void vi.spyOn(x.store.api, 'messageHistory').mockRejectedValue(new Error('busy'))],
+    ])('nor at any doubt: %s', async (_why, doubt) => {
+        const p = await pair();
+        p.a.d.unattach(ANN, PAVEL, p.a.tray()[0]!.id);
+        doubt(p.a);
+        await p.later();
+        expect(p.gone).toEqual({ a: [], b: [] });
+    });
+
+    it('a refusal is quiet, and not tried again', async () => {
+        const p = await pair();
+        const toast = vi.spyOn(p.a.store.ui, 'toast');
+        const ask = vi.spyOn(p.a.store.api, 'fileDeleteUpload').mockRejectedValue(new Error('unsupported'));
+        p.a.d.unattach(ANN, PAVEL, p.a.tray()[0]!.id);
+        await p.later();
+        await until(() => expect(ask).toHaveBeenCalledTimes(1));
+        await p.later();
+        expect(ask).toHaveBeenCalledTimes(1);
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('taken out as it goes up: at once, its link was never anywhere', async () => {
+        const a = await device(undefined, REED);
+        const gone = vi.spyOn(a.store.api, 'fileDeleteUpload');
+        let go!: () => void;
+        a.gate.until = new Promise((r) => (go = r));
+        a.d.attach(ANN, REED, [file()]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await a.store.openChat(PAVEL);
+        await until(() => expect(a.uploads).toHaveLength(1));
+        a.d.unattach(ANN, REED, a.tray()[0]!.id);
+        go();
+        await until(() => expect(gone).toHaveBeenCalledTimes(1));
+        expect(String(gone.mock.calls[0]![1])).toMatch(/^aesgcm:/);
+    });
+
+    it('a device out of step sends its own early upload anew: it may be gone', async () => {
+        const p = await pair();
+        vi.spyOn(syncStore(p.a.store), 'synced').mockReturnValue(false);
+        await vi.advanceTimersByTimeAsync(360_000);
+        const before = puts;
+        p.a.d.send(ANN, PAVEL);
+        await until(() => expect(puts).toBe(before + 1));
     });
 });

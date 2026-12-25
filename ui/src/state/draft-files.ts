@@ -50,6 +50,11 @@ import { sha256Base64 } from './uploads.js';
  * another device (its entry deleted there). Never because something of ours
  * was tidied: a draft that moves, a row that went, a store read anew.
  *
+ * An upload is taken off the server in one place, `takenOut`: a person takes
+ * the file out of the draft, on that device, then. A file sent from a draft IS
+ * the upload its message points to, so an entry that vanished, a sweep or a
+ * send never delete one, and at any doubt it stays (`#unlink`).
+ *
  * What another device wrote is input (`readEntry`): a link only aesgcm:// over
  * https, names and sizes bounded, the picture small. Its file is fetched when
  * the person taps the tile or sends it, never by itself, no more of it than
@@ -69,6 +74,10 @@ export const ACCOUNT_MAX = 50;
 export const LEAVE_MS = 30_000;
 /** How often a file that is refused goes up for its draft. */
 const TRIES = 2;
+/** How long after a file was taken out its upload goes: a message of another device that sent it meanwhile is here by then. */
+export const DELETE_AFTER = 600_000;
+/** An upload younger than this cannot have been deleted by another device. */
+const SURELY_THERE = 300_000;
 /** The most characters of a file's picture, a data: URI; and its long side, tried from the first. */
 const THUMB_MAX = 4096;
 const THUMB_SIDES = [120, 80, 48];
@@ -207,6 +216,10 @@ interface Own {
     /** Its entry stands under this JID already: another device moved the draft first. */
     movedTo?: string;
     timer?: ReturnType<typeof setTimeout> | undefined;
+    /** When its link was had, ms. */
+    upAt?: number;
+    /** The person took it out while it went up. */
+    out?: boolean;
 }
 
 /** A file known by its entry alone. */
@@ -330,6 +343,7 @@ export class DraftFiles {
         const o = [...this.#own.values()].find((x) => x.tile === tile);
         if (!o) return;
         if (share?.encrypt && isAesgcmUrl(share.url) && share.hash && o.entry.size <= UP_MAX) {
+            o.upAt = Date.now();
             Object.assign(o.entry, { url: share.url, hash: share.hash, link: true, gone: false });
             this.#write(o);
             return;
@@ -360,6 +374,41 @@ export class DraftFiles {
         this.#uncloud(c.id);
         if (sent) this.#sending.add(c.id);
         else this.#delete(c.acc, c.jid, c.id);
+    }
+
+    /** The person took the tile out, here and now: its entry goes, and later its upload, if nothing points to it. */
+    takenOut(tile: string): void {
+        const x = [...this.#own.values()].find((o) => o.tile === tile) ?? this.#cloud.get(cloudId(tile));
+        if (!x) return;
+        const { acc, jid } = x;
+        const { url, at } = x.entry;
+        if ('up' in x) x.out = true;
+        this.left(tile);
+        if (url) setTimeout(() => void this.#unlink(acc, jid, url, at).catch(() => undefined), DELETE_AFTER);
+    }
+
+    /**
+     * Take an upload off the server, unless a message of the chat, or a draft,
+     * names it. Not known for sure -- not connected, not in step, rows that
+     * cannot be read -- and it stays; so it does with the app closed before. A
+     * service that does not offer it, or refuses: the same as gone.
+     */
+    async #unlink(acc: string, jid: string, url: string, at: number): Promise<void> {
+        const store = this.#store;
+        const sync = syncStore(store);
+        const bare = url.replace(/^[a-z]+:\/\//i, '').replace(/#.*$/, '');
+        const known = () => store.state.connState[acc] === 'connected' && sync.synced(acc) && !sync.entries(acc, DRAFT_FILES).some(([, v]) => v.value.includes(bare));
+        if (!bare || !known()) return;
+        for (let after = Math.max(0, at - DELETE_AFTER) * 1000, pages = 0; ; pages++) {
+            if (pages > 50) return;
+            const rows = await store.api.messageHistory(acc, jid, { after, limit: 200 });
+            if (rows.some((m) => JSON.stringify(m).includes(bare))) return;
+            const next = Math.max(after, ...rows.map((m) => Number(m.timestamp) || 0));
+            if (rows.length < 200) break;
+            if (next === after) return;
+            after = next;
+        }
+        if (known()) await store.api.fileDeleteUpload(acc, url);
     }
 
     /** The draft is another chat's from now on (`chatlist <Moved>`): its entries with it, the new before the old goes. */
@@ -412,7 +461,12 @@ export class DraftFiles {
     /** The file Send sends for a tile: itself where it is here, else its stand-in, whose link goes. */
     fileOf(q: QueuedFile): File {
         const c = this.#cloud.get(cloudId(q.id));
-        if (!c) return q.file;
+        if (!c) {
+            // Its early upload may have been taken out, and off the server, on a device this one has not heard from: up anew.
+            const o = [...this.#own.values()].find((x) => x.tile === q.id);
+            if (o?.entry.link && Date.now() - (o.upAt ?? 0) > SURELY_THERE && !(this.#store.state.connState[o.acc] === 'connected' && syncStore(this.#store).synced(o.acc))) this.#store.unstageFile(q.id);
+            return q.file;
+        }
         const have = this.#fetched.get(c.id);
         if (have) return have;
         const { url, hash, type, thumb, w, h } = c.entry;
@@ -575,8 +629,13 @@ export class DraftFiles {
             o.up = up;
             try {
                 const got = await this.#upload(o, up);
-                if (o.up !== up) continue;
+                if (o.up !== up) {
+                    // Taken out as it went up: its link was never anywhere.
+                    if (o.out) this.#store.api.fileDeleteUpload(o.acc, got.url).catch(() => undefined);
+                    continue;
+                }
                 o.up = 0;
+                o.upAt = Date.now();
                 Object.assign(o.entry, got, { link: false, gone: false });
                 this.#write(o);
             } catch {
