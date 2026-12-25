@@ -3,7 +3,9 @@ import { messageAttachments, sameChat, type Attachment, type Message } from '../
 import type { ReplyTarget } from './drafts.js';
 import { TEXT_FILE, utf8Length } from './long-message.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
+import { pickedOf } from './photo-out.js';
 import type { Store } from './store.js';
+import { addressOf } from './upload-delete.js';
 
 /**
  * Words sent as a text file (state/long-message.ts) that libtacky does not
@@ -50,6 +52,8 @@ export interface KeptWords {
     /** Where the chat's rows are looked through from (a row's timestamp), and the rows alike already there. */
     after: number;
     seen: string[];
+    /** Where the file went to libtacky, its url without the key or its path, known before its row is; '' for not handed over. Absent in one of 0.11 or older. */
+    at?: string;
     /** Back in their thread's field: their file is no longer on its way. */
     given?: boolean;
 }
@@ -77,6 +81,8 @@ export class FileWords {
     #ending = new Set<string>();
     /** Words found gone at the start, by chat, whose saved draft may still be heard. */
     #went = new Map<string, string[]>();
+    /** What was sent from this page, by its file. */
+    #files = new WeakMap<File, KeptWords>();
     #locked = false;
     #reading: Promise<void> | null = null;
     /** The words back in the chat's field (Drafts). */
@@ -98,6 +104,12 @@ export class FileWords {
 
     constructor(store: Store) {
         this.#store = store;
+        store.onPlaced = (file, at) => {
+            const k = this.#files.get(file) ?? this.#files.get(pickedOf(file));
+            if (!k || !this.#kept.includes(k)) return;
+            k.at = placeOf(at);
+            this.#write((all) => all.map((x) => (x.id === k.id ? k : x)));
+        };
         for (const name of ['New', 'Edited']) {
             store.backend.on('message', name, (args) => {
                 if (this.#kept.length && args.message) this.#row(args.message as unknown as Message);
@@ -134,8 +146,10 @@ export class FileWords {
             page: this.#page,
             after: Math.max(0, newest - BACK_US),
             seen: messages.filter((m) => carries(m, w)).map(keyOf),
+            at: '',
         };
         this.#kept.push(k);
+        this.#files.set(file, k);
         this.#write((all) => [...all, k]);
         // No row of it: refused at once.
         if (!this.#store.holdsUpload(file)) return this.#give(k);
@@ -223,7 +237,7 @@ export class FileWords {
             // An account not here (yet): nothing to ask, nowhere to give.
             if (!this.#store.state.accounts.includes(k.acc)) continue;
             // Two alike in one chat are told apart by their number alone: not all there, all come back.
-            const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && nameOf(x) === nameOf(k) && (sizeOf(x) === sizeOf(k) || (!!k.entry && !!x.entry && sizeOf(x) < sizeOf(k))));
+            const alike = k.at !== undefined ? [k] : left.filter((x) => x.acc === k.acc && x.jid === k.jid && nameOf(x) === nameOf(k) && (sizeOf(x) === sizeOf(k) || (!!k.entry && !!x.entry && sizeOf(x) < sizeOf(k))));
             if (!k.thread) await this.heard?.(k.acc);
             const rows = await this.#rows(k);
             if (!this.#kept.includes(k)) continue;
@@ -247,7 +261,7 @@ export class FileWords {
             const rows = await this.#store.api.messageHistory(k.acc, k.jid, { after: at, limit: PAGE }).catch(() => null);
             if (!rows) return null;
             for (const m of rows) {
-                if (!carries(m, k) || k.seen.includes(keyOf(m)) || !this.#safe(m)) continue;
+                if (!(k.at === undefined ? carries(m, k) && !k.seen.includes(keyOf(m)) : names(m, k.at)) || !this.#safe(m)) continue;
                 found.add(keyOf(m));
                 const path = landed(m) ? '' : messageAttachments(m).find((a) => a.path)?.path;
                 if (path) this.#rowOf.set(keyOf(m), (going = path));
@@ -395,6 +409,16 @@ function carries(m: Message, k: Known): boolean {
 /** Whether the row's upload is done: each file has its url, or its message has gone. */
 function landed(m: Message): boolean {
     return messageAttachments(m).every((a) => !!a.url) || !['uploading', 'failed'].includes(String(m.server_status ?? ''));
+}
+
+/** A url without its scheme and key, or a path as it is. */
+function placeOf(at: string): string {
+    return /^[a-z]+:\/\//i.test(at) ? addressOf(at) : at;
+}
+
+/** Whether the row is ours and its file is the one handed over at `at`. */
+function names(m: Message, at: string): boolean {
+    return !!at && m.is_outgoing && messageAttachments(m).some((a) => a.path === at || (!!a.url && placeOf(a.url) === at));
 }
 
 /** What follows `head` in `text`; null where it does not begin with it. */

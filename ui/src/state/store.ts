@@ -3071,7 +3071,13 @@ export class Store {
     }
 
     #patchUpload(id: string, fn: (u: PendingUpload) => PendingUpload): void {
-        const uploads = this.#state.uploads.map((u) => (u.id === id ? fn(u) : u));
+        let at = '';
+        const uploads = this.#state.uploads.map((u) => {
+            if (u.id !== id) return u;
+            const now = fn(u);
+            if (now.url !== u.url || now.path !== u.path) at = now.url || now.path || '';
+            return now;
+        });
         this.#patch({ uploads });
     }
 
@@ -3106,9 +3112,14 @@ export class Store {
             // its path's address, so a tap reads it there as it will once sent.
             if (!a.url && m.is_outgoing && a.path && !(a.p2p === true || a.p2p === 1)) {
                 this.#attachments.lend(localUrl('path', a.path), { path: a.path }, drawnAsCard(a, m));
+    /** Told the url or the path a file of the page goes to libtacky by, before it does (state/file-words.ts). */
+    onPlaced: ((file: File, at: string) => void) | null = null;
+
                 continue;
             }
             // Pictures and video notes, under the policy.
+        const file = at && this.#uploadFiles.get(id);
+        if (file) this.onPlaced?.(file, at);
             if (!a.url) continue;
             // Our own file sent by path, whatever it is: the viewer, Open
             // and "Save…" read it there, a direct one's `p2p:` url too.
