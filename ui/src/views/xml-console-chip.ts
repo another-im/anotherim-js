@@ -4,6 +4,7 @@ import type { Store } from '../state/store.js';
 import type { XmlConsole } from '../state/xml-console.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { sharedStyles } from './shared-styles.js';
+import { noteFloat } from './modal-layer.js';
 import { icon } from './icon.js';
 import { t, tn } from '../i18n/index.js';
 
@@ -133,6 +134,10 @@ export class AimXmlConsoleChip extends LitElement {
         this.#offConsole?.();
         this.#offConsole = c?.subscribe(() => this.requestUpdate());
         this.#watched = c;
+    }
+
+    override updated() {
+        noteFloat(this);
     }
 
     override render() {

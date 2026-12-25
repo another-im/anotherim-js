@@ -106,7 +106,9 @@ export class BuildProtocols extends Observable {
         if (row?.kind === 'mtproto' || isMtprotoJid(jid)) return lacks('mtproto');
         const open = s.openChat === jid && s.activeAccount === acc ? s.messages : [];
         const last = open.findLast((m) => m.from_jid || m.is_outgoing) ?? row?.last_message;
-        if (noMegolm && (row?.matrix?.encrypted || [last, ...open].some((m) => sealOf(m) === 'olm'))) return 'olm';
+        // An unreadable row is named by whoever sent it: it counts in a Matrix chat alone.
+        const megolm = [last, ...open].some((m) => (row?.matrix ? sealOf(m) === 'olm' : m?.encryption === 'matrix'));
+        if (noMegolm && (row?.matrix?.encrypted || megolm)) return 'olm';
         return this.lacks('omemo') && sealOf(last) === 'omemo' && !this.#plain().includes(accChatKey(acc, jid)) ? 'omemo' : '';
     }
 

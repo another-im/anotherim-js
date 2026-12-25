@@ -204,6 +204,44 @@ describe('a chat sealed with what the build lacks', () => {
         expect(b.gone(ANN, MATRIX_BOB)).toBe('');
     });
 
+    it('nothing at all goes into it, whoever asks: a reaction, a vote, an app by itself, an upload begun before; a retraction does', async () => {
+        const { store, transport } = await world({ without: ['otr'] });
+        await until(() => buildProtocols(store).told);
+        expect(buildProtocols(store).gone(ANN, MIRA_SECRET)).toBe('otr');
+        const w = store.api.wire;
+        const at = { acc: ANN, jid: MIRA_SECRET };
+        const before = transport.sent.length;
+        await expect(store.api.messageReact(ANN, MIRA_SECRET, '9' as never, '👍')).rejects.toThrow(GONE);
+        await expect(w.polls.vote({ ...at, id: 'p', choices: ['a'] } as never)).rejects.toThrow(GONE);
+        await expect(w.webxdc.send_update({ ...at, app_id: 'x', payload: '1' })).rejects.toThrow(GONE);
+        await expect(w.webxdc.send_realtime({ ...at, app_id: 'x', data: 'AA==' })).rejects.toThrow(GONE);
+        await expect(w.message.edit({ acc: ANN, chat: MIRA_SECRET, id: '9', body: 'x' } as never)).rejects.toThrow(GONE);
+        store.api.messageRetryUpload(ANN, MIRA_SECRET, '9' as never);
+        store.api.messageSendFile(ANN, MIRA_SECRET, { url: 'https://up/x', name: 'x', mime: '', size: 1 } as never);
+        store.api.messageForward(ANN, 'mari@example.net', '9' as never, MIRA_SECRET);
+        expect(transport.sent.slice(before)).toEqual([]);
+        w.message.retract({ acc: ANN, chat: MIRA_SECRET, id: '9' } as never).catch(() => undefined);
+        expect(transport.sent.slice(before).map((f) => f[1])).toEqual(['retract']);
+        // Out of it, into another chat, as ever.
+        store.api.messageForward(ANN, MIRA_SECRET, '9' as never, 'mari@example.net');
+        expect(transport.sent.slice(before).map((f) => f[1])).toEqual(['retract', 'forward']);
+    });
+
+    it('a row a stranger names Megolm does not close a chat that is no Matrix one', async () => {
+        const { store, transport } = await world({});
+        await until(() => buildProtocols(store).told);
+        store.settings.set('matrix_e2e_enabled', '0');
+        const last = { timestamp: 9, from_jid: 'mari@example.net', encryption: 'unreadable:https://ns.another.im/megolm/0', content: { type: 'text', body: '' } };
+        const say = async (matrix?: object) => {
+            transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: 'mari@example.net', last_message: last as unknown as Message, ...(matrix ? { matrix } : {}) } as never) as never });
+            await until(() => store.state.chats.find((c) => c.jid === 'mari@example.net')?.last_message?.encryption === last.encryption && !!store.state.chats.find((c) => c.jid === 'mari@example.net')?.matrix === !!matrix);
+        };
+        await say();
+        expect(buildProtocols(store).gone(ANN, 'mari@example.net')).toBe('');
+        await say({ gateway: true, encrypted: false });
+        expect(buildProtocols(store).gone(ANN, 'mari@example.net')).toBe('olm');
+    });
+
     it('OMEMO: unencrypted from the user’s word on, and not before', async () => {
         const sealed = { timestamp: 1, from_jid: 'romeo@example.net', encryption: 'omemo', content: { type: 'text', body: 'hi' } } as unknown as Message;
         const rows = { [ANN]: [chatRow({ jid: 'romeo@example.net', acc: ANN, last_message: sealed }), chatRow({ jid: 'plain@example.net', acc: ANN, last_message: { ...sealed, encryption: '' } })] };

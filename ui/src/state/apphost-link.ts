@@ -79,6 +79,12 @@ export interface AppHostLink {
 /** The desktop shell's answer when it cannot lay a webview over the page. */
 export const ATTACHED_UNSUPPORTED = 'attached unsupported';
 
+/** The shell's answer when the app runs from another of our windows, which it has brought to the front. */
+export const APP_ELSEWHERE = 'open from another window';
+
+/** Messages held for a chrome that is not named yet, at most. */
+const MAX_EARLY = 100;
+
 /** Per-label listeners, shared by every link. */
 class Listeners {
     #messages = new Map<string, Set<(m: string) => void>>();
@@ -86,10 +92,35 @@ class Listeners {
     /** A long message comes in pieces (`pieces`), per chrome. */
     #joiners = new Map<string, Joiner>();
 
+    /** Opens under way, and what chrome nobody listens to yet said meanwhile. */
+    #opening = 0;
+    #early = new Map<string, string[]>();
+
+    /**
+     * Run `open` and answer its label. A chrome may speak before the shell
+     * has answered who it is, and it says `ready` once: what an unknown one
+     * says meanwhile waits for its listener. Another window's app is heard
+     * here too, and forgotten once no open is under way.
+     */
+    async opening(open: () => Promise<string>): Promise<string> {
+        this.#opening++;
+        let mine = '';
+        try {
+            return (mine = await open());
+        } finally {
+            this.#opening--;
+            if (!this.#opening) for (const label of [...this.#early.keys()]) if (label !== mine) this.#early.delete(label);
+        }
+    }
+
     onMessage(label: string, cb: (m: string) => void): () => void {
         const set = this.#messages.get(label) ?? new Set();
         set.add(cb);
         this.#messages.set(label, set);
+        const early = this.#early.get(label);
+        this.#early.delete(label);
+        // Once the caller has taken the label for its own.
+        if (early) queueMicrotask(() => early.forEach((m) => this.message(label, m)));
         return () => set.delete(cb);
     }
 
@@ -102,8 +133,11 @@ class Listeners {
 
     message(label: string, m: string): void {
         const set = this.#messages.get(label);
-        // Another window's app: every window's page hears them all.
-        if (!set?.size) return;
+        if (!set?.size) {
+            const early = this.#early.get(label) ?? [];
+            if (this.#opening && early.length < MAX_EARLY) this.#early.set(label, [...early, m]);
+            return;
+        }
         let joiner = this.#joiners.get(label);
         if (!joiner) this.#joiners.set(label, (joiner = new Joiner(MAX_JOINED)));
         const whole = joiner.take(m);
@@ -112,6 +146,7 @@ class Listeners {
 
     closed(label: string): void {
         const set = this.#closed.get(label);
+        this.#early.delete(label);
         this.#messages.delete(label);
         this.#closed.delete(label);
         this.#joiners.delete(label);
@@ -181,7 +216,7 @@ export function tauriLink(
         async open(spec) {
             const { invoke } = await api;
             for (const files of fileParts(spec.files ?? [])) await invoke('apphost_files', { instance: spec.instance, files });
-            const label = await invoke('apphost_open', {
+            return l.opening(async () => appLabel(await invoke('apphost_open', {
                 instance: spec.instance,
                 kind: spec.kind,
                 title: spec.title,
@@ -190,8 +225,7 @@ export function tauriLink(
                 ...(spec.height ? { height: spec.height } : {}),
                 ...(spec.attach ? { attach: spec.attach } : {}),
                 ...(spec.log ? { log: true } : {}),
-            });
-            return appLabel(label);
+            })));
         },
         docks: () => api.then(({ invoke }) => invoke('apphost_docks')).then((yes) => yes === true),
         place(label, rect, visible) {

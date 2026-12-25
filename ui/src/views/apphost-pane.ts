@@ -3,7 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { registerDialog } from './sheets/registry.js';
 import { directSession } from '../state/apphost-link.js';
-import { onPaneModel, paneModel, type PaneModel } from '../state/apphost-pane.js';
+import { onPaneModel, paneModel, setPanePlace, type PaneModel } from '../state/apphost-pane.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import '../apphost/chrome.js';
@@ -102,6 +102,8 @@ export class AimApphostPane extends LitElement {
         this.#observer = null;
         if (this.#frame) cancelAnimationFrame(this.#frame);
         this.#frame = 0;
+        setPanePlace(this.instance, null);
+        document.documentElement.style.removeProperty('--app-column');
         this.#model()?.rect(null);
         const d = this.#direct();
         if (d) d.toChrome = null;
@@ -119,6 +121,10 @@ export class AimApphostPane extends LitElement {
         if (!m || !place || !place.isConnected) return;
         const r = place.getBoundingClientRect();
         const root = document.documentElement.getBoundingClientRect().width;
+        // The toast keeps clear of an app beside the chat (views/overlays.ts).
+        if (this.inline) document.documentElement.style.setProperty('--app-column', `${Math.max(0, root - r.left)}px`);
+        else document.documentElement.style.removeProperty('--app-column');
+        setPanePlace(this.instance, place);
         const k = root > 0 ? window.innerWidth / root : 1;
         const [x, y] = [Math.round(r.left * k), Math.round(r.top * k)];
         m.rect({ x, y, width: Math.round(r.right * k) - x, height: Math.round(r.bottom * k) - y });

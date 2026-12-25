@@ -2046,6 +2046,10 @@
     "one": "Kas saata see fail krüpteerimata?",
     "other": "Kas saata need failid krüpteerimata?"
   },
+  "Send this file?": {
+    "one": "Kas saata see fail?",
+    "other": "Kas saata need failid?"
+  },
   "Send to {n} chat": {
     "one": "Saada {n} vestlusesse",
     "other": "Saada {n} vestlusesse"
