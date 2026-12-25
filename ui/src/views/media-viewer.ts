@@ -13,6 +13,7 @@ import { forwardProps } from '../state/forward.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
+import { openAttachment } from './chat-actions.js';
 import { saveAttachment } from './file-actions.js';
 import { clock, duration, longDate, shortJid, sizeText } from './format.js';
 import { icon } from './icon.js';
@@ -634,6 +635,8 @@ export class AimMediaViewer extends LitElement {
     @state() private chrome = true;
 
     #asked = new Set<string>();
+    /** Those whose decoder failed once and was started anew. */
+    #restarted = new Set<string>();
     /** Pages not here yet that were put to the auto-download rules once. */
     #previewed = new Set<string>();
     /** The store's listener: a page not here yet is drawn once its bytes come. */
@@ -930,6 +933,14 @@ export class AimMediaViewer extends LitElement {
         const err = el && 'error' in el ? el.error : null;
         const codes = ['', 'aborted', 'network', 'decode', 'unsupported'];
         const reason = err ? [codes[err.code] ?? `code ${err.code}`, err.message].filter(Boolean).join(': ') : '';
+        // A decoder that took the format and gave up on the way (Android's
+        // are few and shared, and one may be taken away) is started anew, once.
+        if (err?.code === 3 && el instanceof HTMLMediaElement && !this.#restarted.has(item.key)) {
+            this.#restarted.add(item.key);
+            report('media', 'viewer: the decoder failed, started anew', { kind: item.kind, mime: item.mime, reason });
+            el.load();
+            return;
+        }
         report('media', 'viewer: the engine could not show it', {
             kind: item.kind,
             mime: item.mime,
@@ -1263,6 +1274,11 @@ export class AimMediaViewer extends LitElement {
         return !androidShell() || this.store.canShareFiles;
     }
 
+    /** Open with: a video or sound this engine cannot play, to another app. Not in a browser, whose tab has the same engine. */
+    #canOpen(item: ViewerItem): boolean {
+        return (item.kind === 'video' || item.kind === 'audio') && (this.store.canShareFiles || (!androidShell() && !!this.store.backend?.files?.open));
+    }
+
     /**
      * Forward: the message the item came in, as its bubble's Forward… does
      * (chat-actions.ts), on every platform. Not a retracted
@@ -1468,6 +1484,7 @@ export class AimMediaViewer extends LitElement {
             return html`<div class="notice unsupported" role="status" title=${this.why[item.key] || nothing}>
                 ${icon('attachFile', 40)}
                 <span>${t('This file cannot be shown here.')}</span>
+                ${this.#canOpen(item) ? html`<button class="btn open" @click=${() => openAttachment(this.store, item.url, item.mime, item.name)}>${t('Open with')}</button>` : nothing}
                 ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
                 ${this.#canForward(item) ? html`<button class="btn forward" @click=${() => this.#forward(item)}>${t('Forward…')}</button>` : nothing}
             </div>`;
