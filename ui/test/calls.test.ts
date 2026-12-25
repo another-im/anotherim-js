@@ -1796,6 +1796,21 @@ describe('a call that is over stays over (issue #255)', () => {
         expect(transport.notifies('calls', 'hangup')).toHaveLength(hangups + 1);
     });
 
+    it('a ring a new stream cut off rings again when the backend brings it back, and one we declined does not', async () => {
+        const { transport, eng, calls } = await engine();
+        const ring = { acc: ACC, sid: 'tk-cut', from: 'pavel@example.test', video: false };
+        transport.emit('calls', 'Incoming', ring);
+        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-cut', outcome: 'failed', direction: 'in', duration_ms: 0, video: false });
+        expect(calls()).toEqual({});
+        transport.emit('calls', 'Incoming', ring);
+        expect(calls()['tk-cut']).toMatchObject({ state: 'ringing', direction: 'incoming' });
+        eng.reject('tk-cut');
+        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-cut', outcome: 'failed', direction: 'in', duration_ms: 0, video: false });
+        eng.dismiss('tk-cut');
+        transport.emit('calls', 'Incoming', ring);
+        expect(calls()).toEqual({});
+    });
+
     it('is matched by account and sid: the other account\'s call under the same sid goes on', async () => {
         const { transport, eng, calls } = await engine();
         const OTHER = 'pavel@example.test';
