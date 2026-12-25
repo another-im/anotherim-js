@@ -2,7 +2,8 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { omemoDevices, settable, type OmemoDevices } from '../state/omemo.js';
+import { omemoDevices, settable, type OmemoDevice, type OmemoDevices } from '../state/omemo.js';
+import { x25519Of } from '../state/identity-key.js';
 import { icon } from './icon.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -71,6 +72,12 @@ function cleanHex(hex: string): string {
     return hex.replace(/\s+/g, '').toLowerCase();
 }
 
+/** Whether a code's hex is the device's very key: as its fingerprint, or, of one that speaks OMEMO 2, in that version's Ed25519 form (issue #315). */
+function names(code: string, row: OmemoDevice): boolean {
+    const fp = cleanHex(row.fingerprint);
+    return code === fp || (row.profiles?.includes('v2') && x25519Of(code) === fp);
+}
+
 /**
  * Apply a scanned code to a contact's devices: every device whose key the
  * code names is set trusted. Returns how many were, or -1 when the code is
@@ -84,8 +91,8 @@ export function verifyScanned(d: OmemoDevices, contactJid: string, text: string)
     if (parsed.jid !== contactJid.split('/')[0]!.toLowerCase()) return -1;
     let n = 0;
     for (const row of d.rows) {
-        const fp = parsed.keys.get(row.device);
-        if (!fp || fp !== cleanHex(row.fingerprint) || !settable(row)) continue;
+        const code = parsed.keys.get(row.device);
+        if (!code || !settable(row) || !names(code, row)) continue;
         if (row.trust !== 'trusted') d.setTrust(row.device, 'trusted');
         n++;
     }
