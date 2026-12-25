@@ -187,6 +187,9 @@ if [ "$features" != desktop ]; then
     printf '==> cargo features: %s\n' "$features" >&2
 fi
 ./flatpak/check-runtime-pin.sh
+# The manifest builds the backend itself: the same protocols as the Makefile's lanes.
+protocols=$(sed -n 's/^BACKEND_PROTOCOLS ?= *//p' Makefile)
+grep -q -- "^ *$protocols\$" flatpak/im.another.messenger.yml || die "the manifest does not build the backend with the Makefile's BACKEND_PROTOCOLS: $protocols"
 
 # The commit date, matching ../docker/appimage-qt.sh. An explicit value in the
 # environment wins, which is what tools/repro-check.sh uses to hold two builds to one
