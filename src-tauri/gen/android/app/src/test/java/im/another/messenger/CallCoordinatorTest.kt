@@ -160,20 +160,13 @@ class CallCoordinatorTest {
     assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
   }
 
-  @Test fun aRingANewStreamCutOffRingsAgainOrIsMissed() {
+  @Test fun aCallThatEndedFailedDoesNotRingAgain() {
     c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
-    ui.take()
-    c.backendEvent("Ended", ACC, "s1", "", video = false, outcome = "failed")
-    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
-    c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
-    assertEquals(listOf("incoming $KEY sid=s1 video=false"), ui.take())
-    // Cut again, and nothing brings it back within its ring.
     c.backendEvent("Ended", ACC, "s1", "", video = false, outcome = "failed")
     ui.take()
-    c.backendEvent("Ended", ACC, "s1", "", video = false, outcome = "missed")
-    assertEquals(listOf("missed $PAVEL"), ui.take())
     c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
     assertTrue(ui.take().isEmpty())
+    assertTrue(c.ringingCalls().isEmpty())
   }
 
   @Test fun anOutgoingCallIsOngoingFromTheStartAndGoesWhenItFails() {

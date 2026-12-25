@@ -913,6 +913,16 @@ describe('the call screen', () => {
         expect(root(w).querySelector('.keys')!.textContent!.trim()).toBe('🔭🐟🍉📡');
     });
 
+    it('a reconnect of the account takes no ringing call down', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 's', from: 'pavel@example.test', video: false });
+        for (const state of ['disconnected', 'connecting', 'connected']) w.transport.event('conn', 'State', { acc: ACC, state });
+        await w.settle();
+        await flush();
+        expect(w.store.state.calls['s']).toMatchObject({ state: 'ringing', direction: 'incoming' });
+        expect(root(w).querySelector('.controls')!.textContent).toContain('Answer');
+    });
+
     it('our seven (with indices and names) are no gateway\'s: the names under them and the seven-emoji words', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });

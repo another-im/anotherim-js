@@ -1547,16 +1547,11 @@ export class Calls {
     dismiss(key: string): void {
         const c = this.#calls[key];
         if (!c || !callOver(c)) return;
-        this.#bury(c.acc, c.sid);
-        this.#forget(c);
-    }
-
-    /** The card gone, as if the call had never been told of. */
-    #forget(c: Call): void {
-        this.#close(c.key);
-        const { [c.key]: _gone, ...rest } = this.#calls;
+        this.#close(key);
+        const { [key]: _gone, ...rest } = this.#calls;
         this.#calls = rest;
         this.#keys.delete(callKey(c.acc, c.sid));
+        this.#bury(c.acc, c.sid);
         this.onChange(this.#calls);
     }
 
@@ -1693,13 +1688,6 @@ export class Calls {
                 if (wireStr(args.reason) === 'tie-break') {
                     this.#update(key, (c) => ({ ...c, ...over(c), state: 'ended' }));
                     this.dismiss(key);
-                    return;
-                }
-                // A ring cut off by a new stream of ours: libtacky brings the same call
-                // back for what is left of its ring, or says it was missed. The card goes
-                // and is not remembered as over, so that second <Incoming> rings.
-                if (was && ringingAtUs(was) && wireStr(args.outcome) === 'failed') {
-                    this.#forget(was);
                     return;
                 }
                 this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended', outcome: wireStr(args.outcome) }));

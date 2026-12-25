@@ -1796,17 +1796,14 @@ describe('a call that is over stays over (issue #255)', () => {
         expect(transport.notifies('calls', 'hangup')).toHaveLength(hangups + 1);
     });
 
-    it('a ring a new stream cut off rings again when the backend brings it back, and one we declined does not', async () => {
+    it('an incoming call that ended failed does not ring again from a second <Incoming> of the same call', async () => {
         const { transport, eng, calls } = await engine();
-        const ring = { acc: ACC, sid: 'tk-cut', from: 'pavel@example.test', video: false };
+        const ring = { acc: ACC, sid: 'tk-over', from: 'pavel@example.test', video: false };
         transport.emit('calls', 'Incoming', ring);
-        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-cut', outcome: 'failed', direction: 'in', duration_ms: 0, video: false });
-        expect(calls()).toEqual({});
+        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-over', outcome: 'failed', direction: 'in', duration_ms: 0, video: false });
         transport.emit('calls', 'Incoming', ring);
-        expect(calls()['tk-cut']).toMatchObject({ state: 'ringing', direction: 'incoming' });
-        eng.reject('tk-cut');
-        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-cut', outcome: 'failed', direction: 'in', duration_ms: 0, video: false });
-        eng.dismiss('tk-cut');
+        expect(calls()['tk-over']?.state).toBe('ended');
+        eng.dismiss('tk-over');
         transport.emit('calls', 'Incoming', ring);
         expect(calls()).toEqual({});
     });

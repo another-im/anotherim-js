@@ -97,9 +97,6 @@ class CallCoordinator(
   private val calls = LinkedHashMap<String, Call>()
   private val expected = LinkedHashMap<String, Expected>()
 
-  /** The rings a new stream cut off ([Call.id]): the same call rings again, or its end says it was missed. */
-  private val cutRings = LinkedHashMap<String, Call>()
-
   /** The key of the call the system is answering now, until its screen is handed to the app ([systemAnswer]). */
   private var handOff: String? = null
 
@@ -226,17 +223,8 @@ class CallCoordinator(
         ui.showOngoing(ongoingOf(c))
       }
       "Ended", "Failed" -> {
-        // A ring cut off by a new stream (libtacky's outcome `failed` for a call nobody
-        // took yet) may come back as the same call: not noted as over, so it rings.
-        val cut = name == "Ended" && outcome == "failed" && calls[callId(acc, sid)]?.let { it.incoming && it.phase == Phase.RINGING } == true
-        if (!cut) noteOver(acc, sid)
-        val c = calls.remove(callId(acc, sid))
-        if (c == null) {
-          if (outcome == "missed") cutRings[callId(acc, sid)]?.let { ui.showMissed(it.acc, it.peer) }
-          cutRings.remove(callId(acc, sid))
-          return endExpected(acc, sid, outcome)
-        }
-        if (cut) cutRings[c.id] = c
+        noteOver(acc, sid)
+        val c = calls.remove(callId(acc, sid)) ?: return endExpected(acc, sid, outcome)
         if (name == "Ended" && !c.incoming && c.phase == Phase.CALLING && outcome == "declined") busyDue = true
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
         gone(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
@@ -260,7 +248,6 @@ class CallCoordinator(
     }
     val c = Call(sid, acc, peer, video, incoming = true, phase = Phase.RINGING)
     calls[c.id] = c
-    cutRings.remove(c.id)
     var exp = expected.remove(c.key)
     if (exp != null && exp.sid.isNotEmpty() && exp.sid != sid && (exp.answered || exp.declined)) {
       // Answer or Decline was pressed on the push of another call from the
