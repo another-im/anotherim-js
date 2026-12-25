@@ -84,7 +84,10 @@ export class AccountFiles {
             // A guest's too, who leaves without a log out.
             if (a.acc) void appCache(store).forget(String(a.acc));
         });
-        store.backend.on('account', 'Added', (a) => store.keepFilesOf(String(a.acc ?? ''), true));
+        store.backend.on('account', 'Added', (a) => {
+            store.keepFilesOf(String(a.acc ?? ''), true);
+            appCache(store).welcome(String(a.acc ?? ''));
+        });
     }
 
     /**
