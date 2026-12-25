@@ -613,6 +613,17 @@ describe('<aim-message-row> for the chat page', () => {
         await el.updateComplete;
         const pop = root.querySelector<HTMLElement>('.reactions-pop')!;
         expect(parseFloat(pop.style.left) + parseFloat(pop.style.maxWidth)).toBeLessThanOrEqual(window.innerWidth - 320);
+        // At 125 % too, where a length is drawn a quarter longer than it was measured.
+        const zoomed = vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 500, 40));
+        Object.defineProperty(el, 'offsetWidth', { configurable: true, value: 400 });
+        pill.click();
+        await el.updateComplete;
+        pill.click();
+        await el.updateComplete;
+        const scaled = root.querySelector<HTMLElement>('.reactions-pop')!;
+        expect((parseFloat(scaled.style.left) + parseFloat(scaled.style.maxWidth) + 320) * 1.25).toBeLessThanOrEqual(window.innerWidth + 1);
+        zoomed.mockRestore();
+        delete (el as unknown as { offsetWidth?: number }).offsetWidth;
         document.documentElement.style.removeProperty('--app-column');
         expect(list().map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')!.textContent, b.getAttribute('aria-pressed')])).toEqual([
             ['\u{1f44d}', '2', 'false'],

@@ -25,7 +25,7 @@ export interface Docked {
     shown?: 'column' | 'over';
     /** Its column was wanted for something else while it was still opening: to a window as soon as it is there. */
     leaving?: boolean;
-    /** Being docked again: the shell still has it in its window. */
+    /** On its way to its window or back over the pane: the shell has not said it is there. */
     moving?: boolean;
     /** The shell can lay its chrome over the pane: asked as it opens. */
     docks?: boolean;
@@ -164,7 +164,7 @@ export class AppDock<S extends Docked> {
             if (!taken || !this.#link.detach) this.close(s);
             else if (!s.leaving) {
                 s.leaving = true;
-                // One being docked again goes back once it is there (`reattach`).
+                // One on its way to its window gets there, one being docked goes back once it is there (`reattach`).
                 if (s.label && !s.moving) void this.detach(s);
                 else for (const w of s.waiting.splice(0)) w(null);
             }
@@ -232,6 +232,7 @@ export class AppDock<S extends Docked> {
     /** "Open in a window", or its column wanted for something else: the app goes on there as it is (a mini app's address would open once), its header the window's. */
     async detach(s: S): Promise<void> {
         if (s.mode !== 'pane' || !this.#link.detach) return;
+        s.moving = true;
         try {
             // Its column wanted for something else: the person is busy there, perhaps typing.
             await this.#link.detach(s.label, !s.leaving);
@@ -241,6 +242,8 @@ export class AppDock<S extends Docked> {
             // With no pane to go on in, it is not left running out of sight.
             if (s.leaving) this.close(s);
             return;
+        } finally {
+            delete s.moving;
         }
         if (!this.#host.alive(s)) return;
         s.mode = 'window';
