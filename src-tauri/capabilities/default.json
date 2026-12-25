@@ -53,6 +53,7 @@
         "allow-unifiedpush-choose",
         "allow-unifiedpush-map",
         "allow-unifiedpush-unregister",
+        "allow-push-forget",
         "allow-push-mutes",
         "allow-pushes-told",
         "allow-pushes-told-drop",

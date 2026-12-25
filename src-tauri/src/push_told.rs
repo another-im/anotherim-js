@@ -100,6 +100,11 @@ impl PushTold {
         self.change(|rows| add(rows, row));
     }
 
+    /// `acc`'s rows go, "" for all (its case aside: a push names it as the server keeps it).
+    pub fn forget(&self, acc: &str) {
+        self.change(|rows| rows.retain(|r| !acc.is_empty() && !r.acc.eq_ignore_ascii_case(acc)));
+    }
+
     /// The page told libtacky of these (`Row::key`).
     pub fn done(&self, keys: &[String]) {
         self.change(|rows| rows.retain(|r| !keys.contains(&r.key())));
@@ -125,6 +130,10 @@ mod tests {
         told.shown(row("room@muc.another.im/Mira K", "A2", 6, 11));
         told.shown(row("bob@another.im", "A1", 5, 12));
         told.shown(row("bob@another.im", "", 7, 13));
+        let mut other = row("eve@another.im", "B1", 5, 14);
+        other.acc = "Bob@another.im".into();
+        told.shown(other);
+        told.forget("bob@another.im");
         let again = PushTold::load(path.clone(), save);
         assert_eq!(again.rows(), told.rows());
         assert_eq!(again.rows().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["A2", "A1", ""]);

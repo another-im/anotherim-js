@@ -179,6 +179,13 @@ impl PushMutes {
         write(&self.path, text.as_bytes()).map_err(|e| format!("{}: {e}", self.path.display()))
     }
 
+    /// Every account's lists gone (Start over).
+    pub fn clear(&self) -> Result<(), String> {
+        let mut lists = self.lists.lock().map_err(|_| "push mutes lock poisoned")?;
+        lists.clear();
+        write(&self.path, to_text(&lists).as_bytes()).map_err(|e| format!("{}: {e}", self.path.display()))
+    }
+
     pub fn decide(&self, acc: &str, jid: &str, call: bool, mention: bool, now: i64) -> Decision {
         match self.lists.lock() {
             Ok(lists) => decide(lists.get(&acc.to_lowercase()), jid, call, mention, now),

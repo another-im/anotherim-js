@@ -42,6 +42,8 @@ new words: the end-to-end tests find controls by their English labels.
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
+- after a log out or Start over the app shows no notice for that account, also
+  where its server still sends some
 - Android without a screen lock: your messages stay open while you use an app
   opened from a chat
 - Android: when an app opened from a chat crashes, only its window closes

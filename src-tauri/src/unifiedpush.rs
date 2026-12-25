@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::push_crypto::{Keys, Public};
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -290,16 +290,68 @@ pub async fn unifiedpush_register(app: AppHandle, vapid: String) -> Result<(), S
 }
 
 /// Which account a tag is, so a push can be announced for it; an empty
-/// `acc` forgets the tag, for an account that was removed.
+/// `acc` forgets the tag, for an account that was removed. With the last one
+/// the distributor lets go of the registration too: no server is left that
+/// should push here, told so or not.
 #[tauri::command]
-pub fn unifiedpush_map(tag: String, acc: String, up: State<'_, UnifiedPush>) {
-    up.with(|k| {
-        if acc.is_empty() {
-            k.tags.remove(&tag);
-        } else {
+pub async fn unifiedpush_map(app: AppHandle, tag: String, acc: String) -> Result<(), String> {
+    off_main(app, move |app| {
+        let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
+        let last = up.with(|k| {
+            if acc.is_empty() {
+                return k.tags.remove(&tag).is_some() && k.tags.is_empty();
+            }
             k.tags.insert(tag, acc);
+            false
+        });
+        if last {
+            let_go(&up);
         }
+        Ok(())
+    })
+    .await
+}
+
+/// `acc` was removed here, "" for every one (Start over): what the connector
+/// kept of it goes -- its tags, muted chats and told messages -- and its
+/// notices, so that nothing its server still sends shows anything. Every
+/// one's takes the keys as well.
+#[tauri::command]
+pub async fn push_forget(app: AppHandle, acc: String) -> Result<(), String> {
+    off_main(app, move |app| {
+        if let Some(told) = app.try_state::<crate::push_told::PushTold>() {
+            told.forget(&acc);
+        }
+        if let Some(mutes) = app.try_state::<PushMutes>() {
+            if acc.is_empty() { mutes.clear() } else { mutes.set(&acc, Vec::new()) }?;
+        }
+        let of = format!("{}\u{1f}", crate::push_notice::notice_jid(&acc));
+        crate::notify::withdraw_where(&app.state::<crate::notify::Notices>(), |keys| keys.iter().filter(|k| acc.is_empty() || k.starts_with(&of)).cloned().collect());
+        let up = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?;
+        if up.usable().is_err() {
+            return Ok(());
+        }
+        if acc.is_empty() {
+            // The old token first: with the new keys it is nobody's.
+            let_go(&up);
+            up.with(|k| *k = Keys { distributor: std::mem::take(&mut k.distributor), ..Keys::fresh() });
+        } else if up.with(|k| k.forget(&acc) && k.tags.is_empty()) {
+            let_go(&up);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// The registration withdrawn from the distributor that holds it, and the endpoint forgotten.
+fn let_go(up: &UnifiedPush) {
+    let (distributor, token) = up.with(|k| {
+        k.endpoint.clear();
+        (k.distributor.clone(), k.token.clone())
     });
+    if !distributor.is_empty() {
+        platform::unregister(&distributor, &token);
+    }
 }
 
 /// One row of the page's mute list (`muteRows`, ui/src/state/shell-mutes.ts).
@@ -366,14 +418,7 @@ pub fn pushes_told_drop(app: AppHandle, keys: Vec<String>) {
 #[tauri::command]
 pub async fn unifiedpush_unregister(app: AppHandle) -> Result<(), String> {
     off_main(app, |app| {
-        let (distributor, token) = app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?.with(|k| {
-            let out = (k.distributor.clone(), k.token.clone());
-            k.endpoint.clear();
-            out
-        });
-        if !distributor.is_empty() {
-            platform::unregister(&distributor, &token);
-        }
+        let_go(&*app.try_state::<UnifiedPush>().ok_or("pushes are not set up yet")?);
         Ok(())
     })
     .await
@@ -423,6 +468,18 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         .as_deref()
         .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
         .map(|json| summary_of(&json));
+    // For an account logged out or wiped since: nothing, whatever its server
+    // goes on sending (push_notice.rs nobodys).
+    if crate::push_notice::nobodys(
+        &body.t,
+        keys.tags.get(&body.t).map(String::as_str),
+        summary.as_ref().map(|s| s.account.as_str()),
+        false,
+        keys.tags.values().map(String::as_str),
+    ) {
+        eprintln!("anotherim: unifiedpush: a push for no account here, dropped");
+        return;
+    }
     // The tag says whose push it is; every server of the user's has the one
     // endpoint and envelope key, so a summary naming another account is a
     // forgery, dropped, and one under a tag the map does not know is not

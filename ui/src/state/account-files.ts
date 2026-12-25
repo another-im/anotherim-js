@@ -2,11 +2,11 @@ import { wireBool } from '../protocol/coerce.js';
 import type { Message } from '../protocol/model.js';
 import { messageAttachments } from '../protocol/model.js';
 import { instanceId, isWebxdc } from '../protocol/webxdc.js';
-import { androidShell } from './android-shell.js';
 import { appCache } from './app-cache.js';
 import { forgetAccountCache, forgetAllCaches, forgetShared } from './attachments.js';
 import { errorText } from './observable.js';
 import { orAfter } from './or-after.js';
+import { shellForgets } from './shell-gone.js';
 import type { Store } from './store.js';
 import { idbShelfCache } from './synced-shelf.js';
 
@@ -140,7 +140,7 @@ export class AccountFiles {
             let done = everything && (await forgetAccountCache(acc));
             done = (await (last ? appCache(this.#store).clear() : appCache(this.#store).forget(acc))) && done;
             done = (await (idbShelfCache()?.clearAccount(acc) ?? Promise.resolve()).then(() => true, () => false)) && done;
-            androidShell()?.accountGone?.(acc);
+            await shellForgets(acc);
             if (f.apps.length) {
                 const { webxdc } = await import('./webxdc.js');
                 still.apps = await webxdc(this.#store).forget(f.apps);

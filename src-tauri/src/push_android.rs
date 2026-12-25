@@ -75,21 +75,46 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_envelopeKey(mut env:
     ret(&env, key)
 }
 
-/// Which account a tag is (`unifiedpush_map`); an empty `acc` forgets the tag.
+/// Which account a tag is (`unifiedpush_map`); an empty `acc` forgets the tag,
+/// and answers whether it was the last.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv, _this: JObject, path: JString, tag: JString, acc: JString) {
+pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv, _this: JObject, path: JString, tag: JString, acc: JString) -> jboolean {
     let path = PathBuf::from(string(&mut env, &path));
     let (tag, acc) = (string(&mut env, &tag), string(&mut env, &acc));
     let _held = lock();
-    let Ok(mut keys) = load_or_make(&path) else { return };
+    let Ok(mut keys) = load_or_make(&path) else { return 0 };
     if acc.is_empty() {
-        if keys.tags.remove(&tag).is_some() {
-            let _ = save(&path, &keys);
+        if keys.tags.remove(&tag).is_none() {
+            return 0;
         }
-    } else if keys.tags.get(&tag) != Some(&acc) {
+        let _ = save(&path, &keys);
+        return keys.tags.is_empty().into();
+    }
+    if keys.tags.get(&tag) != Some(&acc) {
         keys.tags.insert(tag, acc);
         let _ = save(&path, &keys);
     }
+    0
+}
+
+/// `acc` was removed here: its tags go, whatever the page still knew of them.
+/// "" is every account's, and the keys with them (Start over): what was
+/// sealed to those opens no more, and new ones are made at the next
+/// registration. Whether that left no account at all, where there was one.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_im_another_messenger_PushCrypto_forget(mut env: JNIEnv, _this: JObject, path: JString, acc: JString) -> jboolean {
+    let path = PathBuf::from(string(&mut env, &path));
+    let acc = string(&mut env, &acc);
+    let _held = lock();
+    if acc.is_empty() {
+        return std::fs::remove_file(&path).is_ok().into();
+    }
+    let Ok(Some(mut keys)) = load(&path) else { return 0 };
+    if !keys.forget(&acc) {
+        return 0;
+    }
+    let _ = save(&path, &keys);
+    keys.tags.is_empty().into()
 }
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
@@ -113,15 +138,31 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
         Ok(body) => {
             // Without readable keys the push still says who it is for where
             // it can, as one whose envelope does not open.
-            let keys = {
+            let (keys, readable) = {
                 let _held = lock();
-                load(&path).ok().flatten().unwrap_or_default()
+                match load(&path) {
+                    Ok(keys) => (keys.unwrap_or_default(), true),
+                    Err(_) => (Keys::default(), false),
+                }
             };
             let summary = body
                 .enc
                 .as_deref()
                 .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
                 .map(|json| summary_of(&json));
+            // For an account that is not here any more (push_notice.rs nobodys):
+            // nothing, whatever its server goes on sending.
+            if readable
+                && crate::push_notice::nobodys(
+                    &body.t,
+                    keys.tags.get(&body.t).map(String::as_str),
+                    summary.as_ref().map(|s| s.account.as_str()),
+                    fcm != 0,
+                    keys.tags.values().map(String::as_str),
+                )
+            {
+                return ret(&env, serde_json::json!({ "error": "for no account here" }).to_string());
+            }
             if crate::push_notice::unopened_wake(&body.kind, body.enc.as_deref(), summary.as_ref()) {
                 return ret(&env, serde_json::json!({ "acc": "", "kind": crate::push_notice::PushKind::Sealed.android_word() }).to_string());
             }

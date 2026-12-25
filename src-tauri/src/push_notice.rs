@@ -141,10 +141,28 @@ pub fn account_for<'a>(summary: &str, ours: impl IntoIterator<Item = &'a str>) -
 }
 
 /// Whether `acc` is one of `ours`, but for case.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", feature = "desktop")), allow(dead_code))]
 pub fn is_ours<'a>(acc: &str, ours: impl IntoIterator<Item = &'a str>) -> bool {
     let want = notice_jid(acc);
     !want.is_empty() && ours.into_iter().any(|a| notice_jid(a) == want)
+}
+
+/// Whether a push is for no account here: one logged out or wiped (Start
+/// over) while its server could not be told, which goes on pushing. Its tag
+/// is not in the map (`tagged`: the account the map names), or, over FCM with
+/// no tag, its summary names an account that is not one of `ours`; and with
+/// no account here at all, any. Such a push shows nothing. A push of ours
+/// always passes: its tag is in the map before its registration is declared.
+#[cfg_attr(not(any(target_os = "android", feature = "desktop")), allow(dead_code))]
+pub fn nobodys<'a>(tag: &str, tagged: Option<&str>, summary: Option<&str>, fcm: bool, ours: impl IntoIterator<Item = &'a str>) -> bool {
+    if !tag.is_empty() {
+        return tagged.is_none_or(str::is_empty);
+    }
+    let mut ours = ours.into_iter();
+    match summary.filter(|a| fcm && !a.is_empty()) {
+        Some(acc) => !is_ours(acc, ours),
+        None => ours.next().is_none(),
+    }
 }
 
 /// Whose push it is, and whether its sealed summary may be believed
@@ -540,6 +558,22 @@ mod tests {
         // FCM: one token for every account, the summary names it
         assert_eq!(push_account("", None, Some("alice@another.im"), true, ours), Some(("alice@another.im".to_owned(), true)));
         assert_eq!(push_account("", None, None, true, ours), Some((String::new(), true)));
+    }
+
+    #[test]
+    fn a_push_for_an_account_logged_out_or_wiped_is_nobodys() {
+        let ours = ["Ann@Another.IM", "ann@selfhosted.example"];
+        // Ours: by its tag, by the summary over FCM, and one that says nothing of whose it is.
+        assert!(!nobodys("T", Some("Ann@Another.IM"), Some("ann@another.im"), false, ours));
+        assert!(!nobodys("T", Some("Ann@Another.IM"), None, true, ours));
+        assert!(!nobodys("", None, Some("ann@another.im"), true, ours));
+        assert!(!nobodys("", None, None, true, ours) && !nobodys("", None, Some(""), true, ours));
+        // Logged out: the tag gone from the map, the summary's account not here.
+        assert!(nobodys("T", None, Some("gone@another.im"), false, ours) && nobodys("T", None, None, false, ours));
+        assert!(nobodys("T", None, Some("ann@another.im"), true, ours));
+        assert!(nobodys("", None, Some("gone@another.im"), true, ours));
+        // The last one logged out, or all wiped.
+        assert!(nobodys("T", None, None, false, []) && nobodys("", None, None, true, []) && nobodys("", None, Some("ann@another.im"), true, []));
     }
 
     #[test]

@@ -22,7 +22,10 @@ object PushCrypto {
   const val KEYS_FILE = "unifiedpush.json"
 
   external fun envelopeKey(path: String): String
-  external fun map(path: String, tag: String, acc: String)
+  /** `tag` is `acc`'s; an empty `acc` forgets it, and answers whether it was the last. */
+  external fun map(path: String, tag: String, acc: String): Boolean
+  /** `acc`'s tags go, "" for every one's with the keys; whether it was the last account there. */
+  external fun forget(path: String, acc: String): Boolean
   /**
    * The notice a push becomes (push_android.rs). [fcm]: it came over FCM,
    * where the sealed summary names the account; over UnifiedPush only the

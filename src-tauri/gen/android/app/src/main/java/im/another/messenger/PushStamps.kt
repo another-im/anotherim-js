@@ -78,6 +78,12 @@ object PushStamps {
     save(context, load(context).filterKeys { !it.startsWith(of) })
   }
 
+  /** The store was started over: nothing kept names a chat. */
+  @Synchronized
+  fun forget(context: Context) {
+    prefs(context).edit().clear().commit()
+  }
+
   /** A message push for the notice keyed `key` (PushNotices.Push.key) stamped `t` (0 for none). */
   @Synchronized
   fun note(context: Context, key: String, t: Long) {

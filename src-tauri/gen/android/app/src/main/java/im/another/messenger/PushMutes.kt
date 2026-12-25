@@ -134,6 +134,11 @@ object PushMutes {
     prefs(context).edit().putString(PushNotices.noticeJid(acc), json).apply()
   }
 
+  /** `acc` was removed here, "" for every account. */
+  fun forget(context: Context, acc: String) {
+    prefs(context).edit().apply { if (acc.isEmpty()) clear() else remove(PushNotices.noticeJid(acc)) }.commit()
+  }
+
   fun decide(context: Context, acc: String, jid: String, call: Boolean, mention: Boolean = false): Decision =
     decide(rules(context, acc), jid, call, mention = mention)
 }

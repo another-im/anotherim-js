@@ -48,6 +48,9 @@ object NativeFake {
   /** Whether each PushCrypto.open was told the push came over FCM. */
   val openedFcm = CopyOnWriteArrayList<Boolean>()
   val maps = CopyOnWriteArrayList<String>()
+  /** The accounts whose tags were forgotten ("" all), and whether that left none. */
+  val forgot = CopyOnWriteArrayList<String>()
+  @Volatile var lastGone = false
 
   /** How often the shade's notices were asked for. */
   @Volatile var shadeReads = 0
@@ -76,6 +79,8 @@ object NativeFake {
     opened = "{}"
     openedFcm.clear()
     maps.clear()
+    forgot.clear()
+    lastGone = false
     mediaLoads = 0
   }
 }
@@ -141,8 +146,15 @@ class ShadowPushCrypto {
   fun envelopeKey(path: String): String = NativeFake.envelopeKey
 
   @Implementation
-  fun map(path: String, tag: String, acc: String) {
+  fun map(path: String, tag: String, acc: String): Boolean {
     NativeFake.maps.add("$tag=$acc")
+    return acc.isEmpty() && NativeFake.lastGone
+  }
+
+  @Implementation
+  fun forget(path: String, acc: String): Boolean {
+    NativeFake.forgot.add(acc)
+    return NativeFake.lastGone
   }
 
   @Implementation
