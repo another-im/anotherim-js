@@ -7,13 +7,14 @@ import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, Roster
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
-import { findMockHandler, mockHandler, mockStartups, type MockContext, refusalFrame } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartups, mockWorld, type MockContext, refusalFrame } from './handlers.js';
 import './features.js';
 import { mockLinkVerified, mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockSeal } from './openpgp.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { makeEncryptedLobbies } from './mux.js';
+import { behindMockGateway, dropMockGateways } from './people.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 import { quickOf } from './quick-replies.js';
@@ -284,6 +285,13 @@ export class MockTransport implements Transport {
     /** The MUX service makes encrypted rooms, from the start (`?enclobby`). */
     encryptedLobbies(): void {
         makeEncryptedLobbies();
+    }
+
+    /** A server with no gateway, no MUX service and so no web apps, as a new one is by default (`?plain`); for the page alone, the world being shared. */
+    plainServer(): void {
+        mockWorld.plain = true;
+        dropMockGateways();
+        this.#chats = this.#chats.filter((c) => !behindMockGateway(c.jid));
     }
 
     /** A room that has not said how it is encrypted: `upload_slot` answers when this settles. */

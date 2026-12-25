@@ -3,7 +3,7 @@ import type { ChatEntry } from '../model.js';
 import type { MuxChannel, MuxDefaultRule, MuxInvite, MuxOverwrite, MuxRoom, MuxSubscription } from '../mux.js';
 import { CLEAR_NS } from '../requires.js';
 import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_DEFAULT_SUBSCRIPTIONS } from '../mux.js';
-import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockWorld, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
 import { mockAddRoom } from './rooms.js';
 import {
@@ -309,7 +309,7 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('mux.services', (_args, ctx) => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { encrypted_lobby: lobbyWorld(ctx).on, slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }] as unknown as JsonValue);
+mockHandler('mux.services', (_args, ctx) => (mockWorld.plain ? [] : [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { encrypted_lobby: lobbyWorld(ctx).on, slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }]) as unknown as JsonValue);
 
 /** Another server's MUX service (`mux service`): mux.example.org names its web app, any other is none. */
 mockHandler('mux.service', (args) => {

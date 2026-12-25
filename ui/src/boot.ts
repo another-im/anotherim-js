@@ -177,6 +177,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // `?enclobby`: the MUX service makes encrypted rooms (mux-0 §6.4), so New room asks.
         // By the mock itself: an import here made mux.ts a chunk of its own, run before the handlers it wraps.
         if (params.has('enclobby')) mock.encryptedLobbies();
+        // `?plain`: a server with no gateway, no MUX service and no web apps, as a new one is by default.
+        if (params.has('plain')) mock.plainServer();
         // `?uploadhold`: a file the backend uploads stays at 9%, for the ring's numbers.
         if (params.has('uploadhold')) mock.uploadHold = true;
         // `?albumhold`: an album the backend uploads stops with its first file up and its second half way.
