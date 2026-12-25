@@ -968,7 +968,7 @@ export function foldable(c: ChatEntry): boolean {
 
 /**
  * The room's row with what its other channels hold: a newer last message
- * (and `from`, the channel it came from), and their unread (a muted channel's too) and mentions (a muted one's not);
+ * (and `from`, the channel it came from), and their unread and mentions, a muted channel's too;
  * `missed`: what the room says is unread in its channels without a row.
  */
 function rollUp(
@@ -979,11 +979,11 @@ function rollUp(
 ): { row: ChatEntry; from: string; quiet: boolean } {
     if (!others.length && !missed.length) return { row: head, from: '', quiet: muted(head) };
     // Every channel's unread, a muted one's too, as its own row shows it (the owner, 2026-12-17:
-    // the space's count the sum of its channels'); a mention a loud channel's alone, and the
-    // badge grey while no loud chat has any.
+    // the space's count the sum of its channels'), and so a mention of us, whatever the channel's
+    // level (the owner, 2026-12-25); the badge grey while no loud chat has any.
     const loud = others.filter((r) => !muted(r));
     const unread = others.reduce((n, r) => n + (r.unread ?? 0), 0) + missed.reduce((n, u) => n + u.unread, 0);
-    const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0);
+    const mentions = others.reduce((n, r) => n + (r.unread_mentions ?? 0), 0) + missed.reduce((n, u) => n + u.mentions, 0);
     // A channel without a row is on a room's default, mentions only: quiet, as one with it.
     const loudUnread = (!muted(head) && (head.unread ?? 0) > 0) || loud.some((r) => (r.unread ?? 0) > 0);
     const quiet = loudUnread ? false : muted(head) || unread > 0;

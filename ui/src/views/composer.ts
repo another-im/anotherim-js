@@ -2510,7 +2510,7 @@ export class AimComposer extends LitElement {
         return html`<ul id="mention-picker" class="picker" role="listbox" aria-label=${t('Mention someone')}>
             ${p.entries.map(
                 (e, i) => html`<li
-                    class=${e.who?.absent ? 'away' : nothing}
+                    class=${e.who?.absent && !e.who.unsaid ? 'away' : nothing}
                     id=${`mention-${i}`}
                     role="option"
                     aria-selected=${i === p.active ? 'true' : 'false'}
