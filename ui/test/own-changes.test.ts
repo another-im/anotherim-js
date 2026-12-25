@@ -75,18 +75,18 @@ describe('a correction that came back refused', () => {
         await until(() => find(w.store, 'second'));
         await online(w);
         refuse(w);
-        await until(() => rowOf(p, m).querySelector('.edit-refused'));
+        await until(() => rowOf(p, m).querySelector('.refused'));
         expect(rowOf(p, m).querySelector('.body')!.textContent).toBe('first');
-        expect(rowOf(p, m).querySelector('.edit-refused .why')!.textContent).toBe('Edit not sent: Could not encrypt');
+        expect(rowOf(p, m).querySelector('.refused .why')!.textContent).toBe('Edit not sent: Could not encrypt');
         expect(toast.mock.calls.map(([x]) => x)).toEqual(['Edit not sent: Could not encrypt']);
         await until(() => drafts(w.store).get(ANN, PAVEL).editing);
         expect(drafts(w.store).editDraft(ANN, PAVEL)).toEqual({ key: keyOf(m), text: 'second', orig: 'first' });
         // Up in the composer: nothing more to press.
         await settle();
-        expect(rowOf(p, m).querySelector('.edit-refused button')).toBeNull();
+        expect(rowOf(p, m).querySelector('.refused button')).toBeNull();
         // Sent again, the word of it goes.
         drafts(w.store).send(ANN, PAVEL);
-        await until(() => !rowOf(p, m).querySelector('.edit-refused'));
+        await until(() => !rowOf(p, m).querySelector('.refused'));
     });
 
     it('leaves a message being written alone, and Edit on the row brings the words back; let go, the line goes', async () => {
@@ -99,13 +99,13 @@ describe('a correction that came back refused', () => {
         drafts(w.store).setText(ANN, PAVEL, 'half a line');
         await online(w);
         refuse(w);
-        await until(() => rowOf(p, m).querySelector('.edit-refused button'));
+        await until(() => rowOf(p, m).querySelector('.refused button'));
         expect(drafts(w.store).get(ANN, PAVEL)).toMatchObject({ editing: '', text: 'half a line' });
-        rowOf(p, m).querySelector<HTMLButtonElement>('.edit-refused button')!.click();
+        rowOf(p, m).querySelector<HTMLButtonElement>('.refused button')!.click();
         expect(drafts(w.store).editDraft(ANN, PAVEL)).toMatchObject({ key: keyOf(m), text: 'second' });
         drafts(w.store).cancelEdit(ANN, PAVEL);
         expect(drafts(w.store).get(ANN, PAVEL).text).toBe('half a line');
-        await until(() => !rowOf(p, m).querySelector('.edit-refused'));
+        await until(() => !rowOf(p, m).querySelector('.refused'));
     });
 
     it('after a restart finds the words in the history of the message', async () => {
@@ -139,7 +139,7 @@ describe('a correction that came back refused', () => {
         await until(() => drafts(w.store).get(ANN, PAVEL).editing);
         answer();
         await settle();
-        expect(rowOf(p, m).querySelector('.edit-refused')).not.toBeNull();
+        expect(rowOf(p, m).querySelector('.refused')).not.toBeNull();
         expect(drafts(w.store).editDraft(ANN, PAVEL)!.text).toBe('second');
         expect(history).not.toHaveBeenCalled();
     });
@@ -187,8 +187,37 @@ describe('a correction that came back refused', () => {
         w.backend.notify('mock', 'emit', { module: 'message', name: 'EditRefused', args: { acc: ANN, jid: PAVEL, id: 'cap', timestamp: 2, condition: 'item-not-found', error: 'Gone' } });
         await until(() => drafts(w.store).get(ANN, PAVEL).editing);
         expect(drafts(w.store).editDraft(ANN, PAVEL)).toEqual({ key: 'pic', text: 'new', orig: 'old', caption: true });
-        expect(ownChanges(w.store).refused(ANN, PAVEL, 'pic')).toBe('Gone');
-        expect(ownChanges(w.store).refused(ANN, PAVEL, 'cap')).toBe('');
+        expect(ownChanges(w.store).refused(ANN, PAVEL, 'pic')?.words).toBe('Edit not sent: Gone');
+        expect(ownChanges(w.store).refused(ANN, PAVEL, 'cap')).toBeNull();
+    });
+});
+
+describe('a retraction or a reaction that came back refused', () => {
+    it('says so on the row, which is as it was, and touches no draft', async () => {
+        const w = await world();
+        const p = await said(w, 'first', 'second');
+        const toast = vi.spyOn(w.store.ui, 'toast');
+        const [one, two] = ['first', 'second'].map((x) => find(w.store, x));
+        // A correction that went before, whose words are held.
+        edit(w.store, two!, 'second, corrected');
+        await until(() => find(w.store, 'second, corrected'));
+        await w.store.api.messageRetract(ANN, PAVEL, keyOf(one!));
+        react(w.store, ANN, PAVEL, keyOf(two!), '\u{1f44d}');
+        await until(() => rowOf(p, one!).querySelector('.retracted') && rowOf(p, two!).querySelector('.reaction'));
+        w.backend.notify('mock', 'changeRefused', { jid: PAVEL, id: keyOf(one!), change: 'retract', condition: 'encrypt', error: 'no key' });
+        w.backend.notify('mock', 'changeRefused', { jid: PAVEL, id: keyOf(two!), change: 'reaction', condition: 'not-in-room', error: 'x' });
+        await until(() => rowOf(p, one!).querySelector('.refused') && rowOf(p, two!).querySelector('.refused'));
+        const line = (m: Message) => rowOf(p, m).querySelector('.refused .why')!.textContent;
+        expect(line(one!)).toBe('Message not deleted: Could not encrypt');
+        expect(rowOf(p, one!).querySelector('.body')!.textContent).toBe('first');
+        expect(line(two!)).toBe('Reaction not sent: You are not in this room.');
+        expect(rowOf(p, two!).querySelector('.reaction')).toBeNull();
+        expect([one!, two!].some((m) => rowOf(p, m).querySelector('.refused button'))).toBe(false);
+        expect(toast.mock.calls.map(([x]) => x)).toEqual(['Message not deleted: Could not encrypt', 'Reaction not sent: You are not in this room.']);
+        expect(drafts(w.store).get(ANN, PAVEL).editing).toBe('');
+        // Made anew, the word of it goes.
+        react(w.store, ANN, PAVEL, keyOf(two!), '\u{1f525}');
+        await until(() => !rowOf(p, two!).querySelector('.refused'));
     });
 });
 

@@ -14,7 +14,7 @@ import { heldOf } from './held-file.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import type { OmemoChats } from './omemo-chat.js';
-import { ownChanges } from './own-changes.js';
+import { ownChanges, refusalOf } from './own-changes.js';
 import { accChatKey } from './per-account.js';
 import { isMainWindow } from './windows.js';
 
@@ -171,7 +171,9 @@ export class Drafts extends Observable {
         on('Cleared', () => true);
         // Told after its row is back to what it said (its <Edited>).
         ownChanges(store);
-        store.backend.on('message', 'EditRefused', (a) => void this.#editRefused(String(a.acc ?? ''), String(a.jid ?? ''), eventKey(a)));
+        store.backend.on('message', 'EditRefused', (a) => {
+            if (refusalOf(a).change === 'edit') void this.#editRefused(String(a.acc ?? ''), String(a.jid ?? ''), eventKey(a));
+        });
     }
 
     /**

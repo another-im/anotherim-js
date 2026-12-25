@@ -11,7 +11,7 @@ import { isMainWindow } from './windows.js';
 
 /*
  * What we changed on a message with no connection -- a correction, a
- * reaction, a retraction -- and corrections that came back refused.
+ * reaction, a retraction -- and those that came back refused.
  *
  * libtacky (since 1.5.0-rc2) keeps such a change, over a restart too, and
  * sends it once; the row shows it at once and says nowhere that it has not
@@ -43,11 +43,35 @@ type Notes = Record<string, Record<MsgKey, Note>>;
 
 const MARK: Record<ChangeKind, string> = { edit: 'e', reaction: 'r', retraction: 'x' };
 
-/** Why a correction was refused, in words: libtacky's own for these two name devices and sizes. */
-export function editRefusal(condition: string, error: string): string {
+/** Why a change was refused, in words: libtacky's own for these name devices, sizes and rooms. */
+function refusalReason(condition: string, error: string): string {
     if (condition === 'encrypt') return t('Could not encrypt');
     if (condition === 'too-large') return t('Too long for your server');
+    if (condition === 'not-in-room') return t('You are not in this room.');
+    if (condition === 'delivery' && (!error || error === condition)) return t('Could not deliver');
     return error || condition;
+}
+
+/** A change of ours that came back refused: which, and what is said of it. */
+export interface Refusal {
+    change: ChangeKind;
+    words: string;
+}
+
+/**
+ * What a `message <EditRefused>` says. Its `change` (libtacky 1.5.0-rc2):
+ * `edit`, `retract` or `reaction`; without one it is a correction, as before.
+ */
+export function refusalOf(args: Record<string, unknown>): Refusal {
+    const reason = refusalReason(wireStr(args.condition), wireStr(args.error));
+    switch (wireStr(args.change)) {
+        case 'retract':
+            return { change: 'retraction', words: t('Message not deleted: {reason}', { reason }) };
+        case 'reaction':
+            return { change: 'reaction', words: t('Reaction not sent: {reason}', { reason }) };
+        default:
+            return { change: 'edit', words: t('Edit not sent: {reason}', { reason }) };
+    }
 }
 
 export class OwnChanges extends Observable {
@@ -55,8 +79,8 @@ export class OwnChanges extends Observable {
     /** The notes as last read or written, and the text they are of: every window writes them, and Start over drops them. */
     #notes: Notes = {};
     #text: string | null = null;
-    /** Per account, chat and row: why its last correction did not go. In memory. */
-    #refused = new Map<string, string>();
+    /** Per account, chat and row: the last change of ours that did not go. In memory. */
+    #refused = new Map<string, Refusal>();
     #timers = new Map<string, ReturnType<typeof setTimeout>>();
 
     constructor(store: Store) {
@@ -71,8 +95,9 @@ export class OwnChanges extends Observable {
         backend.on('message', 'EditRefused', (a) => {
             const [acc, jid, key] = [wireStr(a.acc), wireStr(a.jid), eventKey(a)];
             if (!acc || !jid || !key) return;
-            this.#drop(acc, jid, key, 'edit');
-            this.#refused.set(rowKey(acc, jid, key), editRefusal(wireStr(a.condition), wireStr(a.error)));
+            const r = refusalOf(a);
+            this.#drop(acc, jid, key, r.change);
+            this.#refused.set(rowKey(acc, jid, key), r);
             this.changed();
         });
         onAccountRemoved(backend, (acc) => {
@@ -87,6 +112,8 @@ export class OwnChanges extends Observable {
 
     /** libtacky took a change of ours; with no connection it waits. */
     made(acc: string, jid: string, key: MsgKey, kind: ChangeKind): void {
+        // A correction's word was seen to as it was sent (drafts.ts); a refusal may have come since.
+        if (kind !== 'edit') this.settle(acc, jid, key);
         if (!key || this.#store.state.connState[acc] === 'connected') return;
         this.#write((notes) => {
             const row = ((notes[accChatKey(acc, jid)] ??= {})[key] ??= { m: '' });
@@ -100,9 +127,9 @@ export class OwnChanges extends Observable {
         return !!marks && kinds.some((x) => marks.includes(MARK[x]));
     }
 
-    /** Why the row's last correction did not go; '' when none was refused, or it was seen to. */
-    refused(acc: string, jid: string, key: MsgKey): string {
-        return this.#refused.size ? (this.#refused.get(rowKey(acc, jid, key)) ?? '') : '';
+    /** The row's last change that did not go; null when none was refused, or it was seen to. */
+    refused(acc: string, jid: string, key: MsgKey): Refusal | null {
+        return this.#refused.size ? (this.#refused.get(rowKey(acc, jid, key)) ?? null) : null;
     }
 
     /** A refusal told of the row `from` (a caption's own) is of `to`, the row that shows it. */
@@ -113,7 +140,7 @@ export class OwnChanges extends Observable {
         this.changed();
     }
 
-    /** The refused correction was seen to: sent anew, or let go. */
+    /** The refused change was seen to: made anew, or let go. */
     settle(acc: string, jid: string, key: MsgKey): void {
         if (this.#refused.delete(rowKey(acc, jid, key))) this.changed();
     }
