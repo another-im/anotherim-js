@@ -6,6 +6,89 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.11-rc2 — 2026-12-25
+
+Built on libtacky 1.5.0-rc2. The second release candidate of 0.11, for
+testing; 0.10.5 stays the release. It lists what changed since 0.11-rc1;
+"Update every device" there holds for this one too.
+
+### New
+
+- Linux: chat apps and a bot's web apps open beside the chat. A button in
+  their header moves them to a window of their own and back, and they go on
+  where they were. Opening a profile or a room's members moves them there
+  too.
+- An app you downloaded, saved or sent once needs no new download in
+  another chat or account you send it to.
+- Android: with the app closed, a mention in an encrypted room rings also
+  when the room is set to "Mentions only", where your server and its push
+  service can do that. If the message cannot be read then, a quiet line
+  says in which room somebody was mentioned. <!-- VERIFY AND -->
+- A text over 10,000 characters: Send offers it as a text file, as one
+  message, or Cancel. The words are kept on your device until the file has
+  gone.
+- The topics of a group behind Telegram gateway 0.7 count their unread
+  messages and ring for mentions and replies without being opened first.
+  The group's row shows a mention in any of them, and its People button
+  the number of members. "@" in a channel finds every member of the room by
+  name. <!-- VERIFY TOP -->
+- A mention in a channel of a room that you never opened shows up in it, with
+  its message. <!-- VERIFY MUXMEN -->
+
+### Changed
+
+- "Filter notifications on the server" is on by itself now, where your own
+  server has our push module: your phone is woken less, and mentions in
+  encrypted rooms can ring with the app closed. Your server then knows
+  which chats you muted and which rooms only tell of mentions. A choice you
+  made yourself stays; the switch is in Settings, Notifications.
+- An app's window has one header, the app's own, with the window's buttons
+  in it. With "Use the system title bar" on it has the system's.
+- Not connected, a file for a contact or a room whose encryption is not
+  known yet is asked about before it is sent.
+- While Megolm is switched off in Settings, a chat encrypted with it can
+  only be read. The line in the message field's place says so.
+- A reaction that came unencrypted to an encrypted message has a small open
+  padlock.
+- A message too large to show stands as a short notice.
+- A message by mail that cannot be read yet says just that: it may wait for
+  its key or for its content.
+
+### Fixed
+
+- Edits, reactions and retractions made offline are kept when the app is
+  closed, show a clock, and go once it is online again, encrypted chats
+  included. An edit that could not be sent says so on the message and gives
+  your words back. <!-- VERIFY EDITS -->
+- Add contact, on somebody whose request is waiting, answers the request
+  too.
+- My keys no longer says "Not connected." when your OpenPGP key is already
+  there.
+- OpenPGP: a device that got your key opens the older messages too, by
+  itself, a few at a time. <!-- VERIFY OPGOLD -->
+- OpenPGP: a device you verified shows the key it was given without a
+  restart. <!-- VERIFY OPGDEV -->
+- Delta Chat: a message or file over about 48 kB opens in a browser, and
+  yours goes. <!-- VERIFY DCBIG -->
+- Delta Chat: in a group you see what members write who are not your
+  contacts. <!-- VERIFY DCMEM -->
+- A room you leave while its server is away is not joined again by itself.
+- Signing in is quicker for an account with dozens of devices.
+
+### Known limits
+
+- What is listed under 0.11-rc1 still holds, but for: mentions with the app
+  closed, OpenPGP's older messages, OpenPGP's second device, the topics of
+  a Telegram group, changes made offline.
+- Apps open beside the chat on Linux only; on Windows and macOS they keep a
+  window of their own.
+- An app somebody sends you is downloaded once, even if you have it already.
+
+For packagers: the backend's protocols are named in the Makefile now
+(`BACKEND_PROTOCOLS`), since libtacky's own default is OMEMO alone. What a
+build leaves out is not offered in the app, and chats kept from before can
+still be read. The Android version code is 10952.
+
 ## 0.11-rc1 — 2026-12-24
 
 Built on libtacky 1.5.0-rc1 (028d24eec). The first release candidate of

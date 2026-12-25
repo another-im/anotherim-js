@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.11.0~rc2" date="2026-12-25" type="development">
+      <description>
+        <p>
+          The second release candidate of 0.11, on libtacky 1.5.0-rc2,
+          for testing. Chat apps open beside the chat, and a button moves
+          them to a window of their own and back. An app's window has
+          one header, the app's own. A file for somebody whose encryption
+          is not known yet is asked about when offline too.
+        </p>
+      </description>
+    </release>
     <release version="0.11.0~rc1" date="2026-12-24" type="development">
       <description>
         <p>

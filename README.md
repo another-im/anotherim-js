@@ -5,7 +5,7 @@ TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
 Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
 shell, plus Kotlin for push, calls and files).
 
-Version 0.11-rc1, a release candidate; the release is 0.10.5. Data of the 0.9 betas (before 0.9.0-rc1) is not migrated.
+Version 0.11-rc2, a release candidate; the release is 0.10.5. Data of the 0.9 betas (before 0.9.0-rc1) is not migrated.
 Licence MPL-2.0.
 
 ![The desktop window in the Night theme over a wallpaper: the chat list with pictures, pins, unread and muted rooms, Telegram contacts; a 1:1 chat with OMEMO, a photo, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
@@ -21,15 +21,16 @@ backend.
 - Several accounts; sign in by password, OAuth or an SSO broker; sign up with CAPTCHA or proof-of-work
 - 1:1 and group chats with server history, replies, edits, reactions, threads, pins and search
 - Delivery ticks and read markers; retracted messages kept, with edit history
-- Albums with captions, silent messages, polls, places, stickers
+- Albums with captions, silent messages, polls, places, stickers; a long text offered as a file
+- Chat apps (webxdc) and a Telegram bot's mini apps, sealed off: beside the chat on Linux and in a browser, on Linux moved to a window of their own by a button; a window elsewhere
 - @-mentions, rooms on "mentions only", roles and moderation
 - OMEMO in chats and private rooms, keys verified by QR code; OpenPGP for one-to-one chats and Delta Chat contacts (experimental), both off until you turn them on
-- Telegram and other networks through gateways, Telegram secret chats in the apps
+- Telegram and other networks through gateways, a Telegram group's topics as channels, Telegram secret chats in the apps
 - Local store encrypted by default with the system keyring; on Android a PIN of the app's own beside the fingerprint
 - HTTP upload and direct device-to-device transfer, voice and round video messages
-- 1:1 audio and video calls, group calls in rooms, voice channels and stages in MUX rooms
+- 1:1 audio and video calls, in a browser with camera and screen together; group calls in rooms, voice channels and stages in MUX rooms
 - Named windows with their own filters, docked together or apart on the desktop; every dialog resizes
-- Push while closed: Web Push, UnifiedPush, FCM
+- Push while closed: Web Push, UnifiedPush, FCM; muted chats filtered on the server, and on Android a mention in an encrypted room wakes the phone (both need our push module on your server: [docs/push.md](docs/push.md))
 - Night and Day themes, five languages, backup and restore
 - Your own CSS over the whole app, with safe mode: [docs/customization.md](docs/customization.md)
 
@@ -42,8 +43,9 @@ servers.
 Builds of each release are on the
 [releases page](https://dev.another.im/another-im/anotherim-js/releases):
 the Android apk (Google push or UnifiedPush; the `-gms` one is the same file), the Linux AppImage
-and Flatpak, the Windows installer and portable zip, and the browser client
-as a tarball to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
+and Flatpak, the Windows installer and portable zip. The browser client is a
+container image, `dev.another.im/another-im/anotherim-js-web`, or a tarball
+you build to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
 
 On Linux the Flatpak also comes from our repository, which keeps it up to
 date. Its beta branch is the way to test betas; its stable branch starts
@@ -105,7 +107,7 @@ an installed prefix (libtacky's `make install PREFIX=/usr`) -- is used
 instead of the submodule with `LIBTACKY_PREBUILT`:
 
 ```sh
-make app LIBTACKY_PREBUILT=$HOME/libtacky-1.3.0-beta6-linux-x86_64   # an unpacked package
+make app LIBTACKY_PREBUILT=$HOME/libtacky-<version>-linux-x86_64   # an unpacked package
 make HOST=1 build LIBTACKY_PREBUILT=pkg-config                       # the installed one (libtacky.pc)
 LIBTACKY_PREBUILT=pkg-config cargo build --manifest-path src-tauri/Cargo.toml --release --locked --features desktop
 make web LIBTACKY_PREBUILT=<dir>                                     # the browser client, on its share/libtacky/wasm
@@ -195,10 +197,11 @@ Counted on 2026-12-24 for 0.11-rc1 (libtacky 028d24ee, v1.5.0-rc1); the coverage
 - [building and running](docs/building.md): builds, targets, knobs, data, serving
 - [push](docs/push.md), [delivery](docs/delivery.md): how messages reach a closed app
 - [discovery and gateways](docs/discovery.md), [Telegram secret chats](docs/telegram-secret-chats.md)
-- [Android calls](docs/android-calls.md), [the app PIN on Android](docs/android-pin.md), [macOS](docs/macos.md)
+- [Android calls](docs/android-calls.md), [the app PIN on Android](docs/android-pin.md), [the device lane](docs/android.md), [Windows](docs/windows.md), [macOS](docs/macos.md)
+- [apps in chats](docs/webxdc.md), [a bot's web apps](docs/webapps.md), [the window both run in](docs/webxdc-host.md)
 - [i18n](docs/i18n.md): the language catalogues
 - [customization](docs/customization.md): your own CSS (Settings › Advanced settings › Custom CSS), where it applies, its `::part` hooks and custom properties, examples, and safe mode
-- [one client](docs/one-client.md), [how features are added](docs/porting-from-qt.md)
+- [one client](docs/one-client.md), [how features are added](docs/porting-from-qt.md), [UI primitives](docs/ui-primitives.md): the pieces every dialog is built of
 
 ## Licence
 
