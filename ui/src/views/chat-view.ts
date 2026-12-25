@@ -6500,7 +6500,7 @@ export class AimChatView extends LitElement {
         const chats = matrixChats(store);
         if (m.is_outgoing) return chats.entry(this.acc, chat.jid)?.trust === 'verified' ? 'verified' : 'unverified';
         const flagged = m.untrusted_sender === true;
-        return matrixRowTrust(chats.deviceByKey(this.acc, chat.jid, m.sender_fp ?? ''), flagged, flagged && chats.userVerified(this.acc, chat.jid, chat.groupchat ? m.nick ?? '' : undefined));
+        return matrixRowTrust(chats.deviceByKey(this.acc, chat.jid, m.sender_fp ?? ''), flagged, flagged && chats.userVerified(this.acc, chat.jid, chat.groupchat ? m : undefined));
     }
 
     /** The chat's Matrix facts (`ChatEntry.matrix`), null for a chat that is no Matrix chat, and for a room's private message. */

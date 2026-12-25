@@ -153,7 +153,8 @@ function member(w: MatrixWorld, mxid: string): MatrixMember {
     return {
         mxid,
         jid: hit ? `${hit[1]}@another.im` : '',
-        name: w.names.get(mxid) ?? '',
+        // Empty, as libtacky's always is (its MemberView).
+        name: '',
         verified: w.verifiedUsers.has(mxid),
         devices: (w.devices.get(mxid) ?? []).map((d) => ({ ...d })),
     };

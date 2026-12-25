@@ -13,7 +13,7 @@ import type {
     MatrixStateEvent,
     MatrixTrust,
 } from '../protocol/generated/api.js';
-import { roomOf, type ChatEntry, type SasEmoji } from '../protocol/model.js';
+import { roomOf, type ChatEntry, type Message, type Occupant, type SasEmoji } from '../protocol/model.js';
 import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
@@ -630,6 +630,7 @@ export class MatrixChats extends Observable {
                 const encrypted = wireBool(r.encrypted);
                 const ownDevice = wireStr(r.own_device);
                 this.#encrypted.set(k, encrypted);
+                this.#occupants.delete(k);
                 // libtacky keeps the offer across starts (since 1.3.0); its sender is said only by <MegolmOffer>.
                 if (encrypted) this.#offers.delete(k);
                 else if (wireBool((raw as MatrixChatState | null)?.megolm_offer)) this.#offers.set(k, this.#offers.get(k) ?? '');
@@ -678,14 +679,41 @@ export class MatrixChats extends Observable {
     }
 
     /**
-     * Whether the person verified the user a row of the chat is from. In a
-     * room (`nick` the row's) by the name the member goes by: libtacky names
-     * no address on a room's row, and a nick that is not that member's own
-     * warns once too often, not too little.
+     * Whether the person verified the user a row of the chat is from (`row`
+     * in a room): by the Matrix id at a gateway, which names its occupants
+     * itself; elsewhere by the real JID behind the row's occupant id, never
+     * by the nick, which is anybody's choice. Where neither says who wrote
+     * it, whether any member is verified: rather a warning too many.
      */
-    userVerified(acc: string, jid: string, nick?: string): boolean {
-        const them = this.#views.get(key(acc, jid))?.members.filter((m) => m.verified && memberJid(m) !== acc) ?? [];
-        return them.some((m) => nick === undefined || m.name === nick || memberJid(m).split('@')[0] === nick);
+    userVerified(acc: string, jid: string, row?: Pick<Message, 'from_jid' | 'occupant_id'>): boolean {
+        const v = this.#views.get(key(acc, jid));
+        const own = v ? this.#ownMxid(acc, v) : '';
+        const them = v?.members.filter((m) => m.verified && m.mxid !== own && memberJid(m) !== acc) ?? [];
+        if (!v || !them.length) return false;
+        if (!row) return true;
+        const mxid = v.gateway ? mxidOf(row.from_jid ?? '') : '';
+        if (mxid) return them.some((m) => m.mxid === mxid);
+        const who = v.gateway || !row.occupant_id ? '' : (this.#people(acc, jid).get(row.occupant_id) ?? '');
+        return who ? them.some((m) => memberJid(m) === who) : true;
+    }
+
+    /** The real JIDs behind a room's occupant ids, where the room shows them; asked once behind the chat's state (`#read` forgets it). */
+    #occupants = new Map<string, ReadonlyMap<string, string>>();
+
+    #people(acc: string, jid: string): ReadonlyMap<string, string> {
+        const k = key(acc, jid);
+        const known = this.#occupants.get(k);
+        if (known) return known;
+        const out = new Map<string, string>();
+        this.#occupants.set(k, out);
+        void this.#store.api.wire.muc.people<Occupant[]>({ acc, jid: roomOf(jid), senders: 1 }).then(
+            (rows) => {
+                for (const o of Array.isArray(rows) ? rows : []) if (o.occupant_id && o.jid) out.set(o.occupant_id, roomOf(o.jid).split('/')[0]!.toLowerCase());
+                if (out.size) this.changed();
+            },
+            () => undefined,
+        );
+        return out;
     }
 
     /** A member's name: the roster's or their chat's for an XMPP account, else as the chat has it, else the user id. */

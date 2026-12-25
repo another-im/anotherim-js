@@ -239,6 +239,29 @@ describe('the header', () => {
         expect(row.querySelector('.encryption-state')!.textContent).toBe('This room is encrypted on Matrix');
     });
 
+    it('finds the verified user behind a room row by the user id at a gateway, by the real address elsewhere, never by the nick', async () => {
+        const { store } = await page(MATRIX_ROOM);
+        const acc = store.state.activeAccount;
+        const chats = matrixChats(store);
+        await until(() => chats.view(acc, MATRIX_ROOM).known);
+        const at = (nick: string) => ({ from_jid: `${MATRIX_ROOM}/${nick}` });
+        expect(chats.userVerified(acc, MATRIX_ROOM, at('carol:matrix.org'))).toBe(true);
+        expect(chats.userVerified(acc, MATRIX_ROOM, at('bob:matrix.org'))).toBe(false);
+        // Nobody can tell who: a warning, since one member is verified.
+        expect(chats.userVerified(acc, MATRIX_ROOM, at('somebody'))).toBe(true);
+        // A room of XMPP accounts: bob@y verified, mallory@y goes by his name.
+        const room = 'team@muc.y';
+        const member = (jid: string, verified: boolean) => ({ mxid: `@${jid.split('@')[0]}:y`, jid, name: '', verified, devices: [] });
+        store.api.matrixState = (async () => ({ encrypted: true, members: [member('bob@y', true), member('mallory@y', false)] })) as unknown as typeof store.api.matrixState;
+        store.api.wire.muc.people = (async () => [{ nick: 'bob2', occupant_id: 'o-bob', jid: 'bob@y/phone' }, { nick: 'bob', occupant_id: 'o-mal', jid: 'mallory@y' }]) as unknown as typeof store.api.wire.muc.people;
+        chats.refresh(acc, `${room}?join`);
+        await until(() => chats.peek(acc, `${room}?join`).known);
+        const from = (nick: string, occupant_id?: string) => ({ from_jid: `${room}/${nick}`, ...(occupant_id ? { occupant_id } : {}) });
+        await until(() => !chats.userVerified(acc, `${room}?join`, from('bob', 'o-mal')));
+        expect(chats.userVerified(acc, `${room}?join`, from('bob2', 'o-bob'))).toBe(true);
+        expect(chats.userVerified(acc, `${room}?join`, from('bob'))).toBe(true);
+    });
+
     it("draws a Matrix row's shield by its device's trust", async () => {
         const { root, store } = await page(MATRIX_BOB);
         await until(() => matrixChats(store).view(store.state.activeAccount, MATRIX_BOB).known);
@@ -386,7 +409,7 @@ describe('the SAS sheet', () => {
         await until(() => matrixChats(store).view(acc, MATRIX_BOB).known);
         await matrixChats(store).verify(acc, '@bob:matrix.org');
         await redraw();
-        expect(q('.waiting')!.textContent).toContain('Waiting for Bob to accept');
+        expect(q('.waiting')!.textContent).toContain('Waiting for Bob (Matrix) to accept');
         await until(() => matrixChats(store).sas?.stage === 'keys');
         await redraw();
         expect(q('.emoji')!.querySelectorAll('li')).toHaveLength(7);
