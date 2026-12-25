@@ -514,6 +514,12 @@ mockHandler('file.upload', (args, ctx) => {
     return `https://${personal ? 'share' : 'upload'}.another.im/u/${++s.seq}/${encodeURIComponent(String(args.name ?? 'file'))}`;
 });
 
+// `file delete_upload` (libtacky 1.5.0): the pretend service takes it.
+mockHandler('file.delete_upload', (args) => {
+    if (!/^(https|aesgcm):\/\//.test(String(args.url ?? ''))) throw new Error('not the address of an upload');
+    return '';
+});
+
 mockHandler('mock.noPersonalStorage', (args, ctx) => {
     st(ctx).noStorage = args.on === undefined ? true : !!Number(args.on) || args.on === true;
     return null;

@@ -1127,6 +1127,16 @@ export class TackyApi {
         return this.#backend.request<UploadedFile>('message', 'upload_file', { acc, chat, path, name, id, ...(encrypt ? { encrypt: true } : {}) });
     }
 
+    /**
+     * Take a file of ours off the upload service (`file delete_upload`,
+     * libtacky 1.5.0): '' once it is gone. Rejects where the service does not
+     * offer it, or refuses. The link's key is not sent. Asked by name until
+     * this client's generated wire has it.
+     */
+    fileDeleteUpload(acc: string, url: string): Promise<unknown> {
+        return this.#backend.request('file', 'delete_upload', { acc, url });
+    }
+
     /** Whether a file for the chat goes up encrypted now (`message upload_encrypt`). */
     messageUploadEncrypt(acc: string, chat: string): Promise<boolean | number | string> {
         return this.#backend.request<boolean | number | string>('message', 'upload_encrypt', { acc, chat });

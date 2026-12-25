@@ -604,7 +604,7 @@ export class Drafts extends Observable {
         if (!gone) return;
         // Its upload stops, and what went up is never sent.
         dropQueued(this.#store, gone);
-        this.files?.left(id);
+        this.files?.takenOut(id);
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
     }
 
