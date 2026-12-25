@@ -226,13 +226,12 @@ class HeadlessSession(
   private var lookSeq = 0
 
   /**
-   * A room's catch-up brought `count` messages while a sealed wake's message
-   * is looked for. libtacky tells of a mention there by its
+   * A room's catch-up brought `count` messages in a run for a sealed wake. libtacky tells of a mention there by its
    * `notify <Notify>`, held up to 10 s for the read points, and says nothing
    * where there is none: the room's newest rows say so at once.
    */
   private fun look(acc: String, chat: String, count: Int) {
-    if (count <= 0 || run.callOnly || !chat.endsWith("?join") || !run.looking(acc)) return
+    if (count <= 0 || run.callOnly || !chat.endsWith("?join") || !run.looks) return
     val token = "$LOOK${lookSeq++}"
     lookTokens[token] = Triple(acc, chat, count)
     run.awaiting.add(token)

@@ -701,6 +701,8 @@ together, and the phone reads for itself.
   names the person and is not told yet, while a room still catches up (20 s
   at most), when another push waits for the same account, and when the
   catch-up brought messages of a chat that may alert, a direct message's.
+  Every account is waited for and its rooms read: FCM and a push app keep
+  one sealed wake for the whole phone, the last.
 - **"Somebody was mentioned in Team"** (`MentionNotices`), only with `any`:
   the messages are locked, the run failed or has not started 30 s on, or this
   device cannot decrypt the message. Quiet, on a low channel of its own with

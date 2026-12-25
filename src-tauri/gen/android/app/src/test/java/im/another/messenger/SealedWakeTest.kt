@@ -298,6 +298,27 @@ class SealedWakeTest {
     assertTrue("ran $ms ms", ms < PushConnect.READ_HOLD_MS - 2000)
   }
 
+  @Test fun aWakeOfOneAccountReadsTheOthersToo() {
+    // bob@y's own wake may have been replaced by it on the way.
+    wake()
+    backend(
+      listOf(connected(), catchup(true, "$room?join", 1), catchup(true), connected("bob@y"), catchup(true, acc = "bob@y"), notify("his@m?join", "bob, look", "b1", mention = true, acc = "bob@y")),
+      mapOf("$room?join" to listOf(row("m1"))), accounts = listOf("ann@x", "bob@y"),
+    )
+    var slow: String? = null
+    NativeFake.onPoll = {
+      // bob@y is slower to connect than ann@x's quiet spell.
+      if (slow == null) NativeFake.frames.firstOrNull { it.contains("connected") && it.contains("bob@y") }?.let { f ->
+        val late = NativeFake.frames.dropWhile { it != f }
+        NativeFake.frames.removeAll(late.toSet())
+        slow = f
+        Thread { Thread.sleep(6000); NativeFake.frames.addAll(late) }.start()
+      }
+    }
+    run()
+    assertNotNull(Robo.chat(PushNotices.keyOf("bob@y", "his@m")))
+  }
+
   @Test fun theEarlyEndDoesNotSwallowADirectMessage() {
     // The catch-up brought one: its alert is held for the read points, up to 10 s.
     wake()
@@ -335,6 +356,16 @@ class SealedWakeTest {
     assertNull("its alerts may be held", read.over(quiet, false))
     read.nothingIn("ann@x", "other@m?join")
     assertEquals("done", read.over(quiet, false))
+    // FCM keeps one wake for the whole phone: a run for ann's is done early only when bob's rooms brought nothing.
+    val two = settled(sealed).apply {
+      expect(listOf("ann@x", "bob@y"))
+      judge("ann@x", listOf("m1"))
+      state("bob@y", "connected", t0)
+      catchup("bob@y", true, t0)
+    }
+    assertEquals("done", two.over(quiet, false))
+    two.fetched("bob@y", "his@m?join", 1)
+    assertNull("a mention there may be held", two.over(quiet, false))
     val both = settled(sealed, PushConnect.Pending("ann@x\u001fbob@x", "ann@x", "bob@x", "", "", 1, false, t0))
     both.judge("ann@x", listOf("m1"))
     assertNull("another push waits", both.over(quiet, false))

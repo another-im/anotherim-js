@@ -139,8 +139,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       halted = { if (isStopped) "stopped by the system" else null },
       over = { run, now, ringing ->
         val kept = PushConnect.pending(ctx)
-        if (pushesOnly) run.only(if (kept.any { it.unopened }) emptyList() else kept.map { it.acc })
         run.look(kept)
+        // A sealed wake may stand for another account's, which it replaced on its way: all are waited for.
+        if (pushesOnly) run.only(if (run.looks || kept.any { it.sealed }) emptyList() else kept.map { it.acc })
         run.over(now, ringing)
       },
     ).go()
