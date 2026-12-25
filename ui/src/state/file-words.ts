@@ -79,6 +79,11 @@ export class FileWords {
     /** Another page's words were taken up: they are not the field's (DraftSync). */
     onTaken: ((acc: string, jid: string) => void) | null = null;
 
+    /** Saved drafts heard and not applied yet are, right before words are given back: words typed after them stay (DraftSync). */
+    onGive: (() => void) | null = null;
+    /** Resolves once the account's saved drafts were heard (DraftSync). */
+    heard: ((acc: string) => Promise<void>) | null = null;
+
     constructor(store: Store) {
         this.#store = store;
         for (const name of ['New', 'Edited']) {
@@ -200,6 +205,7 @@ export class FileWords {
             if (!this.#store.state.accounts.includes(k.acc)) continue;
             // Two alike in one chat are told apart by their number alone: not all there, all come back.
             const alike = left.filter((x) => x.acc === k.acc && x.jid === k.jid && utf8Length(x.text) === utf8Length(k.text));
+            if (!k.thread) await this.heard?.(k.acc);
             const rows = await this.#rows(k);
             if (!this.#kept.includes(k)) continue;
             // Not read is not "not there": the words stay on their way until it is known.
@@ -273,6 +279,7 @@ export class FileWords {
     /** The words back in their field: a chat's saved as its draft before they leave the settings, a thread's stay there. */
     #give(k: KeptWords): void {
         if (!k.thread) {
+            this.onGive?.();
             this.#forget(k);
             this.back?.(k);
             this.onChange?.(k.acc, k.jid);

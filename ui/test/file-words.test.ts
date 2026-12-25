@@ -4,6 +4,8 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { messageAttachments } from '../src/protocol/model.js';
 import { drafts } from '../src/state/drafts.js';
+import { setBatchSchedule } from '../src/state/batch.js';
+import { LONG_DRAFTS } from '../src/state/draft-sync.js';
 import { FILE_WORDS, fileWords, readAgainForTest } from '../src/state/file-words.js';
 import { Store } from '../src/state/store.js';
 import { threads } from '../src/state/threads.js';
@@ -585,5 +587,66 @@ describe('rows that cannot be read at the start', () => {
     it('are asked for again: it had not, and the words are back', async () => {
         const q = await sentAndGone(false);
         await waitUntil(() => q.text() === LONG);
+    });
+});
+
+describe('drafts heard late, or from another device', () => {
+    /** Another device's draft for the chat. */
+    const elsewhere = (p: Awaited<ReturnType<typeof page>>, text: string) => p.backend.request('mock', 'syncRemote', { acc: ANN, key: `draft/${PAVEL}`, value: JSON.stringify({ text }) });
+
+    it('words typed after the send are there after a restart that hears the saved draft last', async () => {
+        never();
+        const p = await page();
+        p.d.setText(ANN, PAVEL, LONG);
+        p.d.send(ANN, PAVEL, [], {}, 'file');
+        p.d.setText(ANN, PAVEL, 'typed since');
+        window.dispatchEvent(new Event('blur'));
+        await waitUntil(async () => (await p.entry()) === `${LONG}\ntyped since`);
+        const was = setBatchSchedule((run) => setTimeout(run, 400));
+        try {
+            const q = await page(p.transport);
+            await waitUntil(async () => !(await q.kept()));
+            await settle(600);
+            expect(q.text()).toBe(`${LONG}\ntyped since`);
+            expect(await q.entry()).toBe(`${LONG}\ntyped since`);
+        } finally {
+            setBatchSchedule(was);
+        }
+    });
+
+    async function longOne() {
+        const p = await page();
+        p.d.setText(ANN, PAVEL, HUGE);
+        window.dispatchEvent(new Event('blur'));
+        await waitUntil(async () => !!(await p.store.api.settingGet(LONG_DRAFTS)));
+        return p;
+    }
+
+    it('a long draft replaced by another device\u2019s, told while the app runs, does not come back', async () => {
+        const p = await longOne();
+        // Its chat is not the one being typed in.
+        await p.store.openChat(MIRA);
+        await settle(20);
+        await elsewhere(p, 'newer');
+        await waitUntil(() => p.text() === 'newer');
+        await waitUntil(async () => !(await p.store.api.settingGet(LONG_DRAFTS)));
+        const q = await page(p.transport);
+        await settle(300);
+        expect(q.text()).toBe('newer');
+    });
+
+    it('nor one replaced while the app was away', async () => {
+        const p = await longOne();
+        // Kept as the last run left it, the other device's draft in the store meanwhile.
+        const kept = await p.store.api.settingGet(LONG_DRAFTS);
+        await p.store.openChat(MIRA);
+        await settle(20);
+        await elsewhere(p, 'newer');
+        await waitUntil(() => p.text() === 'newer');
+        await p.store.api.wire.setting.set({ key: LONG_DRAFTS, value: kept });
+        const q = await page(p.transport);
+        await settle(300);
+        expect(q.text()).toBe('newer');
+        expect((await q.store.api.settingGet(LONG_DRAFTS)) || '').toBe('');
     });
 });
