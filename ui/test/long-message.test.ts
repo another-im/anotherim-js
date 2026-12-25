@@ -8,6 +8,8 @@ import {
     learnLimit,
     learnedLimit,
     limitFromError,
+    FILE_ONLY_BYTES,
+    LONG_CHARS,
     LONG_DEFAULT_BYTES,
     longThreshold,
     partLimit,
@@ -27,8 +29,8 @@ import { askLongWay, partCount, splitLabel } from '../src/views/long-message.js'
 
 /*
  * Long messages against the server's stanza limit (the user, 2026-10-29):
- * past 32 KB Send asks -- a text file, or numbered parts of at most 16 KB
- * each -- and a row the server's limit refused offers the same two ways.
+ * past 10,000 characters Send asks -- a text file, or one message, past 32 KB
+ * numbered parts of at most 16 KB each -- and a row the server's limit refused offers the same two ways.
  */
 
 const REFUSAL = "send: the element is 300000 bytes written, over the 262144 this stream's server accepts in one element";
@@ -54,14 +56,10 @@ describe('utf8Length', () => {
 });
 
 describe('thresholds', () => {
-    it('asks past 32 KB, and splits into 16 KB parts', () => {
+    it('one message up to 32 KB, and parts of 16 KB', () => {
         expect(longThreshold()).toBe(LONG_DEFAULT_BYTES);
         expect(longThreshold(0)).toBe(32 * 1024);
         expect(partLimit(longThreshold())).toBe(PART_MAX_BYTES);
-        expect(isLong('a'.repeat(32 * 1024))).toBe(false);
-        expect(isLong('a'.repeat(32 * 1024 + 1))).toBe(true);
-        // A Cyrillic letter is two bytes: 16,385 of them are over.
-        expect(isLong('я'.repeat(16 * 1024 + 1))).toBe(true);
     });
 
     it('asks sooner when the server takes less, the encryption allowed for', () => {
@@ -176,6 +174,55 @@ describe('splitMessage', () => {
     });
 });
 
+describe('what is long', () => {
+    it('Latin and Cyrillic: past 10,000 characters, however many bytes they take', () => {
+        expect(isLong('a'.repeat(LONG_CHARS))).toBe(false);
+        expect(isLong('a'.repeat(LONG_CHARS + 1))).toBe(true);
+        expect(isLong('я'.repeat(LONG_CHARS))).toBe(false);
+        expect(isLong('я'.repeat(LONG_CHARS + 1))).toBe(true);
+    });
+
+    it('emoji: one character each, long by their bytes first', () => {
+        expect(isLong('👍'.repeat(LONG_DEFAULT_BYTES / 4))).toBe(false);
+        expect(isLong('👍'.repeat(LONG_DEFAULT_BYTES / 4 + 1))).toBe(true);
+        // Under a bound in bytes that would let them all through: counted as characters, not UTF-16 units.
+        expect(isLong('👍'.repeat(LONG_CHARS), 1e6)).toBe(false);
+        expect(isLong('👍'.repeat(LONG_CHARS + 1), 1e6)).toBe(true);
+    });
+});
+
+describe('a long text is cut in no time', () => {
+    it('256 KB, no emoji parted wherever it lies', () => {
+        // Clusters of 8 and 11 UTF-16 units over a text read in pieces.
+        const unit = '👍🏽🇪🇪👨‍👩‍👧‍👦';
+        const parts = splitMessage(unit.repeat(6000));
+        expect(parts.length).toBeGreaterThan(10);
+        const cut = parts.map((p) => words(p.text));
+        expect(cut.join('')).toBe(unit.repeat(6000));
+        for (const c of cut) expect(c).toMatch(/^(👍🏽|🇪🇪|👨‍👩‍👧‍👦)+$/u);
+        const t0 = performance.now();
+        splitMessage('x'.repeat(FILE_ONLY_BYTES));
+        expect(performance.now() - t0).toBeLessThan(5000);
+    });
+
+    it('no cluster is parted at a piece\u2019s edge, whichever half of it the edge falls on', () => {
+        for (const unit of ['👍🏽', '🇪🇪', '👨‍👩‍👧‍👦']) {
+            for (let lead = 0; lead < 16; lead++) {
+                const text = 'a'.repeat(lead) + unit.repeat(200);
+                // Parts of one cluster each: any cut in the wrong place shows.
+                const cut = splitMessage(text, 1).map((p) => words(p.text));
+                expect(cut.join('|')).toBe([...'a'.repeat(lead), ...Array<string>(200).fill(unit)].join('|'));
+            }
+        }
+    });
+
+    it('a cluster longer than a piece stays whole', () => {
+        const zalgo = `e${'\u0301'.repeat(2000)}`;
+        const parts = splitMessage(`${'a'.repeat(3000)}${zalgo}${'b'.repeat(3000)}`, 5000);
+        expect(parts.some((p) => p.text.includes(zalgo))).toBe(true);
+    });
+});
+
 describe('the text file', () => {
     it('is message.txt in UTF-8 plain text', async () => {
         const f = textFile('Привет 😀');
@@ -230,6 +277,27 @@ describe('the composer', () => {
         send(c);
         expect(sent).toEqual(['x'.repeat(100)]);
         expect(long).toHaveLength(1);
+    });
+
+    it('"/me" words and a bot\u2019s command are asked about by their bytes alone', async () => {
+        const c = await composer({ longAt: 20_000, commands: [{ command: '/ask', description: '' }] });
+        const long: string[] = [];
+        const sent: string[] = [];
+        const first = (e: Event) => (e as CustomEvent<{ body: string }>).detail.body.split(' ')[0]!;
+        c.addEventListener('long-compose', (e) => long.push(first(e)));
+        c.addEventListener('compose', (e) => sent.push(first(e)));
+        const say = async (words: string) => {
+            type(c, words);
+            await c.updateComplete;
+            send(c);
+            await c.updateComplete;
+        };
+        for (const lead of ['/me', '/ask', '/asking', '/mend']) await say(`${lead} ${'x'.repeat(LONG_CHARS)}`);
+        expect(sent).toEqual(['/me', '/ask']);
+        expect(long).toEqual(['/asking', '/mend']);
+        for (const lead of ['/me', '/ask']) await say(`${lead} ${'x'.repeat(20_000)}`);
+        expect(sent).toHaveLength(2);
+        expect(long.slice(2)).toEqual(['/me', '/ask']);
     });
 
     it('never asks about an edit, nor with no limit set', async () => {
@@ -289,11 +357,26 @@ describe('the dialog', () => {
         expect(await askLongWay(fakeStore(null).store, 'ann@another.im', body)).toBeNull();
     });
 
-    it('offers only the file when the words would be one part all the same', async () => {
+    it('offers one message while the words fit in one, and nothing but the file past 256 KiB', async () => {
+        const one = fakeStore('alternate');
+        expect(await askLongWay(one.store, 'ann@another.im', 'я'.repeat(LONG_DEFAULT_BYTES / 2))).toBe('message');
+        expect(one.asked[0]).toMatchObject({ kind: 'choose', confirm: 'Send as a text file', alternate: 'Send as a message' });
+        const over = fakeStore('alternate');
+        expect(await askLongWay(over.store, 'ann@another.im', 'я'.repeat(LONG_DEFAULT_BYTES / 2) + 'a')).toBe('split');
+        const most = fakeStore('confirm');
+        expect(await askLongWay(most.store, 'ann@another.im', 'x'.repeat(FILE_ONLY_BYTES))).toBe('file');
+        expect(most.asked[0]!.kind).toBe('choose');
         const { store, asked } = fakeStore(true);
-        expect(await askLongWay(store, 'ann@another.im', 'x'.repeat(200), 0)).toBe('file');
+        expect(await askLongWay(store, 'ann@another.im', 'x'.repeat(FILE_ONLY_BYTES + 1))).toBe('file');
         expect(asked[0]!.kind).toBe('confirm');
         expect(asked[0]!.confirm).toBe('Send as a text file');
+    });
+
+    it('one message is not offered past what the server was seen to take', async () => {
+        learnLimit('ann@another.im', "send: the element is 30000 bytes written, over the 12000 this stream's server accepts in one element");
+        const { store, asked } = fakeStore('alternate');
+        expect(await askLongWay(store, 'ann@another.im', 'x'.repeat(11000))).toBe('split');
+        expect(asked[0]!.alternate).toBe('Split into 2 messages');
     });
 });
 
@@ -380,6 +463,7 @@ describe('drafts: long words sent the way chosen', () => {
         vi.spyOn(store, 'sendFile').mockImplementation((f, extra = {}) => {
             files.push({ files: [...f], extra: extra as Record<string, unknown> });
         });
+        vi.spyOn(store, 'holdsUpload').mockReturnValue(true);
         const sendAlbum = vi.spyOn(store, 'sendAlbum').mockImplementation(() => {});
         return { store, d: drafts(store), acc: store.state.activeAccount, PAVEL, texts, files, sendAlbum };
     }
@@ -395,6 +479,35 @@ describe('drafts: long words sent the way chosen', () => {
         expect(await files[0]!.files[0]!.text()).toBe(body.trim());
         expect(files[0]!.extra.caption).toBe('Title line');
         expect(d.get(acc, PAVEL).text).toBe('');
+    });
+
+    it('a file that did not go: its row keeps it for Retry, Remove gives the words and the reply back', async () => {
+        const { Backend } = await import('../src/protocol/backend.js');
+        const { MockTransport } = await import('../src/protocol/mock/mock-transport.js');
+        const { Store } = await import('../src/state/store.js');
+        const { drafts } = await import('../src/state/drafts.js');
+        const PAVEL = 'pavel@another.im';
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        const acc = store.state.activeAccount;
+        const slot = vi.spyOn(store.api, 'messageUploadSlot').mockRejectedValue(new Error('no upload service'));
+        const d = drafts(store);
+        d.setText(acc, PAVEL, body);
+        d.replyTo(acc, PAVEL, { timestamp: 77, from_jid: PAVEL, is_outgoing: false, content: { type: 'text', body: 'q' } } as Message);
+        d.send(acc, PAVEL, [], {}, 'file');
+        await vi.waitFor(() => expect(store.state.uploads[0]?.error).toBeTruthy(), { timeout: 4000 });
+        expect(slot).toHaveBeenCalled();
+        expect(store.state.uploads[0]!.name).toBe('message.txt');
+        // The words are the row's while it stands, not in two places.
+        expect(d.get(acc, PAVEL).text).toBe('');
+        d.setText(acc, PAVEL, 'typed since');
+        store.cancelUpload(store.state.uploads[0]!.id);
+        expect(d.get(acc, PAVEL).text).toBe(`${body.trim()}\ntyped since`);
+        expect(d.get(acc, PAVEL).reply).toMatchObject({ key: '@77', body: 'q' });
+        expect(store.state.uploads).toEqual([]);
     });
 
     it('split: numbered parts in order, the reply on the first, mentions in theirs', async () => {

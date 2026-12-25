@@ -15,7 +15,7 @@ import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind, type
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
 import { cssPerWindowPx } from '../state/scale.js';
-import { utf8Length } from '../state/long-message.js';
+import { isLong, utf8Length } from '../state/long-message.js';
 import { droppedFiles } from '../state/file-drop.js';
 import {
     applyPick,
@@ -1103,11 +1103,15 @@ export class AimComposer extends LitElement {
     @property({ type: String }) value = '';
 
     /**
-     * Past this many bytes of UTF-8 the words are long (state/long-message.ts):
-     * Send leaves them in the field and fires `long-compose` (a
-     * `MentionsDetail`), so the host can ask how they are to go, and a
-     * Cancel there loses nothing. 0, the default, never asks. An edit is
-     * never asked about: a correction cannot be split or made a file.
+     * Past this many bytes of UTF-8, or LONG_CHARS characters, the words
+     * are long (state/long-message.ts): Send leaves them in the field and
+     * fires `long-compose` (a `MentionsDetail`), so the host can ask how
+     * they are to go, and a Cancel there loses nothing. 0, the default,
+     * never asks. An edit is never asked about: a correction cannot be
+     * split or made a file; "/me" words and a bot's command, which a file
+     * would not be, only by their bytes. The event's `until` shuts the field
+     * for as long as the promise it is given runs: nothing typed meanwhile
+     * is lost, and a second Send does nothing.
      */
     @property({ type: Number }) longAt = 0;
 
@@ -1414,6 +1418,8 @@ export class AimComposer extends LitElement {
     }
 
     override willUpdate(changed: PropertyValues<this>) {
+        // Another chat's field: the question was over the last one's.
+        if (this.shut && changed.has('chatRef') && !sameRef(changed.get('chatRef') ?? null, this.chatRef)) this.shut = null;
         if (changed.has('pictures')) this.#watchPictures();
         if (changed.has('mentionSource') && changed.get('mentionSource')?.room !== this.mentionSource?.room) {
             // Another room: its picks are not this one's people.
@@ -1518,6 +1524,7 @@ export class AimComposer extends LitElement {
                 aria-expanded=${this.mentionSource ? (this.mentionPicker ? 'true' : 'false') : nothing}
                 aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
                 ?disabled=${this.disabled}
+                ?readonly=${!!this.shut}
                 .value=${this.draft}
                 @beforeinput=${this.#onBeforeInput}
                 @input=${this.#onInput}
@@ -2842,8 +2849,8 @@ export class AimComposer extends LitElement {
 
     #send(opts: SendExtras = {}) {
         this.armed = false;
-        // A disabled field (a room we are not in) keeps what was typed.
-        if (this.disabled) return;
+        // A disabled field (a room we are not in) keeps what was typed; a shut one is being asked about.
+        if (this.disabled || this.shut) return;
         if (!this.#sendable()) return;
         const gate = this.hold ? this.sendGate : null;
         const files = this.editing ? 0 : this.tray.length;
@@ -2887,12 +2894,32 @@ export class AimComposer extends LitElement {
         return plainNickBody(body, mentionsIn(body, [], this.#typedPeople(), chips));
     }
 
+    /** Words that are something only as a message: "/me …" (XEP-0245), or one of the bot's commands. */
+    #command(words: string): boolean {
+        if (!words.startsWith('/')) return false;
+        const first = words.split(/\s/, 1)[0];
+        return words.startsWith('/me ') || this.commands.some((c) => c.command === first);
+    }
+
+    /** What the field is shut for (`long-compose`'s `until`): how its words go is being asked. */
+    @state() private shut: Promise<unknown> | null = null;
+
+    #shutUntil = (p: Promise<unknown>): void => {
+        this.shut = p;
+        const open = () => {
+            if (this.shut === p) this.shut = null;
+        };
+        p.then(open, open);
+    };
+
     #sendNow(opts: SendExtras) {
-        if (this.longAt > 0 && !this.editing && utf8Length(this.draft.trim()) > this.longAt) {
+        const words = this.draft.trim();
+        // A command is asked about only where one message would not do.
+        if (this.longAt > 0 && !this.editing && (this.#command(words) ? utf8Length(words) > this.longAt : isLong(words, this.longAt))) {
             const { body, mentions } = this.#outgoing();
             this.#closePicker();
             this.cmdPicker = null;
-            this.#fire('long-compose', { body, mentions, ...sendExtras(opts) });
+            this.#fire('long-compose', { body, mentions, ...sendExtras(opts), until: this.#shutUntil });
             return;
         }
         const { body, mentions } = this.#outgoing();
@@ -2992,7 +3019,7 @@ export class AimComposer extends LitElement {
      */
     insertText(text: string): void {
         const el = this.area;
-        if (!el || this.disabled) return;
+        if (!el || this.disabled || this.shut) return;
         if (this.shadowRoot?.activeElement === el) {
             this.#insert(text);
             return;

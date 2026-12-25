@@ -5405,9 +5405,12 @@ export class AimChatView extends LitElement {
             @link-preview-show=${() => linkPreviews(store).show(this.acc, chat.jid)}
             @link-preview-dismiss=${() => linkPreviews(store).dismiss(this.acc, chat.jid)}
             .mentionSource=${mentionSource(store, this.acc, chat)}
-            .longAt=${secret ? 0 : longThreshold(learnedLimit(this.acc))}
+            .longAt=${secret || isGuestAccount(this.acc) ? 0 : longThreshold(learnedLimit(this.acc))}
             @compose=${(e: CustomEvent<MentionsDetail>) => this.#compose(store, chat.jid, e.detail)}
-            @long-compose=${(e: CustomEvent<MentionsDetail>) => void this.#composeLong(store, chat.jid, e.detail)}
+            @long-compose=${(e: CustomEvent<MentionsDetail>) => {
+                const asked = this.#composeLong(store, chat.jid, e.detail);
+                e.detail.until?.(asked);
+            }}
             @edit-newest=${this.#onEditNewest}
             @reply-step=${this.#onReplyStep}
             @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
@@ -5458,18 +5461,20 @@ export class AimChatView extends LitElement {
 
     /**
      * Long words at Send (state/long-message.ts): asked how they go, a text
-     * file or split; Cancel leaves them in the field, as typed.
+     * file, one message or split; Cancel leaves them in the field, as typed.
      */
     async #composeLong(store: Store, jid: string, detail: MentionsDetail) {
         const acc = this.acc;
+        const words = drafts(store).get(acc, jid).text;
+        // The chat may have changed under the question, or its words (another device's draft): what was asked about is not there to send.
+        const still = () => this.acc === acc && this.chat?.jid === jid && drafts(store).get(acc, jid).text === words;
         const way = await askLongWay(store, acc, detail.body);
-        // The chat may have changed under the dialog: the words were this one's.
-        if (!way || this.acc !== acc || this.chat?.jid !== jid) return;
+        if (!way || !still()) return;
         // As a text file, with no file in the tray (the composer asked for
         // those): asked as a file into a chat in the clear is.
         if (way === 'file' && !drafts(store).get(acc, jid).tray.length && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
-        if (this.acc !== acc || this.chat?.jid !== jid) return;
-        this.#compose(store, jid, detail, way);
+        if (!still()) return;
+        this.#compose(store, jid, detail, way === 'message' ? undefined : way);
     }
 
     /**

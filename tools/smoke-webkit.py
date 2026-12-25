@@ -17089,8 +17089,9 @@ IDLE_JS = r"""
 """
 
 
-# Long messages: past 32 KB Send asks in the shared dialog -- Send as a text
-# file first and the default, Split into N messages, Cancel -- every button on
+# Long messages: past 10,000 characters Send asks in the shared dialog -- Send
+# as a text file first and the default, Send as a message (past 32 KB Split into
+# N messages), Cancel -- every button on
 # a phone's screen, and Cancel keeps the words; a row the server's limit
 # refused (the mock's 256 KiB, as libtacky's) offers the same two ways in place
 # of Retry.
@@ -17124,6 +17125,26 @@ def long_message_screens(theme):
             f"{LONG_DLG}.querySelector('.buttons .alternate').click()",
             ('Split sent three numbered parts in order and emptied the field', f"(() => {{ const b = {ROWS}.filter((r) => r.message?.is_outgoing && / \\(\\d\\/3\\)$/.test(r.message.content?.body ?? '')).map((r) => r.message.content.body); "
              f"return b.length === 3 && b.every((x, i) => x.endsWith(` (${{i + 1}}/3)`) && new TextEncoder().encode(x).length <= 16384) && {LONG_COMPOSER}.querySelector('textarea').value === ''; }})()"),
+        ], '', None, theme))
+        one = lambda n: f"(() => {{ const a = {LONG_COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'Long text. '.repeat({n}); a.dispatchEvent(new Event('input')); }})()"
+        out.append((f'long message as one{tag} {theme}', w, h, [
+            OPEN_PAVEL,
+            '',
+            one(1000),
+            f"{LONG_COMPOSER}.querySelector('.send').click()",
+            ('Send asks past 10,000 characters: the text file first and the default, one message, Cancel',
+             f"(() => {{ const d = {LONG_DLG}; if (!d) return false; const b = [...d.querySelectorAll('.buttons button')]; "
+             "return b.map((x) => x.textContent.trim()).join('|') === 'Cancel|Send as a message|Send as a text file' && b.at(-1).type === 'submit'; })()"),
+            LONG_FITS,
+            f"{LONG_DLG}.querySelector('.buttons .cancel').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true, cancelable: true }}))",
+            ('Esc keeps the words in the field', f"!{LONG_DLG} && {LONG_COMPOSER}.querySelector('textarea').value.length === 11000"),
+            f"{LONG_COMPOSER}.querySelector('.send').click()",
+            f"{LONG_DLG}.querySelector('.buttons .alternate').click()",
+            ('Send as a message sent the words whole and emptied the field', f"{ROWS}.filter((r) => r.message?.is_outgoing && r.message.content?.body?.length === 10999).length === 1 && {LONG_COMPOSER}.querySelector('textarea').value === ''"),
+            one(1000),
+            f"{LONG_COMPOSER}.querySelector('.send').click()",
+            f"{LONG_DLG}.querySelector('.buttons button[type=submit]').click()",
+            ('Send as a text file sent message.txt under its first line and emptied the field', f"{LONG_COMPOSER}.querySelector('textarea').value === '' && {ROWS}.some((r) => (r.shadowRoot?.textContent ?? '').includes('message.txt'))"),
         ], '', None, theme))
     out.append((f'long message refused phone {theme}', 360, 720, [
         OPEN_PAVEL,
