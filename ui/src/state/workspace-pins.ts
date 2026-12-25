@@ -204,6 +204,8 @@ export function planPins(list: readonly string[] | undefined, base: ReadonlySet<
     if (!place.size) return writes;
     const order = placed(entries).filter((p) => !place.has(p.key) && !writes.has(p.key));
     follow(order, list, place, (i) => (base ? ts : (i + 1) * STEP), writes);
+    // Moved here to that very place already: a write of the same words changes no stamp, and would be asked for without end.
+    for (const [k, weight] of writes) if (entries.get(k)?.weight === weight) writes.delete(k);
     return writes;
 }
 
@@ -222,11 +224,66 @@ function movedKeys(before: readonly string[], after: readonly string[]): string[
     return after.filter((k) => !kept.has(k));
 }
 
+/** What a list written by the device that wrote `before` right before it left out of that: unpinned there. */
+export function droppedPins(list: readonly string[], before: readonly string[], ts: number, entries: PinEntries): PinWrites {
+    const gone = before.filter((k) => !list.includes(k) && (entries.get(k)?.weight ?? null) !== null && entries.get(k)!.ts <= ts);
+    return new Map(gone.map((k) => [k, null]));
+}
+
+/** Whether the store refused an entry for what it is or for want of room; any other failure may pass. */
+export function refusedForGood(err: unknown): boolean {
+    const { code = '', message = '' } = (err ?? {}) as { code?: string; message?: string };
+    return /TACKY SYNC (FULL|BAD_KEY|BAD_VALUE)|would (hold more|pass)|key must be|bad key/.test(`${code} ${message}`);
+}
+
+/**
+ * When the list for the older versions is written. Such a version writes its
+ * list whole, so one written here while a pin made there is on its way
+ * replaces it for good. So it is written only once the pins have been still:
+ * `here` after a change made on this device, `heard` after one that came,
+ * and `base` where the list is right and only `pins_base` is behind.
+ * Milliseconds; up to half as much again at random, so two devices do not
+ * both write.
+ */
+export const MIRROR = { here: 10_000, heard: 30_000, base: 600_000, retry: 10_000 };
+
+export class Still {
+    #last = new Map<string, number>();
+    #until = new Map<string, number>();
+    #timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    /** Something changed: the wait begins anew. */
+    touch(key: string, kind: 'here' | 'heard'): void {
+        const now = Date.now();
+        this.#last.set(key, now);
+        this.#until.set(key, Math.max(this.#until.get(key) ?? 0, now + MIRROR[kind]));
+    }
+
+    /** Do `fn` once it is still; null for nothing to do. */
+    arm(key: string, fn: (() => void) | null, base = false): void {
+        clearTimeout(this.#timers.get(key));
+        this.#timers.delete(key);
+        if (!fn) return;
+        if (!this.#last.has(key)) this.touch(key, 'heard');
+        const at = base ? this.#last.get(key)! + MIRROR.base : this.#until.get(key)!;
+        const wait = Math.max(0, at - Date.now()) + (Math.random() * (base ? MIRROR.base : MIRROR.here)) / 2;
+        this.#timers.set(
+            key,
+            setTimeout(() => {
+                this.#timers.delete(key);
+                fn();
+            }, wait),
+        );
+    }
+}
+
 /** A record's list and its base. */
 export interface PinsKept {
     list: string[];
     base: string[];
     cut: boolean;
+    /** The list is right as it is, its base alone is behind. */
+    baseOnly: boolean;
 }
 
 /**
@@ -240,7 +297,7 @@ export function mirrorPins(list: readonly string[] | undefined, base: ReadonlySe
     const known = want.filter((k) => entries.has(k) || base?.has(k));
     const head = list && list.every((k, i) => k === want[i]) && (cut || list.length === want.length);
     if (head && base && list.every((k) => base.has(k) || !entries.has(k)) && [...base].every((k) => list.includes(k))) return null;
-    return { list: want, base: known, cut: false };
+    return { list: want, base: known, cut: false, baseOnly: !!head };
 }
 
 /**

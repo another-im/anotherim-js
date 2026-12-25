@@ -45,11 +45,21 @@ for its place or `{"off": true}` once unpinned. Two devices that pin apart
 keep each other's pins, and a pin made before the store was read is only
 added. The record's list stays for versions through 0.11-rc2, which know
 nothing else: `pins_base` beside it tells what they changed from what they had
-not seen. When such a version pins while it is offline and a newer one pins after it, the
-newer record replaces its own when it connects, and its pin is lost there. A
-pin may come back when the older version edited the window and had not seen it
-unpinned, or for a device away for more than 90 days. A deleted record's pins
-stay 30 days, since a later change on another device brings the record back.
+not seen. A list put here replaces one of theirs that is on its way, so it is
+written only once the pins have been still (`MIRROR`): 10 s after a change
+made on this device, 30 s after one that came, 10 minutes where only
+`pins_base` is behind. What is left:
+
+- a pin made on such a version in the one or two seconds a list needs to reach
+  it, or while it is offline and a newer version pins after it, is lost
+- a pin may come back: once at the update, where an old list still has it; when
+  such a version edited the window and had not seen it unpinned; for a device
+  away for more than 90 days
+
+A list whose account is not in step yet when a newer record replaces it is
+kept on the device (`aside` in `windows`) until it was taken in. A deleted
+record's pins stay 30 days, since a later change on another device brings the
+record back.
 
 The main record (`auto default`) shows every chat until its rules say
 otherwise and always stays in the dock. It is made when there is no record;

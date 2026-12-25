@@ -6,7 +6,8 @@ import { isMainWindow, thisView } from './windows.js';
 import { syncStore } from './sync.js';
 import { autoId, normAuto, normJid, type Tag, type TagCategoryRule, type TagFilter } from './tag-filter.js';
 import {
-    adoptPins, baseKeys, baseOf, composePins, fitPins, footWeight, listKeys, mirrorPins, movePinTo, parsePinEntry, PIN_PREFIX, pinEntryKey, pinOf, planPins,
+    adoptPins, baseKeys, baseOf, composePins, droppedPins, fitPins, footWeight, listKeys, MIRROR, mirrorPins, movePinTo, parsePinEntry, PIN_PREFIX, pinEntryKey, pinOf,
+    planPins, refusedForGood, Still,
     type PinEntries, type PinEntry, type PinsBase, type PinsKept, type PinWrites,
 } from './workspace-pins.js';
 
@@ -62,8 +63,6 @@ const REMOVED_KEEP_US = 180 * DAY_US;
 const REMOVED_PINS_US = 30 * DAY_US;
 /** An unpin is remembered this long, as the store does a deletion. */
 const UNPIN_KEEP_US = 90 * DAY_US;
-/** How long another device has to bring the list of a pin it changed before this one writes it, ms (as much again at random). */
-export const MIRROR = { ms: 3000 };
 /** The installation setting that holds the windows' records. */
 export const WINDOWS = 'windows';
 /** The installation setting: the id of the record in front of the dock on this device. */
@@ -112,6 +111,12 @@ export interface WindowTag extends Tag {
 interface Saved {
     value: WsValue;
     undocked: Record<string, string>;
+    /**
+     * Records replaced by a newer one while their list said something the
+     * entries could not be asked about (an account not in step yet): kept on
+     * this device until that is taken in, or their pins would be nowhere.
+     */
+    aside?: WsRecord[];
 }
 
 export class Tags extends Observable {
@@ -144,8 +149,15 @@ export class Tags extends Observable {
         });
         // Every account's copy (another device wrote, an account came in step): merged in, and ours sent where it lacks.
         const sync = syncStore(store);
-        sync.on(WORKSPACES_KEY, (_acc, key) => key === WORKSPACES_KEY && this.#pull());
-        sync.on(PIN_PREFIX, () => {
+        sync.on(WORKSPACES_KEY, (acc, key, v, remote, read, was, ts) => {
+            if (key !== WORKSPACES_KEY) return;
+            if (remote) this.#still.touch('', 'heard');
+            this.#pull();
+            if (!v || !was || !remote || read) return;
+            void sync.sameWriter(acc, key, v, was, ts).then((same) => same && this.#dropped(v.value, was.value));
+        });
+        sync.on(PIN_PREFIX, (_acc, _key, _v, remote) => {
+            this.#still.touch('', remote ? 'heard' : 'here');
             this.#entries = null;
         });
         // Told of every change of the store, a draft's too: only ours are looked at.
@@ -178,9 +190,11 @@ export class Tags extends Observable {
             const theirs = raw ? parseWorkspaces(raw) : null;
             if (!theirs) continue;
             copies.push(theirs);
-            v = mergeWorkspaces(v, published(theirs));
+            v = mergeWorkspaces(this.#pinnedSince(v, theirs), published(theirs));
         }
-        this.#import(copies, v);
+        // What was put aside is let go of only once its pins are on their way (their entries then say so).
+        this.#import([...copies.flatMap((c) => c.workspaces), ...(this.#saved.aside ?? [])], v);
+        this.#putAside(copies, v);
         // This device's order and switch: the others' new records after ours.
         const at = new Map(mine.workspaces.map((w, i) => [w.id, i]));
         v = { ...v, workspaces: [...v.workspaces].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity)) };
@@ -197,16 +211,29 @@ export class Tags extends Observable {
         else if (this.#setList()) this.changed();
         this.#push();
         this.#sweepPins();
-        this.#mirrorSoon();
+        const right = this.#unmirrored();
+        this.#still.arm('', right.size && isMainWindow() ? () => this.#mirror() : null, [...right.values()].every((k) => k.baseOnly));
+    }
+
+    /** `v`, a record that `theirs` removed stamped anew where a chat was pinned in it after that: it stays, as after any later change. */
+    #pinnedSince(v: WsValue, theirs: WsValue): WsValue {
+        const kept = (w: WsRecord) => {
+            const gone = theirs.removed.find((r) => r.id === w.id && r.ts >= w.ts);
+            return !!gone && [...this.#pinEntries(w.id).values()].some((e) => e.weight !== null && e.ts > gone.ts);
+        };
+        if (!v.workspaces.some(kept)) return v;
+        const ts = Math.max(fresh(v), stampOf(theirs) + 1);
+        return { ...v, workspaces: v.workspaces.map((w) => (kept(w) ? { ...w, ts } : w)) };
     }
 
     // -- the pins' entries (state/workspace-pins.ts) --
 
     /** record id -> its pins' entries, of every account read; null to be read again. */
     #entries: Map<string, Map<string, PinEntry>> | null = null;
-    /** Pins the store refused: kept in the record's list, tried again next session. */
-    #refused = new Set<string>();
-    #mirrorTimer: ReturnType<typeof setTimeout> | null = null;
+    /** Pins the store did not take ("<id>\n<pinKey>"): kept in the record's list, tried again next session, or after a while where that may help (false). */
+    #refused = new Map<string, boolean>();
+    /** When the lists may be written. */
+    #still = new Still();
 
     #pinEntries(id: string): PinEntries {
         if (!this.#entries) {
@@ -246,11 +273,17 @@ export class Tags extends Observable {
                 const k = pinEntryKey(id, key);
                 try {
                     await sync.set(acc, k, weight === null ? { off: true } : { weight });
-                } catch {
+                } catch (err) {
+                    const good = refusedForGood(err);
                     refused.push(key);
-                    this.#refused.add(`${id}\n${key}`);
+                    this.#refused.set(`${id}\n${key}`, good);
                     // No room for the word that it is unpinned: the pin itself goes.
-                    if (weight === null) await sync.set(acc, k, null).catch(() => undefined);
+                    if (good && weight === null) await sync.set(acc, k, null).catch(() => undefined);
+                    if (good) return;
+                    setTimeout(() => {
+                        this.#refused.delete(`${id}\n${key}`);
+                        this.#pull();
+                    }, MIRROR.retry);
                 }
             }),
         );
@@ -264,7 +297,7 @@ export class Tags extends Observable {
         const at = () => this.#saved.value.workspaces.findIndex((w) => w.id === id);
         const done = this.#send(id, writes);
         this.#entries = null;
-        const want = composePins(listKeys(this.#saved.value.workspaces[at()]?.filter.pins), this.#pinEntries(id)) ?? [];
+        const want = composePins(this.#listOf(this.#saved.value.workspaces[at()]), this.#pinEntries(id)) ?? [];
         if (this.#setList()) this.changed();
         const refused = await done;
         const w = this.#saved.value.workspaces[at()];
@@ -274,30 +307,69 @@ export class Tags extends Observable {
             next.workspaces[at()] = { ...w, filter: withPins(w.filter, want), ts: fresh(this.#saved.value) };
             this.#commit(next);
         }
-        this.#mirror();
+        this.#pull();
     }
 
-    /** What versions that know no entries changed in the copies' lists, written as entries. */
-    #import(copies: readonly WsValue[], merged: WsValue): void {
-        for (const copy of copies) {
-            for (const w of copy.workspaces) {
-                if (!merged.workspaces.some((x) => x.id === w.id)) continue;
-                const can = (key: string) => this.#inStep(key) && !this.#refused.has(`${w.id}\n${key}`);
-                const writes = planPins(listKeys(w.filter.pins), baseKeys(w.pins_base), w.ts, this.#pinEntries(w.id), can);
-                if (!writes.size) continue;
-                void this.#send(w.id, writes).then(() => this.#mirror());
-                this.#entries = null;
-            }
+    /** Whether what the list of `w` says of a pin is not in the entries yet: its account is not in step, or did not take it. */
+    #waits(id: string, key: string): boolean {
+        return !!this.#accOf(key) && (!this.#inStep(key) || this.#refused.has(`${id}\n${key}`));
+    }
+
+    /** The pins the list of `w` changed against its base. */
+    #changesOf(w: WsRecord): string[] {
+        const list = listKeys(w.filter.pins);
+        const base = baseKeys(w.pins_base);
+        return list ? [...list.filter((k) => !base?.has(k)), ...[...(base ?? [])].filter((k) => !list.includes(k))] : [];
+    }
+
+    /** Keep the lists the merge drops with a change not taken in yet (Saved.aside); let go of those that were. */
+    #putAside(copies: readonly WsValue[], merged: WsValue): void {
+        const open = (w: WsRecord) => this.#changesOf(w).some((k) => this.#waits(w.id, k) || this.#pinEntries(w.id).get(k)?.ts === Infinity);
+        const had = this.#saved.aside ?? [];
+        // An account not here may only not be here yet.
+        const aside = new Map(had.filter((w) => open(w) || this.#changesOf(w).some((k) => !this.#accOf(k))).map((w) => [canon(w), w]));
+        for (const w of copies.flatMap((c) => c.workspaces)) {
+            const now = merged.workspaces.find((x) => x.id === w.id);
+            if (now && canon([now.filter.pins, now.pins_base, now.ts]) === canon([w.filter.pins, w.pins_base, w.ts])) continue;
+            if (!open(w)) continue;
+            const kept: WsRecord = { id: w.id, name: w.name, filter: { pins: w.filter.pins }, ts: w.ts, ...(w.pins_base ? { pins_base: w.pins_base } : {}) };
+            aside.set(canon(kept), kept);
+        }
+        if (aside.size === had.length && had.every((w) => aside.has(canon(w)))) return;
+        this.#write({ ...this.#saved, aside: [...aside.values()] }, false);
+    }
+
+    /** A record's list, with the pins of the lists put aside nothing is known of yet. */
+    #listOf(w: WsRecord | undefined): string[] | undefined {
+        const list = listKeys(w?.filter.pins);
+        const more = (this.#saved.aside ?? [])
+            .filter((x) => x.id === w?.id)
+            .flatMap((x) => (listKeys(x.filter.pins) ?? []).filter((k) => !baseKeys(x.pins_base)?.has(k) && this.#waits(x.id, k)));
+        return more.length ? [...new Set([...(list ?? []), ...more])] : list;
+    }
+
+    /** The device that wrote `was` wrote `now` after it: the pins it left out it unpinned, whatever base it had. */
+    #dropped(now: string, was: string): void {
+        const before = parseWorkspaces(was);
+        for (const w of parseWorkspaces(now)?.workspaces ?? []) {
+            const list = listKeys(w.filter.pins);
+            const had = listKeys(before?.workspaces.find((x) => x.id === w.id)?.filter.pins);
+            if (!list || !had) continue;
+            const writes = droppedPins(list, had.filter((k) => this.#inStep(k)), w.ts, this.#pinEntries(w.id));
+            if (writes.size) void this.#send(w.id, writes).then(() => this.#pull());
         }
     }
 
-    /** `#mirror` after a while: the device that changed the pin writes the list itself. */
-    #mirrorSoon(): void {
-        if (this.#mirrorTimer || !isMainWindow() || !this.#unmirrored().size) return;
-        this.#mirrorTimer = setTimeout(() => {
-            this.#mirrorTimer = null;
-            this.#mirror();
-        }, MIRROR.ms * (1 + Math.random()));
+    /** What versions that know no entries changed in the copies' lists, written as entries. */
+    #import(records: readonly WsRecord[], merged: WsValue): void {
+        for (const w of records) {
+            if (!merged.workspaces.some((x) => x.id === w.id)) continue;
+            const can = (key: string) => this.#inStep(key) && !this.#refused.has(`${w.id}\n${key}`);
+            const writes = planPins(listKeys(w.filter.pins), baseKeys(w.pins_base), w.ts, this.#pinEntries(w.id), can);
+            if (!writes.size) continue;
+            void this.#send(w.id, writes).then(() => this.#pull());
+            this.#entries = null;
+        }
     }
 
     /**
@@ -313,8 +385,7 @@ export class Tags extends Observable {
             const entries = new Map([...this.#pinEntries(w.id)].filter(([k]) => this.#inStep(k)));
             if (!list && !entries.size) continue;
             if ([...entries.values()].some((e) => e.ts === Infinity)) continue;
-            const waits = (k: string) => !this.#refused.has(`${w.id}\n${k}`) && !!this.#accOf(k) && !this.#inStep(k);
-            if (list?.some((k) => !base?.has(k) && waits(k)) || [...(base ?? [])].some((k) => !list?.includes(k) && waits(k))) continue;
+            if (this.#changesOf(w).some((k) => this.#waits(w.id, k) && !this.#refused.get(`${w.id}\n${k}`))) continue;
             const kept = mirrorPins(list, base, !!w.pins_base?.cut, entries);
             if (kept) out.set(w.id, kept);
         }
@@ -345,16 +416,17 @@ export class Tags extends Observable {
         this.#commit(next);
     }
 
-    #swept = false;
+    #swept = new Set<string>();
 
-    /** Once a session: the pins of records removed long ago, and unpins every device has heard of. */
+    /** Once a session and account: the pins of records removed long ago, and unpins every device has heard of. */
     #sweepPins(): void {
-        if (this.#swept || !isMainWindow() || !this.#synced().length) return;
-        this.#swept = true;
+        const accounts = isMainWindow() ? this.#synced().filter((a) => !this.#swept.has(a)) : [];
+        if (!accounts.length) return;
         const { workspaces, removed } = this.#saved.value;
         const now = Date.now() * 1000;
         const sync = syncStore(this.#store);
-        for (const acc of this.#synced()) {
+        for (const acc of accounts) {
+            this.#swept.add(acc);
             for (const [k, value] of sync.entries(acc, PIN_PREFIX)) {
                 const e = parsePinEntry(acc, k, value);
                 if (!e) continue;
@@ -391,7 +463,7 @@ export class Tags extends Observable {
         const { value, undocked } = this.#saved;
         const list = value.workspaces.map((w): WindowTag => {
             const out = undocked[w.id] !== undefined && w.filter.auto !== 'default';
-            const pins = composePins(listKeys(w.filter.pins), this.#pinEntries(w.id));
+            const pins = composePins(this.#listOf(w), this.#pinEntries(w.id));
             const had = this.#list.find((x) => x.id === w.id);
             // The same filter object while nothing changed: what is worked out from it is kept by it.
             const filter = pins ? withPins(w.filter, pins) : w.filter;
@@ -410,7 +482,7 @@ export class Tags extends Observable {
 
     /** Keep `next`. */
     #write(next: Saved, push = true): void {
-        const saved: Saved = { value: withMain(next.value), undocked: next.undocked };
+        const saved: Saved = { value: withMain(next.value), undocked: next.undocked, ...(next.aside?.length ? { aside: next.aside } : {}) };
         this.#saved = saved;
         this.#raw = JSON.stringify(saved);
         this.#mine.add(this.#raw);
@@ -599,7 +671,7 @@ export class Tags extends Observable {
         const w = this.#saved.value.workspaces.find((x) => x.id === id);
         if (!w) throw new Error(`No such window: ${id}`);
         const entries = new Map(this.#pinEntries(id));
-        const writes: PinWrites = listKeys(w.filter.pins) || entries.size ? new Map() : adoptPins(shown);
+        const writes: PinWrites = this.#listOf(w) || entries.size ? new Map() : adoptPins(shown);
         for (const [key, weight] of writes) entries.set(key, { weight, ts: Infinity });
         return { entries, writes };
     }
@@ -667,6 +739,11 @@ export class Tags extends Observable {
 
 const NO_ENTRIES: PinEntries = new Map();
 
+/** Saved.aside as kept: one record may stand there more than once. */
+function asideOf(raw: unknown[]): WsRecord[] {
+    return raw.flatMap((w) => parseWorkspaces(JSON.stringify({ workspaces: [w] }))?.workspaces ?? []);
+}
+
 function withPins(f: TagFilter, keys: readonly string[]): TagFilter {
     return sortKeys({ ...f, pins: keys.map(pinOf) });
 }
@@ -686,13 +763,13 @@ function withMain(v: WsValue): WsValue {
 
 function parseSaved(raw: string): Saved {
     try {
-        const v = JSON.parse(raw) as { value?: unknown; undocked?: unknown } | null;
+        const v = JSON.parse(raw) as { value?: unknown; undocked?: unknown; aside?: unknown } | null;
         const value = parseWorkspaces(JSON.stringify(v?.value ?? {})) ?? emptyValue();
         const undocked: Record<string, string> = {};
         if (v?.undocked && typeof v.undocked === 'object' && !Array.isArray(v.undocked)) {
             for (const [id, acc] of Object.entries(v.undocked as Record<string, unknown>)) if (id) undocked[id] = typeof acc === 'string' ? acc : '';
         }
-        return { value: withMain(value), undocked };
+        return { value: withMain(value), undocked, ...(Array.isArray(v?.aside) && v.aside.length ? { aside: asideOf(v.aside) } : {}) };
     } catch {
         return { value: withMain(emptyValue()), undocked: {} };
     }

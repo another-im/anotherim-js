@@ -4,9 +4,9 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { syncStore } from '../src/state/sync.js';
-import { canonWorkspaces, emptyValue, mergeWorkspaces, MIRROR, parseWorkspaces, stampOf, tags, WINDOWS, WORKSPACES_KEY, type WsRecord, type WsValue } from '../src/state/tags.js';
+import { canonWorkspaces, emptyValue, mergeWorkspaces, parseWorkspaces, stampOf, tags, WINDOWS, WORKSPACES_KEY, type WsRecord, type WsValue } from '../src/state/tags.js';
 import { normJid, type TagMatch } from '../src/state/tag-filter.js';
-import { composePins, movePinTo, planPins, type PinEntry } from '../src/state/workspace-pins.js';
+import { composePins, MIRROR, movePinTo, planPins, type PinEntry } from '../src/state/workspace-pins.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { waitUntil } from './timing.js';
 
@@ -29,15 +29,21 @@ interface Entry {
     value: string;
     ts: number;
     deleted: boolean;
+    /** The device that wrote it. */
+    dev?: number;
 }
 
+const REAL = { ...MIRROR };
+const QUICK = { here: 10, heard: 10, base: 10, retry: 30 };
 const running: Backend[] = [];
 beforeEach(() => {
-    MIRROR.ms = 10;
+    Object.assign(MIRROR, QUICK);
 });
 afterEach(async () => {
+    // The timers of a stopped page's lists.
+    await rest(40);
     for (const b of running.splice(0)) await b.stop();
-    MIRROR.ms = 3000;
+    Object.assign(MIRROR, REAL);
     localStorage.clear();
     vi.restoreAllMocks();
 });
@@ -70,12 +76,13 @@ interface Device {
 }
 
 /** A device of this version. `entries` are what its store holds at the start, `local` the records kept on it, `synced` false one not in step with the server yet. */
-async function device(entries: Entry[] = [], opts: { synced?: boolean; local?: string } = {}): Promise<Device> {
-    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 4000 });
+async function device(entries: Entry[] = [], opts: { synced?: boolean; local?: string; accounts?: string[] } = {}): Promise<Device> {
+    const backend = new Backend(new MockTransport({ autoScript: false, ...(opts.accounts ? { accounts: opts.accounts } : {}) }), { timeoutMs: 4000 });
     running.push(backend);
     const merge = (e: Entry[], acc = ACC) => backend.request('mock', 'syncMerge', { acc, entries: e as never });
     await backend.start();
-    await backend.request('mock', 'syncHold', { acc: ACC });
+    for (const acc of opts.accounts ?? [ACC]) await backend.request('mock', 'syncHold', { acc });
+    const dev = running.length + 10;
     if (opts.local) await backend.request('setting', 'set', { key: WINDOWS, value: JSON.stringify({ value: JSON.parse(opts.local), undocked: {} }) });
     await merge(entries);
     const store = new Store(backend);
@@ -97,11 +104,12 @@ async function device(entries: Entry[] = [], opts: { synced?: boolean; local?: s
         pins: () => (w()?.filter.pins ?? []).map((p) => p.jid),
         pin: (jid, on = true, acc = ACC) => ws.pin(w(), acc, jid, on),
         move: (jid, place) => ws.movePin(w(), ACC, jid, place),
-        dump: async (acc = ACC) => (await backend.request('mock', 'syncDump', { acc })) as unknown as Entry[],
+        dump: async (acc = ACC) => (await backend.request('mock', 'syncDump', { acc, dev })) as unknown as Entry[],
     };
 }
 
-const sorted = (e: Entry[]) => JSON.stringify([...e].sort((a, b) => (a.key < b.key ? -1 : 1)));
+// Both may have written the same words in the same moment.
+const sorted = (e: Entry[]) => JSON.stringify(e.map(({ dev: _d, ...x }) => x).sort((a, b) => (a.key < b.key ? -1 : 1)));
 
 /** Carry the entries both ways until neither writes any more. */
 async function meet(a: Device, b: Device, acc = ACC): Promise<void> {
@@ -126,6 +134,7 @@ class Old {
     /** Later than what was done just before, in the same millisecond too. */
     now = () => (Date.now() + 5) * 1000;
     ts = 0;
+    dev = 99;
     take(entries: Entry[]): void {
         const e = entries.find((x) => x.key === WORKSPACES_KEY);
         if (!e || e.ts <= this.ts) return;
@@ -148,9 +157,9 @@ class Old {
         const ts = Math.max(this.now(), stampOf(this.v) + 1);
         this.v.workspaces = this.v.workspaces.map((w) => (w.id === WORK ? { id, name, filter, ts } : w));
     }
-    entries(): Entry[] {
-        this.ts = Math.max(this.now(), this.ts + 1);
-        return [{ key: WORKSPACES_KEY, value: canonWorkspaces(this.v), ts: this.ts, deleted: false }];
+    entries(at = this.now()): Entry[] {
+        this.ts = Math.max(at, this.ts + 1);
+        return [{ key: WORKSPACES_KEY, value: canonWorkspaces(this.v), ts: this.ts, deleted: false, dev: this.dev }];
     }
 }
 
@@ -256,7 +265,9 @@ describe('two devices', () => {
         await b.pin(chat(3));
         await b.pin(chat(1), false);
         expect(b.pins()).toEqual([chat('w'), chat(2), chat(3)]);
-        const v = parseWorkspaces((await b.dump()).find((e) => e.key === WORKSPACES_KEY)!.value)!;
+        const read = async () => parseWorkspaces((await b.dump()).find((e) => e.key === WORKSPACES_KEY)!.value)!;
+        await until(async () => (await read()).workspaces.find((w) => w.id === WORK)!.filter.pins!.some((p) => p.jid === chat(3)));
+        const v = await read();
         expect(v.workspaces.find((w) => w.id === WORK)!.filter.pins!.map((p) => `${normJid(p.acc)} ${p.jid}`)).toEqual([`${BOB} ${chat('w')}`, `${ACC} ${chat(2)}`, `${ACC} ${chat(3)}`]);
     });
 
@@ -399,6 +410,163 @@ describe('the update, and versions through 0.11-rc2 beside it', () => {
     });
 });
 
+const BOB = 'bob@work.example';
+/** Work's list as `a` last wrote it. */
+const listed = async (a: Device) => parseWorkspaces((await a.dump()).find((e) => e.key === WORKSPACES_KEY)!.value)!.workspaces.find((w) => w.id === WORK)!;
+
+describe('an older version pinning while both are online', () => {
+    it('one after another: the list is not written between them, so none is replaced on its way (T2b)', async () => {
+        Object.assign(MIRROR, REAL);
+        const a = await device([WORK_ENTRY([])]);
+        const old = new Old();
+        old.now = () => Date.now() * 1000;
+        old.take(await a.dump());
+        old.set([...old.pins, chat(1)]);
+        const first = old.entries();
+        await rest(30);
+        old.set([...old.pins, chat(2)]);
+        const second = old.entries();
+        await rest(30);
+        await a.merge(first);
+        await rest(80);
+        await a.merge(second);
+        await rest(80);
+        old.take(await a.dump());
+        expect(a.pins()).toEqual([chat(1), chat(2)]);
+        expect(old.pins).toEqual([chat(1), chat(2)]);
+    });
+
+    it('the same with its clock a second behind (T2)', async () => {
+        Object.assign(MIRROR, REAL);
+        const a = await device([WORK_ENTRY([])]);
+        const old = new Old();
+        old.take(await a.dump());
+        old.now = () => (Date.now() - 1000) * 1000;
+        for (const n of [1, 2, 3]) {
+            old.set([...old.pins, chat(n)]);
+            await a.merge(old.entries());
+            await rest(80);
+        }
+        old.take(await a.dump());
+        expect(a.pins()).toEqual(range(1, 3));
+        expect(old.pins).toEqual(range(1, 3));
+    });
+
+    it('the wait begins anew with each change; the list is written once it is still', async () => {
+        Object.assign(MIRROR, { here: 20, heard: 250, base: 10_000 });
+        const a = await device([WORK_ENTRY([chat(0)])]);
+        const old = new Old();
+        old.take(await a.dump());
+        await a.pin(chat('n'));
+        for (const n of [1, 2, 3]) {
+            old.set([...old.pins, chat(n)]);
+            await a.merge(old.entries());
+            await rest(150);
+            expect((await listed(a)).pins_base).toBeUndefined();
+        }
+        await until(async () => !!(await listed(a)).pins_base);
+        old.take(await a.dump());
+        expect(set(old.pins)).toEqual(set([chat(0), chat('n'), ...range(1, 3)]));
+    });
+
+    it('what it pins and unpins right after is unpinned, the list not written in between', async () => {
+        Object.assign(MIRROR, REAL);
+        const a = await device([WORK_ENTRY([chat(1)])]);
+        const old = new Old();
+        old.take(await a.dump());
+        old.set([chat(1), chat(2)]);
+        await a.merge(old.entries());
+        await rest(80);
+        expect(a.pins()).toEqual([chat(1), chat(2)]);
+        old.set([chat(1)]);
+        await a.merge(old.entries());
+        await rest(80);
+        expect(a.pins()).toEqual([chat(1)]);
+        // Another older one, which had not seen it, unpins nothing by its silence.
+        old.set([chat(1), chat(3)]);
+        await a.merge(old.entries());
+        await rest(80);
+        const second = new Old();
+        second.dev = 98;
+        second.take([WORK_ENTRY([chat(1)])]);
+        second.set([chat(1), chat(4)]);
+        await a.merge(second.entries((Date.now() + 9) * 1000));
+        await rest(80);
+        expect(set(a.pins())).toEqual(set([chat(1), chat(3), chat(4)]));
+    });
+
+    it('it moves a pin to where it was moved here just before: both keep that order', async () => {
+        const a = await device([WORK_ENTRY(range(1, 3))]);
+        await until(async () => !!(await listed(a)).pins_base);
+        Object.assign(MIRROR, REAL);
+        const old = new Old();
+        old.take(await a.dump());
+        await a.move(chat(3), 1);
+        old.set([chat(3), chat(1), chat(2)]);
+        await a.merge(old.entries());
+        await rest(100);
+        expect(a.pins()).toEqual([chat(3), chat(1), chat(2)]);
+    });
+
+    it('its unpin outlives a write that failed once (T9)', async () => {
+        const a = await device([WORK_ENTRY(range(1, 3))]);
+        await until(async () => !!(await listed(a)).pins_base);
+        const old = new Old();
+        old.take(await a.dump());
+        const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
+        let n = 0;
+        vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((x: { key: string }) => (x.key.startsWith('wspin/') && !n++ ? Promise.reject(new Error('timed out')) : real(x as never))) as never);
+        vi.spyOn(a.store.api.wire.sync, 'delete').mockImplementationOnce((() => Promise.reject(new Error('timed out'))) as never);
+        old.set([chat(1), chat(3)]);
+        await a.merge(old.entries());
+        await rest(200);
+        old.take(await a.dump());
+        expect(a.pins()).toEqual([chat(1), chat(3)]);
+        expect(old.pins).toEqual([chat(1), chat(3)]);
+    });
+});
+
+describe('two accounts', () => {
+    for (const order of [
+        [BOB, ACC],
+        [ACC, BOB],
+    ])
+        it(`pins from before the update outlive a newer record, in step in the order ${order.join(', ')} (T1)`, async () => {
+            const now = Date.now() * 1000;
+            const newer = canonWorkspaces({ ...emptyValue(), workspaces: [{ id: WORK, name: 'Work', filter: { pins: pinsOf([chat('z')]) }, pins_base: { pins: [`${ACC} ${chat('z')}`] }, ts: now - 1e6 }] });
+            const theirs: Entry = { key: WORKSPACES_KEY, value: newer, ts: now - 1e6, deleted: false };
+            const z: Entry = { key: `wspin/${WORK}/${chat('z')}`, value: '{"weight":5}', ts: now - 2e6, deleted: false };
+            const b = await device([], { synced: false, local: oldValue(range(1, 10), now - 5e6), accounts: [ACC, BOB] });
+            await b.merge([theirs, z], ACC);
+            await b.merge([theirs], BOB);
+            await b.synced(order[0]);
+            // Shown meanwhile too, and kept over a restart.
+            expect(set(b.pins())).toEqual(set([...range(1, 10), chat('z')]));
+            const again = new Store(b.backend);
+            await again.begin();
+            await waitUntil(() => tags(again).loaded && syncStore(again).loaded(ACC));
+            if (order[0] === BOB) await waitUntil(() => tags(again).record(WORK)!.filter.pins!.length === 11);
+            await b.synced(order[1]);
+            await until(async () => (await b.dump()).filter((e) => e.key.startsWith('wspin/')).length === 11);
+            await rest(100);
+            expect(set(b.pins())).toEqual(set([...range(1, 10), chat('z')]));
+            expect(b.store.settings.get(WINDOWS)).not.toContain('aside');
+        });
+
+    it('the pins of removed workspaces leave the store of each (T3)', async () => {
+        const ts = (Date.now() - 31 * 86400e3) * 1000;
+        const w: Entry = { key: WORKSPACES_KEY, value: canonWorkspaces({ ...emptyValue(), removed: [{ id: WORK, ts }] }), ts: Date.now() * 1000, deleted: false };
+        const p = (n: number): Entry => ({ key: `wspin/${WORK}/${chat(n)}`, value: '{"weight":5}', ts, deleted: false });
+        const b = await device([], { synced: false, local: canonWorkspaces(emptyValue()), accounts: [ACC, BOB] });
+        await b.merge([w, p(1)], ACC);
+        await b.merge([w, p(2)], BOB);
+        await b.synced(ACC);
+        await b.synced(BOB);
+        await rest(80);
+        for (const acc of [ACC, BOB]) expect((await b.dump(acc)).filter((e) => e.key.startsWith('wspin/') && !e.deleted)).toEqual([]);
+    });
+});
+
 describe('the weights', () => {
     const at = (weights: Record<string, number | null>, ts = 1) => new Map<string, PinEntry>(Object.entries(weights).map(([k, weight]) => [`a\n${k}`, { weight, ts }]));
     const keys = (s: string) => [...s].map((c) => `a\n${c}`);
@@ -425,6 +593,8 @@ describe('the weights', () => {
         const w = planPins(keys('dabce'), new Set(keys('abcde')), 9, entries, () => true);
         expect([...w.keys()]).toEqual(keys('d'));
         expect(w.get('a\nd')).toBeLessThan(1);
+        // Moved to that place here before: nothing to write (the page hung over it).
+        expect(planPins(keys('dabce'), new Set(keys('abcde')), 9, at({ a: 1, b: 2, c: 3, d: 0.5, e: 5 }), () => true).size).toBe(0);
         // Moved here since: that stands.
         expect(planPins(keys('dabce'), new Set(keys('abcde')), 9, at({ a: 1, b: 2, c: 3, d: 4, e: 5 }, 10), () => true).size).toBe(0);
     });
