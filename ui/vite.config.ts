@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vitest/config';
+import { availableParallelism } from 'node:os';
 import { build as esbuild } from 'esbuild';
 import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -677,6 +678,8 @@ export default defineConfig({
         // The default theme is read as text (state/custom-theme.ts, `?raw`):
         // vitest gives every other stylesheet as nothing.
         css: { include: [/default-theme\.css/] },
+        // A share of the machine, never all of it: other builds and timing tests run beside.
+        maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
         // A test's whole budget, not a race window: the tests wait for the
         // state they assert (vi.waitFor, bounded at 10 s) rather than for a
         // fixed time, and on a machine loaded several times over its cores a
