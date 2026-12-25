@@ -274,6 +274,37 @@ describe('Push', () => {
         }
     });
 
+    it('reads the server filter again as an account connects, its early read refused by a store not open yet', async () => {
+        seedFilter.unread = true;
+        const connected: Array<(acc: string) => void> = [];
+        const spy = vi.spyOn(Store.prototype, 'onConnected').mockImplementation((fn) => {
+            connected.push(fn);
+            return () => undefined;
+        });
+        try {
+            const { transport, push } = await setup({ enabled: { get: () => true, set: () => undefined } });
+            const reads = () => transport.calls('setting', 'get').filter(([a]) => a.key === SERVER_MUTE_LISTS).length;
+            expect(reads()).toBe(1);
+            transport.fail('setting', 'get', 'the store is not open');
+            await settle();
+            for (const fn of connected) fn('ann@another.im');
+            await settle();
+            expect(reads()).toBe(2);
+            transport.answerSettings();
+            answerDiscovery(transport);
+            await settle();
+            transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+            await settle();
+            transport.answer('disco', 'info', { features: [APUSH_NS] });
+            await settle();
+            expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(true);
+            expect(push.state.enabled).toBe(true);
+        } finally {
+            spy.mockRestore();
+            seedFilter.unread = false;
+        }
+    });
+
     it('says so when the server offers no web push service', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const { transport, push } = await setup();
