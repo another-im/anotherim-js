@@ -5866,6 +5866,8 @@ export function sendErrorText(error: string): string {
     if (error === 'timeout') return t('The upload stalled. Try again');
     // `resend -plaintext` refused in a MUX channel (libtacky 1.3.0, FR13 A1): the service takes no clear text.
     if (error === 'a channel takes no message without encryption') return t('A channel takes encrypted messages only');
+    // `resend -plaintext` of a row with a sealed file (libtacky 1.5.0).
+    if (error === 'an encrypted file is not sent without encryption') return t('An encrypted file is not sent without encryption');
     return withoutPaths(error);
 }
 

@@ -180,6 +180,7 @@
   "Amber": "Янтарный",
   "An admin can publish packs, or import them from Telegram.": "Админ может публиковать наборы или импортировать их из Telegram.",
   "An app is a .xdc file.": "Приложение — это файл .xdc.",
+  "An encrypted file is not sent without encryption": "Зашифрованный файл не отправляется без шифрования",
   "An option is too long: {n} characters at most.": "Вариант слишком длинный: не больше {n} символов.",
   "Android Keystore, with your screen lock": "Android Keystore с блокировкой экрана",
   "Animals & nature": "Животные и природа",
