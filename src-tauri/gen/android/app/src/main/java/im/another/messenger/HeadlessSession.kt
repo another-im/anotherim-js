@@ -112,6 +112,7 @@ class HeadlessSession(
     // What waited for a chat list that never came goes out with the names known.
     for (acc in parked.keys.toList()) flush(acc)
     HeadlessBackend.stop()
+    ReadStart.gone()
     // Its calls go with it: a ringing one would ring on with nothing to end it.
     calls.onMain { calls.coordinator.backendGone() }
     val taken = PushConnect.take(ctx, decidedAt)

@@ -98,6 +98,8 @@ object Robo {
     ShellLog.clock = { System.currentTimeMillis() }
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
     PushNotices.forgetTold()
+    ReadStart.gone()
+    ReadStart.clock = { android.os.SystemClock.elapsedRealtime() }
     NoticeMarks.forget(app)
     ShellNotifications.clock = { System.currentTimeMillis() }
     NoticeWords.current = NoticeWords.English
