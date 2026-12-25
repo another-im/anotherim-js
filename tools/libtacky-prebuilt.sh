@@ -1,5 +1,5 @@
 #!/bin/sh
-# A prebuilt libtacky for this build (the Makefile's LIBTACKY_PREBUILT, README.md
+# A prebuilt libtacky for this build (the Makefile's LIBTACKY_PREBUILT, docs/packaging.md,
 # "Building against a prebuilt libtacky"): find it, check it is the release
 # this tree is written against (LIBTACKY_VERSION: version, abi, wire) and lay
 # out the root the shell's build.rs links (embed/ and dist/, as links into it).
