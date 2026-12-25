@@ -35,6 +35,19 @@ testing; 0.10.5 stays the release. It lists what changed since 0.11-rc1;
 - A mention in a channel of a room that you never opened shows up in it, with
   its message. <!-- VERIFY MUXMEN -->
 
+### Encryption
+
+- A file of an encrypted chat is sent encrypted or not at all. If
+  encryption is switched off while it goes up, it says "Could not
+  encrypt", and Retry sends it anew.
+- For a file that failed in an encrypted chat "Send without encryption…"
+  is no longer offered; Retry is.
+- Your verified devices keep in step on trust, encryption and privacy
+  choices, also when the account has a device you have not verified: each
+  puts its own copy back when it connects, or when you verify a device.
+- Where those shared keys cannot be read, no new ones are made over them.
+  Verify the other device or remove it, and they are.
+
 ### Changed
 
 - "Filter notifications on the server" is on by itself now, where your own
@@ -60,6 +73,14 @@ testing; 0.10.5 stays the release. It lists what changed since 0.11-rc1;
   closed, show a clock, and go once it is online again, encrypted chats
   included. An edit that could not be sent says so on the message and gives
   your words back. <!-- VERIFY EDITS -->
+- "Filter notifications on the server" holds from the start; it could wait
+  until Settings was opened.
+- Android: a new message rings also when the chat has an older unread one,
+  after a push without content.
+- A phone is told of your rooms again while a desktop is online too. This
+  needs server 20261225.2.
+- Somebody unknown who writes through a Delta Chat gateway is asked about,
+  by their mail address, and not let in unasked.
 - Add contact, on somebody whose request is waiting, answers the request
   too.
 - My keys no longer says "Not connected." when your OpenPGP key is already
