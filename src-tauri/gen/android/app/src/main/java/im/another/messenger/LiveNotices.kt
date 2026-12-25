@@ -221,12 +221,10 @@ object LiveNotices {
     NoticeWords.install(context)
     val n = PushConnect.notice(args, chats, PushMutes.rules(context, args.optString("acc")), now, words) ?: return null
     // A catch-up can alert several times for one chat: the first rings,
-    // the rest within the window only update it (PushNotices.alerts).
-    val repeat = !PushNotices.alerts(ChatNotices.key(n.key), now)
-    val quiet = quieter(n)
+    // the rest within the window only update it (`burst`).
     ShellNotifications.showMessage(
-      context, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || quiet, quietChannel = n.silent,
-      ids = PushNotices.idsOf(args), row = n.row, ts = args.optLong("timestamp") / 1000,
+      context, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = quieter(n), quietChannel = n.silent,
+      ids = PushNotices.idsOf(args), row = n.row, ts = args.optLong("timestamp") / 1000, burst = true,
     )
     return n
   }

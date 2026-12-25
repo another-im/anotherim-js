@@ -155,13 +155,14 @@ object ShellNotifications {
    * `data:` URL, "" for none (ChatShortcuts.remember). `ts` the
    * message's stamp in ms (`notify <Notify>` `timestamp`; 0 not known):
    * one a push, a sealed notice or an earlier notice told of already
-   * (NoticeMarks) does not ring again.
+   * (NoticeMarks) does not ring again. `burst`: of several that would ring
+   * for the chat inside PushNotices' window only the first does.
    */
   @Synchronized
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
     sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
-    ids: List<String> = emptyList(), row: String = "", icon: String = "", ts: Long = 0,
+    ids: List<String> = emptyList(), row: String = "", icon: String = "", ts: Long = 0, burst: Boolean = false,
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
@@ -190,7 +191,11 @@ object ShellNotifications {
     else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now, row)
     val quiet = act == NoticeMarks.Act.QUIET
     if (quiet) PushLog.say("notice: a push or a notice told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
-    post(context, post.notice, silent || quiet || !post.alert, shade, quietChannel)
+    // Asked only for one that would ring: an older message of the chat, told
+    // of already and still unread, comes first in a catch-up and must not
+    // take the ring of the new one after it.
+    val repeat = burst && !silent && !quiet && post.alert && !PushNotices.alerts(key, now)
+    post(context, post.notice, silent || quiet || repeat || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = false)
     NoticeMarks.markShown(context, key, ts, now)
