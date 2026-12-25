@@ -10,6 +10,7 @@ import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
 import { errorCode, reactionReason, reason } from '../state/reason.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
+import { ownChanges } from '../state/own-changes.js';
 import { REACTION_EXTRAS, reactionExtras, rememberReaction, sameEmoji } from '../state/emoji-recents.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
@@ -228,9 +229,10 @@ export function react(store: Store, acc: string, chat: string, key: MsgKey, emoj
 }
 
 function sendReaction(store: Store, acc: string, chat: string, key: MsgKey, emoji: string): void {
-    store.api.messageReact(acc, chat, key, emoji).catch((err: unknown) => {
-        store.ui.toast(t('Reaction not sent: {reason}', { reason: reactionReason(err) }), 5000);
-    });
+    store.api.messageReact(acc, chat, key, emoji).then(
+        () => ownChanges(store).made(acc, chat, key, 'reaction'),
+        (err: unknown) => store.ui.toast(t('Reaction not sent: {reason}', { reason: reactionReason(err) }), 5000),
+    );
 }
 
 /**
@@ -580,6 +582,7 @@ async function retractAll(store: Store, acc: string, chat: string, rows: readonl
     for (const m of rows) {
         try {
             await store.api.messageRetract(acc, chat, keyOf(m));
+            ownChanges(store).made(acc, chat, keyOf(m), 'retraction');
         } catch (err) {
             failed++;
             // libtacky 1.5: a retraction that could not be sealed is not sent, and the message stays.

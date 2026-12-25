@@ -1,0 +1,230 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keyOf } from '../src/protocol/message-key.js';
+import type { Message } from '../src/protocol/model.js';
+import { drafts } from '../src/state/drafts.js';
+import { ownChanges } from '../src/state/own-changes.js';
+import { Store } from '../src/state/store.js';
+import { react } from '../src/views/chat-actions.js';
+import { SEND_OFFLINE } from '../src/state/preferences.js';
+import '../src/views/chat-view.js';
+import { ANN, page, settle, until, world } from './sealed-rig.js';
+
+/*
+ * A correction, a reaction and a retraction made with no connection
+ * (libtacky 1.5.0-rc2 keeps them, over a restart too, and says nowhere that
+ * they wait): the rows say so. And a correction refused later (`message
+ * <EditRefused>`): the row as it was, with why, the new words not lost.
+ */
+
+const PAVEL = 'pavel@another.im';
+const NET = 'Waiting for network';
+
+type World = Awaited<ReturnType<typeof world>>;
+type Page = Awaited<ReturnType<typeof page>>;
+
+const caughtUp = (w: World, args = {}) => w.backend.notify('mock', 'emit', { module: 'message', name: 'CatchupDone', args: { acc: ANN, jid: '', count: 0, ...args } });
+const find = (store: Store, words: string) => store.state.messages.find((m) => m.content?.body === words)!;
+const rowOf = (p: Page, m: Message) => [...p.root.querySelectorAll('aim-message-row')].find((r) => r.message && keyOf(r.message) === keyOf(m))!.shadowRoot!;
+
+async function said(w: World, ...words: string[]): Promise<Page> {
+    const p = await page(w.store, PAVEL);
+    for (const body of words) {
+        await w.backend.request('message', 'send', { acc: ANN, chat: PAVEL, body });
+        await until(() => find(w.store, body)?.server_status === '');
+    }
+    w.store.settings.set(SEND_OFFLINE, '1');
+    return p;
+}
+
+async function offline(w: World) {
+    w.backend.notify('conn', 'set_online', { online: 0 });
+    await until(() => w.store.state.connState[ANN] === 'offline');
+}
+
+async function online(w: World) {
+    w.backend.notify('conn', 'set_online', { online: 1 });
+    await until(() => w.store.state.connState[ANN] === 'connected');
+}
+
+function edit(store: Store, m: Message, words: string) {
+    const d = drafts(store);
+    d.edit(ANN, PAVEL, m);
+    d.setText(ANN, PAVEL, words);
+    d.send(ANN, PAVEL);
+}
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+});
+
+describe('a correction that came back refused', () => {
+    const refuse = (w: World) => w.backend.notify('mock', 'editRefused', { jid: PAVEL, condition: 'encrypt', error: 'no OMEMO keys for the recipient after 3 connections' });
+
+    it('puts the row back, says why on it, and has the new words up in the composer again', async () => {
+        const w = await world();
+        const p = await said(w, 'first');
+        const toast = vi.spyOn(w.store.ui, 'toast');
+        await offline(w);
+        const m = find(w.store, 'first');
+        edit(w.store, m, 'second');
+        await until(() => find(w.store, 'second'));
+        await online(w);
+        refuse(w);
+        await until(() => rowOf(p, m).querySelector('.edit-refused'));
+        expect(rowOf(p, m).querySelector('.body')!.textContent).toBe('first');
+        expect(rowOf(p, m).querySelector('.edit-refused .why')!.textContent).toBe('Edit not sent: Could not encrypt');
+        expect(toast.mock.calls.map(([x]) => x)).toEqual(['Edit not sent: Could not encrypt']);
+        await until(() => drafts(w.store).get(ANN, PAVEL).editing);
+        expect(drafts(w.store).editDraft(ANN, PAVEL)).toEqual({ key: keyOf(m), text: 'second', orig: 'first' });
+        // Up in the composer: nothing more to press.
+        await settle();
+        expect(rowOf(p, m).querySelector('.edit-refused button')).toBeNull();
+        // Sent again, the word of it goes.
+        drafts(w.store).send(ANN, PAVEL);
+        await until(() => !rowOf(p, m).querySelector('.edit-refused'));
+    });
+
+    it('leaves a message being written alone, and Edit on the row brings the words back; let go, the line goes', async () => {
+        const w = await world();
+        const p = await said(w, 'first');
+        await offline(w);
+        const m = find(w.store, 'first');
+        edit(w.store, m, 'second');
+        await until(() => find(w.store, 'second'));
+        drafts(w.store).setText(ANN, PAVEL, 'half a line');
+        await online(w);
+        refuse(w);
+        await until(() => rowOf(p, m).querySelector('.edit-refused button'));
+        expect(drafts(w.store).get(ANN, PAVEL)).toMatchObject({ editing: '', text: 'half a line' });
+        rowOf(p, m).querySelector<HTMLButtonElement>('.edit-refused button')!.click();
+        expect(drafts(w.store).editDraft(ANN, PAVEL)).toMatchObject({ key: keyOf(m), text: 'second' });
+        drafts(w.store).cancelEdit(ANN, PAVEL);
+        expect(drafts(w.store).get(ANN, PAVEL).text).toBe('half a line');
+        await until(() => !rowOf(p, m).querySelector('.edit-refused'));
+    });
+
+    it('after a restart finds the words in the history of the message', async () => {
+        const w = await world();
+        await said(w, 'first');
+        const m = find(w.store, 'first');
+        await offline(w);
+        edit(w.store, m, 'second');
+        await until(() => find(w.store, 'second'));
+        edit(w.store, find(w.store, 'second'), 'third');
+        await until(() => find(w.store, 'third'));
+        // The page anew over the same backend: nothing of its own is left.
+        const again = new Store(w.backend);
+        const begun = drafts(again);
+        await again.begin();
+        refuse(w);
+        await until(() => begun.get(ANN, PAVEL).editing);
+        // The mock puts back the form before the last alone.
+        expect(begun.editDraft(ANN, PAVEL)).toEqual({ key: keyOf(m), text: 'third', orig: 'second' });
+    });
+
+    it('of a caption is its file’s: the words come back as the caption', async () => {
+        const w = await world();
+        await page(w.store, PAVEL);
+        const media = { id: 'pic', caption_id: 'cap', is_outgoing: true, from_jid: ANN, content: { type: 'media', caption: 'old', attachments: [] } };
+        w.backend.notify('mock', 'message', { jid: PAVEL, message: media });
+        await until(() => w.store.state.messages.some((m) => m.id === 'pic'));
+        drafts(w.store);
+        vi.spyOn(w.store.api, 'messageRevisions').mockResolvedValue([
+            { kind: 'original', body: 'old', timestamp: 1, attachments: [], encryption: '' },
+            { kind: 'edit', body: 'new', timestamp: 2, attachments: [], encryption: '' },
+            { kind: 'edit', body: 'old', timestamp: 3, attachments: [], encryption: '' },
+        ]);
+        w.backend.notify('mock', 'emit', { module: 'message', name: 'EditRefused', args: { acc: ANN, jid: PAVEL, id: 'cap', timestamp: 2, condition: 'item-not-found', error: 'Gone' } });
+        await until(() => drafts(w.store).get(ANN, PAVEL).editing);
+        expect(drafts(w.store).editDraft(ANN, PAVEL)).toEqual({ key: 'pic', text: 'new', orig: 'old', caption: true });
+        expect(ownChanges(w.store).refused(ANN, PAVEL, 'pic')).toBe('Gone');
+        expect(ownChanges(w.store).refused(ANN, PAVEL, 'cap')).toBe('');
+    });
+});
+
+describe('a change made with no connection', () => {
+    it('is said to wait on its row, over a restart too, until the account has caught up', async () => {
+        const w = await world();
+        const p = await said(w, 'one', 'two', 'three');
+        const [one, two, three] = ['one', 'two', 'three'].map((x) => find(w.store, x));
+        await offline(w);
+        edit(w.store, one!, 'one, corrected');
+        react(w.store, ANN, PAVEL, keyOf(two!), '\u{1f44d}');
+        await w.store.api.messageRetract(ANN, PAVEL, keyOf(three!));
+        ownChanges(w.store).made(ANN, PAVEL, keyOf(three!), 'retraction');
+        const waits = (q: Page) => [
+            rowOf(q, one!).querySelector<HTMLElement>('.meta .queued')?.title,
+            rowOf(q, two!).querySelector<HTMLElement>('.reaction .queued')?.title,
+            rowOf(q, three!).querySelector<HTMLElement>('.meta .queued')?.title,
+        ];
+        await until(() => waits(p).every(Boolean));
+        expect(waits(p)).toEqual([NET, NET, NET]);
+        // Not the message itself: the server has it.
+        expect(rowOf(p, two!).querySelector('.meta .queued')).toBeNull();
+        // Noted by the rows' keys, never their words.
+        expect(JSON.stringify({ ...localStorage })).not.toContain('corrected');
+
+        document.body.replaceChildren();
+        const again = new Store(w.backend);
+        await again.begin();
+        const q = await page(again, PAVEL);
+        await until(() => rowOf(q, one!));
+        await settle();
+        expect(waits(q)).toEqual([NET, NET, NET]);
+
+        await online(w);
+        await until(() => waits(q).every((x) => !x));
+        // The connection lost before the catch-up was over: they wait on.
+        caughtUp(w, { reason: 'dropped' });
+        await offline(w);
+        await until(() => waits(q).every(Boolean));
+        await online(w);
+        caughtUp(w);
+        await settle();
+        await offline(w);
+        await settle();
+        expect(waits(q)).toEqual([undefined, undefined, undefined]);
+        expect(localStorage.getItem('aim.changes.waiting')).toBeNull();
+    });
+
+    it('in a room waits for the room, and where a session resumed is let go after a while', async () => {
+        const w = await world();
+        const ROOM = 'tacky@conference.another.im';
+        const c = ownChanges(w.store);
+        await offline(w);
+        c.made(ANN, ROOM, 'r1', 'edit');
+        c.made(ANN, PAVEL, 'p1', 'reaction');
+        await online(w);
+        await settle(100);
+        const room = () => w.store.state.chats.find((x) => x.jid === ROOM)!;
+        const state = async (room_state: string) => {
+            w.transport.event('chatlist', 'Item', { acc: ANN, item: { ...room(), room_state } as never });
+            await until(() => room().room_state === room_state);
+        };
+        await state('joining');
+        caughtUp(w);
+        await until(() => !c.waits(ANN, PAVEL, 'p1', 'reaction'));
+        expect(c.waits(ANN, ROOM, 'r1', 'edit')).toBe(true);
+        caughtUp(w, { jid: `${ROOM}?join` });
+        await until(() => !c.waits(ANN, ROOM, 'r1', 'edit'));
+        await state('joined');
+        await offline(w);
+        c.made(ANN, ROOM, 'r2', 'edit');
+        vi.useFakeTimers();
+        try {
+            w.transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+            vi.advanceTimersByTime(29_000);
+            expect(c.waits(ANN, ROOM, 'r2', 'edit')).toBe(true);
+            vi.advanceTimersByTime(2_000);
+            expect(c.waits(ANN, ROOM, 'r2', 'edit')).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+        // Made while connected: on its way.
+        c.made(ANN, PAVEL, 'p2', 'edit');
+        expect(c.waits(ANN, PAVEL, 'p2', 'edit')).toBe(false);
+    });
+});

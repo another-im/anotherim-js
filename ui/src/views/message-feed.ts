@@ -6,6 +6,7 @@ import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { clearFiles } from '../state/clear-files.js';
 import { onlyPlain } from './chat-actions.js';
+import { ownChanges } from '../state/own-changes.js';
 import { waitingWords } from '../state/room-away.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
 import { mentionSource, type MentionSource } from '../state/mentions.js';
@@ -120,7 +121,7 @@ type RowExtras = Partial<
     Pick<
         AimMessageRow,
         | 'fileGone' | 'contactKnown' | 'local' | 'avatarJid' | 'avatarNick' | 'forwardAuthor' | 'threadFooter' | 'selected' | 'selecting' | 'pickedFiles'
-        | 'replySticker' | 'replyTarget' | 'senderTrust' | 'senderDevice' | 'weakDevices' | 'exposed' | 'matrixUi' | 'leftOut' | 'pressed' | 'liveResponses'
+        | 'replySticker' | 'replyTarget' | 'senderTrust' | 'senderDevice' | 'weakDevices' | 'exposed' | 'matrixUi' | 'leftOut' | 'pressed' | 'liveResponses' | 'canEditAgain'
     >
 >;
 
@@ -191,7 +192,10 @@ export function messageRow(
         .marks=${!!f.marks.key && f.marks.key === mk ? f.marks.ranges : NO_MARKS}
         .pressed=${o.pressed ?? ''}
         ?liveResponses=${o.liveResponses ?? false}
-        .queued=${store && m.is_outgoing && m.server_status === 'pending' ? waitingWords(store, acc, jid) : ''}
+        .queued=${store && m.is_outgoing && (m.server_status === 'pending' || ownChanges(store).waits(acc, jid, mk, 'edit', 'retraction')) ? waitingWords(store, acc, jid) : ''}
+        .reactionWaits=${store && ownChanges(store).waits(acc, jid, mk, 'reaction') ? waitingWords(store, acc, jid) : ''}
+        .editRefused=${store && m.is_outgoing && !m.retracted ? ownChanges(store).refused(acc, jid, mk) : ''}
+        ?canEditAgain=${o.canEditAgain ?? false}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
         .pendingAction=${store && !m.is_outgoing && m.actions?.length ? quickPending(store).pending(acc, jid, mk) : ''}
     ></aim-message-row>`;

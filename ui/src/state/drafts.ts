@@ -1,5 +1,5 @@
 import type { Message } from '../protocol/model.js';
-import { eventKey, keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
+import { captionKey, eventKey, keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerQuote, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
@@ -14,6 +14,7 @@ import { heldOf } from './held-file.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import type { OmemoChats } from './omemo-chat.js';
+import { ownChanges } from './own-changes.js';
 import { accChatKey } from './per-account.js';
 
 /**
@@ -111,6 +112,9 @@ function keptKey(chat: string, key: MsgKey): string {
 /** How long words go when the reader was asked (state/long-message.ts): as a text file, or split. */
 export type LongWay = 'file' | 'split';
 
+/** How many of the corrections sent keep their words, against a refusal. */
+const EDITS_HELD = 50;
+
 const EMPTY: Draft = { text: '', reply: null, editing: '', tray: [], at: 0 };
 
 export class Drafts extends Observable {
@@ -120,6 +124,8 @@ export class Drafts extends Observable {
     #stash = new Map<string, string>();
     /** Edits left with changed words (a reply or another edit begun), per chat and message: their words. */
     #kept = new Map<string, string>();
+    /** The last corrections sent, per chat and message: their words, should one come back refused. */
+    #edits = new Map<string, EditDraft>();
     #holding = 0;
     #dirty = false;
     #seq = 0;
@@ -162,6 +168,49 @@ export class Drafts extends Observable {
         on('Expired', (a, k, r) => eventKey(a, 'message_id') === k || (typeof a.id === 'string' && a.id !== '' && (a.id === k || !!r.ids?.includes(a.id))));
         on('Deleted', (a, k) => Array.isArray(a.ids) && a.ids.map(String).includes(k));
         on('Cleared', () => true);
+        // Told after its row is back to what it said (its <Edited>).
+        ownChanges(store);
+        store.backend.on('message', 'EditRefused', (a) => void this.#editRefused(String(a.acc ?? ''), String(a.jid ?? ''), eventKey(a)));
+    }
+
+    /**
+     * A correction that had been taken came back refused, minutes later or
+     * after a restart (state/own-changes.ts says so on its row): its words up
+     * as the edit it was where the field is free, else kept for its message,
+     * whose Edit brings them back. The words are the page's own, or the
+     * message's history's: libtacky keeps the refused form there, before the
+     * one it put back.
+     */
+    async #editRefused(acc: string, jid: string, key: MsgKey): Promise<void> {
+        if (!acc || !jid || !key) return;
+        const k = keptKey(accChatKey(acc, jid), key);
+        let was = this.#edits.get(k);
+        this.#edits.delete(k);
+        if (!was) {
+            const forms = await this.#store.api.messageRevisions(acc, jid, key).catch(() => []);
+            const [refused, back] = forms.slice(-2);
+            if (!refused?.body || back?.kind !== 'edit') return;
+            // A caption is a row of its own, folded into its file's.
+            const media = this.#store.state.messages.find((m) => captionKey(m) === key);
+            was = { key: media ? keyOf(media) : key, text: refused.body, orig: back.body, ...(media ? { caption: true } : {}) };
+        }
+        if (was.key !== key) ownChanges(this.#store).refile(acc, jid, key, was.key);
+        const d = this.get(acc, jid);
+        // Edited again meanwhile: the newer words stand.
+        if (d.editing === was.key || this.#kept.has(keptKey(accChatKey(acc, jid), was.key))) return;
+        if (d.editing || d.text.trim() || d.tray.length || d.reply || d.forward) {
+            this.#kept.set(keptKey(accChatKey(acc, jid), was.key), was.text);
+            this.changed();
+        } else this.#unsent(acc, jid, was);
+    }
+
+    /** Our correction went to libtacky: its words kept a while, and its row noted should it wait. */
+    #edited(acc: string, jid: string, e: EditDraft, id: MsgKey): void {
+        const k = keptKey(accChatKey(acc, jid), id);
+        this.#edits.delete(k);
+        this.#edits.set(k, e);
+        if (this.#edits.size > EDITS_HELD) this.#edits.delete(this.#edits.keys().next().value!);
+        ownChanges(this.#store).made(acc, jid, e.key, 'edit');
     }
 
     /** Replies whose row <Removed> took, by chat: the id it may come back under, until the chat's next event. */
@@ -440,7 +489,10 @@ export class Drafts extends Observable {
      */
     cancelEdit(acc: string, jid: string): void {
         const d = this.get(acc, jid);
-        if (d.editing) this.#kept.delete(keptKey(accChatKey(acc, jid), d.editing));
+        if (d.editing) {
+            this.#kept.delete(keptKey(accChatKey(acc, jid), d.editing));
+            ownChanges(this.#store).settle(acc, jid, d.editing);
+        }
         this.#endEdit(acc, jid);
     }
 
@@ -543,7 +595,9 @@ export class Drafts extends Observable {
         if (d.editing && d.caption) {
             const fit = fitMentions(body, mentions);
             const was = this.editDraft(acc, jid)!;
-            this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
+            // A refusal names the caption's own row, once there is one.
+            const media = this.#store.state.messages.find((m) => keyOf(m) === d.editing);
+            this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) }).then(() => this.#edited(acc, jid, was, (media && captionKey(media)) || was.key)).catch((err: unknown) => {
                 this.#store.ui.toast(errorText(err), 4000);
                 this.#unsent(acc, jid, was);
             });
@@ -555,7 +609,7 @@ export class Drafts extends Observable {
             // An edit that did not go says so, never nothing, and its words
             // come back to be sent again.
             const was = this.editDraft(acc, jid)!;
-            this.#store.api.messageEdit(acc, jid, d.editing, body).catch((err: unknown) => {
+            this.#store.api.messageEdit(acc, jid, d.editing, body).then(() => this.#edited(acc, jid, was, was.key)).catch((err: unknown) => {
                 this.#store.ui.toast(t('Edit not sent: {reason}', { reason: reason(err) }), 4000);
                 this.#unsent(acc, jid, was);
             });

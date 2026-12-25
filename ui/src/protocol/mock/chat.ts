@@ -369,30 +369,34 @@ mockHandler('message.edit', (args, ctx) => {
 /*
  * Not a tacky call: our last correction in `jid` (or the row at
  * `timestamp`) comes back refused by the server or the room (libtacky
- * 1.2.9): the row is back to what it said before it (`<Edited>`), then
- * `<EditRefused>`, so the host says the edit was not sent.
+ * 1.2.9), or could never be encrypted (`condition` encrypt, 1.5.0-rc2: one
+ * made with no connection): the row is back to what it said before it
+ * (`<Edited>`), both forms in its history, then `<EditRefused>`, so the host
+ * says the edit was not sent.
  *
  *     anotherim.backend.notify('mock', 'editRefused', { jid: 'pavel@another.im' })
  */
 mockHandler('mock.editRefused', (args, ctx) => {
-    const rows = ctx.history[ctx.jid] ?? [];
-    const m = args.timestamp !== undefined ? row(ctx, args.timestamp) : rows.filter((x) => x.is_outgoing && x.edited).at(-1);
+    const m = args.timestamp !== undefined ? row(ctx, args.timestamp) : (ctx.history[ctx.jid] ?? []).filter((x) => x.is_outgoing && x.edited).at(-1);
     if (!m || !m.content || m.content.type !== 'text') throw new Error(`mock.editRefused: no correction of ours in ${ctx.jid}`);
     const all = ctx.state.get('revisions') as Map<string, JsonValue[]> | undefined;
     const kept = all?.get(`${ctx.jid} ${m.timestamp}`) as Array<{ body: string; kind: string; timestamp: number }> | undefined;
     const before = kept && kept.length >= 2 ? kept[kept.length - 2]! : undefined;
     if (before) {
-        kept!.pop();
+        keepRevision(ctx.state, ctx.jid, m, 'edit', before.body);
         m.content = { ...m.content, body: before.body };
         m.edited = before.kind === 'edit';
         m.edited_ts = m.edited ? before.timestamp : 0;
-        if (kept!.length < 2) {
-            all!.delete(`${ctx.jid} ${m.timestamp}`);
-            delete m.has_history;
-        }
     }
     ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });
-    ctx.emit('message', 'EditRefused', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, condition: 'not-acceptable', error: String(args.error ?? 'The message is too old to be corrected') });
+    ctx.emit('message', 'EditRefused', {
+        acc: ctx.acc,
+        jid: ctx.jid,
+        id: rowId(m),
+        timestamp: m.timestamp,
+        condition: String(args.condition ?? 'not-acceptable'),
+        error: String(args.error ?? 'The message is too old to be corrected'),
+    });
     return null;
 });
 

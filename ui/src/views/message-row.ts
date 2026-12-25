@@ -2283,6 +2283,15 @@ export class AimMessageRow extends LitElement {
     /** The XEP-0317 hats the sender wears in the room, after the name as Fluux has them. */
     @property({ attribute: false }) hats: readonly OccupantHat[] = [];
 
+    /** A reaction of ours waits to go: for what, in words, as `queued`; '' for none. */
+    @property({ type: String }) reactionWaits = '';
+
+    /** Why our last correction of the message was not sent (state/own-changes.ts); '' for none. */
+    @property({ type: String }) editRefused = '';
+
+    /** Its words can be brought back in the composer: not while they are up there, nor in a thread. */
+    @property({ type: Boolean }) canEditAgain = false;
+
     /** Who wrote the quoted target: "You", or their name. */
     @property({ type: String }) replyAuthor = '';
 
@@ -2298,7 +2307,7 @@ export class AimMessageRow extends LitElement {
     /** The finger let go: the row eases back, and the transform goes once it is home. */
     @property({ type: Boolean, reflect: true }) settling = false;
 
-    /** Ours, not yet with the server: what it waits for, in words (the network, its room: state/room-away.ts); '' while it is on its way. */
+    /** Ours, not yet with the server, or a correction or retraction of it: what it waits for, in words (the network, its room: state/room-away.ts); '' while it is on its way. */
     @property() queued = '';
 
     #settle: ReturnType<typeof setTimeout> | undefined;
@@ -2878,6 +2887,7 @@ export class AimMessageRow extends LitElement {
                         ? nothing
                         : this.#meta(m, own)}
                 ${own ? this.#failedLine(m) : nothing}
+                ${own ? this.#editRefusedLine() : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
                     ? html`<div class="direct-line" title=${resourceOf(this.direct.peer)}>
@@ -3635,6 +3645,25 @@ export class AimMessageRow extends LitElement {
             <span class="why">${why}</span>
             ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
             <button class="retry-send" @click=${this.#retrySend}>${this.onlyPlain ? t('Send without encryption…') : t('Retry')}</button>
+        </div>`;
+    }
+
+    /** A correction that did not go: the row says what it did before, this why, and Edit brings the new words back. */
+    #editRefusedLine() {
+        if (!this.editRefused) return nothing;
+        return html`<div class="failed-line edit-refused">
+            <span class="why">${t('Edit not sent: {reason}', { reason: this.editRefused })}</span>
+            ${this.canEditAgain
+                ? html`<button
+                      class="retry-send"
+                      @click=${(e: Event) => {
+                          e.stopPropagation();
+                          if (this.message) this.#fire('edit-again', { key: keyOf(this.message) });
+                      }}
+                  >
+                      ${t('Edit')}
+                  </button>`
+                : nothing}
         </div>`;
     }
 
@@ -4715,11 +4744,14 @@ export class AimMessageRow extends LitElement {
         const who = rest.length
             ? people.map((p) => `${reactorWords(p)} ${p.emojis.join(' ')}`).join(', ')
             : `${emoji} ${people.map(reactorWords).join(', ')}`;
-        const clear = clearMark(people.some((p) => p.clear), 11);
+        const label = this.reactionWaits ? `${who}, ${this.reactionWaits}` : who;
+        const clear = html`${clearMark(people.some((p) => p.clear), 11)}${this.reactionWaits
+            ? html`<span class="queued" role="img" aria-label=${this.reactionWaits} title=${this.reactionWaits}>${icon('schedule', 11)}</span>`
+            : nothing}`;
         const pill = rest.length
             ? html`<button
                   class="reaction reaction--folded ${mine ? 'reaction--mine' : ''}"
-                  aria-label=${who}
+                  aria-label=${label}
                   aria-haspopup="true"
                   aria-expanded=${this.reactionsAt ? 'true' : 'false'}
                   @pointerenter=${this.#reactorsHover}
@@ -4737,7 +4769,7 @@ export class AimMessageRow extends LitElement {
               ><span class="emoji">${emoji}</span>${this.showNick ? nothing : this.#givers(top)}<span class="count">+${rest.length}</span>${clear}</button>`
             : html`<button
                   class="reaction ${top.mine ? 'reaction--mine' : ''}"
-                  aria-label=${who}
+                  aria-label=${label}
                   aria-pressed=${top.mine ? 'true' : 'false'}
                   @pointerenter=${this.#reactorsHover}
                   @pointerleave=${this.#reactorsLeave}
@@ -5328,7 +5360,7 @@ export class AimMessageRow extends LitElement {
             // The same words as the failed line under the bubble, never a bare code.
             return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
-        if (server === 'pending' && this.queued) {
+        if ((server === 'pending' || server === '') && this.queued) {
             const words = this.queued;
             return html`<span class="queued" role="img" aria-label=${words} title=${words}>${icon('schedule', 12)}</span>`;
         }
