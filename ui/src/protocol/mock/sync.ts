@@ -697,3 +697,22 @@ mockHandler('mock.syncRemote', (args, ctx) => {
     return null;
 });
 
+
+/** The `shared` entries as the store keeps them, deleted ones too: what a test carries to another device's mock. */
+mockHandler('mock.syncDump', (_args, ctx) =>
+    [...accStore(st(ctx), ctx.acc)].filter(([k]) => k.startsWith('shared\u0000')).map(([k, e]) => ({ key: k.slice(7), value: e.value, ts: e.ts, deleted: e.deleted })),
+);
+
+/** Another device's entries as `mock.syncDump` gave them, merged as libtacky does: the newer stamp wins. */
+mockHandler('mock.syncMerge', (args, ctx) => {
+    const s = st(ctx);
+    const m = accStore(s, ctx.acc);
+    for (const e of (Array.isArray(args.entries) ? args.entries : []) as unknown as Array<MockSyncEntry & { key: string }>) {
+        const had = m.get(`shared\u0000${e.key}`);
+        if (had && (had.ts > e.ts || (had.ts === e.ts && (had.value >= e.value || had.deleted)))) continue;
+        m.set(`shared\u0000${e.key}`, { value: e.value, ts: e.ts, deleted: e.deleted });
+        s.clock = Math.max(s.clock, e.ts);
+        ctx.emit('sync', 'Changed', { acc: ctx.acc, ns: 'shared', key: e.key, value: e.value, deleted: e.deleted, ts: e.ts, remote: true });
+    }
+    return null;
+});

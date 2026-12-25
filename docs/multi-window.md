@@ -39,6 +39,18 @@ the value and hears `setting <Changed>`, so a change made in one window
 shows in the others. A page ignores the echo of its own writes. Which windows a
 device has is up to that device; the records themselves sync (above).
 
+The pins are entries of their own (`state/workspace-pins.ts`): each is one key
+`wspin/<record id>/<chat>` in the sync store of its own account, `{"weight": N}`
+for its place or `{"off": true}` once unpinned. Two devices that pin apart
+keep each other's pins, and a pin made before the store was read is only
+added. The record's list stays for versions through 0.11-rc2, which know
+nothing else: `pins_base` beside it tells what they changed from what they had
+not seen. When such a version pins while it is offline and a newer one pins after it, the
+newer record replaces its own when it connects, and its pin is lost there. A
+pin may come back when the older version edited the window and had not seen it
+unpinned, or for a device away for more than 90 days. A deleted record's pins
+stay 30 days, since a later change on another device brings the record back.
+
 The main record (`auto default`) shows every chat until its rules say
 otherwise and always stays in the dock. It is made when there is no record;
 it may be deleted while another is there, and the last record is never

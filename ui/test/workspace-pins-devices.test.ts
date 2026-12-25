@@ -1,0 +1,431 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { syncStore } from '../src/state/sync.js';
+import { canonWorkspaces, emptyValue, mergeWorkspaces, MIRROR, parseWorkspaces, stampOf, tags, WINDOWS, WORKSPACES_KEY, type WsRecord, type WsValue } from '../src/state/tags.js';
+import { normJid, type TagMatch } from '../src/state/tag-filter.js';
+import { composePins, movePinTo, planPins, type PinEntry } from '../src/state/workspace-pins.js';
+import { workspaces } from '../src/state/workspaces.js';
+import { waitUntil } from './timing.js';
+
+/*
+ * A workspace's pins on two devices of one account that do not see each
+ * other's changes at once (the owner, 2026-12-25: "pins must never be
+ * lost"), and beside a version through 0.11-rc2, which keeps a workspace's
+ * pins as one list and writes it whole. Each device is a mock backend with a
+ * sync store of its own; `meet` carries the entries between them as the
+ * account's node does, the newer stamp winning.
+ */
+
+const ACC = 'ann@another.im';
+const WORK = 'twork';
+const chat = (n: number | string) => `c${n}@example.org`;
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => chat(from + i));
+
+interface Entry {
+    key: string;
+    value: string;
+    ts: number;
+    deleted: boolean;
+}
+
+const running: Backend[] = [];
+beforeEach(() => {
+    MIRROR.ms = 10;
+});
+afterEach(async () => {
+    for (const b of running.splice(0)) await b.stop();
+    MIRROR.ms = 3000;
+    localStorage.clear();
+    vi.restoreAllMocks();
+});
+
+async function until(done: () => Promise<boolean>): Promise<void> {
+    for (let i = 0; i < 200; i++) {
+        if (await done()) return;
+        await rest(20);
+    }
+    throw new Error('not yet');
+}
+const rest = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+const pinsOf = (jids: readonly string[], acc = ACC): TagMatch[] => jids.map((jid) => ({ acc, jid }));
+
+/** What the old version wrote: one record "Work" with this list, or none of its own. */
+function oldValue(jids: readonly string[] | undefined, ts: number, id = WORK): string {
+    const w: WsRecord = { id, name: 'Work', filter: { symbol: '⚙', ...(jids ? { pins: pinsOf(jids) } : {}) }, ts };
+    return canonWorkspaces({ ...emptyValue(), workspaces: [w] });
+}
+
+interface Device {
+    backend: Backend;
+    store: Store;
+    pins: () => string[];
+    pin: (jid: string, on?: boolean, acc?: string) => Promise<void>;
+    move: (jid: string, place: number) => Promise<void>;
+    dump: (acc?: string) => Promise<Entry[]>;
+    merge: (e: Entry[], acc?: string) => Promise<unknown>;
+    synced: (acc?: string) => Promise<void>;
+}
+
+/** A device of this version. `entries` are what its store holds at the start, `local` the records kept on it, `synced` false one not in step with the server yet. */
+async function device(entries: Entry[] = [], opts: { synced?: boolean; local?: string } = {}): Promise<Device> {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 4000 });
+    running.push(backend);
+    const merge = (e: Entry[], acc = ACC) => backend.request('mock', 'syncMerge', { acc, entries: e as never });
+    await backend.start();
+    await backend.request('mock', 'syncHold', { acc: ACC });
+    if (opts.local) await backend.request('setting', 'set', { key: WINDOWS, value: JSON.stringify({ value: JSON.parse(opts.local), undocked: {} }) });
+    await merge(entries);
+    const store = new Store(backend);
+    await store.begin();
+    await waitUntil(() => tags(store).loaded && syncStore(store).loaded(ACC));
+    const synced = async (acc = ACC) => {
+        await backend.request('mock', 'syncSynced', { acc });
+        await waitUntil(() => syncStore(store).synced(acc));
+        await rest();
+    };
+    const ws = workspaces(store);
+    const w = () => ws.list.find((x) => x.id === WORK)!;
+    if (opts.synced !== false) await synced();
+    return {
+        backend,
+        store,
+        synced,
+        merge,
+        pins: () => (w()?.filter.pins ?? []).map((p) => p.jid),
+        pin: (jid, on = true, acc = ACC) => ws.pin(w(), acc, jid, on),
+        move: (jid, place) => ws.movePin(w(), ACC, jid, place),
+        dump: async (acc = ACC) => (await backend.request('mock', 'syncDump', { acc })) as unknown as Entry[],
+    };
+}
+
+const sorted = (e: Entry[]) => JSON.stringify([...e].sort((a, b) => (a.key < b.key ? -1 : 1)));
+
+/** Carry the entries both ways until neither writes any more. */
+async function meet(a: Device, b: Device, acc = ACC): Promise<void> {
+    for (let i = 0; i < 12; i++) {
+        await a.merge(await b.dump(acc), acc);
+        await b.merge(await a.dump(acc), acc);
+        await rest(40);
+        if (sorted(await a.dump(acc)) === sorted(await b.dump(acc))) {
+            await rest(60);
+            if (sorted(await a.dump(acc)) === sorted(await b.dump(acc))) return;
+        }
+    }
+    throw new Error('the two devices never agree: each writes over the other');
+}
+
+/** Work on both, as the account's node has it. */
+const WORK_ENTRY = (jids?: readonly string[], ts = Date.now() * 1000 - 60_000_000): Entry => ({ key: WORKSPACES_KEY, value: oldValue(jids, ts), ts, deleted: false });
+
+/** A device of 0.10 to 0.11-rc2: the whole list, the newer record whole (its tags.ts, the merge is the same function). */
+class Old {
+    v: WsValue = emptyValue();
+    /** Later than what was done just before, in the same millisecond too. */
+    now = () => (Date.now() + 5) * 1000;
+    ts = 0;
+    take(entries: Entry[]): void {
+        const e = entries.find((x) => x.key === WORKSPACES_KEY);
+        if (!e || e.ts <= this.ts) return;
+        this.ts = e.ts;
+        this.v = mergeWorkspaces(this.v, parseWorkspaces(e.value)!);
+    }
+    get rec(): WsRecord {
+        return this.v.workspaces.find((w) => w.id === WORK)!;
+    }
+    get pins(): string[] {
+        return (this.rec.filter.pins ?? []).map((p) => p.jid);
+    }
+    set(jids: readonly string[]): void {
+        this.rec.filter = { ...this.rec.filter, pins: pinsOf(jids) };
+        this.rec.ts = Math.max(this.now(), stampOf(this.v) + 1);
+    }
+    /** The editor's save: the record made anew from what it knows. */
+    rename(name: string): void {
+        const { id, filter } = this.rec;
+        const ts = Math.max(this.now(), stampOf(this.v) + 1);
+        this.v.workspaces = this.v.workspaces.map((w) => (w.id === WORK ? { id, name, filter, ts } : w));
+    }
+    entries(): Entry[] {
+        this.ts = Math.max(this.now(), this.ts + 1);
+        return [{ key: WORKSPACES_KEY, value: canonWorkspaces(this.v), ts: this.ts, deleted: false }];
+    }
+}
+
+const set = (xs: readonly string[]) => [...xs].sort();
+
+describe('two devices', () => {
+    it('ten pinned on one, another on the second that has not seen them: all eleven on both, in one order', async () => {
+        const a = await device([WORK_ENTRY()]);
+        const b = await device([WORK_ENTRY()]);
+        for (const c of range(1, 10)) await a.pin(c);
+        await b.pin(chat(11));
+        await meet(a, b);
+        expect(set(a.pins())).toEqual(set(range(1, 11)));
+        expect(b.pins()).toEqual(a.pins());
+        expect(a.pins()).toEqual(range(1, 11));
+    });
+
+    it("the same over a list both had: neither device's pin nor unpin undoes the other's", async () => {
+        const a = await device([WORK_ENTRY(range(1, 4))]);
+        const b = await device([WORK_ENTRY(range(1, 4))]);
+        await meet(a, b);
+        await a.pin(chat(2), false);
+        await a.pin(chat('a'));
+        await b.pin(chat('b'));
+        await b.pin(chat(4), false);
+        await meet(a, b);
+        expect(a.pins()).toEqual([chat(1), chat(3), chat('a'), chat('b')]);
+        expect(b.pins()).toEqual(a.pins());
+    });
+
+    it('the pins of before, shown from the accounts’ list, are taken as its own by both at once', async () => {
+        const a = await device([WORK_ENTRY()]);
+        const b = await device([WORK_ENTRY()]);
+        for (const d of [a, b]) {
+            for (const jid of ['pavel@another.im', 'nadia@example.org']) await d.backend.request('chatlist', 'pin', { acc: ACC, jid });
+            await waitUntil(() => d.store.state.chats.find((c) => c.jid === 'nadia@example.org')?.pinned === 2);
+        }
+        await a.pin(chat(1));
+        await b.pin(chat(2));
+        await meet(a, b);
+        expect(a.pins()).toEqual(['pavel@another.im', 'nadia@example.org', chat(1), chat(2)]);
+        expect(b.pins()).toEqual(a.pins());
+    });
+
+    it('both put them in another order: one order on both, none lost', async () => {
+        const a = await device([WORK_ENTRY(range(1, 6))]);
+        const b = await device([WORK_ENTRY(range(1, 6))]);
+        await meet(a, b);
+        await a.move(chat(6), 1);
+        await b.move(chat(1), 4);
+        expect(a.pins()).toEqual([chat(6), ...range(1, 5)]);
+        expect(b.pins()).toEqual([chat(2), chat(3), chat(4), chat(1), chat(5), chat(6)]);
+        await meet(a, b);
+        expect(a.pins()).toEqual([chat(6), chat(2), chat(3), chat(4), chat(1), chat(5)]);
+        expect(b.pins()).toEqual(a.pins());
+    });
+
+    it('before its store is in step a device writes the pin alone, never the list', async () => {
+        const a = await device([WORK_ENTRY()]);
+        for (const c of range(1, 10)) await a.pin(c);
+        const b = await device([], { synced: false, local: oldValue(undefined, 5) });
+        await b.pin(chat(11));
+        expect((await b.dump()).map((e) => e.key)).toEqual([`wspin/${WORK}/${chat(11)}`]);
+        expect(b.pins()).toEqual([chat(11)]);
+        await b.merge(await a.dump());
+        await b.synced();
+        await meet(a, b);
+        expect(b.pins()).toEqual(range(1, 11));
+        expect(a.pins()).toEqual(range(1, 11));
+    });
+
+    it('a workspace deleted on one while the other pins in it comes back with all its pins', async () => {
+        const a = await device([WORK_ENTRY(range(1, 3))]);
+        const b = await device([WORK_ENTRY(range(1, 3))]);
+        await meet(a, b);
+        await tags(a.store).remove(WORK);
+        await rest(5);
+        await b.pin(chat(4));
+        await meet(a, b);
+        expect(a.pins()).toEqual(range(1, 4));
+        await tags(a.store).remove(WORK);
+        await meet(a, b);
+        expect(tags(b.store).record(WORK)).toBeUndefined();
+    });
+
+    it('the pins of a workspace removed over a month ago leave the store', async () => {
+        const a = await device([WORK_ENTRY(range(1, 3))]);
+        await until(async () => (await a.dump()).filter((e) => e.key.startsWith('wspin/')).length === 3);
+        const pins = (await a.dump()).filter((e) => e.key.startsWith('wspin/'));
+        const gone = (days: number): Entry => {
+            const ts = (Date.now() - days * 86400e3) * 1000;
+            return { key: WORKSPACES_KEY, value: canonWorkspaces({ ...emptyValue(), removed: [{ id: WORK, ts }] }), ts: Date.now() * 1000, deleted: false };
+        };
+        const left = async (days: number) => (await (await device([gone(days), ...pins])).dump()).filter((e) => e.key.startsWith('wspin/') && !e.deleted).length;
+        expect(await left(10)).toBe(3);
+        expect(await left(31)).toBe(0);
+    });
+
+    it("a device without one of the accounts keeps that account's pins in the list", async () => {
+        const BOB = 'bob@work.example';
+        const mixed = canonWorkspaces({ ...emptyValue(), workspaces: [{ id: WORK, name: 'Work', filter: { pins: [...pinsOf([chat(1)]), ...pinsOf([chat('w')], BOB), ...pinsOf([chat(2)])] }, ts: 5 }] });
+        const b = await device([{ key: WORKSPACES_KEY, value: mixed, ts: 5, deleted: false }]);
+        await b.pin(chat(3));
+        await b.pin(chat(1), false);
+        expect(b.pins()).toEqual([chat('w'), chat(2), chat(3)]);
+        const v = parseWorkspaces((await b.dump()).find((e) => e.key === WORKSPACES_KEY)!.value)!;
+        expect(v.workspaces.find((w) => w.id === WORK)!.filter.pins!.map((p) => `${normJid(p.acc)} ${p.jid}`)).toEqual([`${BOB} ${chat('w')}`, `${ACC} ${chat(2)}`, `${ACC} ${chat(3)}`]);
+    });
+
+    it('a pin whose entry is not here stays shown, and nothing is written for it', async () => {
+        const a = await device([WORK_ENTRY(range(1, 5))]);
+        await until(async () => (await a.dump()).filter((e) => e.key.startsWith('wspin/')).length === 5);
+        await rest();
+        // A bucket this device cannot open yet: two of the entries.
+        const all = await a.dump();
+        const b = await device(all.filter((e) => ![chat(2), chat(5)].some((c) => e.key.endsWith(c))));
+        await rest(100);
+        expect(b.pins()).toEqual(range(1, 5));
+        expect((await b.dump()).length).toBe(all.length - 2);
+        await b.merge(all);
+        await rest();
+        expect(sorted(await b.dump())).toBe(sorted(all));
+        // Unpinned there all the same.
+        await b.pin(chat(5), false);
+        await meet(a, b);
+        expect(a.pins()).toEqual(range(1, 4));
+    });
+
+    it('a store that refuses the pin: it is kept in the list, and nobody asks for ever', async () => {
+        const a = await device([WORK_ENTRY(range(1, 2))]);
+        await rest();
+        const real = a.store.api.wire.sync.set.bind(a.store.api.wire.sync);
+        const asked = vi.spyOn(a.store.api.wire.sync, 'set').mockImplementation(((args: { acc: string; ns: string; key: string; value: string }) =>
+            args.key.startsWith('wspin/') ? Promise.reject(new Error('sync: the store would hold more')) : real(args)) as never);
+        await a.pin(chat(3));
+        await rest(150);
+        expect(a.pins()).toEqual(range(1, 3));
+        expect(asked.mock.calls.length).toBeLessThan(6);
+        asked.mockRestore();
+        // Taken in by the next one that can.
+        const b = await device(await a.dump());
+        await until(async () => (await b.dump()).some((e) => e.key.endsWith(chat(3)) && !e.deleted));
+        expect(b.pins()).toEqual(range(1, 3));
+    });
+
+    it('three hundred pins: all of them on both, the value within what the store takes', async () => {
+        const a = await device([WORK_ENTRY(range(1, 100))]);
+        await rest();
+        await Promise.all(range(101, 300).map((c) => a.pin(c)));
+        const b = await device([WORK_ENTRY(range(1, 100))]);
+        await b.pin(chat('b'));
+        await meet(a, b);
+        expect(set(a.pins())).toEqual(set([...range(1, 300), chat('b')]));
+        expect(b.pins()).toEqual(a.pins());
+        const text = (await a.dump()).find((e) => e.key === WORKSPACES_KEY)!.value;
+        expect(text.length).toBeLessThan(16384);
+        // An older version sees the first of them.
+        const seen = parseWorkspaces(text)!.workspaces.find((w) => w.id === WORK)!.filter.pins!;
+        expect(seen.length).toBeGreaterThan(80);
+        expect(seen.map((p) => p.jid)).toEqual(a.pins().slice(0, seen.length));
+    });
+});
+
+describe('the update, and versions through 0.11-rc2 beside it', () => {
+    it('two devices that had gone out of step: both lists are taken in, and once only', async () => {
+        const a = await device([WORK_ENTRY(range(1, 10))]);
+        const b = await device([WORK_ENTRY([chat(11), chat(3)])]);
+        await meet(a, b);
+        expect(set(a.pins())).toEqual(set(range(1, 11)));
+        expect(b.pins()).toEqual(a.pins());
+        // Unpinned now, it stays so for a third device that updates with the old list still on it.
+        await a.pin(chat(3), false);
+        const c = await device(await a.dump(), { local: oldValue(range(1, 10), WORK_ENTRY().ts) });
+        await meet(a, c);
+        expect(set(c.pins())).toEqual(set(range(1, 11).filter((x) => x !== chat(3))));
+        expect(a.pins()).toEqual(c.pins());
+    });
+
+    it('an older version that has not seen the ten pins one more: none is lost, on it neither', async () => {
+        const a = await device([WORK_ENTRY([])]);
+        const old = new Old();
+        old.take(await a.dump());
+        for (const c of range(1, 10)) await a.pin(c);
+        await rest(5);
+        old.set([...old.pins, chat(11)]);
+        await a.merge(old.entries());
+        await waitUntil(() => a.pins().length === 11);
+        expect(set(a.pins())).toEqual(set(range(1, 11)));
+        await rest();
+        old.take(await a.dump());
+        expect(old.pins).toEqual(a.pins());
+    });
+
+    it('one unpinned here while the older version did not know stays unpinned; what it unpins and moves is taken', async () => {
+        const a = await device([WORK_ENTRY(range(1, 6))]);
+        await rest();
+        const old = new Old();
+        old.take(await a.dump());
+        await a.pin(chat(1), false);
+        await a.pin(chat(7));
+        await rest(5);
+        // It still lists c1, unpins c2 and puts c6 first.
+        old.set([chat(6), chat(1), chat(3), chat(4), chat(5)]);
+        await a.merge(old.entries());
+        await waitUntil(() => a.pins()[0] === chat(6));
+        await rest();
+        expect(a.pins()).toEqual([chat(6), chat(3), chat(4), chat(5), chat(7)]);
+        old.take(await a.dump());
+        expect(old.pins).toEqual(a.pins());
+        // In step again: a pin and an unpin of its own.
+        old.set([...old.pins.filter((x) => x !== chat(3)), chat(8)]);
+        await a.merge(old.entries());
+        await waitUntil(() => a.pins().includes(chat(8)));
+        await rest();
+        expect(a.pins()).toEqual([chat(6), chat(4), chat(5), chat(7), chat(8)]);
+    });
+
+    it('its editor drops what it does not know of the record: its list only adds then', async () => {
+        const a = await device([WORK_ENTRY(range(1, 3))]);
+        await rest();
+        const old = new Old();
+        old.take(await a.dump());
+        await a.pin(chat(4));
+        old.rename('Job');
+        old.set([...old.pins, chat(5)]);
+        await a.merge(old.entries());
+        await waitUntil(() => a.pins().includes(chat(5)));
+        await rest();
+        expect(tags(a.store).record(WORK)!.name).toBe('Job');
+        expect(set(a.pins())).toEqual(set(range(1, 5)));
+    });
+
+    it('two of this version beside an older one settle: no write answers a write', async () => {
+        const a = await device([WORK_ENTRY(range(1, 3))]);
+        const b = await device([WORK_ENTRY(range(1, 3))]);
+        await meet(a, b);
+        const old = new Old();
+        old.take(await a.dump());
+        old.set([...old.pins, chat(4)]);
+        const e = old.entries();
+        await a.merge(e);
+        await b.merge(e);
+        await meet(a, b);
+        expect(a.pins()).toEqual(range(1, 4));
+        expect(b.pins()).toEqual(range(1, 4));
+    });
+});
+
+describe('the weights', () => {
+    const at = (weights: Record<string, number | null>, ts = 1) => new Map<string, PinEntry>(Object.entries(weights).map(([k, weight]) => [`a\n${k}`, { weight, ts }]));
+    const keys = (s: string) => [...s].map((c) => `a\n${c}`);
+    const letters = (l: readonly string[] | undefined) => l?.map((k) => k.slice(2)).join('');
+
+    it('a pin put between two again and again always finds a place, the ones after it making room', () => {
+        const entries = at({ a: 1.7e15, b: 1.7e15 + 1024, c: 1.7e15 + 2048, d: 1.7e15 + 2048.5 });
+        let order = 'abcd';
+        for (let i = 0; i < 200; i++) {
+            // The last to the second place, over and over: the gap after the first halves each time.
+            const next = order[0]! + order[3]! + order.slice(1, 3);
+            for (const [k, weight] of movePinTo(keys(order), entries, `a\n${order[3]}`, 1)) entries.set(k, { weight, ts: 1 });
+            order = next;
+            expect(letters(composePins(undefined, entries))).toBe(order);
+        }
+    });
+
+    it('one of equal weight is told by its name, the same everywhere', () => {
+        expect(letters(composePins(undefined, at({ b: 5, a: 5, c: 1 })))).toBe('cab');
+    });
+
+    it("of an older version's new order only what it moved is written", () => {
+        const entries = at({ a: 1, b: 2, c: 3, d: 4, e: 5 });
+        const w = planPins(keys('dabce'), new Set(keys('abcde')), 9, entries, () => true);
+        expect([...w.keys()]).toEqual(keys('d'));
+        expect(w.get('a\nd')).toBeLessThan(1);
+        // Moved here since: that stands.
+        expect(planPins(keys('dabce'), new Set(keys('abcde')), 9, at({ a: 1, b: 2, c: 3, d: 4, e: 5 }, 10), () => true).size).toBe(0);
+    });
+});

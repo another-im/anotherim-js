@@ -16,6 +16,7 @@ import { onAccountRemoved } from './per-account.js';
  * - `draft-files/<chat>/<id>` {...}    state/draft-files.ts
  * - `pins/<chat>` [{id, at, also}]     state/pins.ts
  * - `workspaces` {...}                 state/tags.ts
+ * - `wspin/<workspace>/<chat>` {"weight"} | {"off"}   state/workspace-pins.ts
  * - `chatstyle/<chat>`, `chatstyle`, `style-publish`   state/chat-style.ts
  * - `hide/<room>/<who>` {"nick", "at"} state/hidden-senders.ts
  *
