@@ -1,6 +1,8 @@
 package im.another.messenger
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -248,7 +250,8 @@ object LiveNotices {
         RoomsHeld.opened(app, acc)
         // Whatever a run that was killed left untold is told of or read here.
         PushConnect.walksForgotten(app)
-        UnrungCalls.forgetKept(app)
+        open = true
+        settleCalls(app, acc)
         NoticeTold.tell(app)
         reword(app)
       } catch (e: RuntimeException) {
@@ -256,6 +259,29 @@ object LiveNotices {
       }
     }
   }
+
+  /**
+   * The quiet notices kept for a call that may have been missed go, of each
+   * account whose session is up over the open messages: `up`'s, and any
+   * bound now. One that kept its stream says nothing more after the unlock,
+   * so those left are asked again for a minute; `conn <State>` settles a
+   * session that comes later ([opened]).
+   */
+  private fun settleCalls(context: Context, up: String, tries: Int = 12) {
+    if (!open) return
+    for (k in UnrungCalls.kept(context)) {
+      if (k != PushNotices.noticeJid(up) && (answer("conn", "bound_jid", JSONObject().put("acc", k)) as? String).isNullOrEmpty()) continue
+      UnrungCalls.forgetAccount(context, k)
+      ShellNotifications.withdraw(context, k + "\u001f")
+    }
+    if (tries > 0 && UnrungCalls.kept(context).isNotEmpty()) {
+      Handler(Looper.getMainLooper()).postDelayed({ worker().execute { settleCalls(context, "", tries - 1) } }, 5_000L)
+    }
+  }
+
+  /** Whether the app's own backend has the messages open. */
+  @Volatile
+  internal var open = false
 
   /** How often the messages opened, for an answer that comes after ([closed]). */
   private val opens = AtomicInteger()
@@ -269,16 +295,17 @@ object LiveNotices {
   /**
    * The messages closed (`storage <Locked>` reason `main`): the rooms are
    * left (RoomsHeld) once the server answered something said after the leave,
-   * on the same stream. "connected" alone may be a line that died unnoticed.
+   * on the same stream (`mam prefs` asks it each time).
    */
   fun closed(context: Context) {
     if (!appsOwn()) return
     val app = context.applicationContext ?: context
+    open = false
     val opened = opens.get()
     leaver().execute {
       RoomsHeld.closed(app) { acc ->
         val a = JSONObject().put("acc", acc)
-        answer("conn", "state", a) == "connected" && answer("mam", "prefs", a) is JSONObject && opens.get() == opened
+        answer("mam", "prefs", a) is JSONObject && opens.get() == opened
       }
     }
   }
@@ -356,5 +383,6 @@ object LiveNotices {
     drain()
     chats.clear()
     reads.clear()
+    open = false
   }
 }

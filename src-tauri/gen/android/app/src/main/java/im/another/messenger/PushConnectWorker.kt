@@ -65,7 +65,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       if (!HeadlessBackend.adopted()) {
         runCatching { HeadlessBackend.stop() }
         CallsShell.current()?.let { calls -> calls.onMain { calls.coordinator.backendGone() } }
-        fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
+        fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE), mayBeCall = true)
       }
     } finally {
       // Whatever the end threw: left set, every later run would only be put off.
@@ -122,7 +122,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
       // A sealed wake that shows nothing is the next run's to read, if that comes soon.
       val soon = System.currentTimeMillis() - PushConnect.SEALED_KEPT_MS
-      fallback(ctx, PushConnect.takeWhere(ctx) { !it.sealed || it.any || it.unopened || it.at < soon })
+      fallback(ctx, PushConnect.takeWhere(ctx) { !it.sealed || it.any || it.unopened || it.at < soon }, mayBeCall = true)
       return
     }
     val err = HeadlessSession.begin(ctx)
@@ -130,7 +130,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       Log.w(PushConnect.TAG, "no headless backend: $err")
       if (HeadlessBackend.appUp() || ConnectedService.holding) handOff(ctx) else {
         NoticeActions.take(ctx).forEach { NoticeActions.failed(ctx, it) }
-        fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
+        fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE), mayBeCall = true)
       }
       return
     }
@@ -286,8 +286,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       val late = PushConnect.showWhere(context) { !it.shown && (it.senderless || it.any) && it.at <= armed }
       if (late.isEmpty()) return
       Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the quiet notice shown")
-      // Kept for the run, which answers for it.
-      fallback(context, late, mayBeCall = false)
+      fallback(context, late)
     }
 
     /**
@@ -313,9 +312,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     /**
      * `beside`: a push that named no chat is shown though a chat's notice of
      * the account went up just now. `mayBeCall`: nothing read the archive for
-     * it soon enough to rule a call out, and no run will (UnrungCalls).
+     * it soon enough to rule a call out, and no run will (UnrungCalls). Not
+     * with the app's own backend up: that one hears of a call itself.
      */
-    fun fallback(context: Context, pending: List<PushConnect.Pending>, beside: Boolean = false, mayBeCall: Boolean = true) {
+    fun fallback(context: Context, pending: List<PushConnect.Pending>, beside: Boolean = false, mayBeCall: Boolean = false) {
       if (mayBeCall) for (p in pending) if (p.senderless) UnrungCalls.maybe(context, p.acc)
       for (p in PushConnect.unshown(pending)) {
         if (p.sealed) {

@@ -536,7 +536,7 @@ class SenderlessPushTest {
     NativeFake.appUp = true
     var status = "unlocked"
     var answers = false
-    NativeFake.reply = { m, n, _ -> when ("$m $n") { "storage status" -> """{"ok":"$status"}"""; "conn state" -> """{"ok":"connected"}"""; "mam prefs" -> if (answers) """{"ok":$archiveRule}""" else """{"error":"no answer"}"""; else -> """{"ok":null}""" } }
+    NativeFake.reply = { m, n, _ -> when ("$m $n") { "storage status" -> """{"ok":"$status"}"""; "mam prefs" -> if (answers) """{"ok":$archiveRule}""" else """{"error":"no answer"}"""; else -> """{"ok":null}""" } }
     fun ev(n: String, j: String) { NativeCalls.onCallEvent(n, j); shadowOf(Looper.getMainLooper()).idle(); LiveNotices.drain() }
     ev(NativeCalls.CONN_UP, """{"acc":"ann@x","state":"connected"}""")
     status = "call"
@@ -703,9 +703,20 @@ class SenderlessPushTest {
     callTier(listOf("ann@x"), walk("ann@x", ""))
     run()
     assertEquals("it may be a call's", 1, posted().size)
-    // The messages were open: the next phantom shows nothing.
-    UnrungCalls.forgetKept(app)
-    Robo.nm.cancelAll()
+    // The app opened at its PIN, the session up behind it: the call is not seen yet.
+    var status = "call"
+    NativeFake.appUp = true
+    NativeFake.reply = { m, n, _ -> when ("$m $n") { "storage status" -> """{"ok":"$status"}"""; "conn bound_jid" -> """{"ok":"ann@x/phone"}"""; else -> """{"ok":null}""" } }
+    fun ev(n: String, j: String) { NativeCalls.onCallEvent(n, j); shadowOf(Looper.getMainLooper()).idle(); LiveNotices.drain() }
+    ev(NativeCalls.CONN_UP, """{"acc":"ann@x","state":"connected"}""")
+    ShellNotifications.withdraw(app, "ann@x\u001f")
+    assertEquals(1, posted().size)
+    // The messages open: it goes, and the next phantom shows nothing.
+    status = "unlocked"
+    ev(NativeCalls.UNLOCKED, "{}")
+    assertTrue(posted().isEmpty())
+    NativeFake.appUp = false
+    closedWell("ann@x")
     Thread.sleep(20)
     senderless()
     callTier(listOf("ann@x"), walk("ann@x", ""))
@@ -725,7 +736,7 @@ class SenderlessPushTest {
     UnrungCalls.keep(app, now)
     assertEquals(false, UnrungCalls.answered(app, "Ann@x", now + 9, now + 9, now + 10))
     assertTrue(UnrungCalls.stands(app, "ann@x"))
-    UnrungCalls.forgetKept(app)
+    UnrungCalls.forgetAccount(app, "ann@x")
     assertNull(UnrungCalls.answered(app, "ann@x", now + 9, now, now + 51_000))
     assertNull("no walk", UnrungCalls.answered(app, "ann@x", now + 9, now, null))
     // A call at the start of a burst, and a push FCM held back.

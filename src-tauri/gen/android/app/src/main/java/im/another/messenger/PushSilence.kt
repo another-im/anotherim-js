@@ -59,7 +59,7 @@ object PushSilence {
  * run finds them in the archive, and libtacky says `calls <Ended>` with no
  * caller's name, or says nothing where the call is older than a ring. The
  * quiet notice is all that tells of one, so what is known is kept on disk for
- * each account until the messages were open ([forgetKept]), where the call
+ * each account until the messages were open ([forgetAccount]), where the call
  * stands in its chat.
  *
  * All that is known of calls goes through here. An event that names such a
@@ -132,19 +132,18 @@ object UnrungCalls {
   /** Whether `acc`'s quiet notice, where it shows, tells of a call or may: it stays until the messages were open. */
   fun stands(context: Context, acc: String): Boolean = prefs(context).getInt(PushNotices.noticeJid(acc), 0) != 0
 
-  /** The messages were open: a missed call is in its chat. */
-  fun forgetKept(context: Context) {
-    if (prefs(context).all.isNotEmpty()) prefs(context).edit().clear().commit()
-  }
+  /** The accounts something is kept of. */
+  fun kept(context: Context): Set<String> = prefs(context).all.keys.toSet()
 
-  fun forgetAccount(context: Context, acc: String) = prefs(context).edit().remove(PushNotices.noticeJid(acc)).apply()
+  /** The messages were open, `acc`'s session up over them: a missed call is in its chat. */
+  fun forgetAccount(context: Context, acc: String): Boolean = prefs(context).edit().remove(PushNotices.noticeJid(acc)).commit()
 
   /** For the tests: as a new install has it. */
   @Synchronized
   fun forget(context: Context) {
     told.clear()
     at.clear()
-    forgetKept(context)
+    prefs(context).edit().clear().commit()
   }
 
   private const val KEPT = 32

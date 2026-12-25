@@ -84,7 +84,12 @@ object NativeCalls {
         return
       }
     }
-    if ('.' !in name) runCatching { UnrungCalls.heard(name, JSONObject(json)) }
+    if ('.' !in name) runCatching {
+      val now = System.currentTimeMillis()
+      UnrungCalls.heard(name, JSONObject(json), now)
+      // Behind the lock nothing else tells of it.
+      if (!LiveNotices.open) CallsShell.current()?.let { UnrungCalls.keep(it.app, now) }
+    }
     // A chat read: a <Notify> of it still waiting for that worker goes too.
     if (name == SEALED_READ || name == OWN_READ) {
       try {

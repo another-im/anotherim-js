@@ -686,6 +686,8 @@ object ShellNotifications {
   @Synchronized
   private fun withdrawChat(context: Context, rawKey: String) {
     val key = ChatNotices.key(rawKey)
+    // The account's session coming up behind the lock is no sight of a missed call (UnrungCalls).
+    if (isSenderless(key) && UnrungCalls.stands(context, key.removeSuffix("\u001f"))) return
     PushLog.say("notice: withdrawn (${PushLog.chat(key.substringBefore('\u001f'), key.substringAfter('\u001f', ""))})")
     PushNotices.forgetAlert(key)
     SealedNotices.forget(key)

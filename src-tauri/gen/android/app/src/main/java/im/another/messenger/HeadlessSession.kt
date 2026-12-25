@@ -122,7 +122,7 @@ class HeadlessSession(
     for (p in run.stale(taken, decidedAt)) ShellNotifications.withdrawSealed(ctx, p.key)
     // Shown for a run that was late, and read by it since.
     for (p in taken) if (p.sealed && p.shown && !run.mentionLeft(p, decidedAt)) MentionNotices.withdraw(ctx, p.key)
-    PushConnectWorker.fallback(ctx, run.fallback(taken, decidedAt))
+    PushConnectWorker.fallback(ctx, run.fallback(taken, decidedAt), mayBeCall = true)
     if (walking) PushConnect.walksDone(ctx, cut)
     return true
   }
@@ -149,7 +149,7 @@ class HeadlessSession(
       }
       PushConnect.takeWhere(ctx) { it == p }
       if (v == PushSilence.Verdict.NOTHING) {
-        if (!UnrungCalls.stands(ctx, p.acc)) ShellNotifications.withdraw(ctx, p.key)
+        ShellNotifications.withdraw(ctx, p.key)
         continue
       }
       // One a late run showed was taken down by the chat's notice this run put up: again, beside it.

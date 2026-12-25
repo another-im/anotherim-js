@@ -859,8 +859,9 @@ so no shell sounds on its word alone:
   any other, 30 s). A chat's own notice of the account does not answer for
   another push: where a line is open the quiet notice stands beside it.
   A quiet notice that is or may be a missed call's stays through later runs
-  and other chats' notices until the messages were open: it is kept on disk
-  for the account. While the quiet notice shows it is not posted again within
+  and other chats' notices until the messages were open with the session up:
+  it is kept on disk for the account (one shown with no network, as in Doze,
+  may be a call's). While the quiet notice shows it is not posted again within
   15 minutes; swiped away, the next open push puts it back.
 
   Rooms are in no archive of the account's and the call tier is in none. The
