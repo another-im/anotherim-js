@@ -39,7 +39,7 @@ import { fromBase64 } from '../protocol/bytes.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
 import { shownJid } from '../protocol/jid.js';
 import { below } from './menus.js';
-import { personNameOf } from '../state/person-name.js';
+import { chatNameOf, personNameOf } from '../state/person-name.js';
 import { rosterName } from '../state/member-name.js';
 
 /**
@@ -967,7 +967,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 
     #memberName(jid: string): string {
-        return rosterName(this.store, this.acc, jid) || shownJid(jid);
+        return rosterName(this.store, this.acc, jid) || chatNameOf(this.store, this.acc, jid);
     }
 
     /** Whether the room is a MUX channel (not its lobby): always encrypted, nothing to turn off. */

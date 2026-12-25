@@ -1,6 +1,8 @@
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import { shownJid } from '../protocol/jid.js';
 import type { Store } from './store.js';
 import type { VcardProfiles } from './vcard-profiles.js';
+import { shortJid } from '../views/format.js';
 import { bareJid } from '../views/jid.js';
 import { rosterName } from './member-name.js';
 
@@ -15,6 +17,10 @@ import { rosterName } from './member-name.js';
  *      vCard's full name or nickname, as far as it is read already;
  *   3. else nothing: the caller shows the address, in the form its place
  *      wants (`shortJid`, `shownJid`).
+ *
+ * Where there is only an address, `chatNameOf` answers with what the chat
+ * list calls the chat: a forward's header, a notice, a question, a menu
+ * (the owner, 2026-12-25: one name for one JID, wherever it stands).
  *
  * The roster's name is read live: the person's own row, which libtacky
  * says again on every roster change, else `state.roster`, which the store
@@ -100,4 +106,40 @@ export function personNameOf(store: Store | null | undefined, acc: string, jid: 
     const real = bareJid(jid).toLowerCase();
     const row = store?.state.chats.find((c) => (!c.acc || c.acc === acc) && !c.groupchat && !c.pm && !secretKind(c) && c.jid.toLowerCase() === real);
     return personName(store, acc, row ?? { jid: bareJid(jid), name: '' });
+}
+
+/** The row of a 1:1 chat with `bare` (lower case) on `acc`, or on any account without one. */
+function rowWith(store: Store | null | undefined, bare: string, acc = ''): ChatEntry | undefined {
+    const s = store?.state;
+    return s?.chats.find((c) => !c.groupchat && !c.pm && !secretKind(c) && c.jid.toLowerCase() === bare && (!acc || chatAcc(c, s.activeAccount) === acc));
+}
+
+/** Whether `jid` is in the roster of `acc`, named or not. */
+export function inRosterOf(store: Store | null | undefined, acc: string, jid: string): boolean {
+    const bare = bareJid(jid).toLowerCase();
+    const s = store?.state;
+    return rowWith(store, bare, acc)?.source === 'roster' || (!!s && acc === s.activeAccount && (s.roster ?? []).some((r) => r.jid.toLowerCase() === bare));
+}
+
+/**
+ * What the chat with `jid` is called, as the chat list calls it: a room's
+ * name; a person's (`personNameOf`), here or on another account of ours;
+ * else the short form of the address of somebody we have a chat with or in
+ * the roster. A stranger by the whole address, which is what tells who
+ * they are. Never empty.
+ */
+export function chatNameOf(store: Store | null | undefined, acc: string, jid: string): string {
+    const bare = bareJid(roomOf(jid));
+    const real = bare.toLowerCase();
+    const s = store?.state;
+    const room = s?.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === real && chatAcc(c, s.activeAccount) === acc);
+    // A room's private chat is called by the nick it is with.
+    const slash = jid.indexOf('/');
+    if (room && slash >= 0) return jid.slice(slash + 1) || shownJid(bare);
+    if (room || jid.endsWith('?join')) return (room && roomRowName(room)) || shownJid(bare);
+    const named = notAddress(personNameOf(store, acc, bare), bare);
+    if (named) return named;
+    const row = rowWith(store, real, acc) ?? rowWith(store, real);
+    const other = row ? notAddress(personName(store, chatAcc(row, s?.activeAccount ?? ''), row), bare) : '';
+    return other || (row || inRosterOf(store, acc, bare) ? shortJid(bare) : shownJid(bare));
 }

@@ -42,9 +42,17 @@ describe('who a forward names', () => {
         expect(forwardedFrom(store(), ACC, { forward_from: MIRA, forward_author: 'Mirabelle' }, {})).toBe('Mirabelle');
         expect(forwardedFrom(store(), ACC, { forward_from: MIRA, forward_author: MIRA }, {})).toBe(MIRA);
         expect(forwardedFrom(store(), ACC, { forward_from: MIRA }, {})).toBe(MIRA);
-        // A chat row named by its own address is no name either.
-        const s = store({ chats: [{ jid: MIRA, name: MIRA, groupchat: false }] });
-        expect(forwardedFrom(s, ACC, { forward_from: MIRA, forward_author: MIRA }, {})).toBe(MIRA);
+    });
+
+    it('one of ours without a name as the chat list calls them, not by the whole address', () => {
+        const short = MIRA.split('@')[0]!;
+        for (const name of ['', MIRA]) {
+            const s = store({ chats: [{ jid: MIRA, name, groupchat: false }] });
+            expect(forwardedFrom(s, ACC, { forward_from: MIRA, forward_author: MIRA }, {})).toBe(short);
+        }
+        expect(forwardedFrom(store({ roster: [{ jid: MIRA, name: '' }] }), ACC, { forward_from: MIRA, forward_author: MIRA }, {})).toBe(short);
+        // A room of that address is not them.
+        expect(forwardedFrom(store({ chats: [{ jid: MIRA, name: '', groupchat: true }] }), ACC, { forward_from: MIRA }, {})).toBe(MIRA);
     });
 
     it('our own words as "You", a room occupant by the nick', () => {

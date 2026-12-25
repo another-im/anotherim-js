@@ -21,6 +21,7 @@ import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { shownJid } from '../protocol/jid.js';
+import { chatNameOf } from '../state/person-name.js';
 
 /*
  * Muting and blocking, from the menus (NOTIFY.md §2, §4): "Mute…" opens a
@@ -60,7 +61,7 @@ export function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
         label: t('Mute…'),
         icon: 'notificationsOff',
         run: () =>
-            store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || shownJid(chat.jid), ...(chat.groupchat ? { room: mode ?? 'every' } : {}) }),
+            store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || chatNameOf(store, acc, chat.jid), ...(chat.groupchat ? { room: mode ?? 'every' } : {}) }),
     };
 }
 
@@ -99,7 +100,7 @@ export function levelItems(acc: string, chat: ChatEntry, store: Store, now = Dat
             icon: 'notificationsOff',
             checked: level === 'off',
             ...(level === 'off' && until ? { trail: until } : {}),
-            run: () => store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || shownJid(chat.jid), ...(room ? { room: 'off' } : {}) }),
+            run: () => store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || chatNameOf(store, acc, chat.jid), ...(room ? { room: 'off' } : {}) }),
         },
     ];
     return items.filter((i): i is MenuItem => !!i);
@@ -119,7 +120,7 @@ export function notificationsEntry(acc: string, chat: ChatEntry, store: Store): 
         stay: true,
         run: () => {
             const at = store.ui.state.menu;
-            const title = chat.name || shownJid(chat.jid);
+            const title = chat.name || chatNameOf(store, acc, chat.jid);
             if (at) store.ui.menu({ x: at.x, y: at.y, ...(at.above === undefined ? {} : { above: at.above }), ...(at.up ? { up: true } : {}), title, items: levelItems(acc, chat, store) });
             else store.ui.closeMenu();
         },
@@ -261,8 +262,8 @@ export async function confirmDecline(store: Store, acc: string, jid: string, nam
 // A contact's only: not a room, nor one of its occupants in a private
 // message, nor ourselves.
 const blocks = (acc: string, chat: ChatEntry) => !chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && !isSelfChat(chat, acc);
-contribute('chat-row', 500, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || shownJid(chat.jid))], 'remove');
-contribute('chat-header', 350, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || shownJid(chat.jid))]);
+contribute('chat-row', 500, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || chatNameOf(store, acc, chat.jid))], 'remove');
+contribute('chat-header', 350, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || chatNameOf(store, acc, chat.jid))]);
 // Contact info mutes from its Mute / Unmute tile (contact-info.ts), with this same entry.
 
 /** The composer of a blocked contact: nothing goes out until they are unblocked. */

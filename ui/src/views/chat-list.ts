@@ -67,7 +67,7 @@ import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { isMtproto, mtproto, mtprotoPeer, secretChatLabel, stateText as secretStateText } from '../state/mtproto.js';
 import { hinted, NO_HINT, strangerAddress, strangerHint } from '../state/stranger-name.js';
-import { personName } from '../state/person-name.js';
+import { chatNameOf, personName } from '../state/person-name.js';
 import { gatewayContacts, gatewayEntry } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
 import { gatewayChats } from '../state/gateway-chat.js';
@@ -98,7 +98,6 @@ import './group-bar.js';
 import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
-import { shownJid } from '../protocol/jid.js';
 import { ListPull, REVEAL_AT, type PullEnd } from './list-pull.js';
 import { notHere } from '../state/reason.js';
 
@@ -3900,7 +3899,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: (c as PlacedRow).mux_place?.inner && isLobby(c) ? t('Lobby') : isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc, this.#plainSelf) : personName(this.store, acc, c) || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
+            { title: (c as PlacedRow).mux_place?.inner && isLobby(c) ? t('Lobby') : isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc, this.#plainSelf) : personName(this.store, acc, c) || chatNameOf(this.store, acc, c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

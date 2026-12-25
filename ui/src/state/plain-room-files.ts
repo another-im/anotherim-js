@@ -1,5 +1,4 @@
 import { t, tn } from '../i18n/index.js';
-import { shownJid } from '../protocol/jid.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
 import { sameChat } from '../protocol/model.js';
 import { plainTargets } from './forward.js';
@@ -10,6 +9,7 @@ import { neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
 import { chatWord, roomWord } from './room-word.js';
 import type { Store } from './store.js';
+import { chatNameOf } from './person-name.js';
 
 /*
  * Files sent into a chat whose message goes in the clear (libtacky issue
@@ -58,11 +58,11 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
         const yes = await store.ui.confirm({
             // Not known: nothing here says it goes in the clear.
             title: known ? tn('Send this file unencrypted?', 'Send these files unencrypted?', count) : tn('Send this file?', 'Send these files?', count),
-            text: !known ? t('Whether {chat} is encrypted is not known yet: the server may be able to read this.', { chat: row?.name || shownJid(jid) }) : tn(
+            text: !known ? t('Whether {chat} is encrypted is not known yet: the server may be able to read this.', { chat: row?.name || chatNameOf(store, acc, jid) }) : tn(
                 '{chat} is not end-to-end encrypted: the file can be read by the server.',
                 '{chat} is not end-to-end encrypted: the files can be read by the server.',
                 count,
-                { chat: row?.name || shownJid(jid) },
+                { chat: row?.name || chatNameOf(store, acc, jid) },
             ),
             confirm: known ? t('Send unencrypted') : t('Send'),
             safeFocus: true,

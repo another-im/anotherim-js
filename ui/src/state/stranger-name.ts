@@ -6,7 +6,8 @@ import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { networkKnown, networkName, networkOfKind, type Network } from './network-badge.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
 import { shownJid } from '../protocol/jid.js';
-import { ownName } from './person-name.js';
+import { inRosterOf, ownName, personName } from './person-name.js';
+import { shortJid } from '../views/format.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it. A
@@ -154,6 +155,11 @@ export function withAddress(name: string, address: string): string {
     return address && address.toLowerCase() !== name.trim().toLowerCase() ? `${name} (${address})` : name;
 }
 
+/** Whether the row is a person of the account's roster. */
+function isContact(store: Store | null | undefined, acc: string, c: Named): boolean {
+    return !c.groupchat && !c.pm && (c.source === 'roster' || inRosterOf(store, acc, c.jid));
+}
+
 /**
  * A row's name for plain text: the user's own name for its person
  * (state/person-name.ts), else the name, with the address beside it when
@@ -162,7 +168,9 @@ export function withAddress(name: string, address: string): string {
 export function plainName(store: Store | null | undefined, acc: string, c: Named): string {
     const own = ownName(store, acc, c);
     if (own) return own;
-    const name = c.name || shownJid(c.jid);
+    // One of the roster without a name as the list calls them; a stranger by the whole address.
+    const nameless = !c.name || c.name.toLowerCase() === bareJid(c.jid).toLowerCase();
+    const name = nameless && isContact(store, acc, c) ? personName(store, acc, { ...c, name: '' }) || shortJid(c.jid) : c.name || shownJid(c.jid);
     return withAddress(name, strangerAddress(store, acc, c));
 }
 
@@ -177,5 +185,5 @@ export function plainName(store: Store | null | undefined, acc: string, c: Named
 export function chatTitle(store: Store | null | undefined, acc: string, c: Named & Partial<Pick<ChatEntry, 'self'>>): string {
     // The chat with ourselves as the list names it: our name, or "Saved messages".
     if (isSelfChat(c, acc)) return selfTitle(store, acc);
-    return c.name || ownName(store, acc, c) ? plainName(store, acc, c) : shownJid(roomOf(c.jid));
+    return c.name || ownName(store, acc, c) || isContact(store, acc, c) ? plainName(store, acc, c) : shownJid(roomOf(c.jid));
 }

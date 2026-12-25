@@ -38,6 +38,7 @@ function fakeStore(resources: Record<string, Record<string, JsonValue>>) {
                 return (resources[args.jid] ?? {}) as JsonValue;
             },
         },
+        hasFeature: () => false,
         feature<T>(key: string, make: (s: Store) => T): T {
             if (!features.has(key)) features.set(key, make(store as unknown as Store));
             return features.get(key) as T;
