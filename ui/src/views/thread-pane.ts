@@ -39,6 +39,8 @@ import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { tapTray } from './file-tap.js';
 import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
+import { learnedLimit, longThreshold } from '../state/long-message.js';
+import { askLongWay } from './long-message.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
@@ -787,6 +789,17 @@ function threadReplyStep(store: Store, e: CustomEvent<{ older: boolean }>): void
     th.history.flash(keyOf(next));
 }
 
+/** Long words at Send in a thread, asked about as the chat's are (chat-view.ts `#composeLong`). */
+async function sendLong(store: Store, pane: ThreadPane, detail: MentionsDetail): Promise<void> {
+    const th = threads(store);
+    // The pane may show another thread, or none, once the question is answered.
+    const still = () => !!th.pane && th.pane.acc === pane.acc && th.pane.jid === pane.jid && th.pane.thread === pane.thread;
+    const way = await askLongWay(store, pane.acc, detail.body);
+    if (!way || !still()) return;
+    if (way === 'file' && !th.tray.length && !(await askPlainRoomFiles(store, pane.acc, pane.jid, 1))) return;
+    if (still()) th.send(detail.mentions, detail.body, way === 'message' ? undefined : way);
+}
+
 /**
  * The thread's composer: the pane's own where the pane covers the chat
  * (narrow), the one under the chat and the thread on a wide window while
@@ -835,6 +848,11 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         @compose=${(e: CustomEvent<MentionsDetail>) => {
             e.stopPropagation();
             th.send(e.detail?.mentions, e.detail?.body);
+        }}
+        .longAt=${paneTextOnly(store, pane) ? 0 : longThreshold(learnedLimit(pane.acc))}
+        @long-compose=${(e: CustomEvent<MentionsDetail>) => {
+            e.stopPropagation();
+            void sendLong(store, pane, e.detail);
         }}
         @cancel-banner=${(e: Event) => {
             e.stopPropagation();

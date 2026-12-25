@@ -1,8 +1,11 @@
 import type { Mention } from '../protocol/generated/api.js';
 
 /*
- * Long messages against the server's stanza limit: split, or sent as a
- * text file.
+ * Long messages, hard to read in a chat and against the server's stanza
+ * limit: sent as a text file, whole, or split.
+ *
+ * Past LONG_CHARS characters Send asks: a text file, or one message all the
+ * same.
  *
  * libtacky reads the server's XEP-0478 <max-bytes/> (256 KiB when it
  * advertises none: Prosody's c2s default, ejabberd's shipped
@@ -11,15 +14,19 @@ import type { Mention } from '../protocol/generated/api.js';
  * fail_reason `too-large`. What the recipient's server takes over
  * federation nobody can know, and OMEMO makes a body about 4/3 longer plus
  * some 150 bytes per device key. So past 32 KB of words (or less, once a
- * refusal has told us this account's server takes less), Send asks: send
- * them as a text file, or split them into numbered messages of at most
- * 16 KB each. Nothing is ever cut off silently.
+ * refusal has told us this account's server takes less) one message is not
+ * offered: a text file, or numbered messages of at most 16 KB each; and
+ * past FILE_ONLY_BYTES the file alone. Nothing is ever cut off silently.
  */
 
-/** From how many bytes of UTF-8 Send asks first. */
+/** From how many characters (code points) Send asks first: some four pages, 20 KB in Cyrillic. */
+export const LONG_CHARS = 10_000;
+/** The most bytes of UTF-8 one message is offered for. */
 export const LONG_DEFAULT_BYTES = 32 * 1024;
 /** The most one part of a split message takes, in bytes of UTF-8, its number included. */
 export const PART_MAX_BYTES = 16 * 1024;
+/** Past this many bytes of UTF-8 the words are offered as a file alone: split, they would be a flood of messages. */
+export const FILE_ONLY_BYTES = 256 * 1024;
 /** What a stanza carries besides the words, OMEMO's keys and envelope among them, in bytes. */
 const STANZA_ALLOWANCE = 4096;
 /** The caption a text file goes with: its first line, at most this many characters. */
@@ -70,7 +77,7 @@ export function forgetLimits(): void {
 }
 
 /**
- * From how many bytes of words Send asks: 32 KB, or less when the server
+ * How many bytes of words go as one message: 32 KB, or less when the server
  * takes less (`serverMax`, 0 when unknown) -- what is left of it after the
  * stanza's own allowance, shrunk by OMEMO's base64 -- never under 1 KB.
  */
@@ -85,9 +92,14 @@ export function partLimit(threshold: number): number {
     return Math.max(256, Math.min(PART_MAX_BYTES, threshold));
 }
 
-/** Whether these words need asking about before they go. */
+/** Whether these words need asking about before they go: more than LONG_CHARS characters, or than `threshold` bytes. */
 export function isLong(body: string, threshold = LONG_DEFAULT_BYTES): boolean {
-    return utf8Length(body) > threshold;
+    if (utf8Length(body) > threshold) return true;
+    // No more code points than UTF-16 units: the short need no count.
+    if (body.length <= LONG_CHARS) return false;
+    let n = 0;
+    for (const _ of body) if (++n > LONG_CHARS) return true;
+    return false;
 }
 
 /** One part of a split message: its words with their number, and where its words were in the whole. */

@@ -643,7 +643,11 @@ export class Drafts extends Observable {
         const files = d.tray.map((f) => f.file);
         let parts: ReturnType<typeof splitMessage> = [];
         if (long === 'file' && body) {
-            files.push(textFile(body));
+            const file = textFile(body);
+            // Taken away unsent, its row gives the words back to the field, and the reply with them where no other file went with it.
+            const back = { acc, chat: jid, body, replyTo: files.length ? '' : replyTo, files: [], reply: files.length ? null : d.reply };
+            this.#store.whenTakenBack(file, () => this.restore(back));
+            files.push(file);
             body = textFileCaption(body);
             mentions = [];
         } else if (long === 'split' && body) {
@@ -684,7 +688,7 @@ export class Drafts extends Observable {
      * reply begun since wins over the old one. An edit up in the chat is
      * left alone: what it displaced (the stash) gets the words instead.
      */
-    restore(sent: { acc: string; chat: string; body: string; replyTo: MsgKey; files: readonly File[] }): void {
+    restore(sent: { acc: string; chat: string; body: string; replyTo: MsgKey; files: readonly File[]; reply?: ReplyTarget | null }): void {
         const { acc, chat } = sent;
         const k = accChatKey(acc, chat);
         const join = (old: string) => (sent.body && old.trim() ? `${sent.body}\n${old}` : sent.body || old);
@@ -695,7 +699,7 @@ export class Drafts extends Observable {
             this.#put(acc, chat, {
                 text: join(d.text),
                 at: Date.now(),
-                reply: d.reply ?? (sent.replyTo ? { key: sent.replyTo, body: '', outgoing: false, author: '' } : null),
+                reply: d.reply ?? sent.reply ?? (sent.replyTo ? { key: sent.replyTo, body: '', outgoing: false, author: '' } : null),
             });
         }
         if (sent.files.length) {

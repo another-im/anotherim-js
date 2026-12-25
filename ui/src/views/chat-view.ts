@@ -5405,7 +5405,7 @@ export class AimChatView extends LitElement {
             @link-preview-show=${() => linkPreviews(store).show(this.acc, chat.jid)}
             @link-preview-dismiss=${() => linkPreviews(store).dismiss(this.acc, chat.jid)}
             .mentionSource=${mentionSource(store, this.acc, chat)}
-            .longAt=${secret ? 0 : longThreshold(learnedLimit(this.acc))}
+            .longAt=${secret || isGuestAccount(this.acc) ? 0 : longThreshold(learnedLimit(this.acc))}
             @compose=${(e: CustomEvent<MentionsDetail>) => this.#compose(store, chat.jid, e.detail)}
             @long-compose=${(e: CustomEvent<MentionsDetail>) => void this.#composeLong(store, chat.jid, e.detail)}
             @edit-newest=${this.#onEditNewest}
@@ -5458,7 +5458,7 @@ export class AimChatView extends LitElement {
 
     /**
      * Long words at Send (state/long-message.ts): asked how they go, a text
-     * file or split; Cancel leaves them in the field, as typed.
+     * file, one message or split; Cancel leaves them in the field, as typed.
      */
     async #composeLong(store: Store, jid: string, detail: MentionsDetail) {
         const acc = this.acc;
@@ -5469,7 +5469,7 @@ export class AimChatView extends LitElement {
         // those): asked as a file into a chat in the clear is.
         if (way === 'file' && !drafts(store).get(acc, jid).tray.length && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
         if (this.acc !== acc || this.chat?.jid !== jid) return;
-        this.#compose(store, jid, detail, way);
+        this.#compose(store, jid, detail, way === 'message' ? undefined : way);
     }
 
     /**

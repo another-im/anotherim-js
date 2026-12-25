@@ -1226,6 +1226,14 @@ export class Store {
      */
     #ended = new WeakMap<File, (file: File, sent: boolean) => void>();
 
+    /** `back` is called should the person take the page's row of `file` away before the backend has it: for words sent as a file, which are nowhere else. */
+    whenTakenBack(file: File, back: () => void): void {
+        this.#ended.set(file, (_, sent) => {
+            this.#ended.delete(file);
+            if (!sent) back();
+        });
+    }
+
     /** The page's row handed to the backend goes once the timer runs out, unless it failed meanwhile. */
     #dropLater(id: string): void {
         setTimeout(() => {
@@ -2184,7 +2192,13 @@ export class Store {
 
     /** An account going, logged out here or removed anywhere: none of its files may go later, into a new login of it. */
     dropUploadsOf(acc: string): void {
-        for (const u of this.#state.uploads) if (u.acc === acc) this.cancelUpload(u.id);
+        for (const u of this.#state.uploads) {
+            if (u.acc !== acc) continue;
+            // Nobody to give them back to.
+            const file = this.#uploadFiles.get(u.id);
+            if (file) this.#ended.delete(file);
+            this.cancelUpload(u.id);
+        }
     }
 
     /**

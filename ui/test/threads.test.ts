@@ -18,7 +18,8 @@ import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
-import type { AimThreadPane } from '../src/views/thread-pane.js';
+import { threadComposer, type AimThreadPane } from '../src/views/thread-pane.js';
+import { render } from 'lit';
 import { WAIT, waitUntil } from './timing.js';
 
 /*
@@ -68,6 +69,64 @@ async function onMock(jid = MIRA, useThreads = true) {
     const requests = (m: string, n: string) => asked.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
     return { backend, store, frames, requests };
 }
+
+describe('long words in a thread', () => {
+    const LONG = 'Title line\n\n' + 'A sentence of the long text. '.repeat(1500);
+    async function inThread() {
+        const m = await onMock(MIRA);
+        const th = threads(m.store);
+        await th.open(ROOT);
+        th.setText(LONG);
+        return { ...m, th };
+    }
+
+    it('as a text file: into the thread, answering its root, the words back when it is taken away', async () => {
+        const { store, th } = await inThread();
+        const files = vi.spyOn(store, 'sendFile').mockImplementation(() => {});
+        const back = vi.spyOn(store, 'whenTakenBack');
+        th.send([], undefined, 'file');
+        const [sent, extra] = files.mock.calls[0]!;
+        expect([...sent].map((f) => f.name)).toEqual(['message.txt']);
+        expect(extra).toMatchObject({ caption: 'Title line', replyTo: keyOf(ROOT), thread: th.pane!.thread });
+        expect(th.text).toBe('');
+        back.mock.calls[0]![1]();
+        expect(th.text).toBe(LONG.trim());
+    });
+
+    it('its field asks as the chat’s does, and keeps the words on Cancel', async () => {
+        const { store, th } = await inThread();
+        const box = document.createElement('div');
+        document.body.appendChild(box);
+        render(threadComposer(store, {}), box);
+        const c = box.querySelector('aim-composer')!;
+        await c.updateComplete;
+        expect(c.longAt).toBe(32 * 1024);
+        const said = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        const ask = vi.spyOn(store.ui, 'choose').mockResolvedValue(null);
+        const words = 'Some words. '.repeat(1000).trim();
+        th.setText(words);
+        const send = () => c.dispatchEvent(new CustomEvent('long-compose', { detail: { body: words, mentions: [] } }));
+        send();
+        await settle();
+        expect(ask).toHaveBeenCalledTimes(1);
+        expect(said).not.toHaveBeenCalled();
+        expect(th.text).toBe(words);
+        ask.mockResolvedValue('alternate');
+        send();
+        await settle();
+        expect(said.mock.calls.map((x) => x[2])).toEqual([words]);
+        expect(th.text).toBe('');
+    });
+
+    it('split: every part in the thread', async () => {
+        const { store, th } = await inThread();
+        const said = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        th.send([], undefined, 'split');
+        expect(said.mock.calls.map((c) => / \(\d\/3\)$/.exec(c[2])?.[0])).toEqual([' (1/3)', ' (2/3)', ' (3/3)']);
+        for (const c of said.mock.calls) expect(c[3]).toMatchObject({ thread: th.pane!.thread });
+        expect(th.text).toBe('');
+    });
+});
 
 describe('threads on the timeline', () => {
     it('pages the timeline without the threads’ rows and counts them on the root', async () => {

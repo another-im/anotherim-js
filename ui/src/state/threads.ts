@@ -7,8 +7,9 @@ import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { ChatHistory } from './history.js';
 import { chatScreen } from './chat-screen.js';
-import type { QueuedFile, ReplyTarget } from './drafts.js';
+import type { LongWay, QueuedFile, ReplyTarget } from './drafts.js';
 import { drafts, dropQueued, label, queueFiles, replaceQueued, sendQueued } from './drafts.js';
+import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption, type Part } from './long-message.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
 import { Soon, threadList } from './thread-list.js';
@@ -540,41 +541,69 @@ export class Threads extends Observable {
      * files as the chat's composer sends them (`sendQueued`: one a file, two
      * or more an album), the words their caption, into the thread and as a
      * reply to the root (or to the row picked), as a text in a thread is.
+     * `words`: the body as the composer sends it (drafts.ts `send`); `long`:
+     * how long ones go, as the reader chose.
      */
-    /** `words`: the body as the composer sends it (drafts.ts `send`). */
-    send(mentions: Mention[] = [], words?: string): void {
+    send(mentions: Mention[] = [], words?: string, long?: LongWay): void {
         const pane = this.#pane;
-        const body = words ?? this.text.trim();
+        let body = words ?? this.text.trim();
         if (!pane || this.#store.refuseGone(pane.acc, pane.jid)) return;
-        if (this.#tray.length) {
-            const replyTo = this.#reply?.key ?? (pane.root ? keyOf(pane.root) : '');
-            const tray = this.#tray;
+        const tray = this.#tray;
+        const reply = this.#reply;
+        const files = tray.map((q) => q.file);
+        // Long words (state/long-message.ts), as the chat's composer sends them (Drafts.send).
+        let parts: Part[] = [];
+        if (long === 'file' && body) {
+            const file = textFile(body);
+            const whole = body;
+            const alone = !files.length;
+            this.#store.whenTakenBack(file, () => this.#giveBack(pane, whole, alone ? reply : null));
+            files.push(file);
+            body = textFileCaption(body);
+            mentions = [];
+        } else if (long === 'split' && body) {
+            parts = splitMessage(body, partLimit(longThreshold(learnedLimit(pane.acc))));
+            body = '';
+        }
+        if (!files.length && !parts.length && !body) return;
+        this.#sends++;
+        if (files.length) {
+            const replyTo = reply?.key ?? (pane.root ? keyOf(pane.root) : '');
             // The open chat is the pane's (it closes with it): the store sends there.
-            sendQueued(this.#store, tray, tray.map((q) => q.file), body, replyTo, fitMentions(body, mentions), {
+            sendQueued(this.#store, tray, files, body, replyTo, fitMentions(body, mentions), {
                 thread: pane.thread,
                 ...(pane.parent ? { threadParent: pane.parent } : {}),
             });
             this.#tray = [];
-            this.#clearText(pane);
-            this.#reply = null;
-            this.#sends++;
-            this.changed();
-            return;
+        } else if (body) {
+            this.#say(pane, body, mentions, reply);
         }
-        if (!body) return;
-        this.#sends++;
+        parts.forEach((p, i) => this.#say(pane, p.text, partMentions(mentions, p), i || files.length ? null : reply));
+        this.#clearText(pane);
+        this.#reply = null;
+        this.changed();
+    }
+
+    /** Words alone into the thread. */
+    #say(pane: ThreadPane, body: string, mentions: Mention[], reply: ReplyTarget | null): void {
         const fit = fitMentions(body, mentions);
         this.#store.api
             .messageSend(pane.acc, pane.jid, body, {
                 thread: pane.thread,
                 thread_parent: pane.parent,
-                ...(this.#reply ? { replyTo: this.#reply.key } : {}),
+                ...(reply ? { replyTo: reply.key } : {}),
                 ...(fit.length ? { mentions: fit } : {}),
             })
             // The row arrives as `message <New>`; a refusal is only logged.
             .catch((err: unknown) => console.warn('anotherim: message.send did not finish:', err instanceof Error ? err.message : String(err)));
-        this.#clearText(pane);
-        this.#reply = null;
+    }
+
+    /** Words whose file was taken away unsent, back in their thread's field, before any typed since. */
+    #giveBack(pane: ThreadPane, words: string, reply: ReplyTarget | null): void {
+        const k = this.#draftKey(pane);
+        const typed = this.#texts.get(k) ?? '';
+        this.#texts.set(k, typed.trim() ? `${words}\n${typed}` : words);
+        if (this.#draftKey() === k) this.#reply ??= reply;
         this.changed();
     }
 

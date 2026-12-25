@@ -1,6 +1,6 @@
 import type { Store } from '../state/store.js';
 import type { LongWay } from '../state/drafts.js';
-import { learnedLimit, longThreshold, partLimit, splitMessage, utf8Length } from '../state/long-message.js';
+import { FILE_ONLY_BYTES, learnedLimit, longThreshold, partLimit, splitMessage, utf8Length } from '../state/long-message.js';
 import { t, tn } from '../i18n/index.js';
 import { sizeText } from './format.js';
 
@@ -19,14 +19,19 @@ export function splitLabel(n: number): string {
 
 /**
  * Ask how long words are to go: as a text file,
- * the recommended way and the dialog's default, or split into numbered
- * messages; null on Cancel or Esc. The shared dialog (`ui.choose`), the
- * same on a desktop and a phone. Words that would be one part all the same
- * (a server's limit lower than the split's) are only offered the file.
+ * the recommended way and the dialog's default, or as one message while
+ * they fit in one, else split into numbered messages; null on Cancel or
+ * Esc. The shared dialog (`ui.choose`), the same on a desktop and a phone.
+ * Past FILE_ONLY_BYTES only the file is offered.
  */
-export async function askLongWay(store: Store, acc: string, body: string, serverMax = 0): Promise<LongWay | null> {
-    const n = partCount(acc, body, serverMax);
-    const text = t('This message is long ({size}).', { size: sizeText(utf8Length(body)) });
+export async function askLongWay(store: Store, acc: string, body: string, serverMax = 0): Promise<LongWay | 'message' | null> {
+    const bytes = utf8Length(body);
+    const text = t('This message is long ({size}).', { size: sizeText(bytes) });
+    if (bytes <= longThreshold(serverMax || learnedLimit(acc))) {
+        const choice = await store.ui.choose({ title: t('Long message'), text, confirm: t('Send as a text file'), alternate: t('Send as a message') });
+        return choice === 'confirm' ? 'file' : choice === 'alternate' ? 'message' : null;
+    }
+    const n = bytes > FILE_ONLY_BYTES ? 0 : partCount(acc, body, serverMax);
     if (n < 2) {
         const ok = await store.ui.confirm({ title: t('Long message'), text, confirm: t('Send as a text file') });
         return ok ? 'file' : null;
