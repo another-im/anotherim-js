@@ -1598,6 +1598,8 @@
   "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off.": "Не надіслано: не вдалося зашифрувати для всіх учасників. Повторіть пізніше або вимкніть шифрування.",
   "Not sent: it could not be encrypted to every member. Try again later.": "Не надіслано: не вдалося зашифрувати для всіх учасників. Повторіть пізніше.",
   "Not sent: the Telegram gateway did not take it": "Не надіслано: шлюз Telegram його не прийняв",
+  "Not sent: the chat is encrypted now. Send it again": "Не надіслано: чат тепер зашифрований. Надішліть ще раз",
+  "Not sent: the chat is not encrypted": "Не надіслано: чат не зашифровано",
   "Not sent: the file is no longer on this device": "Не надіслано: файлу вже немає на цьому пристрої",
   "Not sent: the file was uploaded unencrypted": "Не надіслано: файл було завантажено без шифрування",
   "Not sent: the secret chat is not encrypted": "Не надіслано: секретний чат не зашифровано",

@@ -1,5 +1,5 @@
 import { metered } from './metered.js';
-import { detailed, errorCondition, notHere, rawReason, reasonWords } from './reason.js';
+import { errorCode, detailed, errorCondition, notHere, rawReason, reasonWords } from './reason.js';
 import type { BuildProtocols } from './build-protocols.js';
 import { withKind } from './secret-chat.js';
 import { accChatKey } from './per-account.js';
@@ -1282,7 +1282,10 @@ export class Store {
             },
             (err: unknown) => {
                 this.#handed.delete(id);
-                if (this.#state.uploads.some((u) => u.id === id)) this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+                const here = this.#state.uploads.some((u) => u.id === id);
+                // The chat stopped being encrypted in the instant after it was asked about.
+                if (here && errorCode(err) === 'TACKY_MESSAGE SEND NOT_ENCRYPTED') this.#notHanded(id, file);
+                else if (here) this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
                 // Its row was taken away meanwhile.
                 else this.#ended.get(file)?.(file, false);
             },
@@ -1364,8 +1367,9 @@ export class Store {
                     // A row taken away while the chat was asked about.
                     shares = got.filter((s, i): s is AlbumShare => !!s && this.#state.uploads.some((u) => u.id === ids[i]));
                     if (!shares.length) return;
-                    // Asked, not told, where somebody waits for what becomes of a file of it (`whenFileEnds`).
-                    const ask = files.some((f, i) => got[i] && this.#ended.has(f));
+                    // Asked, not told, where somebody waits for what becomes of a file of it (`whenFileEnds`),
+                    // and where it may be refused for its links.
+                    const ask = files.some((f, i) => got[i] && this.#ended.has(f)) || shares.some((s) => isAesgcmUrl(s.url ?? ''));
                     const answer =
                         shares.length >= 2
                             ? this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts, ask)

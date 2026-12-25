@@ -1544,6 +1544,8 @@
   "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off.": "Saatmata: ei õnnestunud kõigile liikmetele krüpteerida. Proovi hiljem uuesti või lülita krüpteerimine välja.",
   "Not sent: it could not be encrypted to every member. Try again later.": "Saatmata: ei õnnestunud kõigile liikmetele krüpteerida. Proovi hiljem uuesti.",
   "Not sent: the Telegram gateway did not take it": "Saatmata: Telegrami lüüs ei võtnud seda vastu",
+  "Not sent: the chat is encrypted now. Send it again": "Saatmata: vestlus on nüüd krüpteeritud. Saada uuesti",
+  "Not sent: the chat is not encrypted": "Saatmata: vestlus pole krüpteeritud",
   "Not sent: the file is no longer on this device": "Saatmata: faili pole enam selles seadmes",
   "Not sent: the file was uploaded unencrypted": "Saatmata: fail laaditi üles krüpteerimata",
   "Not sent: the secret chat is not encrypted": "Saatmata: salavestlus pole krüpteeritud",

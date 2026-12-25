@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import type { Message } from '../src/protocol/model.js';
@@ -184,6 +184,34 @@ describe('a file put up sealed, and the chat in the clear at Send', () => {
             expect(o.astray).toEqual([]);
             if (!yes) expect(errors(o.store)).toEqual(names.map(() => 'Not sent'));
         }
+    });
+});
+
+describe('the chat turned in the instant after it said yes: libtacky refuses the link', () => {
+    it.each([
+        ['a file', [pic()]],
+        ['an album', [pic('a.png'), pic('b.png')]],
+    ])('%s: every link is sent encrypted or not at all, and its row stays with its Retry', async (_what, files) => {
+        const o = await open(false);
+        const refused = new BackendError('message', 'send_file', 'send_file: not encrypted: nothing was sent', 'TACKY_MESSAGE SEND NOT_ENCRYPTED');
+        const args: Array<Record<string, unknown>> = [];
+        const request = o.backend.request;
+        let refuse = true;
+        o.backend.request = (async (m: string, n: string, a: Record<string, unknown> = {}) => {
+            if (m === 'message' && (n === 'send_file' || n === 'send_album')) {
+                args.push(a);
+                if (refuse) throw refused;
+            }
+            return request(m, n, a as never);
+        }) as typeof o.backend.request;
+        if (files.length > 1) o.store.sendAlbum(files, 'look');
+        else o.store.sendFile(files);
+        await until(() => expect(errors(o.store)).toEqual(files.map(() => 'Could not encrypt')));
+        expect(args.map((a) => a.require_encryption)).toEqual([1]);
+        refuse = false;
+        o.store.retryUpload(o.store.state.uploads[0]!.id);
+        await until(() => expect(args).toHaveLength(2));
+        expect(args[1]!.require_encryption).toBe(1);
     });
 });
 

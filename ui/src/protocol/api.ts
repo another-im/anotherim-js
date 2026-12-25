@@ -1223,6 +1223,7 @@ export class TackyApi {
         this.#checkLink(share.url);
         // A send not `ask`ed stays the notify it always was.
         const args = {
+            ...keyedArgs(share.url),
             ...(share.hash ? { hash: share.hash } : {}),
             ...(share.caption?.trim() ? { caption: share.caption } : {}),
             ...replyArgs(share.replyTo),
@@ -1272,6 +1273,7 @@ export class TackyApi {
         const args = {
             acc,
             chat: jid,
+            ...keyedArgs(...files.map((f) => f.url)),
             ...sendOptions(opts),
             ...threadArgs(opts),
             caption,
@@ -2284,6 +2286,15 @@ export function threadArgs(o: ThreadSend): { thread?: string; thread_parent?: st
         ...(o.thread ? { thread: o.thread } : {}),
         ...(o.thread && o.threadParent ? { thread_parent: o.threadParent } : {}),
     };
+}
+
+/**
+ * A ready link that carries its file's key goes encrypted or not at all
+ * (libtacky 1.5): refused, errorcode TACKY_MESSAGE SEND NOT_ENCRYPTED, where
+ * the chat stopped being encrypted after the page asked (state/link-guard.ts).
+ */
+function keyedArgs(...urls: Array<string | undefined>): { require_encryption?: 1 } {
+    return urls.some((u) => isAesgcmUrl(u ?? '')) ? { require_encryption: 1 } : {};
 }
 
 /** A spoiler's arguments (`message send`, `send_file`), only when it is one: the hint only when set. */

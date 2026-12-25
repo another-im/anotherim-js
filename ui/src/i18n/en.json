@@ -1628,6 +1628,8 @@
   "Not sent: it could not be encrypted to every member. Try again later, or turn encryption off.": "",
   "Not sent: it could not be encrypted to every member. Try again later.": "",
   "Not sent: the Telegram gateway did not take it": "",
+  "Not sent: the chat is encrypted now. Send it again": "",
+  "Not sent: the chat is not encrypted": "",
   "Not sent: the file is no longer on this device": "",
   "Not sent: the file was uploaded unencrypted": "",
   "Not sent: the secret chat is not encrypted": "",

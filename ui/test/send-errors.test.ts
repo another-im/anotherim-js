@@ -28,6 +28,12 @@ function failed(over: Partial<Message> = {}): Message {
 
 describe("a failed send's words", () => {
     it('names the cases it knows, and passes the rest through', () => {
+        // The chat's encryption changed while the file was on its way (libtacky 1.5).
+        expect(sendErrorText('the chat is encrypted now; send the files again')).toBe('Not sent: the chat is encrypted now. Send it again');
+        expect(sendErrorText('the room is encrypted now; send the file again')).toBe('Not sent: the chat is encrypted now. Send it again');
+        expect(sendErrorText('the chat is encrypted now, and the file is not on this device: send it again')).toBe('Not sent: the file is no longer on this device');
+        expect(sendErrorText('the chat is encrypted now, and the files were uploaded without encryption: send them again')).toBe('Not sent: the file was uploaded unencrypted');
+        expect(sendErrorText('the chat is not encrypted: nothing was sent')).toBe('Not sent: the chat is not encrypted');
         // Too large, as the owner asked (2026-12-05): both numbers, short.
         expect(sendErrorText('file exceeds server limit (11534336 > 10485760)')).toBe('Too large: 11 MB, the server allows 10 MB');
         expect(sendErrorText('file exceeds server limit (209715200 > 104857600)')).toBe('Too large: 200 MB, the server allows 100 MB');
