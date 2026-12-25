@@ -286,6 +286,48 @@ export function watchLayers(fn: (up: boolean) => void): () => void {
     };
 }
 
+/** Told at every change of the layers and of the floating things (`noteFloat`). */
+const overWatch = new Set<() => void>();
+
+export function onLayers(fn: () => void): () => void {
+    overWatch.add(fn);
+    return () => overWatch.delete(fn);
+}
+
+function tellOver(): void {
+    for (const fn of [...overWatch]) fn();
+}
+
+/** What floats over the page without being a layer: the notices, the toast, the console's chip. */
+const floats = new Set<Element>();
+
+/** `el` floats over the page, or was drawn anew: said at each of its updates; one that is empty or gone takes no room (null: it went). */
+export function noteFloat(el: Element | null): void {
+    if (el) floats.add(el);
+    tellOver();
+}
+
+/**
+ * Whether anything of ours is drawn over `el`, for a native view laid there
+ * (state/apphost-dock.ts), which covers the page whatever its z-index: the
+ * layer in front unless `el` is in it, or a floating thing where the two
+ * meet. The one place that knows: whatever is a layer counts by itself.
+ */
+export function layerOver(el: Element): boolean {
+    const top = topLayer();
+    if (top && !flatContains(top.el, el)) return true;
+    const r = el.getBoundingClientRect();
+    for (const f of [...floats]) {
+        if (!f.isConnected) {
+            floats.delete(f);
+            continue;
+        }
+        const o = f.getBoundingClientRect();
+        if (o.width > 0 && o.height > 0 && o.left < r.right && r.left < o.right && o.top < r.bottom && r.top < o.bottom) return true;
+    }
+    return false;
+}
+
 /** Whether a layer is up (for tests and the shell). */
 export function layerCount(): number {
     return layers.length;
@@ -364,6 +406,7 @@ function refresh() {
     }
     restack(order, targetOf);
     watch(top);
+    tellOver();
 }
 
 /*

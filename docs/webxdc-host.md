@@ -20,7 +20,7 @@ that header: it can neither draw over it nor call it.
 | Command | Who may call it | What it does |
 |---|---|---|
 | `apphost_files {instance, files: [{name, mime, data}]}` | page windows | Keeps an xdc instance's files in memory: 64 MiB per instance, 256 MiB in total. |
-| `apphost_open {instance, kind, title, url?, width?, height?}` → label | page windows | Opens the instance's window (`app-N`) in front of the page (on Wayland with an activation token for the press that asked), or brings up the open one. |
+| `apphost_open {instance, kind, title, url?, width?, height?}` → label | page windows | Refused `open from another window` when it runs from another page window, which is brought to the front. Opens the instance's window (`app-N`) in front of the page (on Wayland with an activation token for the press that asked), or brings up the open one. |
 | `apphost_send {label, message}` | the window that opened it | Sends a message down the chrome's channel. Messages wait until the chrome attaches. |
 | `apphost_close {label}` | page windows | Closes the app window. |
 | `apphost_focus {label}` | the window that opened it | Brings the app window to the front (Open pressed on an app that runs). |
@@ -146,9 +146,11 @@ page's. Capabilities are granted by webview label all the same. The chrome
 cannot resize, move or focus its own webview; if its top frame leaves the
 chrome, the window goes.
 
-The keyboard: an app that opens or is docked takes the focus, as a window
-would. Hidden under something of the page's, it gives the focus to the page
-and has it back when it is shown; when it goes, the page gets it.
+The keyboard stays with the page as an app opens or is docked: the person
+gives it to the app by pressing into it, so nothing being typed goes there.
+Hidden under something of the page's, the app gives the focus to the page,
+and has it back when it is shown only if the page was neither pressed nor
+typed into meanwhile; when it goes, the page gets it.
 
 ### A gateway's web app (kind `web`)
 

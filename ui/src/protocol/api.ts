@@ -113,6 +113,15 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
 type SendFileTakesAnimation = 'animation' extends keyof MessageSendFileArgs ? true : false;
 export const SEND_FILE_ANIMATION: boolean = true satisfies SendFileTakesAnimation;
 
+/** What puts something into a chat, by libtacky's module: held to `TackyApi.refusal`. A retraction is not: it takes something back. */
+const SENDS: Record<string, readonly string[]> = {
+    message: ['send', 'send_file', 'send_album', 'send_contact', 'send_location', 'send_direct', 'uploaded', 'forward', 'resend', 'retry', 'retry_upload', 'edit', 'set_caption', 'react', 'select_action'],
+    muc: ['pm', 'say'],
+    polls: ['send', 'vote', 'close'],
+    stickers: ['send'],
+    webxdc: ['send_app', 'send_update', 'send_realtime'],
+};
+
 export class TackyApi {
     /**
      * Whether `messageSendFile` sends a share's `animation` mark
@@ -129,11 +138,22 @@ export class TackyApi {
     readonly wire: TackyWire;
     readonly #backend: Backend;
 
-    /** Why nothing may be sent into a chat, '' where it may (state/build-protocols.ts): asked before each of the sends below. */
+    /** Why nothing may be sent into a chat, '' where it may (state/build-protocols.ts): asked before each of `SENDS`. */
     refusal: (acc: string, jid: string) => string = () => '';
 
     constructor(backend: Backend) {
-        this.wire = new TackyWire(backend);
+        // Every send passes here, the page's own and an app's by itself: none is forgotten by the place that makes it.
+        const shut = (mod: string, name: string, args?: Args) =>
+            SENDS[mod]?.includes(name) ? this.refusal(String(args?.acc ?? ''), String((name === 'forward' ? args?.to : (args?.chat ?? args?.jid)) ?? '')) : '';
+        this.wire = new TackyWire({
+            request: <T>(mod: string, name: string, args?: Args) => {
+                const why = shut(mod, name, args);
+                return why ? Promise.reject<T>(new Error(why)) : backend.request<T>(mod, name, args);
+            },
+            notify: (mod, name, args) => {
+                if (!shut(mod, name, args)) backend.notify(mod, name, args);
+            },
+        });
         this.#backend = backend;
     }
 
@@ -894,7 +914,6 @@ export class TackyApi {
      * the row, by their places in `content.attachments`.
      */
     messageForward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
-        if (this.refusal(acc, to)) return;
         this.wire.tell.message.forward({ acc, chat: jid, ...keyArgs(key), to, ...(files ? { files: [...files] } : {}) });
     }
 
@@ -930,8 +949,6 @@ export class TackyApi {
         body: string,
         opts: { replyTo?: MsgKey; thread?: string; thread_parent?: string; mentions?: Mention[] } & SendOptions = {},
     ): Promise<number> {
-        const why = this.refusal(acc, jid);
-        if (why) return Promise.reject(new Error(why));
         return this.wire.message.send<number>({
             acc,
             chat: jid,
@@ -1049,7 +1066,6 @@ export class TackyApi {
 
     /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
     messageResend(acc: string, jid: string, key: MsgKey, plaintext = false): void {
-        if (this.refusal(acc, jid)) return;
         this.wire.message.resend({ acc, chat: jid, ...keyArgs(key), plaintext: plaintext ? 1 : 0 });
     }
 

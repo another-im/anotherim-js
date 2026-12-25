@@ -93,6 +93,33 @@ describe('the cache', () => {
         expect(held.size).toBe(1);
     });
 
+    it('an account logged out leaves nothing: found with no name of its own, or still coming in as it goes', async () => {
+        const held = new Map<string, Uint8Array>();
+        const c = new AppCache(memoryFiles(held), settings());
+        const sha = await c.put('a@x', CHESS, ['one']);
+        await c.forget('a@x', ['one']);
+        expect(held.size).toBe(1);
+        await c.put('a@x', CHESS, []);
+        await c.forget('a@x');
+        expect(held.size).toBe(1);
+        // Fetched for it as it left.
+        await c.put('a@x', CHESS, ['late']);
+        expect(await c.find('a@x', [], sha)).toBeNull();
+        expect(held.size).toBe(1);
+        c.welcome('a@x');
+        await c.put('a@x', CHESS, ['again']);
+        expect(text(await c.find('a@x', ['again']))).toBe(text(CHESS));
+    });
+
+    it('a file whose index could not be written does not stay behind, uncounted', async () => {
+        const held = new Map<string, Uint8Array>();
+        const files = memoryFiles(held);
+        const c = new AppCache({ ...files, put: async (n, b) => (n === 'index' ? Promise.reject(new Error('quota')) : files.put(n, b)) }, settings());
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        await c.put('a@x', CHESS, ['one']);
+        expect(held.size).toBe(0);
+    });
+
     it('stays within its bound, the longest unused going first', async () => {
         let now = 1;
         const held = new Map<string, Uint8Array>();
