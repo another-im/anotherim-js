@@ -26,6 +26,7 @@ import { otrErrorWords, trustText } from './secret-words.js';
 import './secret-bar.js';
 import './sheet.js';
 import { resourceOf, shownJid } from '../protocol/jid.js';
+import { buildProtocols } from '../state/build-protocols.js';
 
 /*
  * OTR secret chats, the feature module (libtacky module `otr`; the state is
@@ -82,6 +83,8 @@ export async function endSecretChat(store: Store, acc: string, chat: ChatEntry):
 
 /** What a secret chat's row and header menus offer. */
 function secretVerbs(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
+    // Nothing of the session is here: the chat is read, and its history cleared, as any other's.
+    if (buildProtocols(store).lacks('otr')) return [];
     const ctl = secretChats(store);
     const s = ctl.session(acc, chat.jid);
     if (s.state === 'pending') {
@@ -137,7 +140,7 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * every kind of contact. OTR is announced by the caps of a device of theirs
  * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
  * of theirs (`otr_tagged`), and needs a device online; a Telegram secret chat by a Telegram contact whose gateway relays them
- * (`mtproto_capable`), listed for no one else. Nothing announced, nothing is
+ * (`mtproto_capable`), listed for no one else. A kind this build has not is not listed. Nothing announced, nothing is
  * preferred: the entry is inactive. The browser build carries both, as the desktop. With Expert settings' "Telegram
  * secret chats" off (`mtprotoEnabled`, on by default) it is not listed, and a contact through a
  * gateway, whom OTR does not reach, has no kind at all: no entry.
@@ -159,7 +162,7 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
     const capable = relayed && mtprotoEnabled(store.settings);
     if (gateway && !capable) return { options: [], preferred: null };
     const options: SecretOption[] = [
-        { kind: 'otr', available: !otr, reason: otr },
+        ...(buildProtocols(store).has('otr') ? [{ kind: 'otr' as const, available: !otr, reason: otr }] : []),
         ...(capable ? [{ kind: 'telegram' as const, available: true, reason: '' }] : []),
     ];
     return { options, preferred: options.find((o) => o.available)?.kind ?? null };
@@ -205,7 +208,7 @@ export function padlockStarters(store: Store, acc: string, chat: ChatEntry): Men
     }
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
     const items: MenuItem[] = [];
-    if (row?.otr_capable === true || row?.otr_tagged === true) items.push(item('otr', t('Start secret chat (OTR)…')));
+    if (option('otr') && (row?.otr_capable === true || row?.otr_tagged === true)) items.push(item('otr', t('Start secret chat (OTR)…')));
     return items;
 }
 
@@ -224,7 +227,7 @@ function kindLabel(kind: SecretKind): string {
 function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem | null {
     if (!chat || !showsSecretStart(acc, chat) || mailChats(store).carries(acc, chat.jid)) return null;
     const { options, preferred } = secretOptions(store, acc, chat);
-    // A gateway's contact with MTProto secret chats off: no kind reaches them.
+    // A gateway's contact with MTProto secret chats off, or a build without what they take: no kind reaches them.
     if (options.length === 0) return null;
     return {
         label: t('Start secret chat'),
@@ -265,7 +268,7 @@ contribute('contact-info', 90, ({ acc, jid, chat, kind }, store) => {
  * send then, so the field would only fill failed rows.
  */
 registerComposerGate(({ store, acc, chat }) => {
-    if (!isSecret(chat)) return null;
+    if (!isSecret(chat) || buildProtocols(store).lacks('otr')) return null;
     const s = secretChats(store).session(acc, chat.jid);
     if (s.state === 'encrypted' && !s.fingerprintChanged) return null;
     return html`<aim-secret-gate .store=${store} .acc=${acc} .chat=${chat}></aim-secret-gate>`;

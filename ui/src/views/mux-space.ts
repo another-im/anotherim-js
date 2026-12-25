@@ -49,6 +49,7 @@ import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-chan
 import './sheet.js';
 import './avatar.js';
 import './group-call-bar.js';
+import { notHere } from '../state/reason.js';
 
 /*
  * A MUX room's page (the owner, 2026-12-17): the room as a panel on the
@@ -507,7 +508,9 @@ export class AimMuxSpace extends LitElement {
         const lacks = missingFeatures(store, g.acc, g);
         const text = g.kind === 'text' && !lacks.length;
         const voice = g.kind === 'voice' && !lacks.length;
-        const live = text || voice;
+        // Its call is not in this build: greyed, its chat as before.
+        const none = voice && muxVoice(store).none;
+        const live = text || (voice && !none);
         const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
         const chat = voice ? g.chat : undefined;
         const listed = mux(store).channel(g.acc, g.room, g.jid);
@@ -523,7 +526,7 @@ export class AimMuxSpace extends LitElement {
                     aria-label=${`${g.name}, ${line}`}
                     @click=${() => {
                         if (text) void this.#joinText(g.acc, g.jid);
-                        else if (voice) this.#joinVoice(g);
+                        else if (voice && !none) this.#joinVoice(g);
                     }}
                     @contextmenu=${(e: MouseEvent) => {
                         if (!channelManageItems(store, g.acc, g.room, g.jid).length) return;
@@ -596,6 +599,7 @@ export class AimMuxSpace extends LitElement {
     #voiceLine(v: MuxVoiceRow | MuxGhost): string {
         if (groupCallGrid(this.store).call(gridKey(v.acc, v.jid))) return t('You are in this call');
         const mv = muxVoice(this.store);
+        if (mv.none) return notHere();
         const n = mv.occupants(v.acc, v.jid)?.length ?? mv.peekInfo(v.acc, v.jid)?.participants ?? 0;
         return n ? tn('{n} in voice', '{n} in voice', n) : t('Voice channel');
     }

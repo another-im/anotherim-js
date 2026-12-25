@@ -292,7 +292,7 @@ describe('the chat', () => {
         expect(store.reachOf({ ...rowOf(store, MAIL_BOB), callable: true }, ANN)).toBe('yes');
     });
 
-    it('its rows wear the shield: verified, or a sender nobody confirmed; one still waiting for its key says so', async () => {
+    it('its rows wear the shield: verified, or a sender nobody confirmed; one still waiting, for its key or its content, says that it does', async () => {
         const { store } = await mail();
         const p = await page(store, MAIL_BOB);
         await until(() => mailChats(store).contact(ANN, MAIL_BOB)?.verified);
@@ -302,7 +302,7 @@ describe('the chat', () => {
         expect(label('Scanned your code, all fine here.')).toBe('Verified (OpenPGP)');
         expect(label('Writing from another computer.')).toBe('Undecided (OpenPGP)');
         const waits = rows.find((r) => r.message?.unreadable === 'waiting')!;
-        expect(waits.shadowRoot!.textContent).toContain('Waiting for the key to this message.');
+        expect(waits.shadowRoot!.textContent).toContain("This message can't be read yet.");
         expect(rows.some((r) => r.exposed)).toBe(false);
     });
 

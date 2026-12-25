@@ -1,3 +1,4 @@
+import { buildProtocols } from '../state/build-protocols.js';
 import { matrixE2eEnabled } from '../state/preferences.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -464,7 +465,7 @@ export class AimChatPicker extends LitElement {
         const textOnly = forward || this.mode === 'share';
         // An encrypted Matrix chat refuses forwards, while Matrix end-to-end encryption is switched on at all.
         const matrixOn = matrixE2eEnabled(this.store.settings);
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c))) && !(forward && matrixOn && c.matrix?.encrypted === true) && (isActive(c) || c.groupchat));
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(textOnly && (isMtproto(c) || isSecret(c) || buildProtocols(this.store).gone(acc, c.jid))) && !(forward && matrixOn && c.matrix?.encrypted === true) && (isActive(c) || c.groupchat));
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {

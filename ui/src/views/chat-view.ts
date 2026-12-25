@@ -29,7 +29,7 @@ import { notOmemo, omemoChats } from '../state/omemo-chat.js';
 import { deviceNames, keyName } from '../state/device-names.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust } from '../state/matrix.js';
-import { reason } from '../state/reason.js';
+import { notHere, reason } from '../state/reason.js';
 import { keyOwners, omemoDevices, settable } from '../state/omemo.js';
 import { keyList, sealedBy, sealedKeys, type KeyList } from '../state/key-list.js';
 import { mailChats } from '../state/chatmail.js';
@@ -192,6 +192,7 @@ import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
 import { followMenu } from './menu-follow.js';
 import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
+import { buildProtocols, goneLine } from '../state/build-protocols.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -2386,6 +2387,7 @@ export class AimChatView extends LitElement {
             secretChats(store).subscribe(bump),
             // A Telegram secret chat's lock turns blue once the chat is set up.
             mtproto(store).subscribe(bump),
+            buildProtocols(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
@@ -3329,7 +3331,7 @@ export class AimChatView extends LitElement {
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
                         : nothing}
                     ${this.store && secret
-                        ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
+                        ? buildProtocols(this.store).lacks('otr') ? nothing : html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
                         : nothing}
                     ${this.#plainNotice()}
                     ${this.store && hasPins(this.store, this.acc, this.chat.jid)
@@ -3625,7 +3627,7 @@ export class AimChatView extends LitElement {
         // before it (state/stranger-name.ts).
         const hint = plain ? NO_HINT : strangerHint(store, this.acc, chat);
         // A Telegram secret chat's lock: its blue once set up, dim before.
-        const tgReady = !secret || !store || mtproto(store).info(this.acc, chat.jid).state === 'ready';
+        const tgReady = !secret || !store || !buildProtocols(store).lacks('mtproto') && mtproto(store).info(this.acc, chat.jid).state === 'ready';
         const address = hint.address;
         // A guest's channel (views/guest.ts): no way back to a list it has
         // not got, no details, people, calls or encryption from an anonymous
@@ -3709,17 +3711,19 @@ export class AimChatView extends LitElement {
      */
     #secretHeader(store: Store, chat: ChatEntry, name: string) {
         const s = secretChats(store).session(this.acc, chat.jid);
-        const line = secretStatusLine(s, name);
+        // Not in this build: what the lock and the line said of a session holds no more, and there is none to verify.
+        const none = buildProtocols(store).lacks('otr');
+        const line = none ? notHere() : secretStatusLine(s, name);
         const device = secretDevice(chat);
         // Green only once verified: an unverified session reads in the lock's yellow.
-        const tone = s.state === 'encrypted' ? (isVerified(s.trust) ? 'encrypted' : 'unverified') : s.state === 'finished' ? 'finished' : 'pending';
+        const tone = none ? 'finished' : s.state === 'encrypted' ? (isVerified(s.trust) ? 'encrypted' : 'unverified') : s.state === 'finished' ? 'finished' : 'pending';
         return html`<button class="tool back" title=${t('Back')} @click=${() => store.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
             <button class="who-button secret" data-window-drag-through title=${t('Contact info')} @click=${this.#openInfo}>
                 <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
                 <span class="who">
-                    <span class="title"> ${kindLock('otr', 16, lockLabel(s.trust))}<span class="name">${name}</span> </span>
+                    <span class="title"> ${kindLock('otr', 16, none ? t('Secret chat') : lockLabel(s.trust), !none)}<span class="name">${name}</span> </span>
                     <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust} title=${line}
                         >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
                     >
@@ -3727,13 +3731,13 @@ export class AimChatView extends LitElement {
                 <span class="sr-only">${t('Contact info')}</span>
             </button>
             <span class="tools" data-window-drag>
-                <button
+                ${none ? nothing : html`<button
                     class="tool secret-verify"
                     title=${isVerified(s.trust) ? (touchWords() ? t('Verified; tap to see how') : t('Verified; click to see how')) : t('Verify this secret chat')}
                     @click=${() => store.ui.open('secret-verify', { acc: this.acc, jid: chat.jid })}
                 >
                     ${icon(isVerified(s.trust) ? 'shieldCheck' : 'shieldQuestion', 18)}<span class="sr-only">${t('Verify')}</span>
-                </button>
+                </button>`}
                 <button class="tool" title=${t('Conversation details')} @click=${this.#details}>
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
                 </button>
@@ -6222,6 +6226,9 @@ export class AimChatView extends LitElement {
      * the other gestures the window.
      */
     #lockButton() {
+        const gone = this.store && this.chat && !isPm(this.chat) && !isMtproto(this.chat) ? buildProtocols(this.store).gone(this.acc, this.chat.jid) : '';
+        // Encrypted with what this build has not: nothing to open or to choose, and never "not encrypted".
+        if (gone) return html`<button class="tool lock gone" title=${goneLine(this.store!, gone)} aria-disabled="true">${icon('lock', 18)}<span class="sr-only">${goneLine(this.store!, gone)}</span></button>`;
         const on = this.#lockOn();
         if (on === null) return this.#lookingButton();
         const chat = this.chat;
@@ -6983,10 +6990,12 @@ export class AimChatView extends LitElement {
         const grid = groupCallGrid(store);
         const k = gridKey(this.acc, chat.jid);
         const here = !!grid.call(k);
-        const label = here ? t('Open call') : t('Join voice');
+        const none = !here && muxVoice(store).none;
+        const label = here ? t('Open call') : none ? notHere() : t('Join voice');
         return html`<button
             class="tool voice-join ${here ? 'voice-join--here' : ''}"
             title=${label}
+            ?disabled=${none}
             @click=${() => (here ? grid.open(k) : void muxVoice(store).join(this.acc, chat.jid, chat.mux_room ?? ''))}
         >
             ${icon('volumeUp', 18)}<span class="sr-only">${label}</span>

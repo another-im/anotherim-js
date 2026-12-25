@@ -260,9 +260,10 @@ BACKEND_PROFILE ?= release
 
 # The end-to-end encryption protocols the app's backend carries, on every
 # lane (native, Android, Windows, the browser's): libtacky's protocols.mk
-# knobs, on the command line of each backend make. None asked for: every lane
-# builds libtacky's defaults (MLS left libtacky 1.3, parked for 1.5).
-BACKEND_PROTOCOLS ?=
+# knobs, on the command line of each backend make. All of them, by name:
+# libtacky's own default is OMEMO alone. MatrixRTC follows Olm and LiveKit,
+# Delta Chat follows OpenPGP.
+BACKEND_PROTOCOLS ?= WITH_OLM=1 WITH_OTR=1 WITH_MTPROTO=1 WITH_LIVEKIT=1 WITH_OPENPGP=1
 
 # What the backend's make is told. On the command line, because tcl.mk
 # assigns BUILDDIR with := and a command-line value is the one it cannot undo.

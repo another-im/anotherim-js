@@ -125,6 +125,11 @@ export function isMtprotoJid(jid: string): boolean {
     return /^[^@/]*\+e2e-[-\d]+@[^/]+$/.test(jid) || /^[^/]+\/e2e-[-\d]+$/.test(jid);
 }
 
+/** A row, a Telegram secret chat by its address too: a libtacky without MTProto gives it no kind. */
+export function withKind<C extends Pick<ChatEntry, 'jid' | 'kind' | 'groupchat'>>(c: C): C {
+    return !c.kind && !c.groupchat && isMtprotoJid(c.jid) ? { ...c, kind: 'mtproto' } : c;
+}
+
 /**
  * Whether `jid` of account `acc` is a secret chat (OTR or Telegram), whose
  * draft, pins and style stay on this device and never go to the account's

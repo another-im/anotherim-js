@@ -1,0 +1,276 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BackendError } from '../src/protocol/backend.js';
+import { MATRIX_BOB } from '../src/protocol/mock/matrix.js';
+import { MIRA_SECRET } from '../src/protocol/mock/otr.js';
+import { MUX_ROOM, MUX_VOICE } from '../src/protocol/mock/mux.js';
+import { MOCK_PROTOCOLS } from '../src/protocol/mock/preferences.js';
+import { sameChat, type ChatEntry, type Message } from '../src/protocol/model.js';
+import { buildProtocols, type BuildProtocol } from '../src/state/build-protocols.js';
+import { matrixChats } from '../src/state/matrix.js';
+import { mtproto } from '../src/state/mtproto.js';
+import { mux } from '../src/state/mux.js';
+import { muxVoice } from '../src/state/mux-voice.js';
+import { omemoChats } from '../src/state/omemo-chat.js';
+import { openPgp } from '../src/state/openpgp.js';
+import { reactionReason, reason, reasonWords } from '../src/state/reason.js';
+import { chatWord, roomWord } from '../src/state/room-word.js';
+import { withKind } from '../src/state/secret-chat.js';
+import type { Store } from '../src/state/store.js';
+import { composerGate } from '../src/views/composer-gates.js';
+import { menuItems } from '../src/views/menus.js';
+import { secretOptions } from '../src/views/secret-chats.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/chat-list.js';
+import '../src/views/preferences.js';
+import '../src/views/mux.js';
+import type { AimPreferences } from '../src/views/preferences.js';
+import { chatRow, seededStore } from './seeded-store.js';
+import { flush } from './fake-transport.js';
+import { ANN, mount, page, settle, until, world } from './sealed-rig.js';
+
+/*
+ * What the build of libtacky carries (state/build-protocols.ts, the owner,
+ * 2026-12-25): what is not in it is not offered, what is there already stays
+ * readable, and nothing is sent into it, least of all in the clear.
+ */
+
+const ALL = MOCK_PROTOCOLS as BuildProtocol[];
+const GONE = 'Not available in this app';
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+});
+
+/** What a build offers of each optional protocol, seen where a user would. */
+async function offered(store: Store): Promise<string[]> {
+    const out: string[] = [];
+    const contact = (over: Partial<ChatEntry>) => chatRow({ jid: 'zoe@example.net', source: 'roster', presence: 'available', acc: ANN, ...over });
+    const put = (c: ChatEntry) => ((store as unknown as { state: { chats: ChatEntry[] } }).state.chats.push(c), c);
+    const otr = put(contact({ jid: 'otr@example.net', otr_capable: true }));
+    const tg = put(contact({ jid: 'tg@example.net', mtproto_capable: true }));
+    if (secretOptions(store, ANN, otr).options.some((o) => o.kind === 'otr')) out.push('otr');
+    if (secretOptions(store, ANN, tg).options.some((o) => o.kind === 'telegram') && mtproto(store).capable(ANN, tg.jid)) out.push('mtproto');
+    if (matrixChats(store).enabled) out.push('olm');
+    if (openPgp(store).built('openpgp')) out.push('openpgp');
+    if (openPgp(store).built('chatmail')) out.push('chatmail');
+    if (!muxVoice(store).none) out.push('livekit');
+    const bridged = put(contact({ jid: 'mx@example.net', callable: true, matrix: { gateway: true, encrypted: true } as never }));
+    if (store.reachOf(bridged, ANN) === 'yes') out.push('matrixrtc');
+    if (omemoChats(store).own(ANN, 'mari@example.net').peerSupports !== 'no') out.push('omemo');
+    const prefs = await mount<AimPreferences>('aim-preferences', { store });
+    await until(() => prefs.shadowRoot!.querySelector('.category'));
+    prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="expert"]')!.click();
+    await settle(50);
+    const has = (cls: string) => !!prefs.shadowRoot!.querySelector(`.${cls}`);
+    expect(has('mtproto-enabled')).toBe(out.includes('mtproto'));
+    expect(has('matrix-e2e-enabled')).toBe(out.includes('olm'));
+    prefs.remove();
+    return out.sort();
+}
+
+describe('what is offered', () => {
+    const builds: Array<[string, BuildProtocol[]]> = [['nothing', []], ['all', ALL], ...ALL.map((p): [string, BuildProtocol[]] => [`${p} alone`, [p]])];
+    it.each(builds)('a build with %s', async (_n, carries) => {
+        const errors = vi.spyOn(console, 'error');
+        const w = await world({ without: ALL.filter((p) => !carries.includes(p)) });
+        expect(await offered(w.store)).toEqual([...carries].sort());
+        // The page's own words; the rig's refused fetch is no word of ours.
+        expect(errors.mock.calls.filter((c) => typeof c[0] === 'string')).toEqual([]);
+        expect(w.transport.calls('library', 'version').length).toBeGreaterThan(0);
+    });
+});
+
+describe('the question', () => {
+    const start = async (answer: (t: Awaited<ReturnType<typeof seededStore>>['transport']) => void) => {
+        const w = await seededStore({ [ANN]: [] });
+        // Asked afresh by a second store over the same backend.
+        w.transport.auto.delete('library.version');
+        const { Store: S } = await import('../src/state/store.js');
+        const store = new S(w.backend);
+        const b = buildProtocols(store);
+        expect([b.told, b.has('otr'), b.lacks('otr')]).toEqual([false, false, false]);
+        answer(w.transport);
+        await flush();
+        return { b, transport: w.transport };
+    };
+
+    it('is asked before any chat is, once', async () => {
+        const w = await world({});
+        const sent = w.transport.sent.map((f) => `${f[0]}.${f[1]}`);
+        expect(sent.indexOf('library.version')).toBeGreaterThan(-1);
+        expect(sent.indexOf('library.version')).toBeLessThan(sent.indexOf('chatlist.get'));
+        expect(sent.filter((x) => x === 'library.version')).toHaveLength(1);
+    });
+
+    it('an older library, without `protocols` or without the method, has them all', async () => {
+        const a = await start((t) => t.answer('library', 'version', { version: '1.2.0' }));
+        expect(ALL.every((p) => a.b.has(p) && !a.b.lacks(p))).toBe(true);
+        const b = await start((t) => t.fail('library', 'version', 'unknown method: library version'));
+        expect(ALL.every((p) => b.b.has(p))).toBe(true);
+    });
+
+    it('messages closed are no answer: asked again with the next look', async () => {
+        const { b, transport } = await start((t) => t.fail('library', 'version', 'the main tier is closed', { code: 'TACKY TIER main library' }));
+        expect(b.told).toBe(false);
+        const n = transport.calls('library', 'version').length;
+        b.has('otr');
+        expect(transport.calls('library', 'version').length).toBe(n + 1);
+        transport.answer('library', 'version', { protocols: ['otr'] });
+        await flush();
+        expect([b.has('otr'), b.lacks('olm')]).toEqual([true, true]);
+    });
+});
+
+describe('a chat sealed with what the build lacks', () => {
+    const gate = (store: Store, jid: string) => {
+        const chat = store.state.chats.find((c) => sameChat(c, ANN, jid))!;
+        return composerGate({ store, acc: ANN, chat, messages: store.state.messages });
+    };
+    const drawn = async (store: Store, jid: string) => {
+        const p = await page(store, jid);
+        await until(() => p.root.querySelector('aim-gone-gate'));
+        return { p, words: p.root.querySelector('aim-gone-gate')!.shadowRoot!.textContent!.trim() };
+    };
+
+    it('OTR: read, its messages there; no bar, no verify, no way to write, and nothing asked of the module', async () => {
+        const { store, transport } = await world({ without: ['otr'] });
+        const { p, words } = await drawn(store, MIRA_SECRET);
+        expect(words).toBe('This app has no OTR. You can only read this chat.');
+        expect(p.root.querySelectorAll('aim-message-row').length).toBeGreaterThan(0);
+        expect(p.root.querySelector('aim-secret-bar, .secret-verify, aim-composer')).toBeNull();
+        expect(p.root.querySelector('.secret-line')!.textContent).toContain(GONE);
+        store.send('in the clear?');
+        store.sendFile([new File(['x'], 'x.txt')]);
+        store.forward(ANN, 'mari@example.net', '1' as never, MIRA_SECRET);
+        await settle();
+        expect(transport.sent.filter((f) => f[0] === 'otr' || ['send', 'send_file', 'forward'].includes(f[1]))).toEqual([]);
+        const labels = menuItems('chat-header', { acc: ANN, chat: store.state.chats.find((c) => c.jid === MIRA_SECRET)! } as never, store).map((i) => i.label);
+        expect(labels).toContain('Clear history…');
+        expect(labels.filter((l) => /secret|Verify|Start/i.test(l))).toEqual([]);
+    });
+
+    it('MTProto: known by its address, as libtacky gives it no kind then', async () => {
+        expect(withKind(chatRow({ jid: '100200300+e2e-7@telegram.example.org' })).kind).toBe('mtproto');
+        expect(withKind(chatRow({ jid: 'mari@example.net' })).kind).toBeUndefined();
+        const w = await seededStore({ [ANN]: [chatRow({ jid: '100200300+e2e-7@telegram.example.org' })] });
+        expect(w.store.state.chats[0]!.kind).toBe('mtproto');
+        const { store, transport } = await world({ without: ['mtproto'] });
+        const jid = store.state.chats.find((c) => c.kind === 'mtproto')!.jid;
+        const { p, words } = await drawn(store, jid);
+        expect(words).toBe('This app has no MTProto. You can only read this chat.');
+        expect(p.root.querySelector('aim-composer, aim-e2e-gate')).toBeNull();
+        expect(transport.sent.filter((f) => f[0] === 'mtproto' && !f[1].startsWith('webapp_'))).toEqual([]);
+    });
+
+    it('Matrix: never in the clear, though libtacky no longer calls it a Matrix chat', async () => {
+        const { store, transport } = await world({ without: ['olm', 'matrixrtc'] });
+        // As its list has it without Olm: no word of Matrix but its messages'.
+        const last = { timestamp: 9, from_jid: MATRIX_BOB, encryption: 'matrix', content: { type: 'text', body: 'hi' } };
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: MATRIX_BOB, last_message: last as unknown as Message }) as never });
+        await until(() => store.state.chats.some((c) => c.jid === MATRIX_BOB));
+        const { p, words } = await drawn(store, MATRIX_BOB);
+        expect(words).toBe('This app has no Megolm. You can only read this chat.');
+        const lock = p.root.querySelector('.tool.lock')!;
+        expect(lock.classList.contains('lock--off')).toBe(false);
+        expect(lock.getAttribute('title')).toBe(words);
+        store.send('in the clear?');
+        await settle();
+        // A notification's reply and a retry come by here.
+        await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(GONE);
+        store.api.messageResend(ANN, MATRIX_BOB, '9' as never);
+        expect(transport.sent.filter((f) => f[0] === 'message' && ['send', 'resend'].includes(f[1]))).toEqual([]);
+        expect(transport.sent.filter((f) => f[0] === 'matrix')).toEqual([]);
+    });
+
+    it('Matrix: read-only too where only its switch in Settings is off, and written in again once it is on', async () => {
+        const { store, transport } = await world({});
+        const last = { timestamp: 9, from_jid: MATRIX_BOB, encryption: 'matrix', content: { type: 'text', body: 'hi' } };
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: MATRIX_BOB, last_message: last as unknown as Message }) as never });
+        await until(() => store.state.chats.some((c) => c.jid === MATRIX_BOB));
+        const b = buildProtocols(store);
+        await until(() => b.told);
+        expect(b.gone(ANN, MATRIX_BOB)).toBe('');
+        store.settings.set('matrix_e2e_enabled', '0');
+        expect(b.gone(ANN, MATRIX_BOB)).toBe('olm');
+        const { words } = await drawn(store, MATRIX_BOB);
+        expect(words).toBe('Megolm encryption is off in Settings. You can only read this chat.');
+        await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(GONE);
+        expect(transport.sent.filter((f) => f[0] === 'message' && f[1] === 'send')).toEqual([]);
+        store.settings.set('matrix_e2e_enabled', '1');
+        expect(b.gone(ANN, MATRIX_BOB)).toBe('');
+    });
+
+    it('OMEMO: unencrypted from the user’s word on, and not before', async () => {
+        const sealed = { timestamp: 1, from_jid: 'romeo@example.net', encryption: 'omemo', content: { type: 'text', body: 'hi' } } as unknown as Message;
+        const rows = { [ANN]: [chatRow({ jid: 'romeo@example.net', acc: ANN, last_message: sealed }), chatRow({ jid: 'plain@example.net', acc: ANN, last_message: { ...sealed, encryption: '' } })] };
+        expect(gate((await seededStore(rows)).store, 'romeo@example.net')).toBeNull();
+        const { store } = await seededStore(rows, []);
+        const b = buildProtocols(store);
+        expect([b.gone(ANN, 'romeo@example.net'), b.gone(ANN, 'plain@example.net')]).toEqual(['omemo', '']);
+        expect(gate(store, 'romeo@example.net')).not.toBeNull();
+        const el = await mount('aim-gone-gate', { store, acc: ANN, jid: 'romeo@example.net' });
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.plain')!.click();
+        await flush();
+        expect(b.gone(ANN, 'romeo@example.net')).toBe('omemo');
+        ask.mockResolvedValue(true);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.plain')!.click();
+        await flush();
+        expect(b.gone(ANN, 'romeo@example.net')).toBe('');
+    });
+
+    it('with everything built none of it is closed', async () => {
+        const { store } = await world({});
+        const b = buildProtocols(store);
+        expect(store.state.chats.filter((c) => b.gone(ANN, c.jid))).toEqual([]);
+    });
+});
+
+describe('a voice channel without LiveKit', () => {
+    it('stays listed, greyed, with why; nothing joins it, and none can be made', async () => {
+        const { store, transport } = await world({ without: ['livekit', 'matrixrtc'] });
+        await until(() => mux(store).channels(ANN, MUX_ROOM));
+        const row = await mount('aim-mux-voice-channel', { store, acc: ANN, room: MUX_ROOM, channel: { jid: MUX_VOICE, name: 'Voice', kind: 'voice' } });
+        await settle();
+        const pick = row.shadowRoot!.querySelector<HTMLButtonElement>('.pick')!;
+        expect(pick.disabled).toBe(true);
+        expect(pick.textContent).toContain(GONE);
+        const toast = vi.spyOn(store.ui, 'toast');
+        expect(await muxVoice(store).join(ANN, MUX_VOICE, MUX_ROOM)).toBe(false);
+        expect(toast.mock.calls.map((c) => c[0])).toEqual([GONE]);
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+    });
+
+    it.each([[[], false], [['livekit'], true]] as Array<[string[], boolean]>)('its row on the room’s page, and the choice of kind for a new channel (without %j)', async (without, dead) => {
+        const { store } = await world({ without });
+        await until(() => mux(store).channels(ANN, MUX_ROOM));
+        const space = await mount('aim-mux-space', { store, acc: ANN, jid: MUX_ROOM });
+        await until(() => space.shadowRoot!.querySelector(`li.ghost[data-jid="${MUX_VOICE}"]`));
+        const line = space.shadowRoot!.querySelector(`li.ghost[data-jid="${MUX_VOICE}"]`)!;
+        expect(line.querySelector('.row')!.getAttribute('aria-disabled')).toBe(String(dead));
+        expect(line.textContent!.includes(GONE)).toBe(dead);
+        const sheet = await mount('aim-mux-channel-new', { store, acc: ANN, jid: MUX_ROOM });
+        expect(!!sheet.shadowRoot!.querySelector('input[name="kind"][value="voice"]')).toBe(!dead);
+    });
+});
+
+describe('an error {TACKY NOT_BUILT …}', () => {
+    const said = 'otr start: this build has no OTR (libtacky built with WITH_OTR=0)';
+    const err = new BackendError('otr', 'start', said, 'TACKY NOT_BUILT otr');
+
+    it('is one short sentence, from the code or a failed row’s text', () => {
+        expect(reason(err)).toBe(GONE);
+        expect(reactionReason(err)).toBe(GONE);
+        expect(reasonWords(said)).toBe(GONE);
+    });
+
+    it('is no word a file would wait for', async () => {
+        const api = { omemoChatState: () => Promise.reject(err), omemoRoomStatus: () => Promise.reject(err) } as never;
+        expect(await chatWord(api, ANN, 'mari@example.net')).toBe('clear');
+        expect(await roomWord(api, ANN, 'r@m?join')).toBe('clear');
+    });
+});

@@ -7,6 +7,7 @@ import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 import { errorCode, rawReason, reasonWords } from './reason.js';
 import type { Store } from './store.js';
+import { buildProtocols } from './build-protocols.js';
 
 /**
  * OpenPGP for XMPP (libtacky's module `ox`, XEP-0373 and XEP-0374), and the
@@ -97,8 +98,6 @@ export function keyChanged(k: OxTrust, all: readonly OxTrust[]): boolean {
 
 export class OpenPgp extends Observable {
     #store: Store;
-    #built: ReadonlySet<string> | null = null;
-    #askedBuild = false;
     #on = new Map<string, Record<KeyedModule, boolean>>();
     #askedOn = new Set<string>();
     /** The accounts whose OpenPGP switch was never touched: no chat of theirs can be set to it, and none is asked about. */
@@ -113,6 +112,10 @@ export class OpenPgp extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        buildProtocols(store).subscribe(() => {
+            if (this.built('openpgp') || this.built('chatmail')) for (const acc of store.state.accounts) this.#readSwitches(acc);
+            this.changed();
+        });
         const on = (module: string, name: string, fn: (args: Record<string, JsonValue>) => void) => {
             for (const n of [name, `<${name}>`]) store.backend.on(module, n, fn);
         };
@@ -151,7 +154,6 @@ export class OpenPgp extends Observable {
             this.#askedChats.delete(accChatKey(acc, jid));
             this.changed();
         });
-        this.#askBuild();
         store.onConnected((acc) => {
             // Asked again: PEP is read afresh with each session.
             for (const s of [this.#askedStatus, this.#askedChats, this.#askedKeys]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
@@ -162,30 +164,14 @@ export class OpenPgp extends Observable {
 
     // -- the build and the switches
 
-    /** Asked as the store opens (state/chatmail.ts makes this then), so that no menu has to: what the library carries. */
-    #askBuild(): void {
-        if (this.#askedBuild) return;
-        this.#askedBuild = true;
-        this.#store.api.wire.library.version().then(
-            (v) => {
-                this.#built = new Set(Array.isArray(v?.protocols) ? v.protocols : []);
-                if (this.#built.has('openpgp') || this.#built.has('chatmail')) for (const acc of this.#store.state.accounts) this.#readSwitches(acc);
-                this.changed();
-            },
-            // Asked again with the next look.
-            () => (this.#askedBuild = false),
-        );
-    }
-
     /** Whether the library has said what it carries: until then a module may be there. */
     get told(): boolean {
-        return this.#built !== null;
+        return buildProtocols(this.#store).told;
     }
 
     /** Whether the library carries the module at all; false until it has said. */
     built(module: KeyedModule): boolean {
-        this.#askBuild();
-        return (module !== 'chatmail' || DELTA_CHAT) && (this.#built?.has(module) ?? false);
+        return (module !== 'chatmail' || DELTA_CHAT) && buildProtocols(this.#store).has(module);
     }
 
     /** Whether the account has the module on, in a build that has it. */
@@ -306,7 +292,6 @@ export class OpenPgp extends Observable {
     chat(acc: string, jid: string): PgpChat {
         if (!acc || !jid.includes('@') || jid.includes('/') || jid.endsWith('?join') || jid === acc) return NO_CHAT;
         // In a build without OpenPGP too: a chat set to it by another build must have its way out.
-        this.#askBuild();
         if (!this.told || !this.switchesKnown(acc) || this.#never.has(acc)) return NO_CHAT;
         const k = accChatKey(acc, jid);
         if (!this.#askedChats.has(k)) {

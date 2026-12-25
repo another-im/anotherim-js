@@ -207,7 +207,7 @@ describe('pinned chats', () => {
             'Close chat',
         ]);
         header.find((i) => i.label === 'Pin chat')!.run();
-        expect(transport.sent).toEqual([['chatlist', 'pin', { acc: ACC, jid: PAVEL }]]);
+        expect(transport.sent.filter((f) => f[0] !== 'setting')).toEqual([['chatlist', 'pin', { acc: ACC, jid: PAVEL }]]);
         const pinned = { ...pavel, pinned: 1 };
         const again = menuItems('chat-row', { acc: ACC, chat: pinned }, store);
         expect(again.map((i) => i.label)).toContain('Unpin chat');

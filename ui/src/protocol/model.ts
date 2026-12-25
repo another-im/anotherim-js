@@ -11,6 +11,7 @@ import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
 import type { BackupFormat, ConnState, LinkMetadata, MatrixChatEntry, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
+import { isMissing } from './missing.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -566,12 +567,17 @@ export function placeholderWords(m: Message): string {
     const body = m.content?.body ?? '';
     // A warning, whatever encryption refused it: another key than the one known.
     if (m.unreadable === 'key_changed') return keyChangedWords();
-    // An OpenPGP mail whose key or ciphertext is still to come: read in place too.
-    if (m.unreadable === 'waiting') return t('Waiting for the key to this message.');
+    // Still to come, the key or (a mail's) the content, which libtacky does not tell apart: read in place too.
+    if (m.unreadable === 'waiting' && !body.startsWith('[OMEMO] ')) return neverHere(m) ? unreadableWords() : t("This message can't be read yet.");
     if (!body.startsWith('[OMEMO] ')) return '';
-    if (m.unreadable === 'sealed') return t('Waiting for the key to this message.');
+    if (m.unreadable === 'sealed' || m.unreadable === 'waiting') return isMissing('omemo') ? unreadableWords() : t('Waiting for the key to this message.');
     if (m.unreadable === 'not_for_us' || (m.unreadable === 'crypto' && /^\[OMEMO\] Could not (?:decrypt message|read message payload)$/.test(body))) return unreadableWords();
     return '';
+}
+
+/** Whether the key or the content will never come here: the build has not what opens it. */
+function neverHere(m: Message): boolean {
+    return isMissing('openpgp') || (m.encryption === 'chatmail' && isMissing('chatmail'));
 }
 
 /** The run a row stands for (`unreadable: run`), or null for every other row. */
