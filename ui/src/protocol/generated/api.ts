@@ -4687,6 +4687,8 @@ export type AccountSetArgs = {
     port?: number | string;
     /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty goes back to dialling directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). A change restarts an enabled account's connection. */
     proxy?: string;
+    /** Since 1.5-rc3, for experts: the resource (the part of the full JID after the slash) this device asks the server for, instead of the client name or a random one; empty goes back to that. 1 to 256 bytes a JID may carry there, else errorcode {TACKY ACCOUNT RESOURCE}. Taken from the next sign-in on: a session that is up, or resumed, keeps the one it has. The server has the last word: over Bind 2 (XEP-0386, with SASL2) it makes the resource of this name and an end of its own (`NAME.abc123`), and one already in use becomes `NAME 2`; `conn bound_jid` says what it came to, and only `sasl2` 0 asks for the bare name. Contacts and rooms see it. This device's alone, never synced; not for an anonymous account. */
+    resource?: string;
     /** Since 1.3.7; since 1.3.8 unset (written as ""; a JSON null is no value given) is its own value. Which SASL the account signs in with. Unset, the default and what every account stored before 1.3.8 reads as: XEP-0388 SASL2 when offered and RFC 6120 SASL otherwise, held to the account's pin. The pin is what the account signed in with before, recorded after each sign-in and never lowered by a server: SASL2 used, the mechanism class (PLAIN < SCRAM < SCRAM-*-PLUS), the channel binding named, XEP-0474's h=. An offer below it (SASL2 gone, a weaker mechanism, the exporter gone, no h=) is refused before anything is sent, whatever credential is held (password, OAuth token, FAST token): conn <AuthError> `code` DOWNGRADE_REFUSED. The first sign-in records on trust, so a server without SASL2 keeps working. Only the host lowers a pin: `reset_sasl_pin`, a change of websocket_url, host, port or tls, or `sasl2` 0. 1: XEP-0388 SASL2 only; a server that offers none is refused before any credential is sent, `code` SASL2_REQUIRED; the pin holds as unset. 0: RFC 6120 SASL only, even when SASL2 is offered (a server whose only mechanism is PLAIN, such as ejabberd with LDAP, while naming channel-binding types, fails rule 5 over SASL2): SCRAM-*-PLUS, then SCRAM, then PLAIN under TLS, the exception rule unchanged; no FAST, no Bind 2, no inline resume; a server offering SASL2 alone is refused with `code` SASL2_ONLY. On an account whose pin says SASL2 was used, 0 needs `confirm_downgrade` 1 (else errorcode {TACKY ACCOUNT DOWNGRADE}) and forgets the pin; a host should confirm it with the user, naming PLAIN. Over a WebSocket the account names (`websocket_url`, the browser build) 1 takes SASL2 when offered and RFC 6120 SASL otherwise: ejabberd offers no SASL2 there, and that TLS binds to nothing; a TCP account moved to a WebSocket by the resolver's host-meta fallback (the XMPP ports blocked) is held to an explicit 1 there, and to its pin as far as a WebSocket can: SCRAM at least where the pin has SCRAM or better, no SASL2, -PLUS or channel binding asked, nothing recorded from that sign-in. Not for an anonymous account (refused), nor read by OAuth discovery. 0 refuses `link_device`, whose token needs SASL2. A change reaches an enabled account at its next dial, at once when it is not online. Since 1.3.8, under a certificate that only a pin (`trust_certificate`) lets through: unset or 1 sign in with SCRAM or a channel-bound FAST token only (a PLAIN-only server is refused, conn <AuthError> `code` CERT_PINNED_ONLY); 0 takes PLAIN there too, after SCRAM (a self-hosted LDAP-backed server with its self-signed certificate pinned). An OAuth token, HT-SHA-256-NONE and OAuth discovery stay refused under a pin either way. */
     sasl2?: boolean | 0 | 1;
     /** `starttls` or `direct`; empty is starttls. */
@@ -7081,6 +7083,8 @@ export type MessageSendAlbumArgs = {
     mentions?: Mention[];
     /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). The older `reply_to_ts` was removed in 1.3.0: a call that gives it is refused. */
     reply_to_id?: string;
+    /** Since 1.5-rc3; default false. Encrypted or not at all: where the chat is not encrypted at this moment, or has not said yet whether it is (omemo chat_state `mode_pending`), the call fails (errorcode TACKY_MESSAGE SEND NOT_ENCRYPTED) and nothing is stored. It is looked at again once the file is up, and by a retry: a chat no longer encrypted by then has the row `failed` (`upload`), its link and key sent to nobody. Without it a `url` that holds a key (aesgcm://) goes into a chat in the clear as it stands. */
+    require_encryption?: boolean | 0 | 1;
     /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** The XEP-0201 thread. */
@@ -7142,6 +7146,8 @@ export type MessageSendFileArgs = {
     path?: string;
     /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). The older `reply_to_ts` was removed in 1.3.0: a call that gives it is refused. */
     reply_to_id?: string;
+    /** Since 1.5-rc3; default false. Encrypted or not at all: where the chat is not encrypted at this moment, or has not said yet whether it is (omemo chat_state `mode_pending`), the call fails (errorcode TACKY_MESSAGE SEND NOT_ENCRYPTED) and nothing is stored. It is looked at again once the file is up, and by a retry: a chat no longer encrypted by then has the row `failed` (`upload`), its link and key sent to nobody. Without it a `url` that holds a key (aesgcm://) goes into a chat in the clear as it stands. */
+    require_encryption?: boolean | 0 | 1;
     /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** The size in bytes; empty when unknown. */
@@ -8688,6 +8694,15 @@ export type NotifySetArgs = {
     quiet?: boolean | 0 | 1;
     /** The mute's end: `never`, an RFC 3339 UTC time (`2026-10-21T22:00:00Z`), or seconds since the epoch; one that has passed ends the chat's mute. For seconds from now, `chats mute`. */
     until?: string;
+};
+
+export type NotifyToldArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, a room's (with or without `?join`), or a room occupant's for a private message. */
+    chat: Jid;
+    /** The messages' ids, 1000 at most. */
+    ids: string[];
 };
 
 export type OmemoAcceptIdentityArgs = {
@@ -13057,13 +13072,13 @@ export type NotifySealedEvent = {
     unreadable?: string;
 };
 
-/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon, or since 1.5.0 its archived copy, with a body, an OMEMO 0.3 payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it, live or found moved when the node is fetched at a fresh session (against the last fetch, or at the first one against what the full client read of the node as the main tier closed, the items it did not apply included, so a read its stream never heard is told too; a point for a chat the node had none for counts as moved). The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, an OMEMO 2 envelope with no body beside it (since 1.5.0: a receipt, a marker or a chat state sealed inside, with a <store/> hint or not; a read there comes as the XEP-0490 position), a room's echo of our own message or anyone else's stanza. */
+/** While the main tier is closed (storage `call`), the call tier saw that the person read or wrote a chat on another device of theirs: a copy of our own send to it (a XEP-0280 sent carbon, or since 1.5.0 its archived copy, with a body, an OMEMO 0.3 payload or a XEP-0333 <displayed/> marker), or our XEP-0490 read position for it, live or found moved when the node is fetched at a fresh session (against the last fetch, or at the first one against what the full client read of the node as the main tier closed, the items it did not apply included, so a read its stream never heard is told too; a point for a chat the node had none for counts as moved; since 1.5-rc3 a client of a new process, which knows no point, counts one that names a message told of and that none was known to name before). The read watermark and the message it names are in the shut main tier, so this moves nothing here (the replay at the next unlock does, with `message <OwnRead>`); it tells a host that told of the chat's sealed messages (`<Sealed>`) to withdraw that notice now, as `message <OwnRead>` would. Never for a receipt, a chat state, an OMEMO 2 envelope with no body beside it (since 1.5.0: a receipt, a marker or a chat state sealed inside, with a <store/> hint or not; a read there comes as the XEP-0490 position), a room's echo of our own message or anyone else's stanza. */
 export type NotifySealedReadEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The chat's bare JID: the contact's, or the room's (for a room's private message too, as `<Sealed>` names it). */
     chat: Jid;
-    /** When the stanza that says so arrived, in microseconds since the epoch; from a page of the archive walk (since 1.5.0) the archive stamp, on our clock, of the message the chat was read up to. */
+    /** When the stanza that says so arrived, in microseconds since the epoch; from a page of the archive walk (since 1.5.0) the archive stamp, on our clock, of the message the chat was read up to; from the node's answer at a fresh session (since 1.5-rc3) never later than a message of the chat told since that session began and not named by the point, so a notice newer than this stays. */
     timestamp: TimestampUs;
 };
 
@@ -15813,7 +15828,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'goto_reply', args);
     }
 
-    /** A page of a chat's history, before or after a stamp. A page drawn while a catch-up covers the chat (between message <CatchupStarted> and <CatchupDone> for it, or for the account with an empty `jid`) may span stretches the walk has yet to fill: read the open chat again at that <CatchupDone>, as after a gateway's fill. Since 1.3.3, while the host says there is no network (conn state `offline`) a page the archive would have to fill answers at once with what the store holds, or fails "the account is not connected" when it holds none (never an empty page), instead of waiting for a session; ask again once the account is connected. */
+    /** A page of a chat's history, before or after a stamp. A page drawn while a catch-up covers the chat (between message <CatchupStarted> and <CatchupDone> for it, or for the account with an empty `jid`) may span stretches the walk has yet to fill: read the open chat again at that <CatchupDone>, as after a gateway's fill. Since 1.3.3, while the host says there is no network (conn state `offline`) a page the archive would have to fill answers at once with what the store holds, or fails "the account is not connected" when it holds none (never an empty page), instead of waiting for a session; ask again once the account is connected. Since 1.5-rc3 the chat of a stranger, while `messages_from_strangers` is off, is not read from the archive (an empty page) unless the account wrote to them or the chat has messages here; what was held back of theirs is fetched once they are no stranger (accepted, asked for, or written to), told by the chat's <CatchupDone>. */
     history<T = Message[]>(args: MessageHistoryArgs): Promise<T> {
         return this.#backend.request<T>('message', 'history', args);
     }
@@ -15883,17 +15898,17 @@ export class MessageWire {
         this.#backend.notify('message', 'resend', args);
     }
 
-    /** Retract our own message (XEP-0424), in a 1:1, a private message or a room; in a room it names the room's stanza-id, and another occupant's message is moderation's (moderate). Here the row reads as retracted; with `preserve_history` on (the default since 1.1.3) it keeps what it said as its revisions (`message revisions`), off it keeps nothing and its downloaded files are deleted. Since 1.2.9 a retraction that cannot go is an error, never a quiet nothing: no message there (errorcode TACKY_MESSAGE RETRACT NO_MESSAGE), another's (NOT_OURS: in a room that is moderation's), or none of its ids to name it by (NO_ID). Since 1.5.0-rc2 one made with no connection is kept over a restart and leaves once; of a message that has not left yet neither goes. Since 1.5.0-rc2 one that did not leave and never will (nobody can read it, the room does not take us) is undone: the row reads again as before, told as <Edited> and <EditRefused> with `change` retract. In an encrypted Matrix or MUX chat the row reads as retracted once the redaction went. */
+    /** Retract our own message (XEP-0424), in a 1:1, a private message or a room; in a room it names the room's stanza-id, and another occupant's message is moderation's (moderate). Here the row reads as retracted; with `preserve_history` on (the default since 1.1.3) it keeps what it said as its revisions (`message revisions`), off it keeps nothing and its downloaded files are deleted. Since 1.2.9 a retraction that cannot go is an error, never a quiet nothing: no message there (errorcode TACKY_MESSAGE RETRACT NO_MESSAGE), another's (NOT_OURS: in a room that is moderation's), or none of its ids to name it by (NO_ID). Since 1.5.0-rc2 one made with no connection is kept over a restart and leaves once; of a message that has not left yet neither goes. Since 1.5.0-rc2 one that did not leave and never will (nobody can read it, the room does not take us) is undone: the row reads again as before, told as <Edited> and <EditRefused> with `change` retract; since 1.5-rc3 one that went and was refused (the peer's server, a room where we have no voice any more) too. In an encrypted Matrix or MUX chat the row reads as retracted once the redaction went. */
     retract<T = string>(args: MessageRetractArgs): Promise<T> {
         return this.#backend.request<T>('message', 'retract', args);
     }
 
-    /** The retry button: resend with the row's stamp and encryption. */
+    /** The retry button: resend with the row's stamp and encryption. Since 1.5-rc3 a row written in the clear goes encrypted where its chat is encrypted by now, one-to-one or a room; one whose file went up unencrypted fails there (`encrypt`, the words in `error`) and `retry_upload` puts the file up again. */
     retry(args: MessageRetryArgs): void {
         this.#backend.notify('message', 'retry', args);
     }
 
-    /** Upload a failed attachment again from its local file, one whose upload the user stopped (fail_reason `cancelled`) too. Since 1.2.14 a file the contact declined (fail_reason `declined`) is never uploaded: it is offered to a device of theirs directly again (a new XEP-0234 session; the row `uploading` until they accept, and `failed` with `declined` again if they decline, the offer fails or a restart cuts it off, the words beside it as `error`); refused (an error, the row left declined) when no device of theirs can take it now. */
+    /** Upload a failed attachment again from its local file, one whose upload the user stopped (fail_reason `cancelled`) too. Since 1.5-rc3 it goes up encrypted where the chat is encrypted by now, whatever it was when the file was sent, and a forward stays one. Since 1.2.14 a file the contact declined (fail_reason `declined`) is never uploaded: it is offered to a device of theirs directly again (a new XEP-0234 session; the row `uploading` until they accept, and `failed` with `declined` again if they decline, the offer fails or a restart cuts it off, the words beside it as `error`); refused (an error, the row left declined) when no device of theirs can take it now. */
     retry_upload<T = string>(args: MessageRetryUploadArgs): Promise<T> {
         return this.#backend.request<T>('message', 'retry_upload', args);
     }
@@ -16757,6 +16772,11 @@ export class NotifyWire {
     /** Set a chat's notification policy: from then on the chat's own level, before a room's bookmark setting, until `notify forget`. A mute with an end (`until`) of a chat with no level of its own leaves none behind when it ends (since 1.5.0). */
     set<T = string>(args: NotifySetArgs): Promise<T> {
         return this.#backend.request<T>('notify', 'set', args);
+    }
+
+    /** The host showed these messages itself: a push its shell or service worker turned into a notification with no libtacky running. `<Notify>` then never tells of them again; they stay unread and counted. Name each by the id the push gave (its `archive_id`, else its `id`) or `<Sealed>` did (`server_id`, else `id`); one of a message not filed yet is kept as well. Call it as the app starts, before the account is enabled: what the catch-up brings is judged as it comes in. What `<Notify>` and `<Sealed>` told is known without it, over restarts too. Answers how many of the ids were not known as told. */
+    told<T = number>(args: NotifyToldArgs): Promise<T> {
+        return this.#backend.request<T>('notify', 'told', args);
     }
 }
 
@@ -20249,6 +20269,10 @@ export class NotifyTell {
     set(args: NotifySetArgs): void {
         this.#backend.notify('notify', 'set', args);
     }
+
+    told(args: NotifyToldArgs): void {
+        this.#backend.notify('notify', 'told', args);
+    }
 }
 
 /** `omemo` with every method sent as a notify (no token, no reply). */
@@ -22045,6 +22069,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'notify.forget': 'request',
     'notify.get': 'request',
     'notify.set': 'request',
+    'notify.told': 'request',
     'omemo.accept_identity': 'request',
     'omemo.account_jid': 'request',
     'omemo.apply_trust_uri': 'request',
