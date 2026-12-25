@@ -28,8 +28,26 @@ function wire(store: Store): void {
         const sso = ssoLogin(store);
         sso.onSignedIn((account) => signedIn(store, account));
         profileSetup(store).onOffered((acc) => store.ui.open('profile-setup', { acc }));
+        if (!TauriTransport.available()) sayRefusal(store);
         return true;
     });
+}
+
+/**
+ * A browser tab back from the broker with a refusal: with no account here
+ * the welcome opens the organisation's card, which says it (welcome.ts);
+ * with one there is no card, so it is a notice (issue #310).
+ */
+function sayRefusal(store: Store): void {
+    const sso = ssoLogin(store);
+    const say = () => {
+        if (!sso.resumed || sso.stage !== 'error' || !store.state.accountsKnown) return;
+        offSso();
+        offStore();
+        if (store.state.accounts.length) store.ui.toast(sso.error, 8000);
+    };
+    const offSso = sso.subscribe(say);
+    const offStore = store.subscribe(say);
 }
 
 /**

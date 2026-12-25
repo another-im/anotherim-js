@@ -363,6 +363,7 @@ export class SsoLogin extends Observable {
     #host: SsoHost;
     #stage: SsoStage = 'idle';
     #error = '';
+    #resumed = false;
     #broker = buildConfig.brokerUrl;
     /** Whether the `sso_broker_url` setting names a broker of its own. */
     #brokerSet = false;
@@ -394,6 +395,11 @@ export class SsoLogin extends Observable {
 
     get error(): string {
         return this.#error;
+    }
+
+    /** A browser tab back from the broker on this load: what came of it has no card up to say it (issue #310). */
+    get resumed(): boolean {
+        return this.#resumed;
     }
 
     /** Where the broker lives: the `sso_broker_url` setting, else the build's. */
@@ -578,6 +584,7 @@ export class SsoLogin extends Observable {
         const back = win.location.href;
         const here = new URL(back);
         if (here.searchParams.get(CALLBACK_PARAM) !== 'callback') return false;
+        this.#resumed = true;
         const raw = win.sessionStorage.getItem(PENDING_KEY);
         win.sessionStorage.removeItem(PENDING_KEY);
         for (const k of [CALLBACK_PARAM, 'code', 'state', 'error', 'error_description', 'iss']) here.searchParams.delete(k);

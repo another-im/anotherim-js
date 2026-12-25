@@ -39,6 +39,8 @@ new words: the end-to-end tests find controls by their English labels.
 - chat list: a contacts' group's tab goes with its last contact (#253)
 - verify keys: a code with an OMEMO 2 key in its Ed25519 form, as some other
   apps show it, is read too (#315)
+- web: a sign-in through your organisation that was refused says why at once
+  (#310)
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats

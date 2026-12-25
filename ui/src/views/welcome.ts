@@ -8,6 +8,7 @@ import logo from './anotherim-logo.svg';
 import type { AimSignInCard, SignInStage } from './signin-card.js';
 import './signin-card.js';
 import { oauthSignIn } from '../state/oauth-signin.js';
+import { ssoLogin } from '../state/sso.js';
 
 /** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is the storage gate's here). */
 export type WelcomePhase = 'boot' | 'signin' | 'done';
@@ -232,10 +233,12 @@ export class AimWelcome extends LitElement {
     @query('aim-signin-card') private card!: AimSignInCard | null;
 
     #offOAuth: (() => void) | undefined;
+    #offSso: (() => void) | undefined;
     #resumeShown = false;
 
     override willUpdate(changed: PropertyValues<this>) {
         if (changed.has('startStage') && this.startStage) this.way = this.startStage;
+        this.#ssoBack();
         if (!this.store || !buildConfig.auth.password) return;
         const o = oauthSignIn(this.store);
         this.#offOAuth ??= o.subscribe(() => this.requestUpdate());
@@ -251,6 +254,18 @@ export class AimWelcome extends LitElement {
         super.disconnectedCallback();
         this.#offOAuth?.();
         this.#offOAuth = undefined;
+        this.#offSso?.();
+        this.#offSso = undefined;
+    }
+
+    /** Back from the organisation's broker in this same tab with a refusal: its card, once, which says it (issue #310). */
+    #ssoBack(): void {
+        if (!this.store || !buildConfig.auth.sso) return;
+        const sso = ssoLogin(this.store);
+        this.#offSso ??= sso.subscribe(() => this.requestUpdate());
+        if (this.#resumeShown || !sso.resumed || sso.stage !== 'error' || this.phase !== 'signin' || this.way !== null) return;
+        this.#resumeShown = true;
+        this.way = 'sso';
     }
 
     /** A step back (Esc, the Android back gesture): the card's screen first, then the welcome. False on the welcome. */
