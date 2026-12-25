@@ -2075,6 +2075,11 @@
     "many": "¿Enviar estos archivos sin cifrar?",
     "other": "¿Enviar estos archivos sin cifrar?"
   },
+  "Send this file?": {
+    "one": "¿Enviar este archivo?",
+    "many": "¿Enviar estos archivos?",
+    "other": "¿Enviar estos archivos?"
+  },
   "Send to {n} chat": {
     "one": "Enviar a {n} chat",
     "many": "Enviar a {n} chats",

@@ -2170,6 +2170,10 @@
     "one": "Send this file unencrypted?",
     "other": "Send these files unencrypted?"
   },
+  "Send this file?": {
+    "one": "Send this file?",
+    "other": "Send these files?"
+  },
   "Send to {n} chat": {
     "one": "Send to {n} chat",
     "other": "Send to {n} chats"

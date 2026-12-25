@@ -56,14 +56,15 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     // A yes is the file's own: one that waits for the network after it is not asked about again.
     const ask = async (known = true) => {
         const yes = await store.ui.confirm({
-            title: tn('Send this file unencrypted?', 'Send these files unencrypted?', count),
+            // Not known: nothing here says it goes in the clear.
+            title: known ? tn('Send this file unencrypted?', 'Send these files unencrypted?', count) : tn('Send this file?', 'Send these files?', count),
             text: !known ? t('Whether {chat} is encrypted is not known yet: the server may be able to read this.', { chat: row?.name || shownJid(jid) }) : tn(
                 '{chat} is not end-to-end encrypted: the file can be read by the server.',
                 '{chat} is not end-to-end encrypted: the files can be read by the server.',
                 count,
                 { chat: row?.name || shownJid(jid) },
             ),
-            confirm: t('Send unencrypted'),
+            confirm: known ? t('Send unencrypted') : t('Send'),
             safeFocus: true,
         });
         if (yes) mark(false, true);
