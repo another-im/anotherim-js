@@ -2,6 +2,7 @@ import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
+import { holdLayer } from './modal-layer.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import type { SignInStage } from './signin-card.js';
@@ -75,6 +76,19 @@ export class AimAddAccount extends LitElement {
     @property({ type: String }) stage: SignInStage = 'menu';
     /** The server a sign-up link named, for the form to start on; '' for the default. */
     @property({ type: String }) server = '';
+
+    #release: ((focusBack?: boolean) => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#release = holdLayer(this);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#release?.();
+        this.#release = null;
+    }
 
     override render() {
         return html`<div class="sheet" role="dialog" aria-modal="true" aria-label=${t('Add an account')}>

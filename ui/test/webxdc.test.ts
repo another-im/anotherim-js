@@ -878,26 +878,7 @@ describe('automatic fetches (libtacky#85)', () => {
 });
 
 describe('the side pane', () => {
-    const W = { width: 1100, height: 720 };
     const R = { x: 700, y: 60, width: 400, height: 600 };
-    const ui = (over: Partial<import('../src/state/ui.js').UiState> = {}) => ({ sheets: [], attached: [], menu: null, dialog: null, toast: '', ...over }) as import('../src/state/ui.js').UiState;
-    const sheet = (kind: string, props: Record<string, unknown> = {}) => ({ kind, props, id: 1 }) as unknown as import('../src/state/ui.js').UiState['sheets'][number];
-
-    it('hides the webview over the pane while anything of the page would be under it', async () => {
-        const { paneVisible } = await import('../src/state/apphost-pane.js');
-        expect(paneVisible(ui(), 'i', R, W)).toBe(true);
-        expect(paneVisible(ui({ menu: {} as never }), 'i', R, W)).toBe(false);
-        expect(paneVisible(ui({ dialog: {} as never }), 'i', R, W)).toBe(false);
-        expect(paneVisible(ui(), 'i', R, W, true)).toBe(false);
-        expect(paneVisible(ui({ sheets: [sheet('media-viewer')] }), 'i', R, W)).toBe(false);
-        // The pane is itself the sheet: what is over it hides it, nothing under it does.
-        expect(paneVisible(ui({ sheets: [sheet('contacts'), sheet('apphost', { instance: 'i' })] }), 'i', R, W)).toBe(true);
-        expect(paneVisible(ui({ sheets: [sheet('apphost', { instance: 'i' }), sheet('confirm')] }), 'i', R, W)).toBe(false);
-        // A toast at the bottom, centred: only where it meets the pane.
-        expect(paneVisible(ui({ toast: 'Saved' }), 'i', R, W)).toBe(false);
-        expect(paneVisible(ui({ toast: 'Saved' }), 'i', { x: 900, y: 60, width: 200, height: 500 }, W)).toBe(true);
-        expect(paneVisible(ui(), 'i', { ...R, width: 0 }, W)).toBe(false);
-    });
 
     async function openAttached() {
         const { store, m, a } = await onMock();
@@ -912,16 +893,12 @@ describe('the side pane', () => {
         return { store, host, f, instance, paneModel, m, a };
     }
 
-    it('desktop: the app is a webview laid over the pane, placed and hidden as the page changes', async () => {
+    it('desktop: the app is a webview laid over the pane, placed as the page changes', async () => {
         const { store, f, instance, paneModel } = await openAttached();
         expect(f.opened[0]!.attach).toEqual(R);
         expect(paneModel(instance)).toMatchObject({ holds: 'place', detachable: true, title: 'Counter', from: 'from Pavel' });
         expect(store.ui.state.attached.some((x) => x.kind === 'apphost') || store.ui.state.sheets.some((x) => x.kind === 'apphost')).toBe(true);
         expect(f.placed.at(-1)).toEqual(['app-1', R, true]);
-        store.ui.menu({ x: 0, y: 0, items: [{ label: 'x', run: () => undefined }] });
-        expect(f.placed.at(-1)).toEqual(['app-1', R, false]);
-        store.ui.closeMenu();
-        expect(f.placed.at(-1)![2]).toBe(true);
         paneModel(instance)!.rect({ ...R, height: 300 });
         expect(f.placed.at(-1)).toEqual(['app-1', { ...R, height: 300 }, true]);
     });

@@ -1,13 +1,13 @@
 import { t } from '../i18n/index.js';
-import { rawReason, reason, refusedAs } from './reason.js';
+import { reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, Message } from '../protocol/model.js';
 import { writeFile } from '../protocol/transport.js';
 import { MAX_APP_BYTES, MAX_APP_FILES, MAX_STORAGE, chatKey, instanceId, mimeOf, webxdcScript } from '../protocol/webxdc.js';
 import type { WebxdcApp } from '../protocol/generated/api.js';
 import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type UpdateIn } from '../apphost/protocol.js';
-import { ATTACHED_UNSUPPORTED, platformLink, type AppFile, type AppHostLink, type AppHostSpec } from './apphost-link.js';
-import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneModel, type PaneRect } from './apphost-pane.js';
+import { platformLink, type AppFile, type AppHostLink } from './apphost-link.js';
+import { AppDock, runsElsewhere, undocked, type Coming, type Docked } from './apphost-dock.js';
 import { appCards, cardKey, instanceKey } from './webxdc-cards.js';
 import { appCache, cardName, claimedHash, sentName, type AppCache } from './app-cache.js';
 import { WebAppLogSession, webappLogging } from './webapp-log.js';
@@ -37,23 +37,11 @@ import type { Store } from './store.js';
 export type ArchiveSource = { path: string } | { data: string } | Record<string, never>;
 
 /** A running app: one chrome per instance. */
-interface Session {
-    label: string;
-    /** Where its chrome is: over the side pane, a window of its own, the Android activity. */
-    mode: 'pane' | 'window' | 'activity';
-    /** The pane has been seen up since it was asked for (so its going is a close). */
-    shown?: boolean;
-    /** The shell can lay its chrome over the pane: asked as it opens. */
-    docks?: boolean;
-    /** The pane's rectangle, as last told. */
-    rect: PaneRect | null;
+interface Session extends Docked {
     /** A question of this app's is open (`#ask`). */
     asking: boolean;
     /** No question of this app's before this moment (after a No). */
     quietUntil: number;
-    /** Who waits for the pane's first rectangle. */
-    waiting: Array<(r: PaneRect | null) => void>;
-    instance: string;
     acc: string;
     chat: string;
     appId: string;
@@ -76,7 +64,6 @@ interface Session {
     bucket: Bucket;
     /** Its log, while Enable logging is on (state/webapp-log.ts). */
     log: WebAppLogSession | null;
-    off: Array<() => void>;
 }
 
 /**
@@ -146,6 +133,7 @@ export class WebxdcHost {
     /** The archives this device has, each once (state/app-cache.ts). */
     #cache: AppCache;
     #sessions = new Map<string, Session>();
+    #dock: AppDock<Session>;
     /**
      * Where libtacky reads an archive it does not hold (a browser tab's
      * attachments), by card (`cardKey`: the instance and the message), never
@@ -162,18 +150,25 @@ export class WebxdcHost {
         this.#cache = appCache(store);
         // An app came in: a card that had none here may have it now.
         this.#cache.subscribe(() => appCards.dropWhere('away'));
-        // The pane closed (its close, Esc, the back gesture): the app with it.
-        // And whatever the page draws over it hides the native webview there.
-        store.ui.subscribe((state) => {
-            for (const s of [...this.#sessions.values()]) {
-                if (s.mode !== 'pane') continue;
-                if (!paneUp(state, s.instance)) {
-                    if (s.shown) this.#close(s);
-                } else {
-                    s.shown = true;
-                    this.#place(s);
-                }
-            }
+        this.#dock = new AppDock<Session>(store, this.#link, {
+            sessions: () => this.#sessions.values(),
+            alive: (s) => this.#sessions.get(s.instance) === s,
+            head: (s) => ({
+                title: s.app.name,
+                from: this.#fromLine(s),
+                icon: s.icon,
+                source: this.#sourceOf(s),
+                openSource: () => {
+                    const src = this.#sourceOf(s);
+                    if (src) void this.#openLink(src, s);
+                },
+            }),
+            fromChrome: (s, msg) => this.#fromChrome(s, msg),
+            ended: (s) => this.#ended(s),
+        });
+        // An account gone: its apps with it, whatever its files' list says later.
+        store.backend.on('account', 'Removed', (args) => {
+            this.#closeWhere(String(args.acc ?? ''));
         });
         store.backend.on('webxdc', 'Update', (args) => this.#onUpdate(args));
         store.backend.on('webxdc', 'Realtime', (args) => this.#onRealtime(args));
@@ -255,8 +250,18 @@ export class WebxdcHost {
      */
     #encryptionChanged(acc: string, chat: string): void {
         if (!acc || !chat) return;
-        for (const s of [...this.#sessions.values()]) if (s.acc === acc && chatKey(s.chat) === chatKey(chat)) this.#close(s);
+        this.#closeWhere(acc, chat);
         appCards.drop(instanceKey(acc, chat, '').replace(/\|$/, ''));
+    }
+
+    /** Apps on their way, before they have a session. */
+    #coming = new Set<Coming>();
+
+    /** Every app of an account (of its chat) closed, one still on its way not opened. */
+    #closeWhere(acc: string, chat?: string): void {
+        const its = (x: { acc: string; chat: string }) => x.acc === acc && (chat === undefined || chatKey(x.chat) === chatKey(chat));
+        for (const c of this.#coming) if (its(c)) c.off = true;
+        for (const s of [...this.#sessions.values()]) if (its(s)) this.#close(s);
     }
 
     /** The open sessions' count, for the tests. */
@@ -440,6 +445,16 @@ export class WebxdcHost {
      * An instance already open is brought to the front instead.
      */
     async open(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
+        const coming: Coming = { acc, chat };
+        this.#coming.add(coming);
+        try {
+            await this.#open(acc, chat, m, a, coming);
+        } finally {
+            this.#coming.delete(coming);
+        }
+    }
+
+    async #open(acc: string, chat: string, m: Message, a: Attachment, coming: Coming): Promise<void> {
         const appId = m.thread ?? '';
         if (!appId) return;
         const key = cardKey(acc, chat, appId, keyOf(m));
@@ -458,6 +473,12 @@ export class WebxdcHost {
             return;
         }
         if (appCards.get(key)?.opening) return;
+        // Nothing may go out of this chat, and an app sends by itself.
+        const shut = this.#store.api.refusal(acc, chat);
+        if (shut) {
+            this.#store.ui.toast(shut, 4000);
+            return;
+        }
         appCards.patch(key, { opening: true, error: '' });
         try {
             const { app, src } = await this.#describeFor(acc, chat, appId, m, a);
@@ -469,6 +490,7 @@ export class WebxdcHost {
             for (const f of entries) {
                 files.push({ name: f.name, mime: mimeOf(f.name), data: await this.#file(acc, chat, appId, f.name, src, m.id ?? '') });
             }
+            if (coming.off) return;
             const direct = this.#link.kind === 'direct';
             const logging = webappLogging();
             const script = webxdcScript({
@@ -481,13 +503,9 @@ export class WebxdcHost {
             files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
             const name = app.name || a.name.replace(/\.xdc$/i, '');
             const s: Session = {
-                label: '',
-                mode: 'window',
-                rect: null,
-                waiting: [],
+                ...undocked(instance),
                 asking: false,
                 quietUntil: 0,
-                instance,
                 acc,
                 chat,
                 appId,
@@ -503,14 +521,14 @@ export class WebxdcHost {
                 pumping: Promise.resolve(),
                 bucket: new Bucket(),
                 log: logging ? new WebAppLogSession(name) : null,
-                off: [],
             };
             this.#sessions.set(instance, s);
             try {
-                await this.#start(s, { instance, kind: 'xdc', title: name, files, ...(logging ? { log: true } : {}) });
+                await this.#dock.start(s, { instance, kind: 'xdc', title: name, files, ...(logging ? { log: true } : {}) });
             } catch (err) {
-                this.#sessions.delete(instance);
-                this.#hidePane(s);
+                if (this.#sessions.get(instance) !== s) return;
+                this.#ended(s);
+                if (runsElsewhere(err)) return;
                 throw err;
             }
         } catch (err) {
@@ -523,157 +541,18 @@ export class WebxdcHost {
             appCards.patch(key, { error: why });
             this.#store.ui.toast(t('Could not open the app: {why}', { why }), 5000);
         } finally {
-            appCards.patch(key, { opening: false });
+            if (appCards.get(key)) appCards.patch(key, { opening: false });
         }
     }
 
     /** Close every app. */
     closeAll(): void {
+        for (const c of this.#coming) c.off = true;
         for (const s of [...this.#sessions.values()]) this.#close(s);
     }
 
-    /**
-     * Where the chrome goes (docs/webxdc.md "Where it opens"): the side pane
-     * on the desktop (a webview of the window laid over it, `apphost_place`)
-     * and in a browser tab (the chrome itself in the pane); the shell's own
-     * activity on Android. A desktop that cannot lay a webview over the page
-     * (`attached unsupported`) opens the app's own window instead.
-     */
-    async #start(s: Session, spec: AppHostSpec): Promise<void> {
-        const kind = this.#link.kind;
-        if (kind === 'android') {
-            s.mode = 'activity';
-            this.#bind(s, await this.#link.open(spec));
-            return;
-        }
-        s.mode = 'pane';
-        if (kind === 'direct') {
-            this.#bind(s, await this.#link.open(spec));
-            this.#showPane(s, 'direct');
-            return;
-        }
-        s.docks = (await this.#link.docks?.()) === true;
-        if (!s.docks) {
-            s.mode = 'window';
-            this.#bind(s, await this.#link.open(spec));
-            return;
-        }
-        this.#showPane(s, 'place');
-        const rect = await this.#firstRect(s);
-        try {
-            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
-            this.#bind(s, await this.#link.open({ ...spec, attach: rect }));
-        } catch (err) {
-            if (!rawReason(err).includes(ATTACHED_UNSUPPORTED)) throw err;
-            this.#hidePane(s);
-            s.mode = 'window';
-            this.#bind(s, await this.#link.open(spec));
-            return;
-        }
-        this.#place(s);
-    }
-
-    /** The session's chrome is `label`: its messages and its end heard. */
-    #bind(s: Session, label: string): void {
-        s.label = label;
-        s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
-        s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
-    }
-
-    #showPane(s: Session, holds: PaneModel['holds']): void {
-        s.shown = false;
-        setPaneModel({
-            instance: s.instance,
-            title: s.app.name,
-            from: this.#fromLine(s),
-            icon: s.icon,
-            source: this.#sourceOf(s),
-            holds,
-            label: holds === 'direct' ? s.label : '',
-            detachable: holds === 'place' && !!this.#link.detach,
-            rect: (r) => {
-                s.rect = r;
-                if (r) for (const w of s.waiting.splice(0)) w(r);
-                this.#place(s);
-            },
-            detach: () => void this.#detach(s),
-            openSource: () => {
-                const src = this.#sourceOf(s);
-                if (src) void this.#openLink(src, s);
-            },
-        });
-        this.#store.ui.show('apphost', { instance: s.instance });
-    }
-
-    /** The pane away (the app gone, or moved to its own window), and its model with it. */
-    #hidePane(s: Session): void {
-        s.shown = false;
-        const ui = this.#store.ui;
-        const col = ui.state.attached.find((x) => x.kind === 'apphost' && x.props.instance === s.instance);
-        if (col) ui.detach(col.id);
-        const sheet = ui.state.sheets.find((x) => x.kind === 'apphost' && x.props.instance === s.instance);
-        if (sheet) ui.close(sheet.id);
-        dropPaneModel(s.instance);
-        for (const w of s.waiting.splice(0)) w(null);
-    }
-
-    /** The pane's first rectangle, once it is laid out; null when none comes. */
-    #firstRect(s: Session): Promise<PaneRect | null> {
-        if (s.rect) return Promise.resolve(s.rect);
-        return new Promise((resolve) => {
-            const timer = setTimeout(() => resolve(s.rect), 3000);
-            s.waiting.push((r) => {
-                clearTimeout(timer);
-                resolve(r);
-            });
-        });
-    }
-
-    /** An attached webview over the pane's rectangle, hidden while the page draws something it would cover. */
-    #place(s: Session): void {
-        if (s.mode !== 'pane' || !s.label || !s.rect || !this.#link.place) return;
-        const win = typeof window === 'undefined' ? { width: 0, height: 0 } : { width: window.innerWidth, height: window.innerHeight };
-        const visible = paneUp(this.#store.ui.state, s.instance) && paneVisible(this.#store.ui.state, s.instance, s.rect, win, this.#store.ui.shellModal);
-        this.#link.place(s.label, s.rect, visible);
-    }
-
-    /** "Open in a window": the app goes on there as it is, its header the window's. */
-    async #detach(s: Session): Promise<void> {
-        if (s.mode !== 'pane' || !this.#link.detach) return;
-        try {
-            await this.#link.detach(s.label);
-        } catch (err) {
-            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
-            return;
-        }
-        s.mode = 'window';
-        this.#send(s, { t: 'place', windowed: true, attachable: true });
-        this.#hidePane(s);
-    }
-
-    /** "Dock window" in the app's window: back over the pane. */
-    async #reattach(s: Session): Promise<void> {
-        if (s.mode !== 'window' || !this.#link.reattach) return;
-        s.mode = 'pane';
-        s.rect = null;
-        this.#showPane(s, 'place');
-        try {
-            const rect = await this.#firstRect(s);
-            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
-            await this.#link.reattach(s.label, rect);
-            this.#send(s, { t: 'place', windowed: false, attachable: false });
-            this.#place(s);
-        } catch (err) {
-            s.mode = 'window';
-            this.#hidePane(s);
-            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
-        }
-    }
-
-    /** End an app: its chrome closed, its pane away. */
     #close(s: Session): void {
-        if (s.label) this.#link.close(s.label);
-        this.#ended(s);
+        this.#dock.close(s);
     }
 
     #fromLine(s: Session): string {
@@ -732,7 +611,7 @@ export class WebxdcHost {
     }
 
     #send(s: Session, m: ToChrome): void {
-        this.#link.send(s.label, JSON.stringify(m));
+        this.#dock.send(s, m);
     }
 
     #labels(s: Session): ChromeLabels {
@@ -764,7 +643,7 @@ export class WebxdcHost {
                     labels: this.#labels(s),
                     ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
                     theme: themeOf(typeof document === 'undefined' ? undefined : document),
-                    attachable: s.mode === 'window' && s.docks === true && !!this.#link.reattach,
+                    attachable: this.#dock.attachable(s),
                     ...(s.log ? { log: true } : {}),
                 });
                 return;
@@ -821,7 +700,7 @@ export class WebxdcHost {
                 this.#close(s);
                 return;
             case 'attach':
-                void this.#reattach(s);
+                void this.#dock.reattach(s);
                 return;
         }
     }
@@ -911,8 +790,7 @@ export class WebxdcHost {
         if (this.#sessions.get(s.instance) !== s) return;
         this.#sessions.delete(s.instance);
         s.log?.end();
-        for (const off of s.off.splice(0)) off();
-        this.#hidePane(s);
+        this.#dock.gone(s);
     }
 
     #matching(args: Record<string, JsonValue>): Session[] {

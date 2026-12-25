@@ -3,8 +3,8 @@ import { errorCondition, rawReason, reasonWords } from './reason.js';
 import type { MtprotoWebApp, MtprotoWebAppOffer } from '../protocol/generated/api.js';
 import { knownBridge, siteOf, themeFrom, webAppError, webAppInstance, webFrameOk, withBridgeVersion, type ThemeParams } from '../protocol/webapp.js';
 import { readToMain, type ChromeLabels, type ToChrome } from '../apphost/protocol.js';
-import { ATTACHED_UNSUPPORTED, platformLink, type AppHostLink, type AppHostSpec } from './apphost-link.js';
-import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneRect } from './apphost-pane.js';
+import { platformLink, type AppHostLink } from './apphost-link.js';
+import { AppDock, runsElsewhere, undocked, type Coming, type Docked } from './apphost-dock.js';
 import { grantConsent, hasConsent } from './webapp-consent.js';
 import { WebAppLogSession, webappLogging } from './webapp-log.js';
 import { askToOpen, platformOpener } from './links.js';
@@ -44,15 +44,7 @@ export interface WebAppTarget {
     kind?: 'menu' | 'main';
 }
 
-interface Session {
-    label: string;
-    mode: 'pane' | 'window' | 'activity';
-    shown?: boolean;
-    /** The shell can lay its chrome over the pane: asked as it opens. */
-    docks?: boolean;
-    rect: PaneRect | null;
-    waiting: Array<(r: PaneRect | null) => void>;
-    instance: string;
+interface Session extends Docked {
     acc: string;
     chat: string;
     title: string;
@@ -67,7 +59,6 @@ interface Session {
     sending: boolean;
     /** Its log, while Enable logging is on (state/webapp-log.ts). */
     log: WebAppLogSession | null;
-    off: Array<() => void>;
 }
 
 /** The words a chrome hosting a web app draws. */
@@ -109,6 +100,7 @@ export class WebAppsHost {
     #store: Store;
     #link: AppHostLink;
     #sessions = new Map<string, Session>();
+    #dock: AppDock<Session>;
     /** What each contact offers outside its messages, asked once a session (`webapp_list`). */
     #lists = new Map<string, MtprotoWebAppOffer[] | Promise<MtprotoWebAppOffer[]>>();
     #themeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -116,16 +108,12 @@ export class WebAppsHost {
     constructor(store: Store, link?: AppHostLink) {
         this.#store = store;
         this.#link = link ?? platformLink();
-        store.ui.subscribe((state) => {
-            for (const s of [...this.#sessions.values()]) {
-                if (s.mode !== 'pane') continue;
-                if (!paneUp(state, s.instance)) {
-                    if (s.shown) this.#close(s);
-                } else {
-                    s.shown = true;
-                    this.#place(s);
-                }
-            }
+        this.#dock = new AppDock<Session>(store, this.#link, {
+            sessions: () => this.#sessions.values(),
+            alive: (s) => this.#sessions.get(s.instance) === s,
+            head: (s) => ({ title: s.title, from: s.site, icon: '', source: '', openSource: () => undefined }),
+            fromChrome: (s, msg) => this.#fromChrome(s, msg),
+            ended: (s) => this.#ended(s),
         });
         // The contact's chat or the account gone: its apps with it.
         store.backend.on('chatlist', 'Remove', (args) => this.#closeWhere(String(args.acc ?? ''), String(args.jid ?? '')));
@@ -183,20 +171,24 @@ export class WebAppsHost {
     async open(target: WebAppTarget): Promise<void> {
         const { acc, chat } = target;
         if (!target.ref && !target.kind) return;
+        const coming: Coming = { acc, chat };
+        this.#coming.add(coming);
         const instance = await webAppInstance(acc, chat);
-        // A second press while the first is asked about or on its way: one app.
-        if (this.#opening.has(instance)) return;
-        this.#opening.add(instance);
         try {
-            await this.#open(target, instance);
+            // A second press while the first is asked about or on its way: one app.
+            if (coming.off || this.#opening.has(instance)) return;
+            this.#opening.add(instance);
+            await this.#open(target, instance, coming).finally(() => this.#opening.delete(instance));
         } finally {
-            this.#opening.delete(instance);
+            this.#coming.delete(coming);
         }
     }
 
     #opening = new Set<string>();
+    /** Those asked about or on their way, before they have a session. */
+    #coming = new Set<Coming>();
 
-    async #open(target: WebAppTarget, instance: string): Promise<void> {
+    async #open(target: WebAppTarget, instance: string, coming: Coming): Promise<void> {
         const { acc, chat } = target;
         const what = target.ref ? `ref:${target.ref}` : `kind:${target.kind}`;
         const running = this.#sessions.get(instance);
@@ -213,7 +205,7 @@ export class WebAppsHost {
                 text: t('{bot} opens its own web page. It will see your IP address and your name.', { bot: target.title || chat }),
                 confirm: t('Open'),
             });
-            if (!yes) return;
+            if (!yes || coming.off) return;
             grantConsent(acc, chat);
         }
         let app: MtprotoWebApp;
@@ -225,9 +217,11 @@ export class WebAppsHost {
                 theme: JSON.stringify(pageTheme()),
             });
         } catch (err) {
+            if (coming.off) return;
             this.#store.ui.toast(openFailure(rawReason(err), errorCondition(err)), 5000);
             return;
         }
+        if (coming.off) return;
         if (!knownBridge(String(app.bridge ?? ''))) {
             this.#store.ui.toast(t('This app is not supported here.'), 4000);
             return;
@@ -238,11 +232,7 @@ export class WebAppsHost {
             return;
         }
         const s: Session = {
-            label: '',
-            mode: 'window',
-            rect: null,
-            waiting: [],
-            instance,
+            ...undocked(instance),
             acc,
             chat,
             title: target.title || chat,
@@ -253,19 +243,20 @@ export class WebAppsHost {
             confirmClose: false,
             sending: false,
             log: webappLogging() ? new WebAppLogSession(target.title || chat) : null,
-            off: [],
         };
         this.#sessions.set(instance, s);
+        let up = false;
         try {
-            await this.#start(s, { instance, kind: 'web', title: s.title, url, ...(s.log ? { log: true } : {}) });
+            up = await this.#dock.start(s, { instance, kind: 'web', title: s.title, url, ...(s.log ? { log: true } : {}) });
         } catch (err) {
-            this.#sessions.delete(instance);
-            this.#hidePane(s);
+            if (this.#sessions.get(instance) !== s) return;
+            this.#ended(s);
+            if (runsElsewhere(err)) return;
             // The shell's words name no address: they are its own.
             this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
             return;
         }
-        this.#keepAlive(s);
+        if (up) this.#keepAlive(s);
     }
 
     /** Pressed a button whose message marks it an app: true when it opened one (or was asked to). */
@@ -291,132 +282,8 @@ export class WebAppsHost {
         }, s.app.keep * 1000);
     }
 
-    async #start(s: Session, spec: AppHostSpec): Promise<void> {
-        const kind = this.#link.kind;
-        if (kind === 'android') {
-            s.mode = 'activity';
-            this.#bind(s, await this.#link.open(spec));
-            return;
-        }
-        s.mode = 'pane';
-        if (kind === 'direct') {
-            this.#bind(s, await this.#link.open(spec));
-            this.#showPane(s, 'direct');
-            return;
-        }
-        s.docks = (await this.#link.docks?.()) === true;
-        if (!s.docks) {
-            s.mode = 'window';
-            this.#bind(s, await this.#link.open(spec));
-            return;
-        }
-        this.#showPane(s, 'place');
-        const rect = await this.#firstRect(s);
-        try {
-            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
-            this.#bind(s, await this.#link.open({ ...spec, attach: rect }));
-        } catch (err) {
-            if (!rawReason(err).includes(ATTACHED_UNSUPPORTED)) throw err;
-            this.#hidePane(s);
-            s.mode = 'window';
-            this.#bind(s, await this.#link.open(spec));
-            return;
-        }
-        this.#place(s);
-    }
-
-    #bind(s: Session, label: string): void {
-        s.label = label;
-        s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
-        s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
-    }
-
-    #showPane(s: Session, holds: 'direct' | 'place'): void {
-        s.shown = false;
-        setPaneModel({
-            instance: s.instance,
-            title: s.title,
-            from: s.site,
-            icon: '',
-            source: '',
-            holds,
-            label: holds === 'direct' ? s.label : '',
-            detachable: holds === 'place' && !!this.#link.detach,
-            rect: (r) => {
-                s.rect = r;
-                if (r) for (const w of s.waiting.splice(0)) w(r);
-                this.#place(s);
-            },
-            detach: () => void this.#detach(s),
-            openSource: () => undefined,
-        });
-        this.#store.ui.show('apphost', { instance: s.instance });
-    }
-
-    #hidePane(s: Session): void {
-        s.shown = false;
-        const ui = this.#store.ui;
-        const col = ui.state.attached.find((x) => x.kind === 'apphost' && x.props.instance === s.instance);
-        if (col) ui.detach(col.id);
-        const sheet = ui.state.sheets.find((x) => x.kind === 'apphost' && x.props.instance === s.instance);
-        if (sheet) ui.close(sheet.id);
-        dropPaneModel(s.instance);
-        for (const w of s.waiting.splice(0)) w(null);
-    }
-
-    #firstRect(s: Session): Promise<PaneRect | null> {
-        if (s.rect) return Promise.resolve(s.rect);
-        return new Promise((resolve) => {
-            const timer = setTimeout(() => resolve(s.rect), 3000);
-            s.waiting.push((r) => {
-                clearTimeout(timer);
-                resolve(r);
-            });
-        });
-    }
-
-    #place(s: Session): void {
-        if (s.mode !== 'pane' || !s.label || !s.rect || !this.#link.place) return;
-        const win = typeof window === 'undefined' ? { width: 0, height: 0 } : { width: window.innerWidth, height: window.innerHeight };
-        const visible = paneUp(this.#store.ui.state, s.instance) && paneVisible(this.#store.ui.state, s.instance, s.rect, win, this.#store.ui.shellModal);
-        this.#link.place(s.label, s.rect, visible);
-    }
-
-    /** "Open in a window": the page goes on there as it is (its address would open once), its header the window's. */
-    async #detach(s: Session): Promise<void> {
-        if (s.mode !== 'pane' || !this.#link.detach) return;
-        try {
-            await this.#link.detach(s.label);
-        } catch (err) {
-            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
-            return;
-        }
-        s.mode = 'window';
-        this.#send(s, { t: 'place', windowed: true, attachable: true });
-        this.#hidePane(s);
-    }
-
-    /** "Dock window" in the app's window: back over the pane. */
-    async #reattach(s: Session): Promise<void> {
-        if (s.mode !== 'window' || !this.#link.reattach) return;
-        s.mode = 'pane';
-        s.rect = null;
-        this.#showPane(s, 'place');
-        try {
-            const rect = await this.#firstRect(s);
-            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
-            await this.#link.reattach(s.label, rect);
-            this.#send(s, { t: 'place', windowed: false, attachable: false });
-            this.#place(s);
-        } catch (err) {
-            s.mode = 'window';
-            this.#hidePane(s);
-            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
-        }
-    }
-
     #send(s: Session, m: ToChrome): void {
-        this.#link.send(s.label, JSON.stringify(m));
+        this.#dock.send(s, m);
     }
 
     #fromChrome(s: Session, text: string): void {
@@ -432,7 +299,7 @@ export class WebAppsHost {
                     source: '',
                     labels: labels(s.site),
                     theme: chromeVars(),
-                    attachable: s.mode === 'window' && s.docks === true && !!this.#link.reattach,
+                    attachable: this.#dock.attachable(s),
                     web: { bridge: 'telegram', data: s.app.data, sameOrigin: s.app.same_origin, theme: pageTheme() },
                     ...(s.log ? { log: true } : {}),
                 });
@@ -458,7 +325,7 @@ export class WebAppsHost {
                 this.#close(s);
                 return;
             case 'attach':
-                void this.#reattach(s);
+                void this.#dock.reattach(s);
                 return;
             default:
                 // Nothing else of a chrome's is a web app's.
@@ -491,8 +358,7 @@ export class WebAppsHost {
     }
 
     #close(s: Session): void {
-        if (s.label) this.#link.close(s.label);
-        this.#ended(s);
+        this.#dock.close(s);
     }
 
     #ended(s: Session): void {
@@ -501,16 +367,18 @@ export class WebAppsHost {
         s.log?.end();
         if (s.keepTimer) clearInterval(s.keepTimer);
         s.keepTimer = null;
-        for (const off of s.off.splice(0)) off();
-        this.#hidePane(s);
+        this.#dock.gone(s);
     }
 
     #closeWhere(acc: string, chat?: string): void {
-        for (const s of [...this.#sessions.values()]) if (s.acc === acc && (chat === undefined || s.chat.toLowerCase() === chat.toLowerCase())) this.#close(s);
+        const its = (x: { acc: string; chat: string }) => x.acc === acc && (chat === undefined || x.chat.toLowerCase() === chat.toLowerCase());
+        for (const c of this.#coming) if (its(c)) c.off = true;
+        for (const s of [...this.#sessions.values()]) if (its(s)) this.#close(s);
         for (const k of [...this.#lists.keys()]) if (k.startsWith(`${acc}\n`) && (chat === undefined || k === accChatKey(acc, chat))) this.#lists.delete(k);
     }
 
     closeAll(): void {
+        for (const c of this.#coming) c.off = true;
         for (const s of [...this.#sessions.values()]) this.#close(s);
     }
 

@@ -9,7 +9,7 @@ import type { UiState } from './ui.js';
  * itself (a browser tab: `direct`) or an empty place the desktop shell lays
  * the app's own webview over (`apphost_place`).
  *
- * The pane and the controller (state/webxdc.ts) meet here, by instance.
+ * The pane and the controller (state/apphost-dock.ts) meet here, by instance.
  */
 
 export interface PaneRect {
@@ -68,32 +68,14 @@ export function paneUp(state: UiState, instance: string): boolean {
     return state.attached.some((a) => a.kind === 'apphost' && a.props.instance === instance) || state.sheets.some((s) => s.kind === 'apphost' && s.props.instance === instance);
 }
 
-/** Where the toast draws (views/overlays.ts `.toast`: 24 px off the bottom, centred), as a band generous enough for two lines. */
-function toastBand(win: { width: number; height: number }): PaneRect {
-    const width = Math.min(640, win.width);
-    return { x: (win.width - width) / 2, y: win.height - 120, width, height: 120 };
+const places = new Map<string, Element>();
+
+/** The element of the pane the app's webview lies over, told by the pane while it is drawn (views/apphost-pane.ts); null as it goes. */
+export function setPanePlace(instance: string, el: Element | null): void {
+    if (el) places.set(instance, el);
+    else places.delete(instance);
 }
 
-function meets(a: PaneRect, b: PaneRect): boolean {
-    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-}
-
-/**
- * Whether the native webview laid over the pane may show: never while
- * anything of the page would be under it, since a native layer covers the
- * page whatever its z-index -- a menu, a question, the shell's own modal,
- * any sheet over the window other than the pane itself (or above it, when
- * the pane is that sheet: the media viewer, a confirmation), or a toast
- * where it meets the pane. The one place that decides it.
- */
-export function paneVisible(state: UiState, instance: string, rect: PaneRect, win: { width: number; height: number }, shellModal = false): boolean {
-    if (rect.width < 1 || rect.height < 1) return false;
-    if (state.menu || state.dialog || shellModal) return false;
-    const mine = state.sheets.findIndex((s) => s.kind === 'apphost' && s.props.instance === instance);
-    // As a column: any sheet over the window covers part of the page. As a
-    // sheet: those opened after it are over it.
-    const over = mine < 0 ? state.sheets : state.sheets.slice(mine + 1);
-    if (over.length) return false;
-    if (state.toast && meets(rect, toastBand(win))) return false;
-    return true;
+export function panePlace(instance: string): Element | undefined {
+    return places.get(instance);
 }
