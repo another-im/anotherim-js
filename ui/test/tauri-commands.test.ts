@@ -65,17 +65,17 @@ describe("the shell's capabilities", () => {
         }
     });
 
-    it('reach an app window (app-*) through apphost.json alone, which grants its two commands and nothing else', () => {
+    it('reach an app window (app-*) through apphost.json alone, which grants the three commands that take its token and nothing else', () => {
         const caps = capabilities();
         expect(caps.get('apphost')!.webviews).toEqual(['app-*']);
-        expect(allowed('apphost').sort()).toEqual(['apphost_attach', 'apphost_post']);
+        expect(allowed('apphost').sort()).toEqual(['apphost_attach', 'apphost_post', 'apphost_window']);
         expect(caps.get('apphost')!.permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => !p.startsWith('allow-'))).toEqual([]);
         for (const [name, cap] of caps) {
             if (name === 'apphost') continue;
             for (const g of cap.webviews ?? []) {
                 for (const label of ['app-1', 'app-42']) expect(glob(g, label), `${name}: ${g}`).toBe(false);
             }
-            expect(allowed(name).filter((c) => c === 'apphost_attach' || c === 'apphost_post'), name).toEqual([]);
+            expect(allowed(name).filter((c) => ['apphost_attach', 'apphost_post', 'apphost_window'].includes(c)), name).toEqual([]);
         }
         // The page windows open, feed, place, move, close and forget them.
         expect(allowed()).toEqual(
