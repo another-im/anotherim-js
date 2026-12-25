@@ -243,7 +243,8 @@ export function mxidOf(jid: string): string {
  * A device's trust in words: Verified, Not verified, Blocked; and for a
  * row's sender, `untrusted`: libtacky's `untrusted_sender` on a device that
  * is not blocked -- an unverified device of a user whose master key is
- * verified, the case Element draws red.
+ * verified, the case Element draws red -- and `unknown`, that flag with no such
+ * device on any list here.
  */
 export function matrixTrustWord(trust: string): string {
     switch (trust) {
@@ -253,6 +254,8 @@ export function matrixTrustWord(trust: string): string {
             return t('Blocked');
         case 'untrusted':
             return t('Not verified by its owner');
+        case 'unknown':
+            return t('Device not known here');
         default:
             return t('Not verified');
     }
@@ -262,13 +265,16 @@ export function matrixTrustWord(trust: string): string {
  * An incoming Matrix row's trust word, as libtacky's state has it:
  * `blocked` only for a device the user blocked; `untrusted`
  * whenever libtacky flags the row `untrusted_sender` otherwise (a verified
- * user's device not signed by their master key, or the device not read
- * here yet: never drawn "Blocked" for a device nobody blocked); else the
- * device's own word, '' while it is unknown.
+ * user's device not signed by their master key: never drawn "Blocked" for a
+ * device nobody blocked); `unknown` for a flagged row whose device no list
+ * here has: one that is gone, or whose line came with a key another device
+ * of ours or the key backup handed on (libtacky 1.5) -- a whole history on a
+ * newly linked device, so no red; else the device's own word, '' while it is
+ * unknown.
  */
 export function matrixRowTrust(device: { trust: string } | null | undefined, untrustedSender: boolean): string {
     if (device?.trust === 'blocked') return 'blocked';
-    if (untrustedSender) return 'untrusted';
+    if (untrustedSender) return device ? 'untrusted' : 'unknown';
     return device?.trust ?? '';
 }
 
