@@ -2,7 +2,7 @@ import { localGet, localJson, localSet, localSetJson } from './local.js';
 /**
  * The page's own localStorage entries that name accounts or chats: the account in front at the last start
  * (store.ts), a room's timed notification level waiting for its end
- * (room-mirror.ts) and the chats whose "not encrypted" card was closed
+ * and the rooms whose bookmark's pin the chat list has had (room-mirror.ts), the chats whose "not encrypted" card was closed
  * (chat-view.ts) or whose Megolm offer was put away (matrix.ts), the room services of other servers Join room found
  * rooms on (room-discovery.ts), and the XEP-0439 buttons we pressed
  * (quick-responses.ts), and the contacts whose web apps the user let open
@@ -13,6 +13,7 @@ import { localGet, localJson, localSet, localSetJson } from './local.js';
  */
 export const FRONT_KEY = 'anotherim.front';
 export const ENDS_KEY = 'anotherim.room-level-ends';
+export const ROOM_PINS_KEY = 'anotherim.roomPins';
 export const PLAIN_CLOSED_KEY = 'anotherim.plainNotice.closed';
 export const ROOM_SERVICES_KEY = 'anotherim.roomServices';
 export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
@@ -41,7 +42,7 @@ export const MAIL_GATEWAYS_KEY = 'aim.chatmail.gateway';
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, ROOM_PINS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -51,7 +52,7 @@ export function forgetLocal(acc?: string): void {
     if (ends && typeof ends === 'object' && !Array.isArray(ends)) {
         localSetJson(ENDS_KEY, Object.fromEntries(Object.entries(ends).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
     }
-    for (const k of [ROOM_SERVICES_KEY, OUTDATED_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) {
+    for (const k of [ROOM_PINS_KEY, ROOM_SERVICES_KEY, OUTDATED_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) {
         const byAcc = localJson(k) as Record<string, unknown> | null;
         if (!byAcc || typeof byAcc !== 'object' || Array.isArray(byAcc) || !(acc in byAcc)) continue;
         delete byAcc[acc];

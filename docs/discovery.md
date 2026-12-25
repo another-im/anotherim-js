@@ -111,7 +111,8 @@ room we are in, `leave` when automatic joining is turned off); Remove asks,
 then `bookmarks remove`. The editor shows no notification setting or pin:
 a room's notifications (Mute…, Mentions only, Every message) and its pin
 are the app's own, mirrored into the bookmark as XEP-0492 and XEP-0469
-for other clients, and taken back when another client changes them
+for other clients, and taken back when another client changes them, a pin
+also when that was while the app was closed
 (`ui/src/state/room-mirror.ts`; the user, 2026-10-25, reversing
 2026-10-22's ruling that left them alone).
 
