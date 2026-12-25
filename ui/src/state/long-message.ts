@@ -100,11 +100,36 @@ export interface Part {
     length: number;
 }
 
-/** The text's grapheme clusters, so a hard cut never parts an emoji from its modifier. */
+/**
+ * The text's grapheme clusters, so a hard cut never parts an emoji from its
+ * modifier. Read a piece at a time: V8 copies the whole string it is given
+ * for each cluster, minutes for 256 KB.
+ */
 function graphemes(text: string): string[] {
     const Seg = (Intl as unknown as { Segmenter?: new (l?: string, o?: { granularity: string }) => { segment(s: string): Iterable<{ segment: string }> } }).Segmenter;
-    if (Seg) return Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment);
-    return Array.from(text);
+    if (!Seg) return Array.from(text);
+    const seg = new Seg(undefined, { granularity: 'grapheme' });
+    const out: string[] = [];
+    let size = 512;
+    for (let pos = 0; pos < text.length; ) {
+        // Never ended between the halves of a surrogate pair.
+        const cut = pos + size + ((text.charCodeAt(pos + size - 1) & 0xfc00) === 0xd800 ? 1 : 0);
+        const got = Array.from(seg.segment(text.slice(pos, cut)), (s) => s.segment);
+        if (cut < text.length) {
+            // The last may run on past the piece: it opens the next one.
+            got.pop();
+            if (!got.length) {
+                size *= 2;
+                continue;
+            }
+        }
+        for (const g of got) {
+            out.push(g);
+            pos += g.length;
+        }
+        size = 512;
+    }
+    return out;
 }
 
 const PARAGRAPH = /\n[ \t]*\n\s*/g;

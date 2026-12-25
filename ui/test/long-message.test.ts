@@ -176,6 +176,38 @@ describe('splitMessage', () => {
     });
 });
 
+describe('a long text is cut in no time', () => {
+    it('256 KB, no emoji parted wherever it lies', () => {
+        // Clusters of 8 and 11 UTF-16 units over a text read in pieces.
+        const unit = '👍🏽🇪🇪👨‍👩‍👧‍👦';
+        const parts = splitMessage(unit.repeat(6000));
+        expect(parts.length).toBeGreaterThan(10);
+        const cut = parts.map((p) => words(p.text));
+        expect(cut.join('')).toBe(unit.repeat(6000));
+        for (const c of cut) expect(c).toMatch(/^(👍🏽|🇪🇪|👨‍👩‍👧‍👦)+$/u);
+        const t0 = performance.now();
+        splitMessage('x'.repeat(256 * 1024));
+        expect(performance.now() - t0).toBeLessThan(5000);
+    });
+
+    it('no cluster is parted at a piece\u2019s edge, whichever half of it the edge falls on', () => {
+        for (const unit of ['👍🏽', '🇪🇪', '👨‍👩‍👧‍👦']) {
+            for (let lead = 0; lead < 16; lead++) {
+                const text = 'a'.repeat(lead) + unit.repeat(200);
+                // Parts of one cluster each: any cut in the wrong place shows.
+                const cut = splitMessage(text, 1).map((p) => words(p.text));
+                expect(cut.join('|')).toBe([...'a'.repeat(lead), ...Array<string>(200).fill(unit)].join('|'));
+            }
+        }
+    });
+
+    it('a cluster longer than a piece stays whole', () => {
+        const zalgo = `e${'\u0301'.repeat(2000)}`;
+        const parts = splitMessage(`${'a'.repeat(3000)}${zalgo}${'b'.repeat(3000)}`, 5000);
+        expect(parts.some((p) => p.text.includes(zalgo))).toBe(true);
+    });
+});
+
 describe('the text file', () => {
     it('is message.txt in UTF-8 plain text', async () => {
         const f = textFile('Привет 😀');
