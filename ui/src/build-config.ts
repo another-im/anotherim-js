@@ -53,7 +53,7 @@ export const DEFAULT_BROKER = 'https://sso.gosplan.ee';
  */
 export const APP_NAME = 'another.im';
 
-/** The server a sign-in or a sign-up names unless another is chosen. */
+/** The server a sign-in or a sign-up names unless another is chosen; a web deployment's own list goes before it (state/site.ts). */
 export const DEFAULT_SERVER = 'another.im';
 
 /**
