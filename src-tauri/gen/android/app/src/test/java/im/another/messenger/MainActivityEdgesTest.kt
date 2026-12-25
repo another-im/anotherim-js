@@ -14,6 +14,7 @@ import android.os.ParcelFileDescriptor
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -146,5 +147,32 @@ class MainActivityEdgesTest {
     val told = JSONObject(s.page.calls("__anotherPushEndpoint").single().substringAfter("(").removeSuffix(")"))
     assertEquals("https://push.example/e", told.getString("endpoint"))
     assertFalse(told.has("error"))
+  }
+
+  /** Another app's own class in an extra, which this one cannot read. */
+  class Theirs() : android.os.Parcelable {
+    override fun describeContents() = 0
+    override fun writeToParcel(dest: android.os.Parcel, flags: Int) = Unit
+    companion object {
+      @JvmField val CREATOR = object : android.os.Parcelable.Creator<Theirs> {
+        override fun createFromParcel(source: android.os.Parcel) = Theirs()
+        override fun newArray(size: Int) = arrayOfNulls<Theirs>(size)
+      }
+    }
+  }
+
+  @Config(sdk = [30])
+  @Test fun anIntentWhoseExtrasCannotBeReadOpensTheAppAllTheSame() {
+    val given = Intent(Robo.app, MainActivity::class.java).setAction(Intent.ACTION_MAIN).putExtra("theirs", Theirs()).putExtra("__wryActivityId", 7)
+    val p = android.os.Parcel.obtain()
+    given.writeToParcel(p, 0)
+    p.setDataPosition(0)
+    val intent = Intent.CREATOR.createFromParcel(p)
+    intent.setExtrasClassLoader(object : ClassLoader(null) {})
+    val read = runCatching { Intent(intent).extras?.isEmpty }
+    assertTrue("the extras must not be readable, or this shows nothing: $read", read.isFailure)
+    val s = Shell(intent)
+    assertFalse(s.activity.isFinishing)
+    assertNull(s.activity.intent.extras)
   }
 }

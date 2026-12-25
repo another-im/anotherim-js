@@ -211,6 +211,15 @@ class MainActivity : TauriActivity() {
     } catch (e: UnsatisfiedLinkError) {
       Log.w(TAG, "no early backend: ${e.message}")
     }
+    // wry reads the extras on its own way up, outside takeIntent's catch: ones
+    // that cannot be read here (Android 11 and 12 throw) go first.
+    try {
+      intent.removeExtra(WRY_ACTIVITY_ID)
+      intent.extras?.isEmpty
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "an intent's extras that could not be read were dropped: $e")
+      intent.replaceExtras(null as Bundle?)
+    }
     // The Rust side's window outlived the last activity (onDestroy): this one takes it over by its id.
     keptWindow?.let { if (savedInstanceState == null) intent.putExtra(WRY_ACTIVITY_ID, it) }
     keptWindow = null
