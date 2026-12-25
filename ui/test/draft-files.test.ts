@@ -28,6 +28,9 @@ const REED = 'reed@example.net';
 const server = new Map<string, Uint8Array>();
 let gets: string[] = [];
 let puts = 0;
+let getting = 0;
+/** The most downloads at one time. */
+let together = 0;
 let down = false;
 let status = 0;
 const pathOf = (url: string) => url.replace(/^[a-z]+:\/\//, '').replace(/#.*$/, '');
@@ -42,6 +45,9 @@ vi.mock('../src/protocol/http.js', async (orig) => {
         }),
         httpGet: vi.fn(async (url: string, o: { onProgress?: (p: { loaded: number; total: number }) => void; signal?: AbortSignal } = {}) => {
             gets.push(url);
+            together = Math.max(together, ++getting);
+            await new Promise((r) => setTimeout(r, 5));
+            getting--;
             if (down) throw new m.HttpError(0, 'no answer');
             if (status) throw new m.HttpError(status, 'no');
             const bytes = server.get(pathOf(url));
@@ -123,6 +129,7 @@ beforeEach(() => {
     puts = 0;
     down = false;
     status = 0;
+    together = 0;
 });
 afterEach(async () => {
     vi.useRealTimers();
@@ -464,7 +471,8 @@ describe('a file that cannot be had', () => {
         const ask = vi.spyOn(b.store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         expect(await askWithoutCloud(b.store, b.d, ANN, REED)).toBe(false);
         expect(await askWithoutCloud(b.store, b.d, ANN, REED)).toBe(true);
-        expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Send without the file?', text: 'trip.pdf is on another device.' });
+        // A second Enter does not answer it.
+        expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Send without the file?', text: 'trip.pdf is on another device.', safeFocus: true });
         const said = vi.spyOn(b.store, 'send').mockImplementation(() => undefined);
         const sent = vi.spyOn(b.store, 'sendFile');
         b.d.send(ANN, REED);
@@ -510,10 +518,18 @@ describe('what is not kept', () => {
         const toast = vi.spyOn(a.store.ui, 'toast');
         a.d.attach(ANN, PAVEL, Array.from({ length: CHAT_MAX + 2 }, (_, i) => file(`${i}.pdf`)));
         await until(() => expect(a.entries()).toHaveLength(CHAT_MAX));
-        for (let i = 0; i < 6; i++) a.d.attach(ANN, `someone${i}@example.net`, Array.from({ length: CHAT_MAX }, (_, n) => file(`${n}.pdf`)));
+        const others = a.store.state.chats.filter((c) => c.jid !== PAVEL && c.kind !== 'secret' && c.kind !== 'mtproto' && !c.self).slice(0, 5);
+        expect(others).toHaveLength(5);
+        for (const c of others) a.d.attach(ANN, c.jid, Array.from({ length: CHAT_MAX }, (_, n) => file(`${n}.pdf`)));
         await until(() => expect(a.entries()).toHaveLength(ACCOUNT_MAX));
         await settle();
         expect(a.entries()).toHaveLength(ACCOUNT_MAX);
+        // One of a chat that is not on the list any more takes nobody's place.
+        const { chats } = a.store.state;
+        Object.assign(a.store.state, { chats: chats.filter((c) => c.jid !== others[0]!.jid) });
+        a.d.attach(ANN, 'new@example.net', [file('more.pdf')]);
+        await until(() => expect(a.entries()).toHaveLength(ACCOUNT_MAX + 1));
+        Object.assign(a.store.state, { chats });
         expect(a.tray()).toHaveLength(CHAT_MAX + 2);
         expect(toast).not.toHaveBeenCalled();
     });
@@ -646,6 +662,16 @@ describe('Send, from the other device', () => {
         await until(() => expect(ask).toHaveBeenCalledTimes(1));
         expect(gets).toHaveLength(1);
         expect(out).toEqual([]);
+    });
+
+    it('several to fetch come one after another', async () => {
+        const [a, b] = await two(REED);
+        a.d.attach(ANN, REED, [file('1.pdf'), file('2.pdf')]);
+        await a.store.openChat(PAVEL);
+        await until(() => expect(states(b.tray())).toEqual(['1.pdf:up', '2.pdf:up']));
+        await b.d.files!.ready(ANN, REED);
+        expect(gets).toHaveLength(2);
+        expect(together).toBe(1);
     });
 
     it('not in step with the other devices: the file is fetched, not its link sent', async () => {

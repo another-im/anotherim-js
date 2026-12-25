@@ -255,10 +255,13 @@ describe('a file attached in a members-only room that opens while the draft wait
         await settle();
         expect(uploads.length).toBe(1);
         expect(sent).toEqual([]);
-        // A Yes: the encrypted url is not sent into the open room; it goes up again at Send.
+        // A Yes: the encrypted url is not sent into the open room; it goes up again at Send, not asked about twice.
+        confirm.mockResolvedValue(true);
+        expect(await askPlainRoomFiles(store, acc, ROOM, 1)).toBe(true);
         d.send(acc, ROOM);
         await waitUntil(() => sent.length === 1);
         expect(sent[0]!.url ?? '').toBe('');
         expect(String(sent[0]!.path)).not.toBe(String(transport.stagedCalls[0]!.path));
+        expect(confirm).toHaveBeenCalledTimes(2);
     });
 });

@@ -1195,6 +1195,7 @@ export class Store {
                         return;
                     }
                     this.#patchUpload(id, (u) => ({ ...u, loaded: 0 }));
+                    this.#askAnew(file);
                     this.#route(id, acc, chat, file);
                     return;
                 }
@@ -1242,6 +1243,11 @@ export class Store {
             })(),
             'message.send_file',
         );
+    }
+
+    /** A file that was to go sealed goes anew: the chat may be in the clear by now, and then the person is asked, unless they said yes to that already. */
+    #askAnew(file: File): void {
+        if (!this.#asked.has(file)) this.#asksOwed.add(file);
     }
 
     /** A sealed file whose link was not handed over (state/link-guard.ts): its row says so, and its Retry puts it up anew, asked about first where the chat is in the clear by now. */
@@ -1423,6 +1429,7 @@ export class Store {
         if (staged) {
             const share = await this.#stagedAlbumShare(id, acc, file, staged);
             if (share || !still()) return share;
+            this.#askAnew(file);
             const why = now?.error();
             if (why) {
                 this.#patchUpload(id, (u) => ({ ...u, error: why }));

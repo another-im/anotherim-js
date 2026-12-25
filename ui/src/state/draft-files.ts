@@ -1,5 +1,6 @@
 import { httpGet, HttpError } from '../protocol/http.js';
 import { t, tn } from '../i18n/index.js';
+import { sameChat } from '../protocol/model.js';
 import { decryptMedia, isAesgcmUrl, parseAesgcmUrl, TAG_BYTES } from '../protocol/media.js';
 import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import { wireThumbnail } from '../protocol/thumbs.js';
@@ -286,7 +287,9 @@ export class DraftFiles {
     async #add(acc: string, jid: string, q: QueuedFile): Promise<void> {
         if (!q.size || !this.#kept(acc, jid)) return;
         const all = [...this.#own.values(), ...this.#cloud.values()].filter((x) => x.acc === acc);
-        if (all.length >= ACCOUNT_MAX || all.filter((x) => x.jid === jid).length >= CHAT_MAX) return;
+        // A chat left or closed keeps its draft, words and files, for when it is back; it does not count towards the others.
+        const listed = (x: { jid: string }) => x.jid === jid || this.#store.state.chats.some((c) => sameChat(c, acc, x.jid));
+        if (all.filter(listed).length >= ACCOUNT_MAX || all.filter((x) => x.jid === jid).length >= CHAT_MAX) return;
         const o: Own = {
             id: hex(8),
             acc,
@@ -372,7 +375,7 @@ export class DraftFiles {
         }
     }
 
-    /** The person removed the chat, or left the room: nothing of its draft is kept, on any device. */
+    /** The person removed the contact or the bookmark: nothing of its draft is kept, on any device. */
     chatGone(acc: string, jid: string): void {
         for (const [id, o] of this.#own) if (o.acc === acc && o.jid === jid) (this.#forget(id), this.#drafts.dropTile(acc, jid, o.tile));
         for (const [id, c] of this.#cloud) if (c.acc === acc && c.jid === jid) (this.#uncloud(id), this.#drafts.dropTile(acc, jid, tileId(id)));
@@ -390,7 +393,8 @@ export class DraftFiles {
         if (!mine.length) return;
         const linked = await linkGoes(this.#store, acc, jid, true);
         for (const c of mine) c.linked = linked && this.#byLink(c);
-        await Promise.all(mine.filter((c) => !c.linked).map((c) => this.fetch(tileId(c.id)).catch(() => undefined)));
+        // One after another: each is held whole.
+        for (const c of mine) if (!c.linked) await this.fetch(tileId(c.id)).catch(() => undefined);
     }
 
     /** A link is sent only while this device is in step with the others: they may have taken the file out. */
@@ -669,7 +673,7 @@ export async function askWithoutCloud(store: Store, drafts: Drafts, acc: string,
         store.ui.toast(text, 5000);
         return false;
     }
-    return store.ui.confirm({ title: tn('Send without the file?', 'Send without the files?', out.length), text, confirm: t('Send') });
+    return store.ui.confirm({ title: tn('Send without the file?', 'Send without the files?', out.length), text, confirm: t('Send'), safeFocus: true });
 }
 
 /** Where a file that is not here is, in a sentence. */
