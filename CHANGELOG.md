@@ -13,6 +13,19 @@ new words: the end-to-end tests find controls by their English labels.
   you sent stays
 - a file attached on another device is fetched when you send it, its size on
   the tile; if it is gone, nothing is sent and you are told
+- pins are kept one by one: two devices no longer undo each other's, in a
+  workspace and inside a chat
+- a chat unpinned in a workspace before this update may be pinned there again
+  once, if another of your devices still had the old list: unpin it again
+- unpin a chat's last pinned message on an updated device: on 0.10 or 0.11 it
+  may come back
+- a room pinned in another app while this one was closed is pinned here at the
+  next start (#311)
+- forward and share: pinned chats come right after Saved messages
+- a video the phone's decoder gives up on is started again, then offered to
+  another player
+- rooms with channels: Ban… in a member's menu, and Manage members…, where a
+  ban is lifted (#314)
 
 ## 0.11-rc2 — 2026-12-25
 

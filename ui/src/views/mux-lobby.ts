@@ -402,6 +402,16 @@ export class AimMuxLobby extends LitElement {
                     icon: 'personRemove',
                     run: () => void this.#reason(t('Kick {nick}', { nick: o.nick }), t('Kick')).then((v) => v !== null && muc.kick(o.nick, v)),
                 },
+            // By their address, in the chat or away: out of the whole room, until the ban is lifted (Manage members…).
+            !!muc &&
+                !self &&
+                !!real &&
+                this.#mayBan(p, o) && {
+                    label: t('Ban…'),
+                    icon: 'block',
+                    danger: true,
+                    run: () => void this.#reason(t('Ban {nick}', { nick }), t('Ban'), true).then((v) => v !== null && muc.setAffiliation(real, 'outcast', v)),
+                },
             !!muc && !!o && can('revoke_voice') && { label: t('Revoke voice'), icon: 'micOff', run: () => muc.setRole(o.nick, 'visitor') },
             !!muc && !!o && can('grant_voice') && { label: t('Grant voice'), icon: 'mic', run: () => muc.setRole(o.nick, 'participant') },
             !!real && {
@@ -417,13 +427,21 @@ export class AimMuxLobby extends LitElement {
         this.store.ui.menu({ ...at, title: nick, ...(real ? { subtitle: real } : {}), items: list });
     }
 
-    async #reason(title: string, confirm: string): Promise<string | null> {
+    /** Whether we may ban them: libtacky's word for one in the chat, else the room's `ban` permission, never over an owner nor, but for an owner, over an admin (issue #314). */
+    #mayBan(p: MuxParticipant, o: Occupant | undefined): boolean {
+        if (o?.caps?.ban) return true;
+        const mine = mux(this.store).room(this.acc, this.room)?.affiliation;
+        return this.#can('ban') && p.affiliation !== 'owner' && (p.affiliation !== 'admin' || mine === 'owner');
+    }
+
+    async #reason(title: string, confirm: string, ban = false): Promise<string | null> {
         const v = await this.store.ui.prompt({
             title,
-            text: t('Reason (optional). A kick only lasts until they walk back in.'),
+            text: ban ? t('Reason (optional). A ban keeps them out until it is lifted.') : t('Reason (optional). A kick only lasts until they walk back in.'),
             label: t('Reason'),
             value: '',
             confirm,
+            ...(ban ? { danger: true } : {}),
         });
         return v === null ? null : v.trim();
     }
@@ -435,8 +453,15 @@ export class AimMuxLobby extends LitElement {
      * (MucRoom.inviteAll's MUX branch). The link stays in the room's menu.
      */
     #membersAction() {
-        if (!this.#can('invite')) return nothing;
-        return html`<button
+        const manages = ['owner', 'admin'].includes(mux(this.store).room(this.acc, this.room)?.affiliation ?? '');
+        // The lists by standing, the banned among them, as a plain room's (issue #314).
+        const manage = manages
+            ? html`<button slot="actions" type="button" class="btn btn--quiet action manage" @click=${() => this.store.ui.open('room-members', { acc: this.acc, jid: this.jid })}>
+                  ${icon('group', 20)}<span class="label">${t('Manage members…')}</span>
+              </button>`
+            : nothing;
+        if (!this.#can('invite')) return manage;
+        return html`${manage}<button
             slot="actions"
             type="button"
             class="btn btn--quiet action invite"
