@@ -87,6 +87,28 @@ class LiveNoticesRoboTest {
     assertEquals(1, asked())
   }
 
+  /**
+   * The emulator, 2026-12-25: bob's older messages, told of before and still
+   * unread, came first in a run's catch-up and took the ring of the new one,
+   * which went up without a sound.
+   */
+  @Test fun anOlderUnreadMessageToldOfAlreadyDoesNotTakeTheNewOnesRing() {
+    val old = notify("bob@x", "old")
+    tell(old)
+    assertFalse(quiet(chat(bob)!!))
+    // swiped away, unread; later a push without content has a run, which tells of both
+    androidx.core.app.NotificationManagerCompat.from(app).cancel(bob, NoticeIds.CHAT_ID)
+    now += 120_000
+    tell(old)
+    assertNull("told of already", chat(bob))
+    tell(notify("bob@x", "new", at = now - 500, id = "m2"))
+    assertFalse("the new message rings", quiet(chat(bob)!!))
+    // still one ring for a burst
+    now += 5_000
+    tell(notify("bob@x", "newer", at = now - 500, id = "m3"))
+    assertTrue(quiet(chat(bob)!!))
+  }
+
   @Test fun inFrontThePageTellsItAndTheShellNothing() {
     MainActivity.inFront = true
     tell(notify("bob@x", "hi"))
