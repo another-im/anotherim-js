@@ -26,8 +26,10 @@ import { wireBool } from '../protocol/coerce.js';
  * server. Its tile has no ring; its row's upload starts at Send. Send takes what went up (`take`): a file done
  * goes out by its url at once, one still going is the chat's pending row
  * until it is up and then goes. The cross on a tile stops the upload and
- * forgets it; what reached the server stays there (XEP-0363 has no
- * delete), and its url is simply never sent.
+ * forgets it, and what reached the server, whole or in part, is taken off
+ * again (state/upload-delete.ts), as anything put up here that was not sent
+ * after all: this device alone knows its url (a draft's copy for the other
+ * devices is an upload of its own, state/draft-files.ts).
  *
  * Two ways up, as a send has them: where the backend uploads itself
  * (`Transport.hostUploads`, the shells) the file is kept where the backend
@@ -106,8 +108,8 @@ export interface StagingDeps {
      */
     refusal?: (acc: string, chat: string, file: File) => string;
     onChange: (views: Record<string, StageView>) => void;
-    /** What became of a tray's file: its share once it is up, null where it is not put up ahead (state/draft-files.ts). */
-    onStaged?: (id: string, share: StagedShare | null) => void;
+    /** An upload that was not sent, off the server again (state/upload-delete.ts). */
+    remove?: (acc: string, url: string) => void;
     /** How long a file lies in the tray before it goes up, ms: one picked by mistake and taken out leaves nothing. */
     wait?: () => number;
     schedule?: Schedule;
@@ -121,9 +123,9 @@ export interface Staged {
     follow(fn: (loaded: number, total: number) => void): void;
     /** Stop it: the row's cross. */
     cancel(): void;
-    /** Not sent after all: its copy goes, its url is never sent. */
+    /** Not sent after all: its copy goes, and its upload; its url is never sent. */
     drop(): void;
-    /** Sent: its copy is the row's now (the caller lets the outbox's hold go). */
+    /** Sent: its copy and its url are the row's now (the caller lets the outbox's hold go). */
     sent(): void;
     /** Why its upload failed, once it has; '' otherwise (refused for the chat, dropped, or not failed). */
     error(): string;
@@ -143,6 +145,10 @@ class Entry implements Staged {
     /** A tray's file put up ahead of Send (`stage`): encrypted or not at all. */
     early = false;
     dropped = false;
+    /** Its url is with libtacky: never taken off the server from here. */
+    used = false;
+    /** Where the page's PUTs went. */
+    slots: string[] = [];
     /** Whether it goes up cleaned (`StagingDeps.clean`), once it goes. */
     clean: boolean | null = null;
     taken = false;
@@ -180,6 +186,7 @@ class Entry implements Staged {
     }
 
     sent(): void {
+        this.used = true;
         this.path = '';
     }
 
@@ -278,15 +285,7 @@ export class Staging {
         return e;
     }
 
-    /** A file that is up already, put there by another device (state/draft-files.ts): Send's as one that went up from the tray. */
-    ready(acc: string, chat: string, file: File, share: StagedShare): void {
-        const e = new Entry(this, `ready-${++this.#nows}`, acc, chat, file);
-        e.share = share;
-        e.done = Promise.resolve(share);
-        this.#byFile.set(file, e);
-    }
-
-    /** The tile's cross: its upload stopped, its copy gone, its url never sent. */
+    /** The tile's cross: its upload stopped and taken off the server, its copy gone, its url never sent. */
     unstage(id: string): void {
         const e = this.#byId.get(id);
         if (e) this.stop(e);
@@ -354,7 +353,10 @@ export class Staging {
         this.#forget(e);
         e.abort?.abort();
         if (e.wire && !e.share) this.#deps.api.wire.file.cancel({ acc: e.acc, id: e.wire });
-        void e.done.then(() => this.#cleanup(e));
+        void e.done.then((share) => {
+            this.#cleanup(e);
+            if (!e.used) for (const url of share ? [share.url] : e.slots) this.#deps.remove?.(e.acc, url);
+        });
     }
 
     #tick(e: Entry, loaded: number, total: number): void {
@@ -373,7 +375,6 @@ export class Staging {
             if ((e.early && this.#deps.offline?.(e.acc)) || !(await (e.early ? this.#sealed(e) : this.#able(e)))) {
                 e.off = true;
                 this.#forgetView(e);
-                if (!e.taken && !e.dropped) this.#deps.onStaged?.(e.id, null);
                 return null;
             }
             if (e.dropped) return null;
@@ -383,10 +384,7 @@ export class Staging {
             e.share = share;
             this.#ticks.delete(e.id);
             e.follower?.(e.view.total, e.view.total);
-            if (!e.taken) {
-                this.#set(e, { ...e.view, state: 'done', loaded: e.view.total });
-                this.#deps.onStaged?.(e.id, share);
-            }
+            if (!e.taken) this.#set(e, { ...e.view, state: 'done', loaded: e.view.total });
             return share;
         } catch (err) {
             this.#ticks.delete(e.id);
@@ -398,7 +396,6 @@ export class Staging {
                 e.off = true;
                 this.#forgetView(e);
                 this.#cleanup(e);
-                if (!e.taken) this.#deps.onStaged?.(e.id, null);
                 return null;
             }
             this.#cleanup(e);
@@ -500,6 +497,7 @@ export class Staging {
             // Into a slot that encrypts alone: the slot says, no guess (issue #259).
             sealedOnly: e.early,
             signal: e.abort.signal,
+            onSlot: (url) => e.slots.push(url),
             onProgress: ({ loaded, total }) => this.#tick(e, loaded, total),
         });
         return {

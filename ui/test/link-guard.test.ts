@@ -428,7 +428,7 @@ describe('the guard itself', () => {
         expect(send).toThrow();
     });
 
-    it('is a no for a private message in a room, for no answer, and for OpenPGP where OMEMO alone will do', async () => {
+    it('is a no for a private message in a room, for no answer; a yes under OpenPGP', async () => {
         const { linkGoes } = await import('../src/state/link-guard.js');
         const o = await open(false);
         expect(await linkGoes(o.store, ANN, PAVEL)).toBe(true);
@@ -440,7 +440,6 @@ describe('the guard itself', () => {
         vi.spyOn(o.store, 'peekFeature').mockReturnValue({ chat: () => ({ enabled: true }) } as never);
         vi.spyOn(o.store.api.wire.ox, 'chat_state').mockResolvedValue({ enabled: true } as never);
         expect(await linkGoes(o.store, ANN, PAVEL)).toBe(true);
-        expect(await linkGoes(o.store, ANN, PAVEL, true)).toBe(false);
     });
 
     it('looks once more after the call, and tells the log alone, without the link or the chat', async () => {

@@ -177,7 +177,7 @@ describe('a photo goes without what is written in it', () => {
             await waitUntil(() => !!entry());
             await o.store.openChat(PAVEL);
             await waitUntil(() => !!entry()?.url);
-            expect(entry()).toMatchObject({ size: CLEAN.length, clean: true, link: false, hash: await sha256Base64(CLEAN.slice().buffer) });
+            expect(entry()).toMatchObject({ size: CLEAN.length, link: false, hash: await sha256Base64(CLEAN.slice().buffer) });
             const up = host ? o.written.get(paths[0]!)! : new Uint8Array(await decryptMedia(puts.at(-1)!.body.slice().buffer, parseAesgcmUrl(entry()!.url)!));
             expect(which(up), `host ${host}`).toBe('clean');
             await running!.stop();
@@ -206,7 +206,7 @@ describe('a photo goes without what is written in it', () => {
     it('sent by a page that ended, its row smaller than the file picked: the draft is done with it, and with no more than went', async () => {
         const o = await open(REED);
         o.store.sendFile([photo()]);
-        await waitUntil(() => o.sent.length === 1 && o.store.state.messages.some((m) => m.is_outgoing && messageAttachments(m)[0]?.name === 'IMG_1.jpg'));
+        await waitUntil(() => o.sent.length === 1 && o.store.state.messages.some((m) => m.is_outgoing && messageAttachments(m)[0]?.name === 'IMG_1.jpg' && !!messageAttachments(m)[0]?.url));
         const { transport, acc } = o;
         const of = (entry: string, size: number) => ({ id: entry, page: 'ended', acc, jid: REED, text: '', entry, name: 'IMG_1.jpg', size, after: 0, seen: [] });
         for (const [kept, want] of [

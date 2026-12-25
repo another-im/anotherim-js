@@ -95,7 +95,7 @@ export interface UploadHooks {
      */
     onUploaded?: (url: string, sent: Blob | ArrayBuffer) => void;
     /** The slot is there: the bytes go up from now. */
-    onSlot?: () => void;
+    onSlot?: (url: string) => void;
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
@@ -264,7 +264,7 @@ export async function uploadOnly(
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
     // Stopped while the slot was waited for (up to a minute, in a room that has not said how it is encrypted).
     if (hooks.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
-    hooks.onSlot?.();
+    hooks.onSlot?.(slot.get_url);
 
     /*
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
@@ -303,6 +303,7 @@ export async function uploadOnly(
          */
         if (!hooks.gateway || hooks.signal?.aborted) throw up.error;
         used = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { own: true });
+        hooks.onSlot?.(used.get_url);
         up = await putInto(used, file, plain, mime, hooks, acc);
         if (!up.ok) throw up.error;
     }
