@@ -1,5 +1,6 @@
 import { certificatesByBrowser } from './certificates.js';
 import { wireBool } from '../protocol/coerce.js';
+import { t } from '../i18n/index.js';
 
 /**
  * An account's route to its server, as libtacky stores it (`account add`,
@@ -25,6 +26,14 @@ export interface Route {
 export type RouteKind = 'direct' | 'tor' | 'i2p' | 'proxy';
 
 export const DIRECT: Route = Object.freeze({ proxy: '', tor: false, i2p: false });
+
+/**
+ * A proxy chosen with no address yet: a URL libtacky refuses ("Invalid proxy:
+ * no port"), never '', which is how it stores a direct connection. So a choice
+ * left half made stays a proxy's wherever the route is handed on, and what
+ * nobody checked is refused instead of connecting directly.
+ */
+export const NO_ADDRESS = 'socks5://';
 
 /** Where Tor and I2P listen when the route names no address: libtacky's defaults. */
 export const TOR_DEFAULT = '127.0.0.1:9050';
@@ -72,6 +81,21 @@ export function routeFields(r: Route): { proxy?: string; tor?: boolean; i2p?: bo
     if (r.tor) out.tor = true;
     else if (r.i2p) out.i2p = true;
     return out;
+}
+
+/**
+ * What keeps a chosen route from being set, in words, '' for nothing: the
+ * address missing under a proxy, or one libtacky would refuse
+ * (`tacky::xmpp::proxy::parse`: `socks5://[user[:password]@]host:port`).
+ */
+export function routeProblem(r: Route, kind: RouteKind | 'choose' = routeKind(r)): string {
+    if (kind === 'choose') return t('Choose how to connect.');
+    if (kind === 'direct' || (r.proxy === '' && kind !== 'proxy')) return '';
+    if (r.proxy === '' || r.proxy === NO_ADDRESS) return t('Enter the address, as socks5://host:port.');
+    const at = r.proxy.lastIndexOf('@');
+    const host = /^socks5:\/\//.test(r.proxy) ? (at < 0 ? r.proxy.slice('socks5://'.length) : r.proxy.slice(at + 1)) : '';
+    const port = /^(?:\[[^\]]+\]|[^:/?#[\]]+):(\d+)$/.exec(host)?.[1];
+    return port && Number(port) >= 1 && Number(port) <= 65535 ? '' : t('Write the address as socks5://host:port.');
 }
 
 /**

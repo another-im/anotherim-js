@@ -70,6 +70,10 @@
     <string name="notice_not_sent">Not sent: %1$s</string>
     <string name="notice_reply_not_sent">Reply not sent</string>
     <string name="notice_sending">Sending: %1$s</string>
+    <plurals name="calls_missed">
+        <item quantity="one">%d missed call</item>
+        <item quantity="other">%d missed calls</item>
+    </plurals>
     <plurals name="notice_new_messages">
         <item quantity="one">%d new message</item>
         <item quantity="other">%d new messages</item>

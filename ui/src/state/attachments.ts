@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import type { TackyApi } from '../protocol/api.js';
-import { HttpError, httpGet, type HttpOptions, type ResponseInfo } from '../protocol/http.js';
+import { HttpError, HttpWaits, httpGet, type HttpOptions, type ResponseInfo } from '../protocol/http.js';
 import {
     decryptMedia,
     isAescbcUrl,
@@ -1911,8 +1911,10 @@ export class Attachments {
             // backend answers "too large" before the first byte), and that
             // is the same cap, so the same end; so is the backend's domain
             // rule refusing a redirect (or the URL) of an automatic fetch.
+            // The account waits for its route: what a row draws by itself waits with it, a tap is told.
             const aborted =
                 (err instanceof Error && err.name === 'AbortError') ||
+                (draw && err instanceof HttpWaits) ||
                 (auto &&
                     err instanceof HttpError &&
                     /^(too large|redirect refused|autofetch refused)|has no public address|a public-only fetch/.test(err.message));

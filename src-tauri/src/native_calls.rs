@@ -64,7 +64,8 @@ use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
 use crate::call_events::{
-    blocked_event, notify_event, read_event, sealed_event, storage_event, up_event, wanted_call_event, BLOCKED, CONN_UP, NOTIFY, SEALED,
+    blocked_event, missed_event, notify_event, read_event, sealed_event, storage_event, up_event, wanted_call_event, BLOCKED, CONN_UP, MISSED,
+    NOTIFY, SEALED,
 };
 use crate::jni_util::{ret, string};
 
@@ -131,6 +132,7 @@ pub extern "system" fn Java_im_another_messenger_NativeCalls_request(
 pub fn on_frame(frame: &str) {
     let Some((name, json)) = wanted_call_event(frame)
         .or_else(|| sealed_event(frame).map(|o| (SEALED, o)))
+        .or_else(|| missed_event(frame).map(|o| (MISSED, o)))
         .or_else(|| notify_event(frame).map(|o| (NOTIFY, o)))
         .or_else(|| read_event(frame))
         .or_else(|| blocked_event(frame).map(|o| (BLOCKED, o)))

@@ -7,6 +7,7 @@ import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { refusedAs } from './reason.js';
+import { routeHold } from './route-hold.js';
 import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
 import { signInProtocolError } from './sign-in-protocol.js';
 
@@ -192,8 +193,9 @@ export class AccountsState extends Observable {
         return stateText(this.connState(acc), this.enabled(acc), this.known(acc), this.routeKind(acc));
     }
 
+    /** Connect the account from now on; one that waits for its route is asked about first (state/route-hold.ts). */
     enable(acc: string): void {
-        this.#store.api.accountEnable(acc);
+        void routeHold(this.#store).enable(acc);
     }
 
     /**

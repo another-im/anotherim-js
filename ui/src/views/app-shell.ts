@@ -74,6 +74,8 @@ import './guest.js';
 import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
 import './scrollbars.js';
+import './route-sheet.js';
+import type { Route } from '../state/route.js';
 import { openEncryptionInfo } from './encryption-info.js';
 
 /**
@@ -732,7 +734,7 @@ export class AimAppShell extends LitElement {
             @invite=${(e: CustomEvent<{ uri: string }>) => this.#keepInvite(e.detail.uri)}
             @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
                 void this.#restore(e.detail.file, e.detail.passphrase)}
-            @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string }>) => void this.#signInFromCode(e.detail)}
+            @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string; route?: Route }>) => void this.#signInFromCode(e.detail)}
         ></aim-welcome>`;
     }
 
@@ -744,10 +746,10 @@ export class AimAppShell extends LitElement {
      * and the welcome screen goes with it; a refusal is a toast, since the
      * scan panel has folded by now and there is no account to show it on.
      */
-    async #signInFromCode(login: DeviceLoginUri & { uri?: string }) {
+    async #signInFromCode(login: DeviceLoginUri & { uri?: string; route?: Route }) {
         const uri = login.uri || deviceLoginUri(login);
         try {
-            await this.store.signInFromUri(uri);
+            await this.store.signInFromUri(uri, login.route);
         } catch (err) {
             this.store.ui.toast(t('Could not sign in with the code: {reason}', { reason: reason(err) }), 5000);
         }

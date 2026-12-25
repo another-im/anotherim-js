@@ -39,6 +39,12 @@ export interface DeviceLoginUri {
     ua: string;
     mech: string;
     ws?: string;
+    /**
+     * How the showing device reaches the server: tor, i2p, proxy, or a later
+     * version's word (libtacky 1.5). Absent for directly, and from an older
+     * app, which does not say.
+     */
+    way?: string;
 }
 
 /**
@@ -110,10 +116,11 @@ export function invitationFromUri(text: string): InvitationUri | null {
 export function deviceLoginFromUri(text: string): DeviceLoginUri | null {
     const uri = parseXmppUri(text);
     if (!uri || uri.action !== 'login') return null;
-    const { token = '', ua = '', mech = '', ws } = uri.params;
+    const { token = '', ua = '', mech = '', ws, way } = uri.params;
     if (!token || !ua || !mech || !uri.jid.includes('@')) return null;
     const out: DeviceLoginUri = { jid: uri.jid, token, ua, mech };
     if (ws) out.ws = ws;
+    if (way) out.way = way;
     return out;
 }
 
@@ -159,6 +166,7 @@ export function deviceLoginUri(login: DeviceLoginUri): string {
         ['ua', login.ua],
         ['mech', login.mech],
         ['ws', login.ws],
+        ['way', login.way],
     ];
     for (const [key, value] of pairs) {
         if (value) uri += `;${key}=${encodeURIComponent(value)}`;

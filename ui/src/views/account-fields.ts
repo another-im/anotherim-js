@@ -17,7 +17,7 @@ import { reason } from '../state/reason.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
-import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
+import { DIRECT, NO_ADDRESS, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
 export { certificateSummary };
@@ -568,7 +568,7 @@ export class AimAccountFields extends LitElement {
             </div>`,
             this.#liveRoute(),
             s.routeError ? noteRow(s.routeError, { cls: 'route-error', error: true }) : nothing,
-            this.#routeDirty
+            this.#routeDirty && r.proxy !== NO_ADDRESS
                 ? noteRow(t('Saving reconnects the account, ending any call or transfer it has going.'), { cls: 'route-note' })
                 : nothing,
         ];
@@ -719,6 +719,7 @@ export class AimAccountFields extends LitElement {
                           <p class="link-note">
                               ${t("Scan within five minutes with the other device's another.im.")}
                           </p>
+                          ${link.way ? html`<p class="link-note link-way">${t('The other device needs version 1.5 or newer.')}</p>` : nothing}
                           <div class="link-row">
                               <button
                                   type="button"

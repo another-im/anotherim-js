@@ -33,6 +33,8 @@
 import type { TackyApi } from './api.js';
 import { t } from '../i18n/index.js';
 import { trace } from '../trace.js';
+import { RouteWaits } from './backend.js';
+import { reason, waitsForRoute } from '../state/reason.js';
 import { writeFile, type TransportFiles } from './transport.js';
 
 export interface Progress {
@@ -122,6 +124,13 @@ export interface ResponseInfo {
  * without `Access-Control-Allow-Origin`, looks exactly like one that is
  * unreachable, so the message says both.
  */
+/** The page's own transfers' gate (a browser tab), as `Backend.routeGate` is the backend's. */
+let waits: ((acc: string) => boolean | Promise<boolean>) | null = null;
+
+export function gateHttp(w: ((acc: string) => boolean | Promise<boolean>) | null): void {
+    waits = w;
+}
+
 export class HttpError extends Error {
     constructor(
         readonly status: number,
@@ -131,6 +140,13 @@ export class HttpError extends Error {
     ) {
         super(message);
         this.name = 'HttpError';
+    }
+}
+
+/** A transfer not made: its account waits for its route (state/route-hold.ts). */
+export class HttpWaits extends HttpError {
+    constructor(text: string) {
+        super(0, text);
     }
 }
 
@@ -153,7 +169,7 @@ export async function httpGet(url: string, options: HttpOptions = {}): Promise<A
     if (route) return (await send('GET', url, null, options)) ?? new ArrayBuffer(0);
     for (let tries = 0; ; tries++) {
         try {
-            return (await viaXhr('GET', url, null, options)) ?? new ArrayBuffer(0);
+            return (await send('GET', url, null, options)) ?? new ArrayBuffer(0);
         } catch (err) {
             if (!(err instanceof HttpError) || (err.status !== 429 && err.status !== 503) || tries >= RETRIES) throw err;
             const ms = err.retryAfterMs || RETRY_BASE_MS * 2 ** tries;
@@ -203,7 +219,13 @@ function send(
     body: XMLHttpRequestBodyInit | null,
     options: HttpOptions,
 ): Promise<ArrayBuffer | null> {
-    return route ? viaBackend(route, method, url, body, options) : viaXhr(method, url, body, options);
+    if (route) return viaBackend(route, method, url, body, options);
+    const w = waits && options.acc ? waits(options.acc) : false;
+    if (w === false) return viaXhr(method, url, body, options);
+    return Promise.resolve(w).then((held) => {
+        if (held) throw new HttpWaits(waitsForRoute());
+        return viaXhr(method, url, body, options);
+    });
 }
 
 /** What the backend route needs: the wire, and the shell's file bridge. */
@@ -308,6 +330,7 @@ async function viaBackend(
     } catch (err) {
         if (err instanceof HttpError) throw err;
         if (signal?.aborted) throw abortError();
+        if (err instanceof RouteWaits) throw new HttpWaits(reason(err));
         // The backend's reason, without `BackendError`'s `http.download: `.
         const text = (err instanceof Error ? err.message : String(err)).replace(/^http\.\w+: /, '');
         trace('http', `${method}: failed (backend)`, { url, error: text });

@@ -26,7 +26,7 @@ import { certificates, type UntrustedCertificate } from '../state/certificates.j
 import { leadText, reasonText } from './certificate-prompt.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
-import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
+import { DIRECT, routeFields, routeKind, routeProblem, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
 import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
 
 /**
@@ -547,6 +547,10 @@ export class AimSignInCard extends LitElement {
     @state() private advanced = false;
     /** The route the provider screen chose (state/route.ts); direct until changed. */
     @state() private route: Route = DIRECT;
+    /** The provider screen was submitted over a route that cannot be used: said under its field. */
+    @state() private routeTold = false;
+    /** The QR code screen's route settings are shown. */
+    @state() private qrRoute = false;
     /** The sign-in protocol (state/sign-in-protocol.ts): SASL2 until turned off under Advanced settings. */
     @state() private sasl2 = true;
     /** "Another broker…" once touched; until then it follows the stored setting. */
@@ -607,6 +611,13 @@ export class AimSignInCard extends LitElement {
     /** The route sign-in and sign-up go by: none in a browser tab, whose page dials for itself. */
     get chosenRoute(): Route {
         return routesByBrowser() ? DIRECT : this.route;
+    }
+
+    /** Whether the route chosen cannot be used yet, said on the card then: nothing goes out by another. */
+    #routeRefused(): boolean {
+        const problem = routeProblem(this.chosenRoute);
+        if (problem) this.error = problem;
+        return !!problem;
     }
 
     /** The account a sign-in is being watched for, for the host. */
@@ -714,7 +725,14 @@ export class AimSignInCard extends LitElement {
             case 'qr':
                 return this.#screen(
                     t('Sign in with a QR code'),
-                    html`<aim-signin-qr></aim-signin-qr>`,
+                    html`<aim-signin-qr
+                            @qr-login=${(e: CustomEvent<{ route?: Route }>) => {
+                                if (this.#routeRefused()) return e.stopPropagation();
+                                this.error = '';
+                                if (routeKind(this.chosenRoute) !== 'direct') e.detail.route = this.chosenRoute;
+                            }}
+                        ></aim-signin-qr>
+                        ${routesByBrowser() ? nothing : this.#qrRoute()}`,
                 );
             case 'restore':
                 return this.#screen(
@@ -916,6 +934,7 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.addressProblem = '';
+        if (this.#routeRefused()) return;
         // No way back from the server's page here: the password.
         if (!o.available) {
             this.passwordMode = true;
@@ -1011,7 +1030,8 @@ export class AimSignInCard extends LitElement {
             class="card provider"
             @submit=${(e: Event) => {
                 e.preventDefault();
-                if (!ok) return;
+                this.routeTold = !!routeProblem(this.chosenRoute);
+                if (!ok || this.routeTold) return;
                 this.open(this.#returnTo === 'provider' ? 'menu' : this.#returnTo);
             }}
         >
@@ -1066,6 +1086,7 @@ export class AimSignInCard extends LitElement {
             ${routesByBrowser()
                 ? nothing
                 : html`<aim-route-chooser
+                      ?told=${this.routeTold}
                       .proxy=${this.route.proxy}
                       .tor=${this.route.tor}
                       .i2p=${this.route.i2p}
@@ -1074,6 +1095,26 @@ export class AimSignInCard extends LitElement {
             <div class="grow"></div>
             <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${go}</button>
         </form>`;
+    }
+
+    /**
+     * How the scanned account is to connect, folded under its present value:
+     * who knows the account goes through Tor or a proxy can say it before the
+     * code, which may not say it.
+     */
+    #qrRoute() {
+        return html`<button type="button" class="disclosure qr-route" aria-expanded=${this.qrRoute ? 'true' : 'false'} aria-controls="qr-route" @click=${() => (this.qrRoute = !this.qrRoute)}>
+                ${t('Tor or proxy')} ${icon('keyboardArrowDown', 16)}
+            </button>
+            ${this.qrRoute || routeKind(this.route) !== 'direct'
+                ? html`<aim-route-chooser
+                      id="qr-route"
+                      .proxy=${this.route.proxy}
+                      .tor=${this.route.tor}
+                      .i2p=${this.route.i2p}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                  ></aim-route-chooser>`
+                : nothing}`;
     }
 
     /** The host, port and TLS mode by hand, and the WebSocket URL that outranks them. */
@@ -1215,7 +1256,7 @@ export class AimSignInCard extends LitElement {
             this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });
             return;
         }
-        if (!this.password) return;
+        if (!this.password || this.#routeRefused()) return;
         const detail: SignInServer = {
             host: this.serverHost.trim(),
             port: this.serverPort.trim() === '' ? 0 : Number(this.serverPort),
@@ -1420,7 +1461,10 @@ export class AimSignInCard extends LitElement {
             this.error = t('That broker address is not allowed: https, or plain http on this machine only.');
             return;
         }
+        if (this.#routeRefused()) return;
         this.error = '';
+        // Only the account's own connection: the broker's page is the browser's.
+        sso.route = this.chosenRoute;
         void sso.start();
         this.#emit('sso-started', { broker: url });
     }
@@ -1636,8 +1680,9 @@ export class AimSignInCard extends LitElement {
             this.error = t('That is not a server name.');
             return;
         }
-        this.error = '';
         this.#asked = this.#askKey;
+        if (this.#routeRefused()) return;
+        this.error = '';
         this.#registration?.start(server, this.websocketUrl.trim(), this.chosenRoute);
     }
 

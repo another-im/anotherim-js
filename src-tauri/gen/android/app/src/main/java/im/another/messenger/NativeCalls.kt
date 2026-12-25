@@ -84,6 +84,8 @@ object NativeCalls {
         return
       }
     }
+    // A missed call named while the messages are locked: ahead of its `<Ended>`, and of the end of a push's run.
+    if (name == MISSED) runCatching { MissedCalls.parse(JSONObject(json))?.let { UnrungCalls.named(it.acc, it.sid, it.at) } }
     if ('.' !in name) runCatching {
       val now = System.currentTimeMillis()
       UnrungCalls.heard(name, JSONObject(json), now)
@@ -110,6 +112,12 @@ object NativeCalls {
             Log.w(TAG, "notify <Sealed> not understood")
           }
         }
+        return@post
+      }
+      // The page's WebView may be paused, in front or not: the shell tells every one.
+      if (name == MISSED) {
+        val m = runCatching { MissedCalls.parse(JSONObject(json)) }.getOrNull() ?: return@post
+        if (!shell.coordinator.declinedHere(m.acc, m.peer, m.sid)) MissedCalls.told(shell.app, m)
         return@post
       }
       // A chat read or written on another device (call_events.rs
@@ -161,6 +169,9 @@ object NativeCalls {
 
   /** The name a `notify <Sealed>` comes by (call_events.rs SEALED). */
   const val SEALED = "notify.Sealed"
+
+  /** libtacky's `notify <MissedCall>` (call_events.rs missed_event). */
+  const val MISSED = "notify.MissedCall"
 
   /** The name a full session's `notify <Notify>` comes by (call_events.rs NOTIFY). */
   const val NOTIFY = "notify.Notify"

@@ -69,6 +69,12 @@
     <string name="notice_not_sent">Не надіслано: %1$s</string>
     <string name="notice_reply_not_sent">Відповідь не надіслано</string>
     <string name="notice_sending">Надсилається: %1$s</string>
+    <plurals name="calls_missed">
+        <item quantity="one">%d пропущений дзвінок</item>
+        <item quantity="few">%d пропущені дзвінки</item>
+        <item quantity="many">%d пропущених дзвінків</item>
+        <item quantity="other">%d пропущеного дзвінка</item>
+    </plurals>
     <plurals name="notice_new_messages">
         <item quantity="one">%d нове повідомлення</item>
         <item quantity="few">%d нові повідомлення</item>

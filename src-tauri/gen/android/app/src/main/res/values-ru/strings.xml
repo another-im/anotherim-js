@@ -69,6 +69,12 @@
     <string name="notice_not_sent">Не отправлено: %1$s</string>
     <string name="notice_reply_not_sent">Ответ не отправлен</string>
     <string name="notice_sending">Отправляется: %1$s</string>
+    <plurals name="calls_missed">
+        <item quantity="one">%d пропущенный звонок</item>
+        <item quantity="few">%d пропущенных звонка</item>
+        <item quantity="many">%d пропущенных звонков</item>
+        <item quantity="other">%d пропущенного звонка</item>
+    </plurals>
     <plurals name="notice_new_messages">
         <item quantity="one">%d новое сообщение</item>
         <item quantity="few">%d новых сообщения</item>

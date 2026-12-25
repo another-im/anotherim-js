@@ -1222,6 +1222,7 @@ class MainActivity : TauriActivity() {
       NoticeMarks.forget(this@MainActivity)
       RoomsHeld.forget(this@MainActivity)
       UnrungCalls.forget(this@MainActivity)
+      MissedCalls.forget(this@MainActivity)
     }
 
     @JavascriptInterface
@@ -1230,6 +1231,7 @@ class MainActivity : TauriActivity() {
       NoticeTold.forgetAccount(this@MainActivity, acc)
       RoomsHeld.forgetAccount(this@MainActivity, acc)
       UnrungCalls.forgetAccount(this@MainActivity, acc)
+      if (acc.isNotEmpty()) MissedCalls.forget(this@MainActivity, acc)
       PushStamps.forgetAccount(this@MainActivity, acc)
       ChatShortcuts.forgetAccount(this@MainActivity, acc)
       MentionNotices.withdrawWhere(this@MainActivity) { it.startsWith(PushNotices.keyOf(acc, "")) }

@@ -194,7 +194,7 @@ class CallCoordinator(
     val t = now()
     missedPush.entries.removeAll { t - it.value > REFUSED_MS }
     missedPush[key] = t
-    ui.showMissed(exp.acc, exp.peer)
+    ui.showMissed(exp.acc, exp.peer, exp.sid)
   }
 
   // -- what the backend says -------------------------------------------------
@@ -230,7 +230,7 @@ class CallCoordinator(
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
         gone(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
         showOngoingOrNone()
-        if (missed) ui.showMissed(c.acc, c.peer)
+        if (missed) ui.showMissed(c.acc, c.peer, c.sid)
       }
       else -> return
     }
@@ -298,7 +298,7 @@ class CallCoordinator(
     noteOver(c.acc, c.sid)
     gone(c.key, EndCause.MISSED)
     showOngoingOrNone()
-    ui.showMissed(c.acc, c.peer)
+    ui.showMissed(c.acc, c.peer, c.sid)
     changed()
   }
 
@@ -357,7 +357,7 @@ class CallCoordinator(
       noteOver(c.acc, c.sid)
       gone(c.key, if (retracted) EndCause.MISSED else EndCause.REMOTE)
       showOngoingOrNone()
-      if (retracted) ui.showMissed(c.acc, c.peer)
+      if (retracted) ui.showMissed(c.acc, c.peer, c.sid)
       changed()
       return
     }
@@ -365,6 +365,10 @@ class CallCoordinator(
     if (sid.isNotEmpty() && exp.sid.isNotEmpty() && exp.sid != sid) return
     dropExpected(key, exp, missed = retracted)
   }
+
+  /** Whether the call `sid` of `peer` was declined here on its push's ring, its propose still to come: no missed call to the person. */
+  fun declinedHere(acc: String, peer: String, sid: String): Boolean =
+    callId(acc, sid) in turnedDown || expected[ringKey(acc, peer)]?.let { it.declined && (it.sid.isEmpty() || it.sid == sid) } == true
 
   private fun noteOver(acc: String, sid: String) {
     if (sid.isEmpty()) return
@@ -389,7 +393,7 @@ class CallCoordinator(
     for (c in gone) {
       system.ended(c.key, if (c.incoming && c.phase == Phase.RINGING) EndCause.MISSED else EndCause.REMOTE)
       ui.hideIncoming(c.key)
-      if (c.incoming && c.phase == Phase.RINGING) ui.showMissed(c.acc, c.peer)
+      if (c.incoming && c.phase == Phase.RINGING) ui.showMissed(c.acc, c.peer, c.sid)
     }
     showOngoingOrNone()
     changed()
@@ -759,7 +763,7 @@ interface CallUi {
   fun hideIncoming(key: String)
   fun showOngoing(call: CallCoordinator.Ongoing)
   fun hideOngoing()
-  fun showMissed(acc: String, peer: String)
+  fun showMissed(acc: String, peer: String, sid: String)
   /** The missed call's notice of `peer` goes: the backend turned them away. */
   fun hideMissed(acc: String, peer: String) {}
   /** The call was answered here: the app shows its call screen. */

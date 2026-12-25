@@ -157,6 +157,7 @@ describe('<aim-connection-notice>', () => {
         expect(el.shadowRoot!.querySelector('.bubble')!.getAttribute('title')).toBe(why);
         // libtacky connects again only when asked: the button asks.
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.reconnect')!.click();
+        await flush();
         expect(transport.calls('account', 'enable').map(([a]) => a)).toEqual([{ acc: ACC }]);
         transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
         await el.updateComplete;

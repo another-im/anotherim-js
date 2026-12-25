@@ -5,6 +5,7 @@ import { androidShell } from './android-shell.js';
 import { validJid } from './signin-methods.js';
 import { buildConfig } from '../build-config.js';
 import { t } from '../i18n/index.js';
+import { DIRECT, type Route } from './route.js';
 
 /**
  * Signing in via the organisation's SSO broker: `backend/SsoLogin.{h,cpp}`.
@@ -373,6 +374,8 @@ export class SsoLogin extends Observable {
     #signedIn = new Set<SignedIn>();
     /** Bumped by every start and cancel, so an answer to an old one is dropped. */
     #run = 0;
+    /** How the account the broker hands back is to connect: what the sign-in card chose. A browser tab has none. */
+    route: Route = DIRECT;
 
     constructor(store: Store, host: SsoHost) {
         super();

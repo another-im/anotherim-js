@@ -1,5 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
-import { errorCondition, reason, refusedAs } from './reason.js';
+import { errorCondition, notSaved, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import { isDark } from '../protocol/model.js';
@@ -110,6 +110,8 @@ export interface HistoryState {
 }
 
 export interface HistoryHooks {
+    /** A jump whose messages the device could not store, in words: it lands nowhere, and nothing else says why. */
+    onNotSaved?: (text: string) => void;
     /** The rows changed (any change): the store mirrors them into `AppState`. */
     onMessages?: (messages: Message[]) => void;
     /** Rows that are new to the window, for the thumbnails they imply. */
@@ -667,6 +669,7 @@ export class ChatHistory {
                 if (this.#inflight.get('goto') !== gen) return;
                 this.#finish('goto');
                 console.warn('anotherim: jump failed:', err instanceof Error ? err.message : String(err));
+                if (notSaved(err)) this.#hooks.onNotSaved?.(reason(err));
                 // Landed nowhere, as a jump with no target: a view waiting on
                 // it (the reader's place put back after the lock) lets go and
                 // keeps the window as it is, at its newest rows.

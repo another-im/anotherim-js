@@ -3,6 +3,8 @@ import type { ConversationsBackupInfo, ConversationsImport, ConversationsImportO
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { refusedAs } from './reason.js';
+import { DIRECT, routeKind, type Route } from './route.js';
+import { routeHold } from './route-hold.js';
 
 /** What the picker accepts: Conversations names its files `<jid>.<date>.ceb`. */
 export const CONVERSATIONS_ACCEPT = '.ceb';
@@ -188,22 +190,43 @@ export class ConversationsImportControl extends Observable {
      * place); left out, the backend refuses an import that would replace it.
      * Resolves to the summary, or null with `error` set; the account
      * arrives as `account <Added>` (or was here), so nothing else has to
-     * reload.
+     * reload. `route`, for an account that is not here yet, is how it is to
+     * connect: it is made disabled then, and enabled once the route is set;
+     * one that cannot be set leaves it waiting (state/route-hold.ts).
      */
-    async import(password: string, omemo?: ConversationsImportOmemo): Promise<ConversationsImport | null> {
+    async import(password: string, omemo?: ConversationsImportOmemo, route: Route = DIRECT): Promise<ConversationsImport | null> {
         if (this.#busy || !this.#path) return null;
         this.#busy = true;
         this.#error = '';
         this.#conflict = false;
         this.#result = null;
+        /** The route is set after the import, the account disabled until then. */
+        let by = false;
         this.#importing = this.#path;
         this.#progress = null;
         this.changed();
         try {
-            this.#result = await this.#store.api.accountImportConversationsBackup(this.#path, password, omemo ? { omemo } : {});
+            by = this.#info?.exists === false && routeKind(route) !== 'direct';
+            // One here that waits for its route waits on, its messages in.
+            const held = this.#info?.exists === true && (await routeHold(this.#store).waits(this.#info.jid));
+            // Cut off before its route is set, it waits for one.
+            if (by) await routeHold(this.#store).hold(this.#info!.jid, 'link', routeKind(route));
+            const done = await this.#store.api.accountImportConversationsBackup(this.#path, password, { ...(omemo ? { omemo } : {}), ...(by || held ? { enable: false } : {}) });
+            this.#result = done;
+            if (held) void routeHold(this.#store).enable(done.acc);
+            if (by) {
+                try {
+                    await this.#store.api.accountSetRoute(done.acc, route);
+                    routeHold(this.#store).answered(done.acc);
+                } catch (err) {
+                    console.warn('anotherim: the imported account waits for a route', errorText(err));
+                    void routeHold(this.#store).askWaiting();
+                }
+            }
             await this.#drop();
             this.#info = null;
         } catch (err) {
+            if (by && this.#info) routeHold(this.#store).release(this.#info.jid);
             this.#error = errorText(err);
             this.#conflict = refusedAs(err, { code: /^TACKY CEB OMEMO_CONFLICT$/, text: /OMEMO identity here/ });
         }

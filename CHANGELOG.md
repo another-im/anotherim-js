@@ -39,6 +39,14 @@ new words: the end-to-end tests find controls by their English labels.
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
+- signing in with a code, restoring a backup, importing from Conversations: an
+  account that goes through Tor, I2P or a proxy asks how to connect before it
+  does; a restored one keeps its way
+- a SOCKS5 proxy without its address, or an address that is none, is not
+  taken: the field says what is missing.
+- Android, and other apps locked with the device: a missed call is told by the
+  caller's name while your messages are locked, one notice a caller with the
+  count and the last time
 
 ## 0.11-rc2 — 2026-12-25
 

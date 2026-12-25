@@ -3,7 +3,7 @@ import { Observable, errorText } from './observable.js';
 import { errorCode, rawReason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { DIRECT, routeOf, sameRoute, type Route } from './route.js';
+import { DIRECT, routeOf, routeProblem, sameRoute, type Route } from './route.js';
 import type { AccountsState } from './accounts.js';
 import { sasl2Of } from './sign-in-protocol.js';
 
@@ -361,6 +361,13 @@ export class AccountSettings extends Observable {
     ): void {
         const nextRoute: Route = { proxy: route.proxy.trim(), tor: route.tor, i2p: !route.tor && route.i2p };
         const routeChanged = !sameRoute(nextRoute, this.#route);
+        // Nothing of the save goes out beside a route that cannot be: the reader would take it for saved.
+        const problem = routeChanged ? routeProblem(nextRoute) : '';
+        if (problem) {
+            this.#routeError = problem;
+            this.#setStatus(t('Not saved'), true);
+            return;
+        }
         const { api } = this.#store;
         let wrote = false;
         // One `account set` for whatever part of the endpoint changed: the

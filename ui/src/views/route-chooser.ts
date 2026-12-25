@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import { routeKind, sameRoute, type Route, type RouteKind } from '../state/route.js';
+import { NO_ADDRESS, routeKind, routeProblem, sameRoute, type Route, type RouteKind } from '../state/route.js';
 
 /** The `route-change` event's detail: the wire values. */
 export type RouteChangeDetail = Route;
@@ -16,7 +16,8 @@ export type RouteChangeDetail = Route;
  * Each choice has a field of its own, so switching back loses nothing
  * typed. `value` is what goes into libtacky's `proxy`, `tor` and `i2p`: the
  * active choice's text, trimmed ("" for Directly, and for Tor's or I2P's
- * default address). `proxy`, `tor` and `i2p` take a route back (a stored
+ * default address; a proxy with no address is `NO_ADDRESS`, never the
+ * direct route). `proxy`, `tor` and `i2p` take a route back (a stored
  * one); the choice follows them unless they are the value already on show.
  *
  * Drawn in the light DOM, so the host's own form styles dress the select,
@@ -31,8 +32,13 @@ export class AimRouteChooser extends LitElement {
     @property({ type: Boolean }) tor = false;
     @property({ type: Boolean }) i2p = false;
     @property({ type: Boolean }) disabled = false;
+    /** The choice to start on where the route handed in is direct: a kind with its address still to give, or 'choose' for none yet. */
+    @property({ type: String }) start: RouteKind | 'choose' = 'direct';
 
-    @state() private kind: RouteKind = 'direct';
+    /** Say what is wrong with the address under its field: the host tried to use the route. */
+    @property({ type: Boolean }) told = false;
+
+    @state() private kind: RouteKind | 'choose' = 'direct';
     @state() private torText = '';
     @state() private i2pText = '';
     @state() private proxyText = '';
@@ -52,14 +58,14 @@ export class AimRouteChooser extends LitElement {
             case 'i2p':
                 return { proxy: this.i2pText.trim(), tor: false, i2p: true };
             case 'proxy':
-                return { proxy: this.proxyText.trim(), tor: false, i2p: false };
+                return { proxy: this.proxyText.trim() || NO_ADDRESS, tor: false, i2p: false };
             default:
                 return { proxy: '', tor: false, i2p: false };
         }
     }
 
     /** The choice on show. */
-    get route(): RouteKind {
+    get route(): RouteKind | 'choose' {
         return this.kind;
     }
 
@@ -83,9 +89,10 @@ export class AimRouteChooser extends LitElement {
             this.#resync = false;
         }
         this.kind = routeKind(given);
+        if (this.kind === 'direct') this.kind = this.start;
         if (this.kind === 'tor') this.torText = given.proxy;
         else if (this.kind === 'i2p') this.i2pText = given.proxy;
-        else if (this.kind === 'proxy') this.proxyText = given.proxy;
+        else if (this.kind === 'proxy') this.proxyText = given.proxy === NO_ADDRESS ? '' : given.proxy;
     }
 
     override render() {
@@ -102,6 +109,7 @@ export class AimRouteChooser extends LitElement {
                     this.#changed();
                 }}
             >
+                ${this.start === 'choose' ? html`<option value="choose" disabled ?selected=${k === 'choose'}>${t('Choose…')}</option>` : nothing}
                 <option value="direct" ?selected=${k === 'direct'}>${t('Directly')}</option>
                 <option value="tor" ?selected=${k === 'tor'}>${t('Through Tor')}</option>
                 <option value="i2p" ?selected=${k === 'i2p'}>${t('Through I2P')}</option>
@@ -116,7 +124,8 @@ export class AimRouteChooser extends LitElement {
             ${k === 'proxy'
                 ? this.#field('route-proxy', t('SOCKS5 proxy'), 'socks5://host:port', this.proxyText, (v) => (this.proxyText = v))
                 : nothing}
-            ${k !== 'direct' ? html`<span class="hint route-hint">${this.#hint(k)}</span>` : nothing}
+            ${this.told && routeProblem(this.value, k) ? html`<p class="error route-problem" role="alert" style="margin: 0">${routeProblem(this.value, k)}</p>` : nothing}
+            ${k !== 'direct' && k !== 'choose' ? html`<span class="hint route-hint">${this.#hint(k)}</span>` : nothing}
         </div>`;
     }
 

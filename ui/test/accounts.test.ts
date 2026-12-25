@@ -217,6 +217,10 @@ describe('AccountsState', () => {
         transport.event('account', 'Disabled', { acc: ACC });
         expect(a.label(ACC)).toBe('disabled');
         a.enable(ACC);
+        // The first asks whether the account waits for a route (state/route-hold.ts).
+        await flush();
+        a.disable(ACC);
+        a.enable(ACC);
         a.disable(ACC);
         a.remove(ACC);
         expect(transport.sent.slice(-3)).toEqual([

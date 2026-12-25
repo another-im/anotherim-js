@@ -5,6 +5,7 @@ import { t } from '../i18n/index.js';
 import { androidFiles, byPath, saveToDownloads } from './android-files.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey } from './desktop-key.js';
+import { markRestoring, routeHold } from './route-hold.js';
 import { storageControl } from './storage.js';
 
 /** The sealed file's extension, which is also what the picker filters on. */
@@ -99,7 +100,8 @@ export class BackupControl extends Observable {
      * the passphrase is simply what locks this device. Resolves to the
      * summary, or null with `error` set. The accounts arrive through
      * `storage <Imported>`, which the store already reloads on; nothing here
-     * has to.
+     * has to. They come back disabled: each connects once its route is known
+     * (state/route-hold.ts).
      *
      * A restore wants a fresh plaintext store, and a first
      * start encrypts the store with this device's key at once: an encrypted
@@ -125,7 +127,18 @@ export class BackupControl extends Observable {
                     await this.#store.api.storageDestroy();
                     await desktopKey(this.#store).forget();
                 }
-                const summary = await this.#store.api.storageImport(path, passphrase, pin);
+                // Unless accounts are here for sure: those are no restore's, and the import is refused.
+                const none = st.accounts.length === 0;
+                if (none) markRestoring(true);
+                const summary = await this.#store.api.storageImport(path, passphrase, pin).catch(async (err: unknown) => {
+                    // Accounts here after all: they came back disabled, and are asked about. None: nothing was restored.
+                    const here = await this.#store.api.accountList().catch(() => null);
+                    if (here?.length && none) await routeHold(this.#store).cutOff();
+                    else if (here) markRestoring(false);
+                    throw err;
+                });
+                // The accounts to ask about kept first: only this reply names them, and nothing connects them else.
+                await routeHold(this.#store).restored(summary.accounts, summary.enabled);
                 await desktopKey(this.#store)
                     .addDeviceSlot()
                     .catch((err: unknown) => console.warn('anotherim: the restored store keeps its passphrase alone', errorText(err)));

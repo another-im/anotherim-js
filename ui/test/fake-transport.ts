@@ -49,6 +49,12 @@ export class FakeTransport implements Transport {
     }
 
     send(frame: OutboundFrame) {
+        // Which accounts wait for a route (state/route-hold.ts): none, answered without the test. A test of it uses the mock.
+        if (frame[0] === 'setting' && frame[1] === 'get' && (frame[2] as Args)?.key === 'route_hold') {
+            const token = frame[3];
+            if (token !== undefined) queueMicrotask(() => this.deliver(['result', token, '']));
+            return;
+        }
         this.sent.push(frame);
         const auto = this.auto.get(`${frame[0]}.${frame[1]}`);
         const token = frame[3];

@@ -43,6 +43,7 @@ import type {
     ConversationsBackupInfo,
     ConversationsImport,
     ConversationsImportOmemo,
+    BackupRestored,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -651,10 +652,12 @@ export class TackyApi {
      * no accounts). The install ends up encrypted under `passphrase`; `pin`
      * adds a second way to unlock it. Rejects with "incorrect passphrase",
      * "storage already has accounts", "storage is not plaintext" and the
-     * file's own faults ("not a backup", "truncated").
+     * file's own faults ("not a backup", "truncated"). Every account comes
+     * back disabled, and `enabled` names those the backup had enabled:
+     * nothing connects before the page has seen to its route.
      */
-    storageImport(path: string, passphrase: string, pin = ''): Promise<BackupSummary> {
-        return this.wire.storage.import<BackupSummary>(pin ? { path, passphrase, pin } : { path, passphrase });
+    storageImport(path: string, passphrase: string, pin = ''): Promise<BackupSummary & Pick<BackupRestored, 'enabled'>> {
+        return this.wire.storage.import<BackupSummary & Pick<BackupRestored, 'enabled'>>({ path, passphrase, ...(pin ? { pin } : {}), enable: 0 });
     }
 
     // -- muting, pins and blocking (NOTIFY.md §2-§4) ----------------------

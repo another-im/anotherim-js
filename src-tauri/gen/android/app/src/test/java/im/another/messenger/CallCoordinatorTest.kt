@@ -31,7 +31,7 @@ class CallCoordinatorTest {
       log.add("hide-ongoing")
       ongoing = null
     }
-    override fun showMissed(acc: String, peer: String) {
+    override fun showMissed(acc: String, peer: String, sid: String) {
       log.add("missed $peer")
     }
     override fun hideMissed(acc: String, peer: String) {
