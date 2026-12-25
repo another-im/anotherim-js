@@ -32,6 +32,8 @@ let puts = 0;
 let getting = 0;
 /** The most downloads at one time. */
 let together = 0;
+/** Keeps a download waiting. */
+let holdGet: Promise<void> | null = null;
 let down = false;
 let status = 0;
 /** The page's own PUTs: what was put where, and how; `hold` keeps them waiting, `refuse` fails them. */
@@ -43,6 +45,9 @@ const written = new Set<string>();
 const sent = new Set<string>();
 let deleted: string[] = [];
 let seq = 0;
+/** The test that runs, and the last upload of the one before: a PUT of a page that was stopped lands nowhere. */
+let round = 0;
+let before = 0;
 const pathOf = (url: string) => url.replace(/^[a-z]+:\/\//, '').replace(/#.*$/, '');
 vi.mock('../src/protocol/thumbs.js', { spy: true });
 vi.mock('../src/protocol/http.js', async (orig) => {
@@ -50,6 +55,8 @@ vi.mock('../src/protocol/http.js', async (orig) => {
     return {
         ...m,
         httpPut: vi.fn(async (url: string, body: ArrayBuffer | Blob, o: { headers?: Record<string, string>; signal?: AbortSignal } = {}) => {
+            const mine = round;
+            if (Number(/\/(\d+)$/.exec(url)?.[1] ?? Infinity) <= before) throw new Error('of the test before');
             puts++;
             const bytes = new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body);
             bodies.push({ url, bytes, headers: o.headers ?? {} });
@@ -57,13 +64,14 @@ vi.mock('../src/protocol/http.js', async (orig) => {
             cut.catch(() => undefined);
             if (hold) await Promise.race([hold, cut]);
             if (refuse) throw refuse;
-            server.set(pathOf(url), bytes);
+            if (mine === round) server.set(pathOf(url), bytes);
         }),
         httpGet: vi.fn(async (url: string, o: { onProgress?: (p: { loaded: number; total: number }) => void; signal?: AbortSignal } = {}) => {
             gets.push(url);
             together = Math.max(together, ++getting);
             await new Promise((r) => setTimeout(r, 5));
             getting--;
+            if (holdGet) await holdGet;
             if (down) throw new m.HttpError(0, 'no answer');
             if (status) throw new m.HttpError(status, 'no');
             const bytes = server.get(pathOf(url));
@@ -172,6 +180,8 @@ const file = (name = 'trip.pdf', text = 'the trip') => new File([text], name, { 
 const states = (t: readonly QueuedFile[]) => t.map((q) => `${q.name}:${q.cloud ?? 'here'}`);
 
 beforeEach(() => {
+    round++;
+    before = seq;
     server.clear();
     for (const x of [written, sent]) x.clear();
     deleted = [];
@@ -181,6 +191,7 @@ beforeEach(() => {
     hold = null;
     refuse = null;
     down = false;
+    holdGet = null;
     status = 0;
     together = 0;
 });
@@ -937,8 +948,12 @@ describe('Send, from the other device', () => {
         const toast = vi.spyOn(b.store.ui, 'toast');
         const said = vi.spyOn(b.store, 'send');
         const out = sends(b);
+        let go!: () => void;
+        holdGet = new Promise((r) => (go = r));
         const going = press(b);
         a.d.unattach(ANN, PAVEL, a.tray()[0]!.id);
+        await until(() => expect(b.tray()).toEqual([]));
+        go();
         expect(await going).toBe(false);
         expect(toast.mock.calls.map((c) => c[0])).toEqual(['trip.pdf is no longer on the server.']);
         await settle();
@@ -946,9 +961,19 @@ describe('Send, from the other device', () => {
         expect(out).toEqual([]);
         expect(b.d.get(ANN, PAVEL).text).toBe('look');
         expect(b.tray()).toEqual([]);
-        // Nor does the one who found it missing write its entry again.
+    });
+
+    it('the same, the file found missing before the cross is heard of: asked, and its entry is not written again', async () => {
+        const [a, b] = await drafted();
+        b.d.setText(ANN, PAVEL, 'look');
+        const ask = vi.spyOn(b.store.ui, 'confirm').mockResolvedValue(false);
+        server.clear();
+        expect(await press(b)).toBe(false);
+        expect(ask).toHaveBeenCalledTimes(1);
+        a.d.unattach(ANN, PAVEL, a.tray()[0]!.id);
         await settle(GONE_AFTER + 300);
-        expect([a.entries(), b.entries()]).toEqual([[], []]);
+        expect([a.entries(), b.entries(), a.tray(), b.tray()]).toEqual([[], [], [], []]);
+        expect(b.d.get(ANN, PAVEL).text).toBe('look');
     });
 
     it('with a file of here, as one album', async () => {
