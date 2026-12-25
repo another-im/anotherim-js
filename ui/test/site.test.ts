@@ -30,7 +30,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const answer = (body: string, status = 200) => vi.fn(async () => new Response(body, { status })) as unknown as typeof fetch;
+const answer = (body: string, status = 200, type = 'application/json') => vi.fn(async () => new Response(body, { status, headers: { 'content-type': type } })) as unknown as typeof fetch;
 
 describe('the list a site.json holds', () => {
     it('is its two fields, unknown ones ignored, names in lower case, a domain once', () => {
@@ -76,9 +76,19 @@ describe('asking for it', () => {
         expect(s.server).toBe(A.domain);
     });
 
+    it.each(['application/json', 'Application/JSON; charset=utf-8', 'text/json', 'application/problem+json'])('is taken as %s', async (type) => {
+        const s = new Site();
+        await s.ask('/site.json', answer(JSON.stringify([A]), 200, type));
+        expect(s.server).toBe(A.domain);
+    });
+
     it.each([
         ['a 404', answer(JSON.stringify([A]), 404)],
-        ['a page in its place', answer('<!doctype html><title>app</title>')],
+        ['a page in its place', answer('<!doctype html><title>app</title>', 200, 'text/html')],
+        ['the list as a page', answer(JSON.stringify([A]), 200, 'text/html; charset=utf-8')],
+        ['the list as plain text', answer(JSON.stringify([A]), 200, 'text/plain')],
+        ['a type that only begins as JSON', answer(JSON.stringify([A]), 200, 'application/jsonp')],
+        ['no type', vi.fn(async () => new Response(new TextEncoder().encode(JSON.stringify([A])))) as unknown as typeof fetch],
         ['rubbish', answer('[{"domain":')],
         ['no network', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))) as unknown as typeof fetch],
     ])('%s leaves all as it was, in one log line', async (_what, get) => {
@@ -93,7 +103,7 @@ describe('asking for it', () => {
 
     it.each([
         ['an answer that never comes', () => new Promise<Response>(() => undefined)],
-        ['a body that never ends', async () => ({ ok: true, status: 200, text: () => new Promise<string>(() => undefined) }) as unknown as Response],
+        ['a body that never ends', async () => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), text: () => new Promise<string>(() => undefined) }) as unknown as Response],
     ])('%s is given up on, the request ended', async (_what, get) => {
         vi.useFakeTimers();
         const s = new Site();

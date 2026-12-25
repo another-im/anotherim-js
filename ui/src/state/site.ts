@@ -35,6 +35,9 @@ export const SITE_MAX_ENTRIES = 20;
 /** A longer file is none of ours. */
 const SITE_MAX_LENGTH = 64 * 1024;
 
+/** What a server sends JSON as: application/json, text/json, or a type ending in +json. */
+const JSON_TYPE = /^(application|text)\/([^\s;]+\+)?json\s*(;|$)/i;
+
 /** A server's name as an entry may give it, lower case, else ''. */
 function domainOf(value: unknown): string {
     if (typeof value !== 'string' || value.length > 253) return '';
@@ -130,6 +133,7 @@ export class Site extends Observable {
             // Never a kept copy; a redirect leads to something else than the file.
             const asked = get(url, { cache: 'no-store', redirect: 'error', signal: stop.signal }).then((res) => {
                 if (!res.ok) throw new Error(String(res.status));
+                if (!JSON_TYPE.test(res.headers.get('content-type') ?? '')) throw new Error('not sent as JSON');
                 return res.text();
             });
             this.use(parseSite(await Promise.race([asked, late])));

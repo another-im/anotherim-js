@@ -146,13 +146,14 @@ A deployment of its own names its servers in `site.json` beside the page
 (`ui/src/state/site.ts`), its own domain first:
 
 ```json
-[{"domain": "chat.example.org", "websocket": "wss://chat.example.org:5443/ws"}]
+[{"domain": "chat.example.org", "websocket": "wss://chat.example.org:5443/websocket"}]
 ```
 
 The image serves the file mounted at `/usr/share/nginx/web/site.json`
 (`-v ./site.json:/usr/share/nginx/web/site.json:ro`; in the Quadlet,
 `Volume=/etc/another/site.json:/usr/share/nginx/web/site.json:ro`) and
-answers 404 without one; another web server should too. The page asks for it
+answers 404 without one; another web server should too, and send it as
+`application/json`: any other type is not read. The page asks for it
 once a load, for at most 3 seconds, and starts meanwhile. A browser tab only;
 the apps never ask.
 
