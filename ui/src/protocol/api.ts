@@ -750,6 +750,11 @@ export class TackyApi {
         quietly(this.wire.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_displayed');
     }
 
+    /** The marker and the read point for our other devices of a chat whose own read point is past `key` already. Only logged when it fails. */
+    messageDisplayed(acc: string, jid: string, key: MsgKey): void {
+        quietly(this.wire.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_displayed');
+    }
+
     /**
      * A message a correction made unread again (`Message.unread_again`) has
      * been seen: `mark_own_read` naming it reads it, and libtacky tells the

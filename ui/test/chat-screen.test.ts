@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { mux } from '../src/state/mux.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatScreen, VIEW_EVERY_MS, chatScreen } from '../src/state/chat-screen.js';
 import { WindowAttention, type WindowAttentionShell } from '../src/state/window-attention.js';
@@ -81,6 +82,25 @@ describe('the chat on screen', () => {
         detach();
         expect(told().at(-1)).toEqual(['hide', PAVEL]);
         expect(screen.shown).toBeNull();
+    });
+
+    it('marks a channel that started read as read once it is seen whole, not by one thread of it', async () => {
+        const DEV = 'team.dev@mux.example?join';
+        const s = await seededStore({ [ACC]: [chatRow({ jid: DEV, groupchat: true, mux_room: 'team@mux.example' })] });
+        let scope: { thread: string } | null = { thread: 't1' };
+        mux(s.store).begin(ACC, 'team.dev@mux.example', 5);
+        const screen = chatScreen(s.store);
+        void s.store.openChat(DEV, ACC);
+        await flush();
+        // Drawn by its threads, one of them open.
+        s.store.feature('room-threads', () => ({ readScope: () => scope }));
+        screen.attach();
+        screen.view(ACC, DEV, row(7));
+        expect(s.transport.calls('message', 'mark_displayed')).toEqual([]);
+        expect(mux(s.store).begun(ACC, DEV)).toBe(true);
+        scope = null;
+        screen.view(ACC, DEV, row(9));
+        expect(s.transport.calls('message', 'mark_displayed').map(([a]) => [a.chat, a.id])).toEqual([[DEV, 'r9']]);
     });
 
     it('hides the chat while the page is hidden, and shows it again on the way back', async () => {
