@@ -62,10 +62,10 @@ export class ClearFiles extends Observable {
      * and stays, the file goes up anew, fetched where it is not here. False
      * where it cannot be had.
      */
-    async inClear(acc: string, jid: string, m: Message, landed: () => void): Promise<boolean> {
+    async inClear(acc: string, jid: string, m: Message, landed: () => void, back: () => void): Promise<boolean> {
         const files = await this.#files(acc, m, true);
         if (!files) return false;
-        this.#send(acc, jid, m, files, landed, () => undefined);
+        this.#send(acc, jid, m, files, landed, back);
         return true;
     }
 

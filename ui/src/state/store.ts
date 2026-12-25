@@ -2085,8 +2085,10 @@ export class Store {
                     this.#uploadFiles.delete(path);
                 },
                 (err: unknown) => {
-                    // libtacky's own row stays, failed; this one is not the network's doing.
+                    // Not the network's doing.
                     if (err instanceof NotEncrypted) this.ui.toast(err.message, 5000);
+                    // No address: the row fails, and its Retry finds the file here.
+                    this.api.messageUploaded(acc, chat, key, '');
                     throw err;
                 },
             ),
