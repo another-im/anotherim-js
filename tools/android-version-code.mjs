@@ -8,7 +8,7 @@
 // alphaN 100 + N, betaN 300 + N, rcN 600 + N, a release 900. Android installs
 // no code below the one it has, and none above 2100000000: major ends at 20.
 // 0.11 and 0.10 keep what they had (0.10's is counted by hand).
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const STAGE = { alpha: [100, 199], beta: [300, 299], rc: [600, 299] };
@@ -40,7 +40,8 @@ export function codeFault(conf) {
     return has === want ? '' : `${version} needs "versionCode": ${want} in bundle.android, not ${has}`;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// By its real path: called through a link it would check nothing and say nothing.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const arg = process.argv[2] ?? '--check';
     if (arg === '--check') {
         const fault = codeFault(JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8')));

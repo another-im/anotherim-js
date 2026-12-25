@@ -1,4 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a plain script of the build, no types
 import { codeFault, versionCode } from '../../tools/android-version-code.mjs';
@@ -29,6 +33,17 @@ describe("the apk's version code", () => {
 
     it('a version with no code of its own is refused', () => {
         for (const v of ['1.5', '1.5.0-beta', '1.5.0-beta0', '1.5.0-beta300', '1.5.0-dev1', '1.100.0', '1.5.1000', '21.0.0', '0.11.1-rc1', '0.9.12']) expect(versionCode(v), v).toBeNull();
+    });
+
+    it('called through a link it answers all the same', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'code-'));
+        try {
+            const link = join(dir, 'code.mjs');
+            symlinkSync(fileURLToPath(new URL('../../tools/android-version-code.mjs', import.meta.url)), link);
+            expect(execFileSync(process.execPath, [link, '1.5.0-beta1'], { encoding: 'utf8' })).toBe('105000301\n');
+        } finally {
+            rmSync(dir, { recursive: true });
+        }
     });
 
     it('the config must name it: none, or the last release’s, is a fault', () => {
