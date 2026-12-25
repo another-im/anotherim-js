@@ -22,7 +22,7 @@ async function setup() {
     const profile = new ProfileSetup(store, async (data, type) => {
         pngOf.push([data, type]);
         return 'iVBORpng';
-    });
+    }, undefined, async () => true);
     const offered: string[] = [];
     profile.onOffered((acc) => offered.push(acc));
     return { transport, profile, offered };
@@ -150,6 +150,7 @@ describe('ProfileSetup', () => {
                 fitted.push([data, type]);
                 return { data: 'c21hbGw=', type: 'image/jpeg' };
             },
+            async () => true,
         );
         const going = profile.begin(ACC, { ...MARI, photo: { type: 'image/jpeg', data: big } });
         transport.answer('setting', 'get', '');
@@ -180,7 +181,7 @@ describe('ProfileSetup', () => {
 
     it('publishes no picture and says why when the broker’s cannot be made a PNG', async () => {
         const { transport, backend } = await fakeBackend();
-        const profile = new ProfileSetup(new Store(backend), () => Promise.reject(new Error('Unsupported image format')));
+        const profile = new ProfileSetup(new Store(backend), () => Promise.reject(new Error('Unsupported image format')), undefined, async () => true);
         profile.loadProfile(MARI);
         const going = profile.begin(ACC, MARI);
         transport.answer('setting', 'get', '');

@@ -1800,6 +1800,7 @@
   "Too many tries. Wait, or use your screen lock.": "Слишком много попыток. Подождите или используйте блокировку экрана.",
   "Upload failed: {reason}.": "Загрузка не удалась: {reason}.",
   "Use screen lock": "Блокировка экрана",
+  "Use this device": "Этим устройством",
   "Use system fonts": "Системные шрифты",
   "May cause visual glitches if disabled": "Без них возможны сбои отображения",
   "Preferences": "Настройки",

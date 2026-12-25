@@ -21,6 +21,7 @@ async function begun() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const p = profileSetup(store);
+    if (!('createImageBitmap' in globalThis)) vi.stubGlobal('createImageBitmap', async () => ({ width: 64, height: 64, close() {} }));
     const going = p.begin(ACC, { display_name: 'Mari', given_name: 'Mari', family_name: 'M', photo: { type: 'image/jpeg', data: btoa('jpegbytes') } });
     transport.answer('setting', 'get', '');
     transport.answer('vcard', 'get', { fetched: true, fn: 'Mari' });
@@ -44,6 +45,17 @@ describe('the profile screen in the app', () => {
         expect(transport.calls('avatar', 'publish').map(([a]) => a)).toEqual([{ acc: ACC, data: btoa('jpegbytes'), type: 'image/jpeg', png: 'iVBOR' }]);
         expect(seen[0]!.type).toBe('image/jpeg');
         expect(await seen[0]!.text()).toBe('jpegbytes');
+    });
+
+    it('leaves out a photo that is no picture, as if the broker had sent none (issue #309)', async () => {
+        vi.stubGlobal('createImageBitmap', async () => {
+            throw new DOMException('The source image could not be decoded.', 'InvalidStateError');
+        });
+        const { transport, p } = await begun();
+        expect([p.hasPhoto, p.photoOrigin, p.photoSource, p.error]).toEqual([false, '', '', '']);
+        p.save();
+        await flush();
+        expect(transport.sent.map(([m, n]) => `${m}.${n}`)).toEqual(['vcard.set_name', 'nick.publish']);
     });
 
     it('shows a picture that could not be read, once', async () => {

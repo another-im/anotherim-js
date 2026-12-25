@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { AVATAR_MAX_BYTES, base64Bytes, encodeAvatar, fitAvatarImage } from './account-settings.js';
+import { AVATAR_MAX_BYTES, base64Bytes, encodeAvatar, fitAvatarImage, isPicture } from './account-settings.js';
 import { t } from '../i18n/index.js';
 import type { SsoProfile } from './sso.js';
 import { Observable, errorText } from './observable.js';
@@ -42,10 +42,14 @@ const toPngByCanvas: ToPng = async (data, type) => {
  */
 export type FitPhoto = (data: string, type: string) => Promise<{ data: string; type: string }>;
 
+/** Whether the broker's photo can be read as a picture at all. */
+export type ReadablePhoto = (data: string, type: string) => Promise<boolean>;
+
 export class ProfileSetup extends Observable {
     #store: Store;
     #toPng: ToPng;
     #fit: FitPhoto;
+    #readable: ReadablePhoto;
     #acc = '';
     #displayName = '';
     #nameStated = false;
@@ -62,11 +66,12 @@ export class ProfileSetup extends Observable {
     #run = 0;
     #offered = new Set<(acc: string) => void>();
 
-    constructor(store: Store, toPng: ToPng = toPngByCanvas, fit: FitPhoto = fitAvatarImage) {
+    constructor(store: Store, toPng: ToPng = toPngByCanvas, fit: FitPhoto = fitAvatarImage, readable: ReadablePhoto = isPicture) {
         super();
         this.#store = store;
         this.#toPng = toPng;
         this.#fit = fit;
+        this.#readable = readable;
     }
 
     get account(): string {
@@ -157,7 +162,8 @@ export class ProfileSetup extends Observable {
      * screen was answered before and what its vCard says. `onOffered` hears
      * when it is due, with "listed" prefilled from a published FN; nothing
      * when the person answered once already. Unlisted until the vCard says
-     * otherwise, as `ProfileSetupSheet.openFor` starts it.
+     * otherwise, as `ProfileSetupSheet.openFor` starts it. A photo that is
+     * no picture is left out, as if the broker had sent none (issue #309).
      */
     async begin(acc: string, profile: SsoProfile): Promise<void> {
         const run = ++this.#run;
@@ -166,11 +172,14 @@ export class ProfileSetup extends Observable {
         this.#listed = false;
         this.loadProfile(profile);
         const api = this.#store.backend;
-        const [answered, vcard] = await Promise.all([
+        const photo = profile.photo;
+        const [answered, vcard, readable] = await Promise.all([
             api.request<string>('setting', 'get', { acc, key: 'profile_answered' }).catch(() => ''),
             api.request<Record<string, unknown>>('vcard', 'get', { acc }).catch(() => null),
+            photo?.data ? this.#readable(photo.data, photo.type || 'image/jpeg') : true,
         ]);
         if (run !== this.#run) return;
+        if (!readable && this.#photoOrigin === 'broker') this.dropPhoto();
         // Listed today means listed in the switch: what is published is the
         // truth the screen starts from, not a default.
         if (vcard && (vcard.fetched === true || vcard.fetched === 1)) this.listed = typeof vcard.fn === 'string' && vcard.fn !== '';

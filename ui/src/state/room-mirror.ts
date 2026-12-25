@@ -43,7 +43,9 @@ import { localJson, localSetJson } from './local.js';
  * opinion and changes nothing, so a client that drops the extension does
  * not reset a mute. The first read of an account's bookmarks in a session
  * only notes what they say: what changed while the app was closed cannot
- * be told from a choice this app made and is left as it is.
+ * be told from a choice this app made and is left as it is. A room that
+ * another client bookmarks while we are online (`<Changed>` with `add`) is
+ * no such case: a pin it comes with is taken.
  *
  * A room with no bookmark gets none for this: its level and pin stay in
  * our own nodes alone, and are written to the bookmark at their next
@@ -89,6 +91,8 @@ export class RoomMirror {
     #settleMs: number;
     /** acc -> room -> the bookmark's level and pin as last read or written. */
     #seen = new Map<string, Map<string, Seen>>();
+    /** acc\u001froom -> a bookmark `<Changed>` said was added, not in a read yet. */
+    #added = new Set<string>();
     /** acc\u001froom -> a timed level's end. */
     #ends = new Map<string, End>();
     #timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -283,6 +287,11 @@ export class RoomMirror {
         this.#loadEnds();
         const bm = bookmarks(this.#store);
         bm.subscribe(() => this.#scan());
+        this.#store.backend.on('bookmarks', 'Changed', (args) => {
+            const k = key(String(args.acc ?? ''), roomOf(String(args.jid ?? '')));
+            if (args.action === 'add') this.#added.add(k);
+            else if (args.action === 'remove') this.#added.delete(k);
+        });
         const ask = (acc: string) => {
             bm.list(acc);
             for (const k of this.#ends.keys()) if (k.startsWith(`${acc}\u001f`)) this.#arm(k);
@@ -311,8 +320,9 @@ export class RoomMirror {
                 const v = { notification: b.notification, pinned: b.pinned };
                 now.set(b.jid, v);
                 const was = rooms.get(b.jid);
-                // A bookmark new to this session (ours just made, or another
-                // client's) is noted, not taken: it carries no choice yet.
+                // A bookmark new to this session is noted, not taken: it may only
+                // now be read. One just added brings its pin (issue #311).
+                if (this.#added.delete(key(acc, b.jid)) && v.pinned && !was) this.#later(acc, b.jid, 'pin');
                 if (first || !was) continue;
                 if (was.notification !== v.notification && v.notification !== 'unspecified') this.#later(acc, b.jid, 'level');
                 if (was.pinned !== v.pinned) this.#later(acc, b.jid, 'pin');
