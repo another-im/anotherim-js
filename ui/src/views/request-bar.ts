@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
+import { mailAddress, mailChats } from '../state/chatmail.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { sameChat } from '../protocol/model.js';
@@ -121,7 +122,9 @@ export class AimRequestBar extends LitElement {
         // The name is whatever the asker chose to call themselves, so their
         // address always stands beside it: "Mom" alone could be anybody.
         const claimed = r.name || this.name;
-        const who = claimed && claimed !== r.jid ? `${claimed} · ${r.jid}` : r.jid;
+        // A Delta Chat contact's by their mail address, as everywhere.
+        const address = mailChats(this.store).carries(this.acc, r.jid) ? mailAddress(r.jid) : r.jid;
+        const who = claimed && claimed !== r.jid && claimed !== address ? `${claimed} · ${address}` : address;
         const line = gateway
             ? t('The {network} gateway you linked asks to see your status.', { network })
             : t('{name} wants to be your contact', { name: who });
@@ -131,7 +134,7 @@ export class AimRequestBar extends LitElement {
                 ${r.status && !gateway ? html`<span class="status">${r.status}</span>` : nothing}
             </span>
             <span class="buttons">
-                <button class="btn btn--quiet decline" @click=${() => void this.#decline(r.jid, claimed || r.jid, !!gateway)}>${t('Decline')}</button>
+                <button class="btn btn--quiet decline" @click=${() => void this.#decline(r.jid, claimed || address, !!gateway)}>${t('Decline')}</button>
                 <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, gatewayName)}>${t('Accept')}</button>
             </span>
         </div>`;

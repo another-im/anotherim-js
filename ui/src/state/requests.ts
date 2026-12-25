@@ -2,6 +2,7 @@ import type { VcardCard } from '../protocol/generated/api.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { isListed } from './chat-actions.js';
+import { MAIL_FEATURE, mailChats } from './chatmail.js';
 import { gateways } from './gateways.js';
 import { Observable } from './observable.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
@@ -77,7 +78,9 @@ export class SubscriptionRequests extends Observable {
                 // as a flood of "wants to add you".
                 const at = jid.indexOf('@');
                 const gw = at > 0 ? gateways(this.#store).find(acc, jid.slice(at + 1)) : undefined;
-                if (gw?.registered === true) {
+                const nick = String(args.nick ?? '');
+                const status = String(args.status ?? '');
+                if (gw?.registered === true && !this.#byMail(acc, jid, gw.features)) {
                     // Added without a name: the subscribe's nick is their own
                     // word, and a roster name is one we chose, so it is never
                     // taken as ours; the
@@ -86,12 +89,23 @@ export class SubscriptionRequests extends Observable {
                     this.#store.backend.notify('roster', 'approve', { acc, jid });
                     return;
                 }
-                this.#add(acc, jid, String(args.nick ?? ''), String(args.status ?? ''));
+                this.#add(acc, jid, nick, status);
             } else if (type === 'unsubscribe' || type === 'unsubscribed') {
                 // They withdrew it, or another client of ours refused it.
                 this.#remove(acc, jid);
             }
         });
+    }
+
+    /**
+     * Whether the asker comes through a mail gateway, or may: anybody can
+     * write a mail, so linking it vouches for nobody. A contact of hers
+     * there libtacky lets in itself; one it asks about is a question.
+     */
+    #byMail(acc: string, jid: string, features: readonly string[] | undefined): boolean {
+        const mail = mailChats(this.#store);
+        if (features?.includes(MAIL_FEATURE) || mail.carries(acc, jid)) return true;
+        return !features?.length && mail.undecided(acc, jid);
     }
 
     rows(acc: string): SubscriptionRequest[] {

@@ -29,7 +29,7 @@ import { onStoreOpen, type Store } from './store.js';
 /** How often, and how far apart, a send waits for the gateway to be known after sign-in. */
 const SETTLE_TRIES = 6;
 /** What a mail gateway says of itself in its disco#info (libtacky's chatmail.tcl NS). */
-const MAIL_FEATURE = 'https://ns.another.im/mail/0';
+export const MAIL_FEATURE = 'https://ns.another.im/mail/0';
 export const SETTLE_MS = 2000;
 let settleMs = SETTLE_MS;
 /** The tests' shorter wait; none puts it back. */

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { subscriptionRequests, withRequestRows } from '../src/state/requests.js';
+import { mailChats } from '../src/state/chatmail.js';
 import { gateways, startResolved } from '../src/state/gateways.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import type { ChatEntry } from '../src/protocol/model.js';
@@ -103,6 +104,19 @@ describe('SubscriptionRequests', () => {
         transport.event('roster', 'Subscribe', knock({ jid: '500600700@tg.x', nick: 'Riho' }));
         expect(requests.rows(ACC).map((r) => r.jid)).toEqual(['500600700@tg.x']);
         expect(transport.calls('roster', 'approve')).toHaveLength(1);
+    });
+
+    it('a stranger who writes through the linked mail gateway asks, and is approved by nobody but the user', async () => {
+        const { transport, store, requests } = await setup();
+        const MAIL = { jid: 'delta.x', name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:register', 'https://ns.another.im/mail/0'], identities: [] };
+        gateways(store).apply(ACC, [MAIL] as never);
+        gateways(store).setRegistered(ACC, 'delta.x', true);
+        transport.sent = [];
+        transport.event('roster', 'Subscribe', knock({ jid: 'carol\\40example.com@delta.x', nick: 'Carol' }));
+        expect(transport.calls('roster', 'approve')).toEqual([]);
+        expect(requests.rows(ACC).map((r) => [r.jid, r.nick])).toEqual([['carol\\40example.com@delta.x', 'Carol']]);
+        requests.accept(ACC, 'carol\\40example.com@delta.x');
+        expect(transport.calls('roster', 'approve').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'carol\\40example.com@delta.x' }]);
     });
 
     it('ignores a preauthenticated subscribe, and drops a withdrawn one', async () => {
@@ -363,6 +377,18 @@ describe('the request bar in the chat', () => {
             ['roster', 'item', { acc: ACC, jid: 'telegram.example.org', name: 'Telegram' }],
             ['roster', 'approve', { acc: ACC, jid: 'telegram.example.org' }],
         ]);
+        v.remove();
+    });
+
+    it('names a Delta Chat stranger by their mail address, with no message in the chat yet', async () => {
+        const { v, bar, draw, transport, store } = await view();
+        const jid = 'carol\\40example.com@delta.x';
+        vi.spyOn(mailChats(store), 'carries').mockImplementation((_, j) => j === jid);
+        v.chat = chat({ jid, name: '' });
+        transport.event('roster', 'Subscribe', knock({ jid, nick: 'Carol' }));
+        await draw();
+        expect(bar()!.querySelector('.line')!.textContent).toBe('Carol · carol@example.com wants to be your contact');
+        expect(bar()!.querySelectorAll('.buttons button')).toHaveLength(2);
         v.remove();
     });
 
