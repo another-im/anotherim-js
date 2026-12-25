@@ -510,3 +510,49 @@ describe('pinned messages beside a version through 0.11-rc2', () => {
         expect(a.ids()).toEqual(range(1, 3));
     });
 });
+
+describe('many pins at a start', () => {
+    it('the entries of an account are gone through a few times, not once for each', async () => {
+        const n = 400;
+        const jid = (i: number) => `c${i % 40}@another.im`;
+        const entries: Entry[] = Array.from({ length: n }, (_, i) => ({ key: `msgpin/${jid(i)}/m${i}`, value: JSON.stringify(i % 4 ? { at: 1000 + i } : { off: true }), ts: now() - 60_000_000 + i, deleted: false }));
+        const a = await device([], { chat: jid(1) });
+        const sync = syncStore(a.store);
+        const all = vi.spyOn(sync, 'entries');
+        await a.backend.request('mock', 'syncMerge', { acc: ACC, entries: entries as never });
+        await waitUntil(() => a.ids().length === 10);
+        expect(a.ids()).toEqual(Array.from({ length: 10 }, (_, i) => `m${1 + i * 40}`));
+        // The same, told by one whole read as at a start.
+        const b = await device(entries, { chat: jid(1), synced: false });
+        const read = vi.spyOn(syncStore(b.store), 'entries');
+        await b.synced();
+        await waitUntil(() => b.ids().length === 10);
+        for (const spy of [all, read]) expect(spy.mock.calls.filter(([, p]) => p === 'msgpin/').length).toBeLessThan(10);
+    });
+
+    it('an account signed in again in the same page starts from what its store has, not from what it had', async () => {
+        const a = await device([]);
+        await a.pin('m1');
+        await waitUntil(() => a.ids().join() === 'm1');
+        const emit = (name: string) => a.backend.request('mock', 'emit', { module: 'account', name, args: { acc: ACC } });
+        await emit('Removed');
+        expect(syncStore(a.store).synced(ACC)).toBe(false);
+        await a.backend.request('sync', 'delete', { acc: ACC, ns: 'shared', key: `msgpin/${CHAT}/m1` });
+        await a.merge([listEntry(['m7'])]);
+        await a.synced();
+        const back = pins(a.store);
+        await waitUntil(() => back.list(ACC, CHAT).map((p) => p.id).join() === 'm7');
+        await vi.waitFor(async () => expect((await a.dump()).some((e) => e.key === `msgpin/${CHAT}/m7` && !e.deleted)).toBe(true), 5000);
+    });
+
+    it('a pin told while the chat’s list is up shows, and its unpin takes it', async () => {
+        const a = await device([listEntry([])]);
+        await a.pin('m1');
+        await a.merge([{ key: `msgpin/${CHAT}/m2`, value: JSON.stringify({ at: 9_999_999_999 }), ts: now(), deleted: false }]);
+        await waitUntil(() => a.ids().join() === 'm1,m2');
+        await a.merge([{ key: `msgpin/${CHAT}/m1`, value: JSON.stringify({ off: true }), ts: now() + 1000, deleted: false }]);
+        await waitUntil(() => a.ids().join() === 'm2');
+        await a.merge([{ key: `msgpin/${CHAT}/m2`, value: '', ts: now() + 2000, deleted: true }]);
+        await waitUntil(() => a.ids().length === 0);
+    });
+});

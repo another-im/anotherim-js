@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import type { Message } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
-import { accChatKey } from './per-account.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { isSecretChatJid } from './secret-chat.js';
 import { isMainWindow } from './windows.js';
@@ -340,13 +340,19 @@ export class Pins extends PinLists<OwnPin> {
             this.#moved(acc, jid, read);
         });
         sync.on(MSG_PREFIX, (acc, key, v, remote, read, was) => {
-            this.#entries.delete(acc);
+            this.#renew(acc, key, v);
             const at = key.lastIndexOf('/');
             if (at <= MSG_PREFIX.length) return;
             const jid = key.slice(MSG_PREFIX.length, at);
             this.#touch(acc, jid);
-            this.#moved(acc, jid, read);
+            if (read) this.#movedSoon(acc, jid);
+            else this.#moved(acc, jid, read);
             if (remote && v && was) this.#stands(acc, key, v, was);
+        });
+        onAccountRemoved(store.backend, (acc) => {
+            this.#gone.delete(acc);
+            this.#entries.delete(acc);
+            dropAccount(acc, this.#refused, this.#took);
         });
         // An account in step with the server, its chats listed: every chat's list is looked at once.
         const turn = () => {
@@ -385,6 +391,33 @@ export class Pins extends PinLists<OwnPin> {
         return syncStore(this.store).synced(acc) && this.store.state.chatsListed.includes(acc);
     }
 
+    /** One entry as the store has it now, where the account's were read: not all of them again for each. */
+    #renew(acc: string, key: string, v: SyncValue | null | undefined): void {
+        const chats = this.#entries.get(acc);
+        const at = key.lastIndexOf('/');
+        if (!chats || at <= MSG_PREFIX.length) return;
+        const jid = key.slice(MSG_PREFIX.length, at);
+        // A map of its own: one handed out stays as it was.
+        const chat = new Map(chats.get(jid));
+        const e = v ? parseMsgEntry(key, v) : null;
+        if (e) chat.set(e.id, e.entry);
+        else for (const id of chat.keys()) if (msgEntryKey(jid, id) === key) chat.delete(id);
+        chats.set(jid, chat);
+    }
+
+    /** Chats a whole read of the store told of, looked at once each when it is through. */
+    #told = new Map<string, [acc: string, jid: string]>();
+
+    #movedSoon(acc: string, jid: string): void {
+        if (!this.#told.size)
+            queueMicrotask(() => {
+                const all = [...this.#told.values()];
+                this.#told.clear();
+                for (const [a, j] of all) this.#moved(a, j, true);
+            });
+        this.#told.set(accChatKey(acc, jid), [acc, jid]);
+    }
+
     #entriesOf(acc: string, jid: string): MsgEntries {
         let chats = this.#entries.get(acc);
         if (!chats) {
@@ -397,7 +430,15 @@ export class Pins extends PinLists<OwnPin> {
                 chats.set(e.jid, chat.set(e.id, e.entry));
             }
         }
-        return chats.get(jid) ?? NONE;
+        const chat = chats.get(jid);
+        if (!chat) return NONE;
+        // Stamped anew with the same words is told to nobody.
+        const sync = syncStore(this.store);
+        for (const [id, e] of chat) {
+            const v = sync.get(acc, msgEntryKey(jid, id));
+            if (v && (v.ts || Infinity) !== e.ts) chat.set(id, { ...e, ts: v.ts || Infinity });
+        }
+        return chat;
     }
 
     #chat(acc: string, jid: string, raw: unknown = parsed(syncStore(this.store).get(acc, PREFIX + jid))): ChatPins {
@@ -443,7 +484,7 @@ export class Pins extends PinLists<OwnPin> {
             }),
         );
         // Their stamps are in now.
-        this.#entries.delete(acc);
+        for (const id of writes.keys()) this.#renew(acc, msgEntryKey(jid, id), sync.get(acc, msgEntryKey(jid, id)));
         if (refused) throw refused;
     }
 
