@@ -1,4 +1,5 @@
-import { keyOf, type MsgKey } from '../protocol/message-key.js';
+import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
+import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
@@ -42,6 +43,9 @@ import { selectedText } from './text-selection.js';
 import { touchWords } from './pointer-words.js';
 import { isXdcFile } from '../protocol/webxdc.js';
 import { apps } from '../state/apps.js';
+import { omemoChats } from '../state/omemo-chat.js';
+import { askPlainRoomFiles } from '../state/plain-room-files.js';
+import { wireBool } from '../protocol/coerce.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -65,7 +69,7 @@ export function canRetry(m: Message): boolean {
  * always encrypted (2026-11-28): there it has no clear way out, only Retry.
  */
 export function canResendPlain(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'pm'>, m: Message): boolean {
-    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt' && !isSealedAlbum(m) && !isForcedChannel(store, acc, chat);
+    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt' && !sealedWords(m) && (!sealedFiles(m) || chatOff(store, acc, chat.jid)) && !isForcedChannel(store, acc, chat);
 }
 
 /**
@@ -78,12 +82,75 @@ export function isForcedChannel(store: Store, acc: string, chat: Pick<ChatEntry,
 }
 
 /**
- * An OMEMO row of several files is an album sealed in OMEMO 2 envelopes,
- * which libtacky never sends in the clear (`resend -plaintext` refuses
- * it): Retry is its only way out.
+ * A row whose files went up sealed, one or an album: a link of theirs
+ * carries its key, so the row itself is never sent in the clear. The files
+ * are, up anew (`filesInClear`), where the chat is off; into one that is on
+ * they would only go sealed again, and Retry is the way.
  */
-function isSealedAlbum(m: Message): boolean {
-    return m.encryption === 'omemo' && (m.content?.attachments?.length ?? 0) > 1;
+function sealedFiles(m: Message): boolean {
+    const files = messageAttachments(m);
+    return (m.encryption === 'omemo' && files.length > 1) || files.some((a) => isAesgcmUrl(a.url) || isAescbcUrl(a.url));
+}
+
+/** Encryption known to be off in the chat. */
+function chatOff(store: Store, acc: string, jid: string): boolean {
+    const s = omemoChats(store).get(acc, jid);
+    return s.known && !s.enabled;
+}
+
+/** The files of a sealed row as a message of their own, as the chat is now; said where they cannot be had. The failed row stays. */
+async function filesInClear(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    const files: File[] = [];
+    try {
+        for (const a of messageAttachments(m)) {
+            const bytes = await store.attachmentBytes(a.url);
+            if (!bytes.length) break;
+            files.push(new File([bytes as BlobPart], a.name || 'file', { type: a.mime }));
+        }
+    } catch {
+        // Said below.
+    }
+    if (files.length === messageAttachments(m).length) {
+        // Left meanwhile: a file goes into the chat that is open.
+        if (store.state.activeAccount !== acc || store.state.openChat !== chat) return;
+        const caption = m.content?.caption?.trim();
+        const replyTo = replyKey(m);
+        return store.sendFile(files, { ...(caption ? { caption } : {}), ...(replyTo ? { replyTo } : {}), ...(m.thread ? { thread: m.thread } : {}) });
+    }
+    store.ui.toast(t('{name} can no longer be read. Attach it again.', { name: messageAttachments(m)[0]?.name || 'file' }), 5000);
+}
+
+/** A row of words alone that name a sealed file's link (forwarded, pasted): it goes encrypted or not at all. */
+function sealedWords(m: Message): boolean {
+    return !messageAttachments(m).length && /\baes(?:gcm|cbc):\/\//i.test(messageBody(m));
+}
+
+/** Rows whose files are being fetched to go anew: a second press does nothing. */
+const again = new WeakMap<Store, Set<string>>();
+async function once(store: Store, m: Message, run: () => Promise<void>): Promise<void> {
+    const rows = again.get(store) ?? new Set();
+    again.set(store, rows);
+    const key = keyOf(m);
+    if (rows.has(key)) return;
+    rows.add(key);
+    try {
+        await run();
+    } finally {
+        rows.delete(key);
+    }
+}
+
+/**
+ * Retry of a sealed row: one that was to go encrypted goes again as it was
+ * written, or, the chat switched off since, its files in the clear, asked
+ * about as any file there is. One marked to go without encryption never goes
+ * as it is: its files go anew, as the chat is now.
+ */
+async function retrySealed(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    // OpenPGP's own word is not asked here: the row keeps it.
+    const as = m.encryption === 'openpgp' || (!!m.encryption && !(await store.api.omemoChatState(acc, chat).then((s) => !wireBool(s?.enabled), () => false)));
+    if (as) return store.api.messageResend(acc, chat, keyOf(m), false);
+    if (await askPlainRoomFiles(store, acc, chat, messageAttachments(m).length)) await filesInClear(store, acc, chat, m);
 }
 
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
@@ -183,6 +250,8 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
         return;
     }
     if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, keyOf(m));
+    else if (sealedWords(m) && !m.encryption) store.ui.toast(t('Could not encrypt'), 4000);
+    else if (sealedFiles(m) && (m.fail_reason === 'encrypt' || !m.encryption)) void once(store, m, () => retrySealed(store, acc, chat, m));
     else store.api.messageResend(acc, chat, keyOf(m), false);
 }
 
@@ -575,7 +644,9 @@ export async function confirmResendPlain(store: Store, acc: string, chat: string
         confirm: t('Send'),
         danger: true,
     });
-    if (ok) store.api.messageResend(acc, chat, keyOf(m), true);
+    if (!ok) return;
+    if (sealedFiles(m)) await once(store, m, () => filesInClear(store, acc, chat, m));
+    else store.api.messageResend(acc, chat, keyOf(m), true);
 }
 
 /*

@@ -297,7 +297,7 @@ describe('uploading a file', () => {
             const transport = new StubTransport();
             transport.slot = { ...SLOT, encrypt: true };
             const api = await apiOn(transport);
-            await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+            await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'), { handOver: async (call) => (api.withLink(call), true) });
             const [sent] = transport.notifies('message', 'send_file');
             expect(sent!['thumb']).toBe('data:image/webp;base64,UklGRg==');
         });
@@ -327,7 +327,7 @@ describe('uploading a file', () => {
         const transport = new StubTransport();
         transport.slot = { ...SLOT, encrypt: true, content_type: 'application/octet-stream' };
         const api = await apiOn(transport);
-        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'), { handOver: async (call) => (api.withLink(call), true) });
 
         expect(calls[0]!.headers['Content-Type']).toBe('application/octet-stream');
         const [sent] = transport.notifies('message', 'send_file');
@@ -339,7 +339,7 @@ describe('uploading a file', () => {
         const transport = new StubTransport();
         transport.slot = { ...SLOT, encrypt: true };
         const api = await apiOn(transport);
-        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'), { handOver: async (call) => (api.withLink(call), true) });
 
         const put = calls[0]!;
         expect(put.headers['Content-Type']).toBe('image/png');

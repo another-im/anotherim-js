@@ -1,3 +1,4 @@
+import { isAescbcUrl, isAesgcmUrl } from './media.js';
 import type { Backend } from './backend.js';
 import type { Args } from './frames.js';
 import { fromBase64, toBase64 } from './bytes.js';
@@ -1093,6 +1094,23 @@ export class TackyApi {
         return this.#backend.request<boolean | number | string>('message', 'upload_encrypt', { acc, chat });
     }
 
+    #linkMay = false;
+
+    /** `call` may hand over a sealed file's link: state/link-guard.ts alone, which asked how the chat goes. */
+    withLink<T>(call: () => T): T {
+        this.#linkMay = true;
+        try {
+            return call();
+        } finally {
+            this.#linkMay = false;
+        }
+    }
+
+    /** A sealed file's link carries its key: none goes to libtacky but through `withLink`. */
+    #checkLink(...urls: Array<string | undefined>): void {
+        if (!this.#linkMay && urls.some((u) => isAesgcmUrl(u ?? '') || isAescbcUrl(u ?? ''))) throw new Error('a sealed link was not checked');
+    }
+
     /**
      * Send a share whose bytes are already on a server.
      *
@@ -1154,6 +1172,7 @@ export class TackyApi {
          */
         ask = false,
     ): Promise<unknown> | undefined {
+        this.#checkLink(share.url);
         // A send not `ask`ed stays the notify it always was.
         const args = {
             ...(share.hash ? { hash: share.hash } : {}),
@@ -1199,6 +1218,7 @@ export class TackyApi {
         mentions: Mention[] = [],
         opts: SendOptions & ThreadSend = {},
     ): void {
+        this.#checkLink(...files.map((f) => f.url));
         const args = {
             acc,
             chat: jid,
@@ -1243,6 +1263,7 @@ export class TackyApi {
      * `OnUploaded` takes a desktop client's.
      */
     messageUploaded(acc: string, jid: string, key: MsgKey, url: string): void {
+        this.#checkLink(url);
         this.wire.tell.message.uploaded({ acc, chat: jid, ...keyArgs(key), url });
     }
 

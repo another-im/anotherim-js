@@ -301,6 +301,13 @@ export class MockTransport implements Transport {
     readonly cancelledIds: number[] = [];
     #stages = new Map<number, (why: string) => void>();
 
+    /** A failed row's upload asked of the page once more, as `retry_upload` does in a browser. */
+    uploadNeededForTest(jid: string, row: Message): void {
+        const own = (this.#history[jid] ?? []).find((m) => m.timestamp === row.timestamp);
+        if (own) Object.assign(own, { server_status: 'uploading', encryption: row.encryption });
+        this.#emit('message', 'UploadNeeded', { acc: String(row.from_jid ?? '').split('/')[0]!, chat: jid, timestamp: row.timestamp, path: row.content?.attachments?.[0]?.path ?? '' });
+    }
+
     releaseStaged(): void {
         for (const go of this.#heldStages.splice(0)) go();
     }
@@ -1658,7 +1665,12 @@ export class MockTransport implements Transport {
                 // real backend's `OnUploaded`, re-sent whole.
                 const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
                 const att = row?.content?.attachments?.[0];
-                if (row && att) {
+                if (row && att && !args.url) {
+                    // No address: the upload failed (libtacky's FailUpload).
+                    row.server_status = 'failed';
+                    row.fail_reason = 'upload';
+                    this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'failed', fail_reason: 'upload' });
+                } else if (row && att) {
                     att.url = String(args.url ?? '');
                     row.server_status = 'pending';
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });

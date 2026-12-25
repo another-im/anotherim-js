@@ -108,7 +108,7 @@ describe('a failed PUT into a gateway slot', () => {
     it('goes to the account own service, encrypted, once', async () => {
         const { api: a, asked } = await api();
         const puts = xhr((u) => u === GW.put_url);
-        const url = await uploadAndSend(a, 'me@h', 'bob@tg.example', doc(), { gateway: true });
+        const url = await uploadAndSend(a, 'me@h', 'bob@tg.example', doc(), { gateway: true, handOver: async (call) => (a.withLink(call), true) });
         expect(asked.map((x) => x.own ?? false)).toEqual([false, true]);
         expect(puts.map((p) => p.url)).toEqual([GW.put_url, OWN.put_url]);
         // The second body is the ciphertext, the file's 11 bytes and GCM's tag.

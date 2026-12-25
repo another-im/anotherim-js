@@ -5,7 +5,7 @@ import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
-import { eventKey, type MsgKey } from '../protocol/message-key.js';
+import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
@@ -44,6 +44,8 @@ import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
+import { handOver } from './link-guard.js';
+import { isAesgcmUrl } from '../protocol/media.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
@@ -1123,33 +1125,47 @@ export class Store {
                     detach(this.#attachments.adopt(share.url, file, share.sent), 'attachment.adopt');
                 }
                 const note = this.#notes.get(file);
-                const answer = this.api.messageSendFile(acc, chat, {
-                    url: share.url,
-                    ...(share.path ? { path: share.path } : {}),
-                    hash: share.hash || undefined,
-                    name: file.name,
-                    size: file.size,
-                    mime: share.mime,
-                    thumb: share.thumb?.dataUrl,
-                    thumbWidth: share.thumb?.width,
-                    thumbHeight: share.thumb?.height,
-                    thumbPng: share.thumb?.png || undefined,
-                    kind: note?.kind,
-                    duration: note?.duration || share.durationMs || undefined,
-                    width: note?.width,
-                    height: note?.height,
-                    ...this.#sends.get(file),
-                    ...this.#sendOpts.get(file),
-                }, true);
+                const send = () => {
+                    const answer = this.api.messageSendFile(acc, chat, {
+                        url: share.url,
+                        ...(share.path ? { path: share.path } : {}),
+                        hash: share.hash || undefined,
+                        name: file.name,
+                        size: file.size,
+                        mime: share.mime,
+                        thumb: share.thumb?.dataUrl,
+                        thumbWidth: share.thumb?.width,
+                        thumbHeight: share.thumb?.height,
+                        thumbPng: share.thumb?.png || undefined,
+                        kind: note?.kind,
+                        duration: note?.duration || share.durationMs || undefined,
+                        width: note?.width,
+                        height: note?.height,
+                        ...this.#sends.get(file),
+                        ...this.#sendOpts.get(file),
+                    }, true);
+                    this.#keepRefused(id, file, answer);
+                };
+                if (!share.encrypt) send();
+                else if (!(await handOver(this, acc, chat, send, () => this.#state.uploads.some((u) => u.id === id)))) {
+                    st.drop();
+                    this.#notHanded(id, file);
+                    return;
+                }
                 st.sent();
                 if (share.path && share.kept) this.#releaseKept(share.path);
                 // Held until the backend's row, which quotes this url (and
                 // path), arrives; the timer only guards against a lost event.
                 this.#dropLater(id);
-                this.#keepRefused(id, file, answer);
             })(),
             'message.send_file',
         );
+    }
+
+    /** A sealed file whose link was not handed over (state/link-guard.ts): its row says so, and its Retry puts it up anew, asked about first where the chat is in the clear by now. */
+    #notHanded(id: string, file: File): void {
+        this.#asksOwed.add(file);
+        this.#patchUpload(id, (u) => ({ ...u, url: '', path: '', loaded: 0, error: new NotEncrypted().message }));
     }
 
     /**
@@ -1198,10 +1214,30 @@ export class Store {
         detach(
             (async () => {
                 const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
-                const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
-                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
-                else if (caption) this.send(caption, replyTo, fit, opts);
+                let shares = got.filter((s): s is AlbumShare => !!s);
+                const send = () => {
+                    // A row taken away while the chat was asked about.
+                    shares = got.filter((s, i): s is AlbumShare => !!s && this.#state.uploads.some((u) => u.id === ids[i]));
+                    if (!shares.length) return;
+                    if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
+                    else this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
+                };
+                const linked = shares.some((s) => isAesgcmUrl(s.url ?? ''));
+                if (shares.length && !linked) send();
+                else if (!shares.length && caption) this.send(caption, replyTo, fit, opts);
+                // One link that may not go, and nothing of the album does; its words wait on its last row, for the Retry.
+                if (linked && !(await handOver(this, acc, chat, send))) {
+                    const last = got.reduce((at, s, i) => (s ? i : at), -1);
+                    got.forEach((s, i) => {
+                        if (!s) return;
+                        if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
+                        if (s.path) void this.backend.files?.drop?.(s.path)?.catch(() => undefined);
+                        got[i] = null;
+                        if (i === last && (caption.trim() || replyTo)) this.#sends.set(files[i]!, { caption: caption.trim() || undefined, replyTo: replyTo || undefined, ...(fit.length ? { mentions: fit } : {}) });
+                        this.#notHanded(ids[i]!, files[i]!);
+                    });
+                    shares = [];
+                }
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event.
@@ -1243,7 +1279,7 @@ export class Store {
         let held = '';
         const shell = heldOf(file);
         try {
-            if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+            if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected' || this.#asksOwed.has(file)) await this.#roomFirst(id, acc, chat, file);
             if (!still()) return null;
             // A Megolm chat's files go by path in a browser too (see #route).
             if (this.backend.files && (this.backend.hostUploads || (!shell && this.#megolmChat(acc, chat)))) {
@@ -1493,11 +1529,13 @@ export class Store {
      * libtacky's to keep, and to hold until the room has answered.
      */
     async #roomFirst(id: string, acc: string, chat: string, file: File): Promise<void> {
-        if (!this.#isRoom(acc, chat)) return;
+        // A contact's too, once its sealed link was not handed over: the chat may be in the clear by now.
+        const room = this.#isRoom(acc, chat);
+        if (!room && !this.#asksOwed.has(file)) return;
         const abort = this.#uploadAborts.get(id) ?? new AbortController();
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
-        const word = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asksOwed.add(file));
+        const word = room ? await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asksOwed.add(file)) : 'clear';
         if (word === 'sealed' || !this.#asksOwed.has(file)) return;
         const key = accChatKey(acc, chat);
         let ask = this.#lateAsks.get(key);
@@ -1668,7 +1706,7 @@ export class Store {
         detach(
             (async () => {
                 try {
-                    if (this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+                    if (this.#state.connState[acc] === 'connected' || this.#asksOwed.has(file)) await this.#roomFirst(id, acc, chat, file);
                     this.#uploadAborts.delete(id);
                     const name = file.name || 'file';
                     let path: string;
@@ -1792,7 +1830,6 @@ export class Store {
             console.warn('anotherim: upload needed for a file this page no longer holds', path);
             return;
         }
-        this.#uploadFiles.delete(path);
         detach(
             uploadForRow(this.api, acc, chat, file, {
                 ...this.#notes.get(file),
@@ -1801,7 +1838,18 @@ export class Store {
                 gateway: this.#behindGateway(acc, chat),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
             }).then(
-                (url) => this.api.messageUploaded(acc, chat, key, url),
+                async (url) => {
+                    const done = () => this.api.messageUploaded(acc, chat, key, url);
+                    // The row goes as it was written, whatever the chat is now: a sealed file's link only into a sealed one.
+                    if (!isAesgcmUrl(url)) done();
+                    else if (!(await handOver(this, acc, chat, done, undefined, () => this.#rowSealed(acc, chat, key)))) {
+                        this.ui.toast(new NotEncrypted().message, 5000);
+                        // No address: the row fails, and its Retry finds the file here.
+                        this.api.messageUploaded(acc, chat, key, '');
+                        return;
+                    }
+                    this.#uploadFiles.delete(path);
+                },
                 (err: unknown) => {
                     // libtacky's own row stays, failed; this one is not the network's doing.
                     if (err instanceof NotEncrypted) this.ui.toast(err.message, 5000);
@@ -1810,6 +1858,13 @@ export class Store {
             ),
             'message.uploaded',
         );
+    }
+
+    /** Whether libtacky wrote the row to go encrypted; one that cannot be read is not. */
+    async #rowSealed(acc: string, chat: string, key: MsgKey): Promise<boolean> {
+        const is = (m: Message) => keyOf(m) === key;
+        const m = this.#state.messages.find(is) ?? (await this.api.messageHistory(acc, chat, { limit: 100 }).catch(() => [])).find(is);
+        return m?.encryption === 'omemo' || m?.encryption === 'openpgp';
     }
 
     // -- direct transfers (JINGLE-FT.md) ----------------------------------
@@ -2576,6 +2631,7 @@ export class Store {
             saved: this.#selfChat(acc, chat),
             noClear: this.#noClear(acc, chat),
             mayClear: this.#mayClear(acc, chat),
+            handOver: (call) => handOver(this, acc, chat, call, () => !abort.signal.aborted),
             onSent: (answer) => this.#keepRefused(id, file, answer),
             signal: abort.signal,
             onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
@@ -2606,6 +2662,8 @@ export class Store {
                     this.#dropUpload(id);
                     return;
                 }
+                // In the clear by now: asked about before it goes again.
+                if (err instanceof NotEncrypted) this.#asksOwed.add(file);
                 // Kept on screen rather than dropped: the file is still in the
                 // page and the reader is the only one who can decide to retry
                 // it, so the row stays until they dismiss it.
