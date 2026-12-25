@@ -502,6 +502,7 @@ function fakeLink(kind: AppHostLink['kind'] = 'android', opts: { unsupported?: b
     const opened: AppHostSpec[] = [];
     const sent: string[] = [];
     const placed: Array<[string, { x: number; y: number; width: number; height: number }, boolean]> = [];
+    const moved: Array<[string, string]> = [];
     const msgs = new Map<string, (m: string) => void>();
     const closes = new Map<string, () => void>();
     let n = 0;
@@ -515,8 +516,8 @@ function fakeLink(kind: AppHostLink['kind'] = 'android', opts: { unsupported?: b
             ? {
                   docks: async () => !opts.unsupported,
                   place: (l: string, r: { x: number; y: number; width: number; height: number }, v: boolean) => void placed.push([l, r, v]),
-                  detach: async () => `app-${++n}`,
-                  reattach: async () => `app-${++n}`,
+                  detach: async (l: string) => void moved.push(['window', l]),
+                  reattach: async (l: string) => void moved.push(['pane', l]),
               }
             : {}),
         send: (_l, m) => sent.push(m),
@@ -527,7 +528,7 @@ function fakeLink(kind: AppHostLink['kind'] = 'android', opts: { unsupported?: b
     };
     const chrome = (label: string, m: unknown) => msgs.get(label)!(JSON.stringify(m));
     const last = (t: string) => sent.map((x) => JSON.parse(x) as Record<string, unknown>).filter((x) => x.t === t).at(-1);
-    return { link, opened, sent, chrome, last, placed, msgs, closes };
+    return { link, opened, sent, chrome, last, placed, moved, msgs, closes };
 }
 
 async function onMock() {
@@ -925,20 +926,40 @@ describe('the side pane', () => {
         expect(f.placed.at(-1)).toEqual(['app-1', { ...R, height: 300 }, true]);
     });
 
-    it('desktop: Open in a window moves it under a new label; Attach brings it back over the pane', async () => {
+    it('desktop: Open in a window moves the app as it is, its header drawn there; Dock window brings it back over the pane', async () => {
         const { store, f, instance, paneModel } = await openAttached();
+        f.chrome('app-1', { t: 'ready' });
+        expect(f.last('init')).toMatchObject({ attachable: false });
+        f.chrome('app-1', { t: 'listen', serial: 0 });
         paneModel(instance)!.detach();
         await waitUntil(() => !paneModel(instance));
         expect(store.ui.state.attached.some((x) => x.kind === 'apphost') || store.ui.state.sheets.some((x) => x.kind === 'apphost')).toBe(false);
-        // The new chrome's messages are heard; the old label's are not.
-        expect(f.msgs.has('app-1')).toBe(false);
-        f.chrome('app-2', { t: 'ready' });
-        expect(f.last('init')).toMatchObject({ attachable: true });
-        f.chrome('app-2', { t: 'attach' });
+        expect(f.last('place')).toEqual({ t: 'place', windowed: true, attachable: true });
+        // The same chrome goes on: it is heard, and opened once.
+        f.chrome('app-1', { t: 'attach' });
         await waitUntil(() => !!paneModel(instance));
         paneModel(instance)!.rect(R);
-        await waitUntil(() => f.msgs.has('app-3'));
-        expect(f.placed.at(-1)).toEqual(['app-3', R, true]);
+        await waitUntil(() => f.placed.at(-1)?.[2] === true && f.moved.length === 2);
+        expect(f.moved).toEqual([['window', 'app-1'], ['pane', 'app-1']]);
+        await waitUntil(() => f.last('place')?.windowed === false);
+        expect(f.opened).toHaveLength(1);
+    });
+
+    it('tells the shell window pixels, whatever the interface scale', async () => {
+        const { instance, paneModel } = await openAttached();
+        await import('../src/views/apphost-pane.js');
+        const told: unknown[] = [];
+        paneModel(instance)!.rect = (r) => void told.push(r);
+        const at = (x: number, y: number, width: number, height: number) => ({ left: x, top: y, right: x + width, bottom: y + height, width, height }) as DOMRect;
+        vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(at(0, 0, window.innerWidth / 1.25, 500));
+        const el = document.createElement('aim-apphost-pane') as HTMLElement & { instance: string; updateComplete: Promise<unknown> };
+        el.instance = instance;
+        document.body.append(el);
+        await el.updateComplete;
+        vi.spyOn(el.shadowRoot!.querySelector('.place')!, 'getBoundingClientRect').mockReturnValue(at(400, 40, 200, 300));
+        window.dispatchEvent(new Event('resize'));
+        await waitUntil(() => told.length > 0);
+        expect(told.at(-1)).toEqual({ x: 500, y: 50, width: 250, height: 375 });
     });
 
     it('desktop: closing the pane closes the app', async () => {
@@ -1121,5 +1142,18 @@ describe('the chrome', () => {
             useWindowShell(null);
             document.documentElement.removeAttribute('data-csd');
         }
+    });
+
+    it('draws its header once it is told it has a window, and none over the pane', async () => {
+        const { el } = await chrome();
+        el.noHeader = true;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('header')).toBeNull();
+        el.receive(JSON.stringify({ t: 'place', windowed: true, attachable: true }));
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('header button.attach')).not.toBeNull();
+        el.receive(JSON.stringify({ t: 'place', windowed: false, attachable: false }));
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('header')).toBeNull();
     });
 });

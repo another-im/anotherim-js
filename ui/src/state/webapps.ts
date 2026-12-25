@@ -326,7 +326,6 @@ export class WebAppsHost {
     }
 
     #bind(s: Session, label: string): void {
-        for (const off of s.off.splice(0)) off();
         s.label = label;
         s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
         s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
@@ -342,14 +341,13 @@ export class WebAppsHost {
             source: '',
             holds,
             label: holds === 'direct' ? s.label : '',
-            // A web app's page is not moved between pane and window: it would load again with a used login.
-            detachable: false,
+            detachable: holds === 'place' && !!this.#link.detach,
             rect: (r) => {
                 s.rect = r;
                 if (r) for (const w of s.waiting.splice(0)) w(r);
                 this.#place(s);
             },
-            detach: () => undefined,
+            detach: () => void this.#detach(s),
             openSource: () => undefined,
         });
         this.#store.ui.show('apphost', { instance: s.instance });
@@ -384,6 +382,39 @@ export class WebAppsHost {
         this.#link.place(s.label, s.rect, visible);
     }
 
+    /** "Open in a window": the page goes on there as it is (its address would open once), its header the window's. */
+    async #detach(s: Session): Promise<void> {
+        if (s.mode !== 'pane' || !this.#link.detach) return;
+        try {
+            await this.#link.detach(s.label);
+        } catch (err) {
+            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+            return;
+        }
+        s.mode = 'window';
+        this.#send(s, { t: 'place', windowed: true, attachable: true });
+        this.#hidePane(s);
+    }
+
+    /** "Dock window" in the app's window: back over the pane. */
+    async #reattach(s: Session): Promise<void> {
+        if (s.mode !== 'window' || !this.#link.reattach) return;
+        s.mode = 'pane';
+        s.rect = null;
+        this.#showPane(s, 'place');
+        try {
+            const rect = await this.#firstRect(s);
+            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
+            await this.#link.reattach(s.label, rect);
+            this.#send(s, { t: 'place', windowed: false, attachable: false });
+            this.#place(s);
+        } catch (err) {
+            s.mode = 'window';
+            this.#hidePane(s);
+            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+        }
+    }
+
     #send(s: Session, m: ToChrome): void {
         this.#link.send(s.label, JSON.stringify(m));
     }
@@ -401,7 +432,7 @@ export class WebAppsHost {
                     source: '',
                     labels: labels(s.site),
                     theme: chromeVars(),
-                    attachable: false,
+                    attachable: s.mode === 'window' && s.docks === true && !!this.#link.reattach,
                     web: { bridge: 'telegram', data: s.app.data, sameOrigin: s.app.same_origin, theme: pageTheme() },
                     ...(s.log ? { log: true } : {}),
                 });
@@ -425,6 +456,9 @@ export class WebAppsHost {
                 return;
             case 'close':
                 this.#close(s);
+                return;
+            case 'attach':
+                void this.#reattach(s);
                 return;
             default:
                 // Nothing else of a chrome's is a web app's.

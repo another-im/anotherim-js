@@ -246,6 +246,8 @@ export type ToChrome =
           /** The app's log is watched (Enable logging on): say what the frame does (`log`). */
           log?: boolean;
       }
+    /** Its webview moved: to a window of its own, or over the side pane, whose header is the page's. */
+    | { t: 'place'; windowed: boolean; attachable: boolean }
     | { t: 'web-theme'; theme: ThemeParams }
     | { t: 'updates'; list: UpdateIn[]; backlog: boolean }
     | { t: 'realtime'; data: string }
@@ -363,6 +365,8 @@ export function readToChrome(text: string): ToChrome | null {
                 theme,
             };
         }
+        case 'place':
+            return { t: 'place', windowed: m.windowed === true, attachable: m.attachable === true };
         case 'updates': {
             const list: UpdateIn[] = [];
             for (const u of Array.isArray(m.list) ? m.list : []) {

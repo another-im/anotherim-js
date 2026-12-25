@@ -531,33 +531,37 @@ pub(crate) fn dress_page<'a, R: tauri::Runtime, M: Manager<R>>(
 
 /// An app window (apphost.rs) dressed as the main window is, so the app's
 /// header is its one title bar: on Linux without the window manager's frame
-/// and made hidden, tao's header bar coming off before it is shown
-/// (`app_made`); under macOS's overlay title bar where the main window has
-/// it. No alpha channel: no rounded corners, no shadow. Answers the builder
-/// and whether the window is to be shown once made.
+/// and made hidden, tao's header bar coming off before it is first shown
+/// (`app_show`); under macOS's overlay title bar where the main window has
+/// it. No alpha channel: no rounded corners, no shadow.
 #[cfg(desktop)]
 pub(crate) fn dress_app<'a, R: tauri::Runtime, M: Manager<R>>(
     app: &AppHandle<R>,
     builder: tauri::WebviewWindowBuilder<'a, R, M>,
-) -> (tauri::WebviewWindowBuilder<'a, R, M>, bool) {
+) -> tauri::WebviewWindowBuilder<'a, R, M> {
     let builder = dress_console(app, builder);
-    let csd = LINUX && app.try_state::<WindowFrame>().is_some_and(|f| f.csd());
-    if csd { (builder.visible(false), true) } else { (builder, false) }
+    if LINUX { builder.visible(false) } else { builder }
 }
 
-/// An app window, made (`dress_app`): shown when it was made hidden
-/// (`show`), its touches and presses at the edges taken as a console's are.
+/// An app window, made (`dress_app`): its touches and presses at the edges
+/// taken as a console's are, once.
 #[cfg(desktop)]
-pub(crate) fn app_made(window: &tauri::WebviewWindow, show: bool) {
+pub(crate) fn app_made(window: &tauri::WebviewWindow) {
     touch_window(window);
     console_made(window);
+}
+
+/// An app window shown: as it is opened, and as its app leaves the page it
+/// was laid over.
+#[cfg(desktop)]
+pub(crate) fn app_show(window: &tauri::WebviewWindow) {
     let w = window.clone();
     let _ = window.run_on_main_thread(move || {
-        if show {
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        if !w.is_decorated().unwrap_or(true) {
             linux::bare(&w);
-            let _ = w.show();
         }
+        let _ = w.show();
     });
 }
 
@@ -1401,7 +1405,8 @@ mod linux {
         let Ok(gtk_window) = w.gtk_window() else {
             return false;
         };
-        if gtk_window.is_decorated() || !gtk_window.is_resizable() {
+        // Not shown: an app window whose app lies over a page (apphost.rs).
+        if gtk_window.is_decorated() || !gtk_window.is_resizable() || !gtk_window.is_visible() {
             return false;
         }
         let (Some(gdk_window), Some((root_x, root_y)), Some(device)) = (gtk_window.window(), event.root_coords(), event.device()) else {

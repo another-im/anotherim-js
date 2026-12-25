@@ -573,12 +573,9 @@ export class WebxdcHost {
         this.#place(s);
     }
 
-    /** The session's chrome is `label` now: its messages and its end heard, whatever was bound before let go. */
+    /** The session's chrome is `label`: its messages and its end heard. */
     #bind(s: Session, label: string): void {
-        for (const off of s.off.splice(0)) off();
         s.label = label;
-        s.listening = false;
-        s.joined = false;
         s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
         s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
     }
@@ -640,33 +637,31 @@ export class WebxdcHost {
         this.#link.place(s.label, s.rect, visible);
     }
 
-    /** "Open in a window": the attached webview goes, a window comes with a new label; the app reloads and gets its updates again. */
+    /** "Open in a window": the app goes on there as it is, its header the window's. */
     async #detach(s: Session): Promise<void> {
         if (s.mode !== 'pane' || !this.#link.detach) return;
         try {
-            const label = await this.#link.detach(s.label);
-            s.mode = 'window';
-            this.#bind(s, label);
-            this.#hidePane(s);
+            await this.#link.detach(s.label);
         } catch (err) {
             this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+            return;
         }
+        s.mode = 'window';
+        this.#send(s, { t: 'place', windowed: true, attachable: true });
+        this.#hidePane(s);
     }
 
-    /** "Attach" in the app's window: back over the pane, a new label again. */
+    /** "Dock window" in the app's window: back over the pane. */
     async #reattach(s: Session): Promise<void> {
         if (s.mode !== 'window' || !this.#link.reattach) return;
         s.mode = 'pane';
         s.rect = null;
         this.#showPane(s, 'place');
-        const rect = await this.#firstRect(s);
-        if (!rect) {
-            s.mode = 'window';
-            this.#hidePane(s);
-            return;
-        }
         try {
-            this.#bind(s, await this.#link.reattach(s.label, rect));
+            const rect = await this.#firstRect(s);
+            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
+            await this.#link.reattach(s.label, rect);
+            this.#send(s, { t: 'place', windowed: false, attachable: false });
             this.#place(s);
         } catch (err) {
             s.mode = 'window';

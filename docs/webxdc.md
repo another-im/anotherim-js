@@ -86,17 +86,18 @@ header is the page's (`ui/src/views/apphost-pane.ts`): the app's icon and
 name, who sent it, its source code, close, and on the desktop "Open in a
 window".
 
-- Desktop: the app is not in the page. The shell lays the chrome, a webview
-  of the window (`app-N`, the same seal), over the pane's rectangle, which
-  the page tells it on every change of layout (`apphost_place`), and hides
-  it while the page draws anything it would cover: a menu, a question, a
-  sheet over the window, a toast where it meets the pane
-  (`state/apphost-pane.ts` `paneVisible`, the one place that decides).
-  "Open in a window" moves it to a window of its own; "Dock window" there
-  brings it back. Each move makes the webview anew: the app reloads and
-  gets its updates again (its storage stays, the instance's own); what was
-  typed in it and not sent is lost. A desktop that cannot lay a webview
-  over the page opens the window instead.
+- Linux: docked each time. The app is not in the page: the shell lays the
+  chrome, a webview of its own (`app-N`, the same seal), over the pane's
+  rectangle, which the page tells it on every change of layout
+  (`apphost_place`), and hides it while the page draws anything it would
+  cover: a menu, a question, a sheet over the window, a toast where it
+  meets the pane (`state/apphost-pane.ts` `paneVisible`, the one place that
+  decides). "Open in a window" moves it to a window of its own; "Dock
+  window" there brings it back. The app goes on as it is, nothing is loaded
+  again. That window has one header, the chrome's (docs/webxdc-host.md "One
+  header").
+- Windows and macOS: a window of its own, with no "Dock window"
+  (`apphost_docks`).
 - Android: the shell's own activity, the whole screen.
 - A browser tab: the chrome and the frame in the pane itself; no window.
 
@@ -104,7 +105,7 @@ window".
 
 | | Desktop (Tauri) | Android | Browser tab |
 |---|---|---|---|
-| Chrome | a webview over the side pane, or a window `app-N` of its own | AppHostActivity, its own WebView | in the side pane of the page |
+| Chrome | a webview over the side pane (Linux), or a window `app-N` of its own | AppHostActivity, its own WebView | in the side pane of the page |
 | App's origin | `webxdc://<instance>.localhost` (Windows `http://webxdc.<instance>.localhost`) | `https://<instance>.xdc.localhost` | none (opaque, sandboxed) |
 | Files | served from memory by the shell | served from memory by the shell | one document, written into `xdc-frame.html` |
 | Storage | the engine's, per instance | the engine's, per instance | `localStorage` stood in for, kept by the page per instance (512 KiB); no IndexedDB |

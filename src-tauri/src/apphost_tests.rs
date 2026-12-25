@@ -138,17 +138,10 @@ pub(super) fn apphost_seal(cx: &Ctx) {
     assert!(err(&main, "apphost_files", json!({ "instance": a, "files": [{ "name": "../x", "data": "" }] })).contains("inside"));
 
     hostile(cx, &main, &messages, &closed, &hits, port, &a, &b, None);
-    // The same in the page: attached, a child webview of the main window
-    // (a build with the `attached` feature; without it, refused).
-    if cfg!(feature = "attached") {
-        hostile(cx, &main, &messages, &closed, &hits, port, &a, &b, Some(json!({ "x": 40, "y": 60, "width": 300, "height": 400 })));
-        attached(cx, &main, &messages, &closed, &hits, port, &a);
-    } else {
-        hand(&main, &a, port, "read", "A");
-        let refused = err(&main, "apphost_open", json!({ "instance": a, "kind": "xdc", "title": "x", "attach": { "x": 0, "y": 0, "width": 1, "height": 1 } }));
-        assert_eq!(refused, "attached unsupported");
-        eprintln!("apphost_seal: attached mode not built (feature attached): refused");
-    }
+    // The same in the page: attached, laid over the main window's.
+    assert_eq!(ok(&main, "apphost_docks", json!({})), json!(true));
+    hostile(cx, &main, &messages, &closed, &hits, port, &a, &b, Some(json!({ "x": 40, "y": 60, "width": 300, "height": 400 })));
+    attached(cx, &main, &messages, &closed, &hits, port, &a);
     let mut seen = Vec::new();
 
     // Storage: each instance its own, kept between its windows.
@@ -193,6 +186,9 @@ pub(super) fn apphost_seal(cx: &Ctx) {
     std::thread::sleep(Duration::from_secs(5));
     assert_eq!((dirs(&a), dirs(&b)), (0, 0), "{:?}", std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>());
     assert!(hits.all().is_empty(), "{:?}", hits.all());
+    // The main window's page lies in the overlay since its first docked app:
+    // files dropped on it reach it as before.
+    portal_drop(cx);
 }
 
 /// The hostile app's whole run, in a window of its own or attached over
@@ -282,7 +278,7 @@ fn hostile(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: &
     assert!(crate::apphost::serve(&label, &request(&index)).status() == 404, "files dropped with the window");
 }
 
-/// An attached app's child webview as GTK has it: its allocation, whether
+/// An attached app's webview as GTK has it: its allocation, whether
 /// it is shown, whether it sits in our overlay, and the page's view width.
 fn geometry(cx: &Ctx, label: &str) -> (i32, i32, i32, i32, bool, bool, i32) {
     let v = crate::apphost::find_webview(&cx.app, label).expect("the attached app");
@@ -303,8 +299,12 @@ fn geometry(cx: &Ctx, label: &str) -> (i32, i32, i32, i32, bool, bool, i32) {
     rx.recv_timeout(WAIT).expect("the geometry")
 }
 
+fn find(cx: &Ctx, label: &str) -> tauri::Webview {
+    crate::apphost::find_webview(&cx.app, label).expect("the app")
+}
+
 /// Attached apps: laid over the page where it says, moved, hidden and shown;
-/// detached and attached again with their storage; gone with their opener.
+/// detached and attached again as they are; gone with their opener.
 #[allow(clippy::too_many_arguments)]
 fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: &Receiver<Value>, hits: &Hits, port: u16, a: &str) {
     let mut seen = Vec::new();
@@ -361,22 +361,55 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     assert!(err(main, "apphost_place", json!({ "label": label, "x": 1.0e9, "y": 0, "width": 1, "height": 1, "visible": true })).contains("rectangle"));
     assert!(err(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 0, "y": 0, "width": 1, "height": 1 } })).contains("already"));
 
-    // Detached: a window of its own, the same storage; attached again likewise.
-    hand(main, a, port, "read", "A");
-    let window = ok(main, "apphost_detach", json!({ "label": label })).as_str().unwrap().to_owned();
-    assert_ne!(window, label);
-    until("the child gone", || crate::apphost::find_webview(&cx.app, &label).is_none());
-    assert!(cx.app.get_webview_window(&window).is_some());
-    let read = until_type(messages, "storage", &mut seen)["data"].clone();
-    assert_eq!((read["ls"].as_str(), read["idb"].as_str()), (Some("A"), Some("A")), "detached: {read}");
-    assert!(err(main, "apphost_place", json!({ "label": window, "x": 0, "y": 0, "width": 1, "height": 1, "visible": true })).contains("attached"));
-    let back = ok(main, "apphost_reattach", json!({ "label": window, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } })).as_str().unwrap().to_owned();
-    until("the window gone", || cx.app.get_webview_window(&window).is_none());
-    let read = until_type(messages, "storage", &mut seen)["data"].clone();
-    assert_eq!((read["ls"].as_str(), read["idb"].as_str()), (Some("A"), Some("A")), "attached again: {read}");
-    // Neither move said the app closed.
+    // Its window stays hidden meanwhile, and Open on it brings none up.
+    let own = cx.app.get_webview_window(&label).unwrap();
+    assert!(!own.is_visible().unwrap());
+    ok(main, "apphost_focus", json!({ "label": label }));
+    assert_eq!(open_at(main, a, Some(json!({ "x": 0, "y": 0, "width": 9, "height": 9 }))), label);
+    // Hidden under something of the page's, the keyboard is the page's; shown again, the app's.
+    let page_focused = || {
+        let (tx, rx) = channel();
+        main.with_webview(move |wv| {
+            use gtk::prelude::*;
+            let _ = tx.send(wv.inner().is_focus());
+        }).unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    assert!(focused());
+    ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": false }));
+    until("the page has the keyboard", page_focused);
+    ok(main, "apphost_place", json!({ "label": label, "x": 10, "y": 20, "width": 200, "height": 150, "visible": true }));
+    until("the app has the keyboard back", focused);
+
+    // Detached: in its own window, shown, the page as it was (nothing loaded
+    // again: a mark in it is still there, its channel still its own).
+    let marked = |what: &str| {
+        find(cx, &label).eval("window.__TAURI_INTERNALS__.invoke('apphost_post', { token: new URLSearchParams(location.search).get('token'), message: JSON.stringify({ t: 'mark', mark: window.MARK || '' }) }); window.MARK = 'here';").unwrap();
+        let mut seen = Vec::new();
+        assert_eq!(until_type(messages, "mark", &mut seen)["mark"], what);
+        ok(main, "apphost_send", json!({ "label": label, "message": "echo:abc" }));
+        assert_eq!(until_type(messages, "echo", &mut seen)["len"], 8);
+        assert!(!seen.iter().any(|m| m["t"] == "chrome" || m["t"] == "storage"), "loaded again: {seen:?}");
+    };
+    marked("");
+    ok(main, "apphost_detach", json!({ "label": label }));
+    until("the app's window", || own.is_visible().unwrap() && !geometry(cx, &label).5);
+    until("the app fills its window", || { let g = geometry(cx, &label); g.2 >= 240 && g.3 >= 240 });
+    marked("here");
+    assert!(err(main, "apphost_place", json!({ "label": label, "x": 0, "y": 0, "width": 1, "height": 1, "visible": true })).contains("attached"));
+    ok(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } }));
+    until("the app back over the page", || { let g = geometry(cx, &label); (g.0, g.1, g.2, g.3, g.5) == (40, 60, 300, 400, true) });
+    assert!(!own.is_visible().unwrap());
+    marked("here");
+    // And once more, the window shown a second time.
+    ok(main, "apphost_detach", json!({ "label": label }));
+    until("the app's window again", || own.is_visible().unwrap() && !geometry(cx, &label).5);
+    ok(main, "apphost_reattach", json!({ "label": label, "attach": { "x": 40, "y": 60, "width": 300, "height": 400 } }));
+    until("over the page again", || geometry(cx, &label).5);
+    // No move said the app closed.
     assert!(closed.try_recv().is_err());
-    close(cx, main, &back, closed);
+    close(cx, main, &label, closed);
+    until("the page has the keyboard after the app", page_focused);
 
     // Gone with its opener: another page window's attached app.
     let l2 = ok(main, "window_open", json!({ "acc": "" })).as_str().unwrap().to_owned();
@@ -552,8 +585,8 @@ pub(super) fn apphost_real(cx: &Ctx) {
     assert!(!seen.iter().any(|m| m["t"] == "tokenless"), "{seen:?}");
     close(cx, &main, &label, &closed);
 
-    // Attached (a build with the feature): no header of the chrome's own.
-    if cfg!(feature = "attached") {
+    // Attached: no header of the chrome's own, until it is told it has a window.
+    {
         ok(&main, "apphost_files", json!({ "instance": counter, "files": files }));
         let child = open_at(&main, &counter, Some(json!({ "x": 40, "y": 60, "width": 300, "height": 400 })));
         until_type(&messages, "ready", &mut seen);
@@ -564,6 +597,14 @@ pub(super) fn apphost_real(cx: &Ctx) {
         eprintln!("apphost_real: the attached chrome {probe}");
         assert_eq!(probe["header"], false, "header=0: the pane draws it");
         assert_eq!(probe["frame_state"], "listening");
+        ok(&main, "apphost_detach", json!({ "label": child }));
+        ok(&main, "apphost_send", json!({ "label": child, "message": r#"{"t":"place","windowed":true,"attachable":true}"# }));
+        std::thread::sleep(Duration::from_millis(700));
+        crate::apphost::find_webview(&cx.app, &child).unwrap().eval(CHROME_PROBE).unwrap();
+        let probe = until_type(&messages, "probe", &mut seen)["out"].clone();
+        eprintln!("apphost_real: the chrome detached {probe}");
+        assert_eq!((&probe["header"], &probe["drags"], &probe["frame_state"]), (&json!(true), &json!(true), &json!("listening")), "the same page, now the window's title bar");
+        assert!(probe["window_buttons"].as_str().unwrap().contains("close"), "{probe}");
         close(cx, &main, &child, &closed);
     }
 
@@ -792,10 +833,6 @@ pub(super) fn apphost_page(cx: &Ctx) {
         const r = [...v.querySelectorAll('aim-message-row')].find((x) => x.shadowRoot.querySelector('aim-webxdc-card')); \
         return r ? r.shadowRoot.querySelector('aim-webxdc-card').shadowRoot : null; })()";
     until("the card's Open", || page_value(&main, &format!("!!{CARD}?.querySelector('button.open:not([disabled])')")) == json!(true));
-    // A window of its own, or (the build with attached apps) a webview over the pane.
-    #[cfg(feature = "attached")]
-    let labels = || app.webviews().into_keys().collect::<Vec<String>>();
-    #[cfg(not(feature = "attached"))]
     let labels = || app.webview_windows().into_keys().collect::<Vec<String>>();
     let before = labels();
     page_value(&main, &format!("({CARD}.querySelector('button.open').click(), true)"));
@@ -805,7 +842,7 @@ pub(super) fn apphost_page(cx: &Ctx) {
             break l;
         }
         if Instant::now() > end {
-            let why = page_value(&main, "JSON.stringify({ toast: anotherim.store.ui.state.toast ?? null })");
+            let why = page_value(&main, "JSON.stringify({ toast: anotherim.store.ui.state.toast ?? null, up: anotherim.store.ui.state.attached.concat(anotherim.store.ui.state.sheets).map((x) => x.kind), inner: [innerWidth, innerHeight], root: document.documentElement.getBoundingClientRect().width, hidden: document.hidden })");
             panic!("Open made no app window: {why}");
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -831,17 +868,67 @@ pub(super) fn apphost_page(cx: &Ctx) {
     }
     eprintln!("apphost_page: the chrome {state}");
     assert_eq!(state["frame_state"], "listening", "the app's index.html ran as far as its webxdc API: {state}");
-    // Open again on the app that runs: its window back to the front, not
-    // a second one (before 0.10.0-rc2 nothing at all: a window that opened
-    // behind the page stayed there).
-    #[cfg(not(feature = "attached"))]
-    {
-        let w = app.get_webview_window(&label).unwrap();
-        w.hide().unwrap();
-        until("the app window hidden", || !w.is_visible().unwrap_or(true));
-        page_value(&main, &format!("({CARD}.querySelector('button.open').click(), true)"));
-        until("the app window back up on Open", || w.is_visible().unwrap_or(false));
-        assert_eq!(labels().iter().filter(|l| crate::apphost_logic::is_app_label(l)).count(), 1, "one window per instance");
-    }
-    let _ = chrome.close();
+    // Over the pane, where the page says; its own window hidden.
+    let own = app.get_webview_window(&label).unwrap();
+    // In window pixels, the interface scale's zoom reckoned in as the engine measures inside it.
+    const PLACE: &str = "(() => { const p = document.querySelector('aim-app-shell').shadowRoot; const find = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === 'aim-apphost-pane') return e; const d = e.shadowRoot && find(e.shadowRoot); if (d) return d; } return null; }; const b = find(p)?.shadowRoot.querySelector('.place').getBoundingClientRect(); const k = innerWidth / document.documentElement.getBoundingClientRect().width; return b ? [b.x, b.y, b.width, b.height].map((v) => Math.round(v * k)) : []; })()";
+    let place = page_value(&main, PLACE);
+    // The mock's first question ("Will messages reach you?") is over the page: the app is hidden under it, and shown once it is answered.
+    until("the app over the pane", || {
+        page_value(&main, "(anotherim.store.ui.state.sheets.filter((x) => x.kind === 'delivery').forEach((x) => anotherim.store.ui.close(x.id)), true)");
+        let g = geometry(cx, &label);
+        // An edge between two pixels may be rounded either way.
+        let near = [g.0, g.1, g.2, g.3].iter().enumerate().all(|(i, v)| (place[i].as_i64().unwrap_or(-99) - i64::from(*v)).abs() <= 1);
+        near && g.4 && g.5
+    });
+    eprintln!("apphost_page: over the pane at {place}");
+    assert!(!own.is_visible().unwrap());
+    let look = || std::thread::sleep(Duration::from_millis(std::env::var("APPHOST_LOOK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)));
+    look();
+    // A narrow window: the pane is the whole of it. And the interface scaled: the app stays over its place.
+    let over = |what: &str| {
+        until(what, || {
+            let p = page_value(&main, PLACE);
+            let g = geometry(cx, &label);
+            [g.0, g.1, g.2, g.3].iter().enumerate().all(|(i, v)| (p[i].as_i64().unwrap_or(-99) - i64::from(*v)).abs() <= 1) && g.4
+        });
+        let g = geometry(cx, &label);
+        eprintln!("apphost_page: {what}: {g:?}");
+        g
+    };
+    main.set_size(tauri::LogicalSize::new(480.0, 700.0)).unwrap();
+    until("the window narrow", || geometry(cx, &label).6 == 480);
+    std::thread::sleep(Duration::from_millis(500));
+    let g = over("the app over a narrow window");
+    assert!(g.2 >= 400, "the whole window's width: {g:?}");
+    look();
+    main.set_size(tauri::LogicalSize::new(1100.0, 720.0)).unwrap();
+    until("the window wide again", || geometry(cx, &label).6 == 1100);
+    page_value(&main, "(document.documentElement.style.setProperty('zoom', '1.25'), window.dispatchEvent(new Event('resize')), true)");
+    std::thread::sleep(Duration::from_millis(500));
+    over("the app over a scaled page");
+    look();
+    page_value(&main, "(document.documentElement.style.removeProperty('zoom'), window.dispatchEvent(new Event('resize')), true)");
+    std::thread::sleep(Duration::from_millis(500));
+    over("the app over the page as it was");
+    // "Open in a window", and Open on the app that runs then: that window to the front, not a second one.
+    const DETACH: &str = "(() => { const find = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === 'aim-apphost-pane') return e; const d = e.shadowRoot && find(e.shadowRoot); if (d) return d; } return null; }; const b = find(document.querySelector('aim-app-shell').shadowRoot)?.shadowRoot.querySelector('button.detach'); b?.click(); return !!b; })()";
+    assert_eq!(page_value(&main, DETACH), json!(true));
+    until("the app's own window", || own.is_visible().unwrap() && !geometry(cx, &label).5);
+    look();
+    own.hide().unwrap();
+    until("the app window hidden", || !own.is_visible().unwrap_or(true));
+    page_value(&main, &format!("({CARD}.querySelector('button.open').click(), true)"));
+    until("the app window back up on Open", || own.is_visible().unwrap_or(false));
+    assert_eq!(labels().iter().filter(|l| crate::apphost_logic::is_app_label(l)).count(), 1, "one window per instance");
+    // "Dock window" in its header: back over the pane.
+    until("the header's Dock window", || {
+        chrome.eval("(() => { const b = document.querySelector('aim-apphost-chrome')?.shadowRoot.querySelector('button.attach'); if (b && !window.PRESSED) { window.PRESSED = true; b.click(); } })()").unwrap();
+        geometry(cx, &label).5
+    });
+    until("its window hidden", || !own.is_visible().unwrap());
+    look();
+    let _ = own.close();
+    until("the app gone", || app.get_webview_window(&label).is_none());
+    let _ = chrome;
 }

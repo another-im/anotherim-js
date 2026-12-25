@@ -3535,6 +3535,12 @@ fn the_app_on_a_real_display() {
     let _taken = hidden.then(|| zbus::blocking::connection::Builder::session().unwrap().name("im.another.messenger").unwrap().build().unwrap());
     let server = Notices::default();
     let notifying = serve("org.freedesktop.Notifications", "/org/freedesktop/Notifications", server.clone());
+    // Broadway tells no resolution, and WebKit takes the -1 for one: every
+    // size in a page would come out negative.
+    gtk::init().unwrap();
+    if let Some(screen) = gtk::gdk::Screen::default().filter(|s| s.resolution() <= 0.0) {
+        screen.set_resolution(96.0);
+    }
     let app = crate::app::builder().any_thread().build(crate::app::context()).expect("the app built");
     let cx = Arc::new(Ctx { app: app.handle().clone(), keys: seeded, notices: server, bus: notifying, held: Mutex::new(Vec::new()) });
     let failed: Arc<Mutex<Option<Box<dyn std::any::Any + Send>>>> = Arc::default();

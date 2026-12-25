@@ -543,6 +543,12 @@ export class AimApphostChrome extends LitElement {
                 if (this.kind === 'web' && m.web && !this.#bridge) this.#startBridge(m.web);
                 this.#startLog(m.log === true);
                 return;
+            case 'place':
+                this.noHeader = !m.windowed;
+                this.attachable = m.attachable;
+                // Whose title bar it is now: the shell's answer for this window changed.
+                void windowFrame()?.refresh();
+                return;
             case 'web-theme':
                 this.#bridge?.setTheme(m.theme);
                 return;
