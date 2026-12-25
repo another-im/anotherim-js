@@ -1870,6 +1870,9 @@ describe('why a call failed, in words', () => {
         const setUp = 'The call could not be set up.';
         expect(failureText("peer connection unavailable: Can't find variable: RTCPeerConnection")).toBe(setUp);
         expect(failureText('peer connection unavailable: Failed to construct')).toBe(setUp);
+        // Taken by the other side, and no session came; our own device list not answered for (libtacky 18a87d996).
+        expect(failureText('the peer reported timeout')).toBe(setUp);
+        expect(failureText('the server did not answer for our own OMEMO device list, so the call could not be encrypted')).toBe(setUp);
         expect(failureText("Can't find variable: RTCPeerConnection")).toBe(setUp);
         expect(failureText('RTCPeerConnection is not defined')).toBe(setUp);
         expect(failureText("undefined is not an object (evaluating 'pc.addTrack')")).toBe(setUp);

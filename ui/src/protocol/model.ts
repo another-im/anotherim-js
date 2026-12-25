@@ -591,6 +591,9 @@ export function placeholderWords(m: Message): string {
     if (m.unreadable === 'key_changed') return keyChangedWords();
     // Still to come, the key or (a mail's) the content, which libtacky does not tell apart: read in place too.
     if (m.unreadable === 'waiting' && !body.startsWith('[OMEMO] ')) return neverHere(m) ? unreadableWords() : t("This message can't be read yet.");
+    // What opens it failed on it (libtacky 1.5): tried again for a day, then not.
+    if (m.unreadable === 'sealed' && body.startsWith('Message not opened yet')) return t("This message can't be read yet.");
+    if (m.unreadable === 'crypto' && body === 'Message could not be opened') return unreadableWords();
     if (!body.startsWith('[OMEMO] ')) return '';
     if (m.unreadable === 'sealed' || m.unreadable === 'waiting') return isMissing('omemo') ? unreadableWords() : t('Waiting for the key to this message.');
     if (m.unreadable === 'not_for_us' || (m.unreadable === 'crypto' && /^\[OMEMO\] Could not (?:decrypt message|read message payload)$/.test(body))) return unreadableWords();

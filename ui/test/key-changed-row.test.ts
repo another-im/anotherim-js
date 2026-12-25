@@ -28,6 +28,10 @@ describe('a message refused for a changed key (`unreadable` key_changed)', () =>
         // A mail's key or its content is still to come: which, libtacky does not say.
         const mail = { ...row, unreadable: 'waiting', encryption: 'openpgp', content: { type: 'text', body: 'x' } } as Message;
         expect(placeholderWords(mail)).toBe("This message can't be read yet.");
+        // What opens it failed on it: tried again for a day, then given up.
+        const failed = (unreadable: string, body: string) => ({ ...row, unreadable, content: { type: 'text', body } }) as Message;
+        expect(placeholderWords(failed('sealed', 'Message not opened yet: something went wrong here'))).toBe("This message can't be read yet.");
+        expect(placeholderWords(failed('crypto', 'Message could not be opened'))).toBe(unreadableWords());
         try {
             // Never, in a build without what opens it.
             setMissing(['openpgp', 'chatmail']);
