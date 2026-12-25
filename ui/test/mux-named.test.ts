@@ -9,6 +9,8 @@ import { authorOf, authors } from '../src/state/authors.js';
 import { filterCandidates, mentionSource } from '../src/state/mentions.js';
 import { SAID_AGAIN_MS, SAID_MS, mux } from '../src/state/mux.js';
 import { JOIN_GAP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named.js';
+import { localJson, localSetJson } from '../src/state/local.js';
+import { BEGUN_KEY, SINCE_KEY, forgetLocal } from '../src/state/local-keys.js';
 import { roomFollow } from '../src/state/room-follow.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-view.js';
@@ -528,6 +530,17 @@ describe('a channel joined by itself for the first time', () => {
         expect(w.transport.calls('message', 'history')).toEqual([]);
         expect(w.transport.calls('message', 'mark_own_read')).toEqual([]);
         w.done();
+    });
+});
+
+describe('what is kept of it in the browser', () => {
+    it('goes with the account', () => {
+        localSetJson(BEGUN_KEY, { [`${ACC} ${CATS}`]: 5, [`bob@x ${CATS}`]: 6 });
+        localSetJson(SINCE_KEY, { [`${ACC} ${DEV}`]: 'a', [`bob@x ${DEV}`]: 'b' });
+        forgetLocal(ACC);
+        expect([localJson(BEGUN_KEY), localJson(SINCE_KEY)]).toEqual([{ [`bob@x ${CATS}`]: 6 }, { [`bob@x ${DEV}`]: 'b' }]);
+        forgetLocal();
+        expect([localJson(BEGUN_KEY), localJson(SINCE_KEY)]).toEqual([null, null]);
     });
 });
 
