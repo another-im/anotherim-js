@@ -4015,5 +4015,16 @@
     "one": "¿Enviar sin el archivo?",
     "many": "¿Enviar sin los archivos?",
     "other": "¿Enviar sin los archivos?"
-  }
+  },
+  "You are invited.": "Te han invitado.",
+  "{jid} invites you and will be your contact.": "{jid} te invita y será tu contacto.",
+  "Invited by {jid}": "Invitación de {jid}",
+  "With an invitation": "Con invitación",
+  "I have an invitation": "Tengo una invitación",
+  "{server} makes accounts by invitation only.": "{server} solo crea cuentas con invitación.",
+  "An invitation works once, for a few days. Ask for a new one.": "Una invitación sirve una vez, durante unos días. Pide otra.",
+  "Continue without an invitation": "Continuar sin invitación",
+  "That is not an invitation to make an account.": "Esa no es una invitación para crear una cuenta.",
+  "Create an account on {server}?": "¿Crear una cuenta en {server}?",
+  "The app connects to {server} for its form.": "La aplicación se conecta a {server} para obtener el formulario."
 }

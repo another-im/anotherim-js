@@ -38,11 +38,13 @@ export const PLAIN_CHATS_KEY = 'aim.build.plain-chats';
 /** Per account: the OpenPGP keys on its own list already shown (openpgp.ts), and its Delta Chat gateways (chatmail.ts). */
 export const OWN_KEYS_KEY = 'aim.openpgp.own-keys';
 export const MAIL_GATEWAYS_KEY = 'aim.chatmail.gateway';
+/** An invitation to make an account until the account is made (account-invite.ts): there is no store to keep it in yet. */
+export const ACCOUNT_INVITE_KEY = 'anotherim.accountInvite';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, ROOM_PINS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, ROOM_PINS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY, ACCOUNT_INVITE_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;

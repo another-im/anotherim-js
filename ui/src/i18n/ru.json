@@ -4146,5 +4146,16 @@
     "few": "Отправить без файлов?",
     "many": "Отправить без файлов?",
     "other": "Отправить без файлов?"
-  }
+  },
+  "You are invited.": "Вас пригласили.",
+  "{jid} invites you and will be your contact.": "{jid} приглашает вас и станет вашим контактом.",
+  "Invited by {jid}": "Приглашение от {jid}",
+  "With an invitation": "По приглашению",
+  "I have an invitation": "У меня есть приглашение",
+  "{server} makes accounts by invitation only.": "На {server} аккаунт можно создать только по приглашению.",
+  "An invitation works once, for a few days. Ask for a new one.": "Приглашение действует один раз и несколько дней. Попросите новое.",
+  "Continue without an invitation": "Продолжить без приглашения",
+  "That is not an invitation to make an account.": "Это не приглашение создать аккаунт.",
+  "Create an account on {server}?": "Создать аккаунт на {server}?",
+  "The app connects to {server} for its form.": "Приложение подключится к {server} за формой регистрации."
 }

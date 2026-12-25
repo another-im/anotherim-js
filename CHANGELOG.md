@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 1.5.0-beta1 — unreleased
 
+- an invitation link that makes an account is used: open it, paste or scan it,
+  and the sign-up form of its server comes, the name filled in where it names
+  one; a contact's invitation makes the account and adds them. A reload in
+  between loses nothing
+- a server that takes new accounts by invitation only says so in the sign-up,
+  with a field for one; "I have an invitation" is there on every server
+- a link to make an account asks before the app connects to its server
 - the cross on a file of an unsent message takes it off all your devices and
   deletes it from the server at once, where the server offers that; a file
   you sent stays

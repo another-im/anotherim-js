@@ -4146,5 +4146,16 @@
     "few": "Надіслати без файлів?",
     "many": "Надіслати без файлів?",
     "other": "Надіслати без файлів?"
-  }
+  },
+  "You are invited.": "Вас запросили.",
+  "{jid} invites you and will be your contact.": "{jid} запрошує вас і стане вашим контактом.",
+  "Invited by {jid}": "Запрошення від {jid}",
+  "With an invitation": "За запрошенням",
+  "I have an invitation": "У мене є запрошення",
+  "{server} makes accounts by invitation only.": "На {server} обліковий запис можна створити лише за запрошенням.",
+  "An invitation works once, for a few days. Ask for a new one.": "Запрошення діє один раз і кілька днів. Попросіть нове.",
+  "Continue without an invitation": "Продовжити без запрошення",
+  "That is not an invitation to make an account.": "Це не запрошення створити обліковий запис.",
+  "Create an account on {server}?": "Створити обліковий запис на {server}?",
+  "The app connects to {server} for its form.": "Застосунок з’єднається з {server} по форму реєстрації."
 }

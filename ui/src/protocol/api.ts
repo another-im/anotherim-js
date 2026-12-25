@@ -1635,12 +1635,13 @@ export class TackyApi {
      * `host`, `port` and `tls` (`starttls` or `direct`) override the dial as
      * `account add`'s do; `url` is an RFC 7395 endpoint to dial instead (the
      * browser's only way in). Sending it again with the same token replaces
-     * the session, which is what a retry is.
+     * the session, which is what a retry is. `preauth` is an invitation's
+     * token (XEP-0445), presented before the form is asked for.
      */
     registerConnect(
         token: string,
         domain: string,
-        opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string; proxy?: string; tor?: boolean; i2p?: boolean } = {},
+        opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string; proxy?: string; tor?: boolean; i2p?: boolean; preauth?: string } = {},
     ): void {
         this.wire.register.connect({
             token,
@@ -1652,6 +1653,7 @@ export class TackyApi {
             // The route, only when there is one (state/route.ts routeFields).
             ...(opts.proxy ? { proxy: opts.proxy } : {}),
             ...(opts.tor ? { tor: true } : opts.i2p ? { i2p: true } : {}),
+            ...(opts.preauth ? { preauth: opts.preauth } : {}),
         });
     }
 

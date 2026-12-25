@@ -3896,5 +3896,16 @@
   "Send without the file?": {
     "one": "Saata ilma failita?",
     "other": "Saata ilma failideta?"
-  }
+  },
+  "You are invited.": "Oled kutsutud.",
+  "{jid} invites you and will be your contact.": "{jid} kutsub sind ja saab sinu kontaktiks.",
+  "Invited by {jid}": "Kutsuja: {jid}",
+  "With an invitation": "Kutsega",
+  "I have an invitation": "Mul on kutse",
+  "{server} makes accounts by invitation only.": "Serveris {server} saab konto luua ainult kutsega.",
+  "An invitation works once, for a few days. Ask for a new one.": "Kutse kehtib ühe korra ja mõne päeva. Küsi uus.",
+  "Continue without an invitation": "Jätka ilma kutseta",
+  "That is not an invitation to make an account.": "See pole kutse konto loomiseks.",
+  "Create an account on {server}?": "Kas luua konto serveris {server}?",
+  "The app connects to {server} for its form.": "Rakendus ühendub registreerimisvormi saamiseks serveriga {server}."
 }
