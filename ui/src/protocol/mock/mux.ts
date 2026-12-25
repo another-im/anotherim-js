@@ -5,7 +5,7 @@ import { CLEAR_NS } from '../requires.js';
 import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_DEFAULT_SUBSCRIPTIONS } from '../mux.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
-import { mockAddRoom } from './rooms.js';
+import { mockAddRoom, mockStanding } from './rooms.js';
 import {
     GUEST_CLOSED,
     GUEST_CLOSED_TOKEN,
@@ -291,6 +291,16 @@ function channelRow(ctx: MockContext, room: string, r: MockMuxRoom, c: MuxChanne
             // Pavel admins the world's rooms; a room made here has us alone.
             ...(r.created ? [] : [{ nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'admin', show: '', status: '' }]),
         ],
+        // The members `mux participants` lists beside them, so Manage members has them, and can put them out.
+        ...(r.created
+            ? {}
+            : {
+                  members: [
+                      ['mira', 'mira@example.org'],
+                      ['bob', 'bob@work.example'],
+                      ['lena', 'lena@example.org'],
+                  ].map(([nick, jid]) => ({ nick: nick!, jid: jid!, role: 'none', affiliation: 'member', show: '', status: '' })),
+              }),
     });
     return row;
 }
@@ -869,6 +879,14 @@ mockHandler('mux.participants', (args, ctx) => {
     ];
     // A room just made has no one in it but us, as its `members` 1 says.
     if (r.created) all.splice(1);
+    // Banned, put out or given another standing since (`muc affiliation`): as the room has them now.
+    const now = all.flatMap((p) => {
+        if (!p.jid) return [p];
+        const { banned, kept, member } = mockStanding(ctx, room, p.jid);
+        if (banned || (kept && !member && p.affiliation === 'member' && p.jid !== ctx.acc)) return [];
+        return member ? [{ ...p, affiliation: member.affiliation ?? p.affiliation }] : [p];
+    });
+    all.splice(0, all.length, ...now);
     // The search (`query`): what the nick starts with, as the component does.
     const q = String(args.query ?? '').toLowerCase();
     if (q) all.splice(0, all.length, ...all.filter((p) => p.nick.toLowerCase().startsWith(q)));

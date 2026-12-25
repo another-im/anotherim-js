@@ -9,6 +9,8 @@ import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import '../src/views/features.js';
 import '../src/views/mux-lobby.js';
 import type { AimMuxLobby } from '../src/views/mux-lobby.js';
+import '../src/views/sheets/room-members.js';
+import type { AimRoomMembers } from '../src/views/sheets/room-members.js';
 import { MucRoom } from '../src/state/muc-room.js';
 import { mux } from '../src/state/mux.js';
 import { waitUntil } from './timing.js';
@@ -230,6 +232,57 @@ describe('the members against the mock', () => {
         el.requestUpdate();
         await el.updateComplete;
         expect(root.querySelector('.action.manage')).toBeNull();
+        el.remove();
+        vi.restoreAllMocks();
+    });
+
+    it('a ban takes them off the list still open and into Banned, Unban lets them come back to it (issue #314)', async () => {
+        width(false);
+        const { backend, store } = await world();
+        const jid = lobbyJid(store);
+        const el = await mount<AimMuxLobby>('aim-mux-lobby', { store, acc: ACC, jid, inline: true });
+        const names = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.occupant')].map((x) => x.dataset.nick);
+        await waitUntil(() => names().length === 6);
+        const sheet = await mount<AimRoomMembers>('aim-room-members', { store, acc: ACC, jid });
+        const root = sheet.shadowRoot!;
+        const people = () => [...root.querySelectorAll<HTMLElement>('.person')].map((x) => x.dataset.jid);
+        const tab = async (k: string) => {
+            root.querySelector<HTMLElement>(`[data-tab=${k}]`)!.click();
+            await sheet.updateComplete;
+        };
+        // The list opens on Members: those the panel lists.
+        await waitUntil(() => people().length === 3);
+        expect(people()).toEqual(['mira@example.org', 'bob@work.example', 'lena@example.org']);
+        await tab('admin');
+        await waitUntil(() => people().join() === 'pavel@another.im');
+
+        vi.spyOn(store.ui, 'prompt').mockResolvedValue('spam');
+        el.shadowRoot!.querySelector<HTMLElement>('.occupant[data-nick="mira"]')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'Ban…')!.run();
+        // Nothing opened or pressed: the panel reads its people again by itself.
+        await waitUntil(() => names().length === 5);
+        expect(names()).not.toContain('mira');
+        await tab('outcast');
+        await waitUntil(() => people().join() === 'mira@example.org');
+        expect(root.querySelector('.person')!.textContent).toContain('spam');
+
+        root.querySelector<HTMLElement>('.person-menu')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'Unban')!.run();
+        await waitUntil(() => !!root.querySelector('.empty'));
+
+        // Someone who comes in while the panel is open: on no list yet, so it is read again; one who is on it asks nothing.
+        await new Promise((r) => setTimeout(r, 1300)); // the unban's own reading, over
+        const read = vi.spyOn(mux(store), 'refreshMembers');
+        const came = (occupant_id: string) => backend.notify('mock', 'emit', { module: 'muc', name: 'Presence', args: { acc: ACC, jid: MUX_ROOM, nick: 'x', occupant: { nick: 'x', role: 'participant', affiliation: 'member', occupant_id } } });
+        came('occ-bob');
+        await new Promise((r) => setTimeout(r, 1300));
+        expect(read).not.toHaveBeenCalled();
+        came('occ-new');
+        came('occ-new2');
+        await waitUntil(() => read.mock.calls.length > 0);
+        await new Promise((r) => setTimeout(r, 1300));
+        expect(read.mock.calls).toEqual([[ACC, MUX_ROOM]]);
+        sheet.remove();
         el.remove();
         vi.restoreAllMocks();
     });

@@ -143,6 +143,9 @@ export interface MemberList {
 /** How many members one page asks for. */
 export const MEMBERS_PAGE = 100;
 
+/** How long a change of who belongs waits before the members are read again, so a burst asks once. */
+const MEMBERS_SOON_MS = 1000;
+
 /** The fold state of the nested list older versions kept (the list nests no more), removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
 
@@ -257,6 +260,22 @@ export class Mux extends Observable {
             s.membership.set(room, false);
             s.said.delete(room);
             s.answers.delete(room);
+        });
+        // Who belongs changed, which the service tells in the chat alone: a ban, a kick, another standing, or someone not on the list yet.
+        const moved = (a: Record<string, JsonValue>, unlisted = '') => {
+            const acc = String(a.acc ?? '');
+            const s = this.#account(acc);
+            const jid = low(String(a.jid ?? ''));
+            const channel = store.state.chats.find((c) => !!c.mux_room && low(c.jid) === jid && chatAcc(c, store.state.activeAccount) === acc);
+            const room = channel?.mux_room ? low(channel.mux_room) : jid;
+            const held = s.members.get(room);
+            if (!held || (unlisted && (held.after || held.list.some((p) => p.occupant_id === unlisted)))) return;
+            this.#membersSoon(acc, room);
+        };
+        for (const name of ['Banned', 'Kicked', 'AffiliationChanged']) store.backend.on('muc', name, (a: Record<string, JsonValue>) => moved(a));
+        store.backend.on('muc', 'Presence', (a: Record<string, JsonValue>) => {
+            const id = (a.occupant as { occupant_id?: JsonValue } | undefined)?.occupant_id;
+            if (id) moved(a, String(id));
         });
         store.backend.on('muc', 'Joined', (a: Record<string, JsonValue>) => {
             const acc = String(a.acc ?? '');
@@ -602,6 +621,21 @@ export class Mux extends Observable {
     /** The first page of a room's members read again (a join, a leave, the panel opened). */
     async refreshMembers(acc: string, room: string): Promise<void> {
         await this.#readMembers(acc, low(room), '');
+    }
+
+    #memberTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    /** The same a moment on, once for a burst (several come in or are put out together). */
+    #membersSoon(acc: string, room: string): void {
+        const key = `${acc} ${room}`;
+        if (this.#memberTimers.has(key)) return;
+        this.#memberTimers.set(
+            key,
+            setTimeout(() => {
+                this.#memberTimers.delete(key);
+                void this.refreshMembers(acc, room);
+            }, MEMBERS_SOON_MS),
+        );
     }
 
     /** The next page of a room's members, after those read. */
@@ -1075,7 +1109,7 @@ export class Mux extends Observable {
         // with (#created): a text channel through its bookmark.
         if (jid && (o.kind ?? 'text') === 'text') {
             const s = this.#store.state;
-            const row = s.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === jid && chatAcc(c, s.activeAccount) === acc);
+            const row = s.chats.find((c) => c.groupchat && low(c.jid) === jid && chatAcc(c, s.activeAccount) === acc);
             const listed = this.channel(acc, room, jid);
             this.#joinChannel(acc, jid, row, listed);
         }
