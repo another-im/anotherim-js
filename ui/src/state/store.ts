@@ -1273,7 +1273,7 @@ export class Store {
      * file, issue #193): the page's row stays, with the reason, its caption
      * and its Retry, instead of going with the timer and leaving nothing.
      */
-    #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined, path = ''): void {
+    #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined, path = '', refused?: () => void): void {
         if (!answer) return;
         const done = answer.then(
             () => {
@@ -1284,7 +1284,10 @@ export class Store {
                 this.#handed.delete(id);
                 const here = this.#state.uploads.some((u) => u.id === id);
                 // The chat stopped being encrypted in the instant after it was asked about.
-                if (here && errorCode(err) === 'TACKY_MESSAGE SEND NOT_ENCRYPTED') this.#notHanded(id, file);
+                if (here && errorCode(err) === 'TACKY_MESSAGE SEND NOT_ENCRYPTED') {
+                    this.#notHanded(id, file);
+                    refused?.();
+                }
                 else if (here) this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
                 // Its row was taken away meanwhile.
                 else this.#ended.get(file)?.(file, false);
@@ -1363,6 +1366,15 @@ export class Store {
                     return null;
                 });
                 let shares = got.filter((s): s is AlbumShare => !!s);
+                // Refused in the clear: nor do the words go. They wait on the last row left, for its Retry.
+                const wordsWait = () => {
+                    const left = files.filter((_, i) => this.#state.uploads.some((u) => u.id === ids[i]));
+                    const thread: ThreadSend = opts.thread ? { thread: opts.thread, ...(opts.threadParent ? { threadParent: opts.threadParent } : {}) } : {};
+                    for (const f of left) {
+                        this.#sends.set(f, f === left.at(-1) ? { caption: caption.trim() || undefined, replyTo: replyTo || undefined, ...(fit.length ? { mentions: fit } : {}), ...thread } : thread);
+                        if (opts.silent) this.#sendOpts.set(f, { silent: true });
+                    }
+                };
                 const send = () => {
                     // A row taken away while the chat was asked about.
                     shares = got.filter((s, i): s is AlbumShare => !!s && this.#state.uploads.some((u) => u.id === ids[i]));
@@ -1374,7 +1386,7 @@ export class Store {
                         shares.length >= 2
                             ? this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts, ask)
                             : this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts }, ask);
-                    got.forEach((s, i) => s && this.#keepRefused(ids[i]!, files[i]!, answer, s.url ? '' : s.path));
+                    got.forEach((s, i) => s && this.#keepRefused(ids[i]!, files[i]!, answer, s.url ? '' : s.path, wordsWait));
                 };
                 const linked = shares.some((s) => isAesgcmUrl(s.url ?? ''));
                 if (shares.length && !linked) send();
@@ -1390,15 +1402,7 @@ export class Store {
                     });
                     shares = [];
                 }
-                // Refused in the clear: nor do the words go. They wait on the last row left, for its Retry.
-                if (!shares.length && files.some((f) => this.#refused.has(f))) {
-                    const left = files.filter((_, i) => this.#state.uploads.some((u) => u.id === ids[i]));
-                    const thread: ThreadSend = opts.thread ? { thread: opts.thread, ...(opts.threadParent ? { threadParent: opts.threadParent } : {}) } : {};
-                    for (const f of left) {
-                        this.#sends.set(f, f === left.at(-1) ? { caption: caption.trim() || undefined, replyTo: replyTo || undefined, ...(fit.length ? { mentions: fit } : {}), ...thread } : thread);
-                        if (opts.silent) this.#sendOpts.set(f, { silent: true });
-                    }
-                }
+                if (!shares.length && files.some((f) => this.#refused.has(f))) wordsWait();
                 // None went up: the words alone, unless every row was cancelled.
                 else if (!shares.length && caption && ids.some((id) => this.#state.uploads.some((u) => u.id === id))) this.#sendText(acc, chat, caption, replyTo, fit, opts);
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);

@@ -481,3 +481,25 @@ describe('the guard itself', () => {
         expect(said()).not.toMatch(/aesgcm|pavel/);
     });
 });
+
+it('an album refused in the instant after the yes keeps its words for the Retry', async () => {
+    const o = await open(false);
+    const refused = new BackendError('message', 'send_album', 'x', 'TACKY_MESSAGE SEND NOT_ENCRYPTED');
+    const args: Array<Record<string, unknown>> = [];
+    const request = o.backend.request;
+    let refuse = true;
+    o.backend.request = (async (m: string, n: string, a: Record<string, unknown> = {}) => {
+        if (m === 'message' && (n === 'send_file' || n === 'send_album' || n === 'send')) {
+            args.push({ n, ...a });
+            if (refuse) throw refused;
+        }
+        return request(m, n, a as never);
+    }) as typeof o.backend.request;
+    o.store.sendAlbum([pic('a.png'), pic('b.png')], 'look');
+    await until(() => expect(errors(o.store)).toHaveLength(2));
+    await until(() => expect(errors(o.store)).toEqual(['Could not encrypt', 'Could not encrypt']));
+    refuse = false;
+    for (const u of [...o.store.state.uploads]) o.store.retryUpload(u.id);
+    await until(() => expect(args).toHaveLength(3));
+    expect(args.slice(1).map((a) => a.caption).filter(Boolean)).toEqual(['look']);
+});
