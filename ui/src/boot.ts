@@ -214,7 +214,25 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
     });
 }
 
+/**
+ * The chat a clicked notice opened the app for, taken out of the address:
+ * the fragment `#acc=…&chat=…`, or the query a worker of before 1.5 still
+ * writes. It is neither left on screen nor in the browser's history.
+ */
+export function takeNoticeChat(loc: Location = location, hist: History = history): { acc: string; chat: string } | null {
+    const inHash = /^#(?:acc|chat)=/.test(loc.hash);
+    const from = new URLSearchParams(inHash ? loc.hash.slice(1) : loc.search);
+    const chat = from.get('chat');
+    if (!chat) return null;
+    const rest = new URLSearchParams(loc.search);
+    if (!inHash) for (const k of ['acc', 'chat']) rest.delete(k);
+    const search = rest.toString();
+    hist.replaceState(hist.state, '', `${loc.pathname}${search ? `?${search}` : ''}${inHash ? '' : loc.hash}`);
+    return { acc: from.get('acc') ?? '', chat };
+}
+
 export async function main(): Promise<void> {
+    const noticed = takeNoticeChat();
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
     bootPhase('transport');
@@ -672,8 +690,8 @@ export async function main(): Promise<void> {
     bootReady();
 
     // Opened from a notification with no window left to raise: the service
-    // worker names the chat in the URL (push/sw.ts, `focusChat`).
-    if (params.get('chat')) activate(params.get('acc') ?? '', params.get('chat') ?? '');
+    // worker names the chat in the fragment (push/sw.ts, `focusChat`).
+    if (noticed) activate(noticed.acc, noticed.chat);
 }
 
 /**

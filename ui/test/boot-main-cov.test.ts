@@ -27,7 +27,7 @@ import type { Store } from '../src/state/store.js';
 import { TackyApi } from '../src/protocol/api.js';
 import { tracing, traceSink, traceTopics } from '../src/trace.js';
 import { restoreConsole } from '../src/console-sink.js';
-import { main } from '../src/boot.js';
+import { main, takeNoticeChat } from '../src/boot.js';
 import { useTrayShell } from '../src/state/tray.js';
 import { useWindowShell } from '../src/state/window-frame.js';
 import { usePageWindows } from '../src/state/windows.js';
@@ -133,6 +133,19 @@ describe('boot in a browser tab', () => {
     it('opens the chat a notice named in the address, when there was no window to raise', async () => {
         const app = await boot('backend=mock&quiet&acc=ann@another.im&chat=pavel@another.im');
         await vi.waitFor(() => expect(app.store.state.openChat).toBe('pavel@another.im'), WAIT);
+        expect(location.search).not.toContain('another.im');
+    });
+
+    it('takes the chat a notice named out of the fragment, and leaves any other fragment', () => {
+        const at = (href: string) => {
+            const u = new URL(href, 'https://web.example/app/');
+            const hist = { state: null, replaceState: vi.fn() };
+            return [takeNoticeChat(u as unknown as Location, hist as unknown as History), hist.replaceState.mock.calls[0]?.[2]];
+        };
+        expect(at('?quiet#acc=ann%40another.im&chat=team%40muc.example%3Fjoin')).toEqual([{ acc: 'ann@another.im', chat: 'team@muc.example?join' }, '/app/?quiet=']);
+        expect(at('?acc=ann@x&chat=bob@x#xmpp:a@b')).toEqual([{ acc: 'ann@x', chat: 'bob@x' }, '/app/#xmpp:a@b']);
+        expect(at('#xmpp:a@b?message;chat=1')).toEqual([null, undefined]);
+        expect(at('?window=2&acc=ann@x')).toEqual([null, undefined]);
     });
 
     it('starts all the same on a backend that cannot say its log level, tracing nothing', async () => {
