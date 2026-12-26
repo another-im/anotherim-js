@@ -34,7 +34,7 @@ import type { TackyApi } from './api.js';
 import { t } from '../i18n/index.js';
 import { trace } from '../trace.js';
 import { RouteWaits } from './backend.js';
-import { accountIsOff, reason, waitsForRoute } from '../state/reason.js';
+import { accountIsOff, offToDownload, reason, waitsForRoute } from '../state/reason.js';
 import { writeFile, type TransportFiles } from './transport.js';
 
 export interface Progress {
@@ -124,11 +124,20 @@ export interface ResponseInfo {
  * without `Access-Control-Allow-Origin`, looks exactly like one that is
  * unreachable, so the message says both.
  */
-/** The page's own transfers' gate (a browser tab), as `Backend.routeGate` is the backend's. */
-let waits: ((acc: string) => boolean | Promise<boolean>) | null = null;
+/** Whether an account is held back, a promise where that has to be read first. */
+type Held = (acc: string) => boolean | Promise<boolean>;
 
-export function gateHttp(w: ((acc: string) => boolean | Promise<boolean>) | null): void {
+/**
+ * The page's own transfers' gate (a browser tab): `w` the accounts that wait
+ * for their route, as `Backend.routeGate` is the backend's; `o` those turned
+ * off, for which nothing is downloaded, as libtacky refuses it in the apps.
+ */
+let waits: Held | null = null;
+let off: Held | null = null;
+
+export function gateHttp(w: Held | null, o: Held | null = null): void {
     waits = w;
+    off = o;
 }
 
 export class HttpError extends Error {
@@ -143,7 +152,7 @@ export class HttpError extends Error {
     }
 }
 
-/** A transfer not made: its account waits for its route (state/route-hold.ts). */
+/** A transfer not made: its account waits for its route (state/route-hold.ts), or is turned off. */
 export class HttpWaits extends HttpError {
     constructor(text: string) {
         super(0, text);
@@ -220,10 +229,13 @@ function send(
     options: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (route) return viaBackend(route, method, url, body, options);
-    const w = waits && options.acc ? waits(options.acc) : false;
-    if (w === false) return viaXhr(method, url, body, options);
-    return Promise.resolve(w).then((held) => {
+    const { acc } = options;
+    const w = waits && acc ? waits(acc) : false;
+    const o = off && acc && method === 'GET' ? off(acc) : false;
+    if (w === false && o === false) return viaXhr(method, url, body, options);
+    return Promise.all([w, o]).then(([held, isOff]) => {
         if (held) throw new HttpWaits(waitsForRoute());
+        if (isOff) throw new HttpWaits(offToDownload());
         return viaXhr(method, url, body, options);
     });
 }

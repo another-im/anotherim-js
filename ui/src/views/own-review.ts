@@ -6,6 +6,7 @@ import { omemoDevices, type OmemoDevice } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { ownVerify } from '../state/own-verify.js';
 import { fingerprintGroups } from './fingerprint.js';
+import { behindGate } from './settings-lock.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -128,7 +129,7 @@ export class AimOwnReview extends LitElement {
 }
 
 /** The one-time notice after a QR link verified this device, when other own devices are left out. */
-registerDialog('own-review', { surfaces: ['modal'] }, (props, { store }) => {
+registerDialog('own-review', { surfaces: ['modal'] }, behindGate((props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-sheet data-sheet="own-review" heading=${t('Your other devices')}>
         <p class="caption">
@@ -136,7 +137,7 @@ registerDialog('own-review', { surfaces: ['modal'] }, (props, { store }) => {
         </p>
         <aim-own-review .store=${store} .acc=${acc}></aim-own-review>
     </aim-sheet>`;
-});
+}, () => t('Your other devices')));
 
 declare global {
     interface HTMLElementTagNameMap {

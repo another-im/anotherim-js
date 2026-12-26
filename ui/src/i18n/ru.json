@@ -4009,8 +4009,6 @@
   "Backspace": "Стереть",
   "Change PIN": "Сменить ПИН-код",
   "Create a PIN": "Придумайте ПИН-код",
-  "Create a PIN?": "Создать ПИН-код?",
-  "Don't encrypt the database": "Не шифровать базу данных",
   "Enter your PIN": "Введите ПИН-код",
   "Fingerprint unlock is off: the phone's fingerprints changed.": "Вход по отпечатку выключен: отпечатки в телефоне изменились.",
   "Forgot PIN?": "Забыли ПИН-код?",
@@ -4032,8 +4030,6 @@
   "Use fingerprint": "По отпечатку",
   "Without the PIN the messages cannot be opened. Start over?": "Без ПИН-кода сообщения не открыть. Начать заново?",
   "Wrong PIN": "Неверный ПИН-код",
-  "Yes, I want it no matter what": "Да, я хочу несмотря ни на что",
-  "Your messages can be read by anyone who gets access to the phone's file system.": "Ваши сообщения смогут быть прочитаны теми, кто получит доступ к файловой системе телефона.",
   "{n} digit entered": {
     "one": "Введена {n} цифра",
     "few": "Введено {n} цифры",
@@ -4178,5 +4174,10 @@
   "Password needed": "Нужен пароль",
   "This network does not let a linked device sign in. Still trying.": "Эта сеть не даёт войти устройству, привязанному по коду. Пробуем дальше.",
   "For older messages, compare codes.": "Чтобы получить старые сообщения, сравните коды.",
-  "Not sent: the Matrix gateway did not answer": "Не отправлено: шлюз Matrix не ответил"
+  "Not sent: the Matrix gateway did not answer": "Не отправлено: шлюз Matrix не ответил",
+  "Confirm it's you": "Подтвердите, что это вы",
+  "Don't use database encryption": "Не использовать шифрование БД",
+  "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "Это снизит безопасность и позволит получить доступ к сообщениям и файлам при получении доступа к ФС устройства",
+  "You will be asked to create a PIN again at the next start.": "При следующем запуске приложение снова попросит создать ПИН-код.",
+  "Your fingerprint, face or screen lock is needed once to set the PIN.": "Чтобы задать ПИН-код, один раз нужен отпечаток, лицо или блокировка экрана."
 }

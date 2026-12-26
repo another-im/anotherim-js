@@ -3765,8 +3765,6 @@
   "Backspace": "Kustuta viimane",
   "Change PIN": "Muuda PIN-koodi",
   "Create a PIN": "Loo PIN-kood",
-  "Create a PIN?": "Kas luua PIN-kood?",
-  "Don't encrypt the database": "Ära krüpti andmebaasi",
   "Enter your PIN": "Sisesta PIN-kood",
   "Fingerprint unlock is off: the phone's fingerprints changed.": "Sõrmejäljega avamine on väljas: telefoni sõrmejäljed muutusid.",
   "Forgot PIN?": "Unustasid PIN-koodi?",
@@ -3788,8 +3786,6 @@
   "Use fingerprint": "Kasuta sõrmejälge",
   "Without the PIN the messages cannot be opened. Start over?": "Ilma PIN-koodita sõnumeid avada ei saa. Kas alustada otsast?",
   "Wrong PIN": "Vale PIN-kood",
-  "Yes, I want it no matter what": "Jah, ma tahan seda igal juhul",
-  "Your messages can be read by anyone who gets access to the phone's file system.": "Sinu sõnumeid saab lugeda igaüks, kes pääseb ligi telefoni failisüsteemile.",
   "{n} digit entered": {
     "one": "{n} number sisestatud",
     "other": "{n} numbrit sisestatud"
@@ -3928,5 +3924,10 @@
   "Password needed": "Vaja on parooli",
   "This network does not let a linked device sign in. Still trying.": "See võrk ei lase seotud seadmel sisse logida. Proovime edasi.",
   "For older messages, compare codes.": "Vanemate sõnumite saamiseks võrdle koode.",
-  "Not sent: the Matrix gateway did not answer": "Saatmata: Matrixi lüüs ei vastanud"
+  "Not sent: the Matrix gateway did not answer": "Saatmata: Matrixi lüüs ei vastanud",
+  "Confirm it's you": "Kinnita, et see oled sina",
+  "Don't use database encryption": "Ära kasuta andmebaasi krüptimist",
+  "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "See vähendab turvalisust: kes pääseb ligi seadme failisüsteemile, saab lugeda sinu sõnumeid ja faile.",
+  "You will be asked to create a PIN again at the next start.": "Järgmisel käivitusel palutakse PIN uuesti luua.",
+  "Your fingerprint, face or screen lock is needed once to set the PIN.": "PIN-i määramiseks on korra vaja sõrmejälge, nägu või ekraanilukku."
 }

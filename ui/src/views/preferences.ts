@@ -103,6 +103,8 @@ import { canOpenWindows, closeThisWindow } from '../state/windows.js';
 import { windowFrameRows } from './window-frame-rows.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
+import { settingsGate } from '../state/settings-gate.js';
+import './settings-lock.js';
 import { modules } from '../build-config.js';
 import { openRoom, roomRow } from '../state/bookmarks.js';
 import { inRoom } from '../state/chat-actions.js';
@@ -967,6 +969,9 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
             onCustomCss(bump),
+            settingsGate(this.store).subscribe(bump),
+            // Passed once, the gate holds until Settings is closed.
+            settingsGate(this.store).hold(),
         );
         // A row of an element inside a page that leads to a row of another
         // page (an account's Push to Notifications' delivery section).
@@ -1108,7 +1113,7 @@ export class AimPreferences extends LitElement {
                 icon: 'shield',
                 // The app's own; each account's privacy is on its page under Accounts (the owner, 2026-12-14).
                 // Unknown users and What the people you talk to see are each account's since libtacky issue #88.
-                cards: () => [
+                cards: () => this.#behindPin(searching, () => [
                     this.#sitesCard(),
                     this.#database(p),
                     this.#section(t('Certificates'), 'app-certificates', this.#certRows()),
@@ -1117,7 +1122,7 @@ export class AimPreferences extends LitElement {
                         { label: t('Backup'), section: 'storage', row: '.row.backup', where: t('Data and storage') },
                         { label: t('Show profile styles'), section: 'appearance', row: '.profile-styles', where: t('Appearance and chats') },
                     ]),
-                ],
+                ]),
             },
             {
                 id: 'notifications',
@@ -1223,6 +1228,27 @@ export class AimPreferences extends LitElement {
                 keywords: t('Licenses'),
                 cards: () => this.#licensesPage(),
             },
+        ];
+    }
+
+    /**
+     * Privacy and security behind the app's PIN on Android
+     * (state/settings-gate.ts): the gate in its place until it is passed,
+     * and while a search runs one row that leads to it, found by the names
+     * of what is behind it and saying nothing of how it is set.
+     */
+    #behindPin(searching: boolean, cards: () => unknown[]): unknown[] {
+        if (!settingsGate(this.store).locked) return cards();
+        if (!searching) return [html`<aim-settings-lock .store=${this.store}></aim-settings-lock>`];
+        const names = [
+            t('Link previews'), t('Hide my IP address from contacts'), t('Database encryption'), t('Change PIN'), t('Unlock with fingerprint or face'),
+            t('Encrypt received files on disk'), t('Screenshot protection'), t('Always encrypt files before sending'), t('Clean photo metadata'),
+            t('Send file metadata in the clear'), t('Certificates'),
+        ];
+        return [
+            card({ title: t('Privacy and security'), bare: true, cls: 'privacy locked' }, [
+                actionRow({ title: t('Privacy and security'), glyph: 'lock', keywords: names.join(' '), cls: 'gate-open', onClick: () => void this.#pick('privacy') }),
+            ]),
         ];
     }
 
@@ -2260,6 +2286,8 @@ export class AimPreferences extends LitElement {
      * a Modified mark and Reset.
      */
     #rawPage(): unknown[] {
+        // Every setting is in it, the private ones too.
+        if (settingsGate(this.store).locked) return [html`<aim-settings-lock .store=${this.store}></aim-settings-lock>`];
         if (!this.rawOk) {
             return [
                 card({ title: t('Raw settings editor'), cls: 'raw-warn', bare: true }, [
@@ -2968,6 +2996,8 @@ export class AimPreferences extends LitElement {
         this.sub = l.sub ?? '';
         this.section = l.section;
         await this.updateComplete;
+        // Behind the app's PIN: the row once it is passed.
+        if (l.section === 'privacy' && !(await this.#passed())) return;
         // The notifications' rows are an element of their own, a render later.
         await Promise.all([...this.renderRoot.querySelectorAll<LitElement>('aim-notification-settings')].map((e) => e.updateComplete));
         const hit = this.renderRoot.querySelector<HTMLElement>(l.row);
@@ -2978,6 +3008,20 @@ export class AimPreferences extends LitElement {
         void row.offsetWidth;
         row.classList.add('landed');
         setTimeout(() => row.classList.remove('landed'), 1500);
+    }
+
+    /** Settles once the gate drawn in the page is passed (true), or the page is left. */
+    #passed(): Promise<boolean> {
+        const gate = settingsGate(this.store);
+        if (!gate.locked) return Promise.resolve(true);
+        const { section } = this;
+        return new Promise((resolve) => {
+            const off = gate.subscribe(() => {
+                if (gate.locked) return;
+                off();
+                void this.updateComplete.then(() => resolve(this.isConnected && this.section === section));
+            });
+        });
     }
 
     /** Whether an account's own page is open under Accounts; not for an account removed meanwhile. */
@@ -2998,6 +3042,11 @@ export class AimPreferences extends LitElement {
         this.section = 'accounts';
         await this.#enter('account');
         if (!card) return;
+        // A card behind the app's PIN: asked for at once, and the page shown without it where it is not given.
+        if (GATED_CARDS.has(card)) {
+            if (!(await settingsGate(this.store).ask())) return;
+            await this.updateComplete;
+        }
         const fields = this.renderRoot.querySelector<LitElement>('aim-account-fields');
         await fields?.updateComplete;
         const sel = card === 'push' ? 'aim-account-push' : `.card.${CSS.escape(card)}`;
@@ -3018,10 +3067,13 @@ export class AimPreferences extends LitElement {
             html`<aim-account-fields paned .store=${this.store} .acc=${acc} @account-removed=${() => void this.#leave(() => (this.sub = ''))}>
                 <aim-account-push .store=${this.store} .acc=${acc}></aim-account-push>
             </aim-account-fields>`,
-            this.#strangersCard(acc),
-            this.#seenCard(acc),
-            this.#privacySyncCard(acc),
-            this.#accountPrivacy(acc),
+            ...(settingsGate(this.store).locked
+                ? [
+                      card({ title: t('Privacy'), cls: 'account-privacy locked' }, [
+                          actionRow({ title: t('Privacy'), subtitle: t('Read receipts, typing, last seen'), glyph: 'lock', cls: 'gate-open', onClick: () => void settingsGate(this.store).ask() }),
+                      ]),
+                  ]
+                : [this.#strangersCard(acc), this.#seenCard(acc), this.#privacySyncCard(acc), this.#accountPrivacy(acc)]),
         ];
     }
 
@@ -3439,7 +3491,8 @@ export class AimPreferences extends LitElement {
                       // the messages: a store split by the presence key alone has no
                       // passphrase slot on its main tier.
                       disabled: c.busy || (c.deviceOn && c.mainPassphraseMissing),
-                      onChange: (on) => void c.setDeviceUnlock(on),
+                      // With the app's PIN on offer the phone's key comes with one, never with the fingerprint alone.
+                      onChange: (on) => (on && c.pinShell && c.split && !c.pinSet ? this.store.ui.open('app-pin', { mode: 'create' }) : void c.setDeviceUnlock(on)),
                   })
                 : nothing,
             status === 'unlocked' && c.deviceAvailable && !phoneKeyed && c.deviceOn && c.mainPassphraseMissing
@@ -3995,6 +4048,9 @@ export const SECTION_ALIASES: Readonly<Record<string, string>> = {
     behaviour: 'appearance',
     calls: 'notifications',
 };
+
+/** An account page's cards, and one row of them, behind the app's PIN (state/settings-gate.ts). */
+const GATED_CARDS: ReadonlySet<string> = new Set(['account', 'sasl2', 'strangers', 'seen', 'privacy-sync', 'certificates']);
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

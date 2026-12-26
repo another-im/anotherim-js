@@ -1099,7 +1099,8 @@ export class Calls {
             ...(pending ? { video: !!x.remoteVideoName } : {}),
             // The screen refused on a video call leaves its camera as it was.
             cameraOff: screen && !pending ? x.cameraOff : true,
-            screen: false,
+            // A screen beside the camera goes on, and its button says so.
+            screen: !!x.beside && x.screen,
             ...(warning ? { warning } : {}),
         }));
     }

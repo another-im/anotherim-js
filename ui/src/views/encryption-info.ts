@@ -19,6 +19,8 @@ import { mux } from '../state/mux.js';
 import { megolmRotationText } from '../state/megolm-channels.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
+import { behindGate } from './settings-lock.js';
+import { settingsGate } from '../state/settings-gate.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -499,6 +501,28 @@ export class AimEncryptionInfo extends LitElement {
     /** Our own keys opened under a contact's. */
     @state() private myKeysOpen = false;
 
+    /** This window's stand on the gate (state/settings-gate.ts), once our own keys were asked for in it. */
+    #gated: (() => void) | null = null;
+
+    /** Our own keys or devices under a contact's: behind the gate, as their own window is. */
+    async #askGate(): Promise<boolean> {
+        const ok = await settingsGate(this.store).ask();
+        if (ok && this.isConnected) this.#gated ??= settingsGate(this.store).hold();
+        return ok;
+    }
+
+    #letGate() {
+        this.#gated?.();
+        this.#gated = null;
+    }
+
+    async #toggleMyKeys(open: boolean) {
+        if (!open) this.#letGate();
+        // At once where nothing is asked.
+        this.myKeysOpen = open && !settingsGate(this.store).locked;
+        if (open && (await this.#askGate())) this.myKeysOpen = true;
+    }
+
     /**
      * The members in the order this window first showed them. The backend
      * lists those needing attention first, then by JID, so trusting or
@@ -533,6 +557,7 @@ export class AimEncryptionInfo extends LitElement {
             omemoRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
             omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
+            settingsGate(this.store).subscribe(bump),
         ];
         if (this.jid.endsWith('?join')) this.room = true;
         if (this.room) {
@@ -562,6 +587,7 @@ export class AimEncryptionInfo extends LitElement {
         super.disconnectedCallback();
         for (const fn of this.#off) fn();
         this.#off = [];
+        this.#letGate();
         for (const fn of this.#watching.values()) fn();
         this.#watching.clear();
         // Opened again, it starts from the backend's order: attention first.
@@ -655,7 +681,7 @@ export class AimEncryptionInfo extends LitElement {
         if (!this.acc) return nothing;
         const d: KeyList = list ?? omemoDevices(this.store, this.acc, this.acc);
         const inactive = d.rows.filter((r) => !r.active).length;
-        const open = this.myKeysOpen;
+        const open = this.myKeysOpen && !settingsGate(this.store).locked;
         return html`<section class="card keys my-keys">
             <div class="card-head">
                 <h3 class="sec">
@@ -663,7 +689,7 @@ export class AimEncryptionInfo extends LitElement {
                         ? html` <span class="aside inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
                         : nothing}
                 </h3>
-                <button type="button" class="btn btn--quiet show-mine" aria-expanded=${open ? 'true' : 'false'} @click=${() => (this.myKeysOpen = !open)}>
+                <button type="button" class="btn btn--quiet show-mine" aria-expanded=${open ? 'true' : 'false'} @click=${() => void this.#toggleMyKeys(!open)}>
                     ${open ? t('Hide') : t('Show')} ${icon(open ? 'keyboardArrowUp' : 'keyboardArrowDown', 16)}
                 </button>
             </div>
@@ -1096,6 +1122,14 @@ export class AimEncryptionInfo extends LitElement {
      */
     #ownSection() {
         if (!this.acc || !ownDevicesToReview(omemoDevices(this.store, this.acc, this.acc)).length) return nothing;
+        if (settingsGate(this.store).locked) {
+            return html`<section class="card keys own">
+                <div class="card-head">
+                    <h3>${t('Your devices')}</h3>
+                    <button type="button" class="btn btn--quiet show-own" @click=${() => void this.#askGate()}>${t('Show')}</button>
+                </div>
+            </section>`;
+        }
         return html`<section class="card keys own">
             <h3>${t('Your devices')}</h3>
             <aim-own-review .store=${this.store} .acc=${this.acc}></aim-own-review>
@@ -1103,7 +1137,9 @@ export class AimEncryptionInfo extends LitElement {
     }
 }
 
-registerDialog('encryption-info', { surfaces: ['modal', 'attached'], columnWidth: 380, chatBound: true }, (props, { store, mode }) => {
+const ownAccount = (props: Record<string, unknown>, store: Store): boolean => String(props.acc ?? store.state.activeAccount) === String(props.jid ?? '');
+
+registerDialog('encryption-info', { surfaces: ['modal', 'attached'], columnWidth: 380, chatBound: true }, behindGate((props, { store, mode }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-encryption-info
         ?inline=${mode === 'attached'}
@@ -1114,7 +1150,8 @@ registerDialog('encryption-info', { surfaces: ['modal', 'attached'], columnWidth
         ?review=${props.review === true}
         ?setup=${props.setup === true}
     ></aim-encryption-info>`;
-});
+    // Our own keys and devices only, whoever opens them (state/settings-gate.ts).
+}, () => t('My keys'), ownAccount));
 
 /**
  * Open the window on a 1:1 chat, or on a room when `room` says so; with

@@ -3881,8 +3881,6 @@
   "Backspace": "Borrar",
   "Change PIN": "Cambiar el PIN",
   "Create a PIN": "Crea un PIN",
-  "Create a PIN?": "¿Crear un PIN?",
-  "Don't encrypt the database": "No cifrar la base de datos",
   "Enter your PIN": "Introduce tu PIN",
   "Fingerprint unlock is off: the phone's fingerprints changed.": "La huella está desactivada: las huellas del teléfono han cambiado.",
   "Forgot PIN?": "¿Olvidaste el PIN?",
@@ -3904,8 +3902,6 @@
   "Use fingerprint": "Usar la huella",
   "Without the PIN the messages cannot be opened. Start over?": "Sin el PIN no se pueden abrir los mensajes. ¿Empezar de nuevo?",
   "Wrong PIN": "PIN incorrecto",
-  "Yes, I want it no matter what": "Sí, lo quiero pase lo que pase",
-  "Your messages can be read by anyone who gets access to the phone's file system.": "Podrá leer tus mensajes cualquiera que acceda al sistema de archivos del teléfono.",
   "{n} digit entered": {
     "one": "{n} cifra introducida",
     "many": "{n} cifras introducidas",
@@ -4047,5 +4043,10 @@
   "Password needed": "Se necesita la contraseña",
   "This network does not let a linked device sign in. Still trying.": "Esta red no deja iniciar sesión a un dispositivo vinculado. Seguimos intentándolo.",
   "For older messages, compare codes.": "Para los mensajes antiguos, compara los códigos.",
-  "Not sent: the Matrix gateway did not answer": "No enviado: la pasarela de Matrix no respondió"
+  "Not sent: the Matrix gateway did not answer": "No enviado: la pasarela de Matrix no respondió",
+  "Confirm it's you": "Confirma que eres tú",
+  "Don't use database encryption": "No usar el cifrado de la base de datos",
+  "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "Esto reduce la seguridad: quien acceda al sistema de archivos del dispositivo podrá leer tus mensajes y archivos.",
+  "You will be asked to create a PIN again at the next start.": "Al próximo inicio se te pedirá de nuevo crear un PIN.",
+  "Your fingerprint, face or screen lock is needed once to set the PIN.": "Para definir el PIN se necesita una vez tu huella, tu cara o el bloqueo de pantalla."
 }

@@ -1,8 +1,8 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import { PIN_OFFERED, storageControl, type StorageControl } from '../state/storage.js';
-import { onStoreOpen, type Store } from '../state/store.js';
+import { storageControl, type StorageControl } from '../state/storage.js';
+import type { Store } from '../state/store.js';
 import { gateCardStyles } from './gate-card-styles.js';
 import { icon } from './icon.js';
 import { PinWait } from './pin-wait.js';
@@ -14,16 +14,19 @@ import './sheet.js';
 /**
  * What the steps are for (docs/android-pin.md):
  * `first`, the gate over a plaintext store: a PIN, again, the fingerprint
- * question, or "Don't encrypt the database" behind its two questions;
+ * question, or "Don't use database encryption" behind its question;
  * `encrypt`, the same from Settings' switch, without that way out;
  * `create`, a PIN for an open store from before the PIN: its old wrap, which
  * the screen lock opens too, goes, so the fingerprint is asked about anew;
+ * `required`, the same in the gate, before such a store opens: no Later;
  * `change`, the old PIN (or the fingerprint), then the new one twice;
+ * `forgot`, a new PIN by the fingerprint, the old one not known;
  * `bio-on` and `bio-off`, the PIN, to turn the fingerprint on or off.
  */
-export type PinMode = 'first' | 'encrypt' | 'create' | 'change' | 'bio-on' | 'bio-off';
+export type PinMode = 'first' | 'encrypt' | 'create' | 'required' | 'change' | 'forgot' | 'bio-on' | 'bio-off';
 
-type Step = 'old' | 'new' | 'again' | 'bio' | 'sure' | 'plain';
+/** `release`: the system's prompt did not release an open store's key for the new PIN (`StorageControl.pinUnreleased`). */
+type Step = 'old' | 'new' | 'again' | 'bio' | 'release';
 
 /**
  * The steps of making or changing the app's PIN, one card at a time: in the
@@ -64,25 +67,9 @@ export class AimPinSteps extends LitElement {
                 display: none;
             }
 
-            .unrecoverable {
+            .unrecoverable,
+            .reason {
                 text-align: center;
-            }
-
-            /* The consent itself: as readable as the warning over it. */
-            label.check.consent {
-                display: flex;
-                align-items: flex-start;
-                gap: 8px;
-                color: var(--text-primary);
-                font-size: inherit;
-                cursor: pointer;
-            }
-
-            label.check.consent input {
-                flex: none;
-                width: 18px;
-                height: 18px;
-                margin: 2px 0 0;
             }
 
             .spinner {
@@ -111,12 +98,12 @@ export class AimPinSteps extends LitElement {
 
     @state() private step: Step = 'new';
     @state() private mismatch = false;
-    /** "Yes, I want it no matter what" is ticked. */
-    @state() private ticked = false;
     @state() private rev = 0;
 
     #old = '';
     #pin = '';
+    /** The fingerprint was said yes to, for a creation tried again. */
+    #bioWanted = false;
     #control!: StorageControl;
     #off: (() => void) | undefined;
     #wait = new PinWait(this);
@@ -149,7 +136,6 @@ export class AimPinSteps extends LitElement {
     #go(step: Step) {
         this.#control.clearPinError();
         this.mismatch = false;
-        this.ticked = false;
         this.step = step;
     }
 
@@ -181,10 +167,17 @@ export class AimPinSteps extends LitElement {
                     this.mismatch = true;
                     return;
                 }
-                if (this.mode === 'change') return void this.#run(this.#control.changePin(this.#old, pin));
+                if (this.mode === 'change' || this.mode === 'forgot') return void this.#run(this.#control.changePin(this.#old, pin));
                 if (this.#control.pinState.canBiometrics) return this.#go('bio');
-                return void this.#run(this.#control.createPin(pin, false));
+                return this.#create(false);
         }
+    }
+
+    /** Make the PIN held; `credential`: an open store's key by the phone's screen lock alone. */
+    #create(biometrics: boolean, credential = false) {
+        if (this.#control.busy) return;
+        this.#bioWanted = biometrics;
+        void this.#run(this.#control.createPin(this.#pin, biometrics, credential));
     }
 
     /** One action out: done closes the steps; a refusal is said where it can be answered. */
@@ -194,9 +187,14 @@ export class AimPinSteps extends LitElement {
             this.done();
             return;
         }
+        // The key was not released: the PIN is held, and the prompt asked again.
+        if (this.#pin && this.#control.pinUnreleased) {
+            this.step = 'release';
+            return;
+        }
         // A creation refused: the PIN is not made, with the fingerprint or
         // without. Back at the first keypad with the reason over it, where
-        // "Don't encrypt the database" is, not left between Yes and Not now.
+        // "Don't use database encryption" is, not left between Yes and Not now.
         this.#start();
     }
 
@@ -210,10 +208,8 @@ export class AimPinSteps extends LitElement {
                 return t('Repeat the PIN');
             case 'bio':
                 return t('Unlock with fingerprint or face?');
-            case 'sure':
-                return t('Are you sure?');
-            case 'plain':
-                return t("Don't encrypt the database");
+            case 'release':
+                return t("Confirm it's you");
         }
     }
 
@@ -235,10 +231,11 @@ export class AimPinSteps extends LitElement {
                 @pin-entered=${(e: CustomEvent<{ pin: string }>) => this.#entered(e.detail.pin)}
             ></aim-pin-pad>
             <div class="under">
+                ${this.mode === 'required' && this.step === 'new' ? html`<p class="blurb reason">${t('It opens your messages when the fingerprint does not work.')}</p>` : nothing}
                 ${this.step === 'new' ? html`<p class="blurb unrecoverable">${t('A forgotten PIN cannot be recovered.')}</p>` : nothing}
                 ${this.step === 'again' ? html`<div class="more"><button type="button" class="back" @click=${() => this.#go('new')}>${t('Back')}</button></div>` : nothing}
                 ${this.mode === 'first' && this.step === 'new'
-                    ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => this.#go('sure')}>${t("Don't encrypt the database")}</button></div>`
+                    ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => void this.#plain()}>${t("Don't use database encryption")}</button></div>`
                     : nothing}
             </div>
             ${(this.mode === 'change' || this.mode === 'bio-off') && old && c.pinState.biometrics
@@ -248,37 +245,42 @@ export class AimPinSteps extends LitElement {
 
     #bio() {
         const c = this.#control;
-        const make = (on: boolean) => void this.#run(c.createPin(this.#pin, on));
+        const make = (on: boolean) => this.#create(on);
         return html`${c.pinError ? html`<p class="why" role="alert">${c.pinError}</p>` : nothing}
             <div class="buttons">
-                <button type="button" class="btn btn--quiet not-now" ?disabled=${c.busy} @click=${() => make(false)}>${t('Not now')}</button>
+                <button type="button" class="btn btn--quiet not-now" ?disabled=${c.busy} @click=${() => make(false)}>${t('No')}</button>
                 <button type="button" class="btn yes" ?disabled=${c.busy} @click=${() => make(true)}>${t('Yes')}</button>
             </div>`;
     }
 
-    #sure() {
-        return html`<div class="buttons">
-            <button type="button" class="btn btn--quiet cancel" @click=${() => this.#go('new')}>${t('Cancel')}</button>
-            <button type="button" class="btn yes" @click=${() => this.#go('plain')}>${t('Yes')}</button>
-        </div>`;
+    /** The prompt did not release the messages' key: why, and it again or the screen lock alone. No way on without either. */
+    #release() {
+        const c = this.#control;
+        return html`<p class=${c.pinError ? 'why' : 'blurb'} role=${c.pinError ? 'alert' : nothing}>
+                ${c.pinError || t('Your fingerprint, face or screen lock is needed once to set the PIN.')}
+            </p>
+            <div class="buttons">
+                <button type="button" class="btn btn--quiet credential" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted, true)}>${t('Use screen lock')}</button>
+                <button type="button" class="btn again" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted)}>${t('Try again')}</button>
+            </div>`;
     }
 
-    #plain() {
-        return html`<p class="warning">${t("Your messages can be read by anyone who gets access to the phone's file system.")}</p>
-            <label class="check consent">
-                <input type="checkbox" .checked=${this.ticked} @change=${(e: Event) => (this.ticked = (e.target as HTMLInputElement).checked)} />
-                ${t('Yes, I want it no matter what')}
-            </label>
-            <div class="buttons">
-                <button type="button" class="btn btn--quiet cancel" @click=${() => this.#go('new')}>${t('Cancel')}</button>
-                <button type="button" class="btn btn--danger ok" ?disabled=${!this.ticked} @click=${() => void this.#control.keepPlain()}>${t('OK')}</button>
-            </div>`;
+    /** "Don't use database encryption" (the first start's): the owner's question, No the safe answer, and Back or a tap beside it the same. */
+    async #plain() {
+        const yes = await this.store.ui.confirm({
+            title: t('Are you sure?'),
+            text: t("This lowers security and lets anyone who gets access to the device's file system read your messages and files."),
+            confirm: t('Yes'),
+            cancel: t('No'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (yes && this.isConnected) await this.#control.keepPlain();
     }
 
     #body(): TemplateResult {
         if (this.step === 'bio') return this.#bio();
-        if (this.step === 'sure') return this.#sure();
-        if (this.step === 'plain') return this.#plain();
+        if (this.step === 'release') return this.#release();
         return this.#pad();
     }
 
@@ -299,9 +301,8 @@ export class AimPinSteps extends LitElement {
                 </div>
             </aim-sheet>`;
         }
-        const alert = this.step === 'sure' || this.step === 'plain';
-        return html`<div class="card" role=${alert ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label=${title}>
-            <div class="title">${icon(alert ? 'triangleAlert' : 'lock', 22)}<h2>${title}</h2></div>
+        return html`<div class="card" role="dialog" aria-modal="true" aria-label=${title}>
+            <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
             ${this.#body()}
         </div>`;
     }
@@ -312,29 +313,6 @@ registerDialog(
     { surfaces: ['modal'], width: '380px' },
     (props, { store, close }) => html`<aim-pin-steps sheet .store=${store} .mode=${(props.mode as PinMode) ?? 'create'} .done=${close}></aim-pin-steps>`,
 );
-
-/**
- * An install from before the PIN: offered once, after the messages opened
- * (docs/android-pin.md). Later is remembered; Settings has it from then on.
- */
-export async function offerPin(store: Store): Promise<void> {
-    const c = storageControl(store);
-    if (!c.pinShell || c.pinSet || store.state.storageStatus !== 'unlocked') return;
-    if ((await store.settings.read(PIN_OFFERED).catch(() => '1')) === '1') return;
-    await c.readSlots();
-    // A fingerprint's store, split; not over a question already asked, which it would answer: at the next start then.
-    if (!c.split || !c.deviceOn || store.ui.state.dialog || store.ui.state.sheets.length) return;
-    const create = await store.ui.confirm({
-        title: t('Create a PIN?'),
-        text: t('It opens your messages when the fingerprint does not work.'),
-        confirm: t('Create'),
-        cancel: t('Later'),
-    });
-    store.settings.set(PIN_OFFERED, '1');
-    if (create) store.ui.open('app-pin', { mode: 'create' });
-}
-
-onStoreOpen((store) => void offerPin(store).catch(() => undefined));
 
 declare global {
     interface HTMLElementTagNameMap {

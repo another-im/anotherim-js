@@ -396,7 +396,7 @@ export class AimAppShell extends LitElement {
             // An account may have come up before the accounts were known:
             // its `connected` is not heard again, so it is named here.
             if (s.accountsKnown && !this.#inviteResumed) this.#resumeInvite();
-            if (this.#deepLink && s.accountsKnown) {
+            if (this.#deepLink && s.accountsKnown && !s.storageBlocked) {
                 this.#followDeepLink(s.connState[s.activeAccount] === 'connected' ? s.activeAccount : null);
             }
             // Another chat, or the list: every GIF the user started stops (clips.ts).
@@ -545,7 +545,9 @@ export class AimAppShell extends LitElement {
                     <aim-call-dock .store=${this.store}></aim-call-dock>
                     <aim-overlays .store=${this.store}></aim-overlays>`;
             }
-            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus} .upgrading=${s.storageUpgrading}></aim-storage-gate>`;
+            // A first start's plaintext store asks one question over the gate ("Don't use database encryption").
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus} .upgrading=${s.storageUpgrading}></aim-storage-gate>
+                ${s.storageStatus === 'plaintext' ? html`<aim-overlays .store=${this.store}></aim-overlays>` : nothing}`;
         }
 
         // A conference link opened with no account (state/guest.ts): the
@@ -856,7 +858,8 @@ export class AimAppShell extends LitElement {
         const link = this.#deepLink;
         if (!link) return;
         const s = this.store.state;
-        if (!s.accountsKnown) return;
+        // Not over the gate, behind which the accounts may be known (a PIN being made).
+        if (!s.accountsKnown || s.storageBlocked) return;
         const here = this.#deepLinkOn;
         if (link.kind === 'no-room') {
             this.#deepLink = null;

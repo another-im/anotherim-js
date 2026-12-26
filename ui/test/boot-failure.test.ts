@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_RETRY_KEY, BOOT_RETRY_MS, isNewerStore, showBootFailure, showNewerStore, type BootFailureEnv } from '../src/state/boot-failure.js';
+import { takeNoticeChat } from '../src/boot.js';
+import { BOOT_RETRY_KEY, BOOT_RETRY_MS, hideBootStall, isNewerStore, showBootFailure, showBootStall, showNewerStore, type BootFailureEnv } from '../src/state/boot-failure.js';
+import { takeDeepLink } from '../src/state/deep-link.js';
 
 /** The page a failed boot leaves (main.ts): its Retry, and its one retry of its own per launch. */
 function env(storage: BootFailureEnv['storage'] = () => sessionStorage) {
@@ -72,5 +74,53 @@ describe('the boot failure page', () => {
         // Shown once, whichever request met the refusal.
         showNewerStore(e);
         expect(document.body.querySelectorAll('.newer-store')).toHaveLength(1);
+    });
+});
+
+describe('a link in the address of a start that failed', () => {
+    const here = () => location.pathname + location.search + location.hash;
+    const LINK = '/i/?log=debug#xmpp%3Astranger%40example.org%3Fmessage';
+    const busy = () => Object.assign(new Error('busy'), { code: 'store-busy' });
+    const open = (address: string) => {
+        hideBootStall();
+        history.replaceState(null, '', address);
+    };
+
+    it('is back once the failure is said, for any reload', () => {
+        for (const address of [LINK, '/m/room@mux.example.org/token', '/#m/token']) {
+            open(address);
+            expect(takeDeepLink()).not.toBeNull();
+            expect(here()).not.toBe(address);
+            showBootFailure(busy(), env().e);
+            expect(here()).toBe(address);
+        }
+        open('/#acc=ann@example.org&chat=bob@example.org');
+        expect(takeNoticeChat()).toEqual({ acc: 'ann@example.org', chat: 'bob@example.org' });
+        expect(here()).toBe('/');
+        showBootFailure(busy(), env().e);
+        expect(here()).toBe('/#acc=ann@example.org&chat=bob@example.org');
+    });
+
+    it('is back before a stalled start reloads, by itself or by Retry, and not while it may still get there', () => {
+        for (const go of [(e: ReturnType<typeof env>) => e.timers[0]![0](), () => document.querySelector<HTMLButtonElement>('#boot-stall button')!.click()]) {
+            sessionStorage.clear();
+            open(LINK);
+            takeDeepLink();
+            const at = env();
+            const seen: string[] = [];
+            at.e.reload = () => void seen.push(here());
+            showBootStall('shell', at.e);
+            expect(here()).toBe('/i/?log=debug');
+            go(at);
+            expect(seen).toEqual([LINK]);
+        }
+    });
+
+    it('is not put back once the start is through', () => {
+        open(LINK);
+        takeDeepLink();
+        hideBootStall();
+        showBootFailure(new Error('later'), env().e);
+        expect(here()).toBe('/i/?log=debug');
     });
 });

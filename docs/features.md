@@ -103,7 +103,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
   device in Settings' Per-account settings
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
-- A PIN of the app's own on Android, 6 to 12 digits, the fingerprint beside it, growing waits after wrong ones ([android-pin.md](android-pin.md)); its speed is not measured on a phone
+- A PIN of the app's own on Android, 6 to 12 digits, the fingerprint beside it, growing waits after wrong ones, asked for after an update too ([android-pin.md](android-pin.md)); its speed is not measured on a phone
+- On Android the PIN or the fingerprint before Privacy and security, passwords, one's own keys, a backup and a new device's code
 - Screenshot protection (Android, macOS)
 
 ## Files and media
@@ -118,8 +119,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Calls
 
-- 1:1 audio and video calls; in the browser client (Chromium, Firefox) the
-  screen shared beside the camera with a peer that takes both, in the camera's place with any other
+- 1:1 audio and video calls; in the desktop apps and in the browser client
+  (Chromium, Firefox) the screen shared beside the camera with a peer that takes both, in the
+  camera's place with any other, the Android app among them. The Windows and
+  macOS apps show both and share no screen of their own yet
 - Group calls (Muji) in rooms: asked before any leg would go unencrypted;
   a big call and a full one said in words
 - Voice channels in MUX rooms on LiveKit: mute, deafen, screen sharing,

@@ -29,6 +29,21 @@ const defaultEnv = (): BootFailureEnv => ({
     setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
 });
 
+/** The address as it was before the start took a link out of it; null once the start is through. */
+let taken: string | null = null;
+
+/** The start is about to take a link out of the address (deep-link.ts, boot.ts `takeNoticeChat`). */
+export function linkTaken(loc: Pick<Location, 'pathname' | 'search' | 'hash'>): void {
+    taken ??= loc.pathname + loc.search + loc.hash;
+}
+
+/** A start that failed did nothing with its link: back in the address, for whichever reload comes. */
+function putLinkBack(): void {
+    if (taken === null) return;
+    history.replaceState(history.state, '', taken);
+    taken = null;
+}
+
 /** Whether this launch may still retry by itself; marks it as used when it may. */
 function takeRetry(env: BootFailureEnv): boolean {
     try {
@@ -76,6 +91,7 @@ export function showNewerStore(env: Pick<BootFailureEnv, 'doc'> = defaultEnv()):
 
 /** Put the failure in the page, with its Retry button. */
 export function showBootFailure(err: unknown, env: BootFailureEnv = defaultEnv()): void {
+    putLinkBack();
     if (isNewerStore(err)) {
         showNewerStore(env);
         return;
@@ -122,6 +138,11 @@ export const bootStallText = (): string => t('another.im is taking too long to s
 export function showBootStall(phase: string, env: BootFailureEnv = defaultEnv(), done: () => boolean = () => false): void {
     const { doc } = env;
     if (doc.getElementById('boot-stall')) return;
+    // Not before the reload: a start that gets there after all follows the link itself.
+    const reload = () => {
+        putLinkBack();
+        env.reload();
+    };
     const box = doc.createElement('div');
     box.id = 'boot-stall';
     box.className = 'boot-failure boot-stall';
@@ -134,21 +155,22 @@ export function showBootStall(phase: string, env: BootFailureEnv = defaultEnv(),
     const retry = doc.createElement('button');
     retry.type = 'button';
     retry.textContent = t('Retry');
-    retry.addEventListener('click', () => env.reload());
+    retry.addEventListener('click', reload);
     box.append(p, retry);
     if (takeRetry(env)) {
         const note = doc.createElement('p');
         note.textContent = t('Trying again in a few seconds…');
         box.append(note);
         env.setTimeout(() => {
-            if (!done()) env.reload();
+            if (!done()) reload();
         }, BOOT_RETRY_MS);
     }
     box.append(where);
     doc.documentElement.append(box);
 }
 
-/** The stalled start got there after all: its box goes. */
+/** The start got there: a stall's box goes, and the link it took is the app's to follow. */
 export function hideBootStall(doc: Document = document): void {
+    taken = null;
     doc.getElementById('boot-stall')?.remove();
 }

@@ -41,10 +41,10 @@ import type { Call } from './calls.js';
 /**
  * Whether the backend is asked to take two videos of a peer's at once, its
  * camera and its screen (libtacky 1.5.0, `-media-sfu-caps twoVideos`): the
- * browser's worker is told by its URL (protocol/backend-choice.ts). The apps
- * (`shell`), whose backend holds the calls, do not ask yet: it would be told
- * by the shell (src-tauri/src/app.rs `splice_media`). Not asked, a peer is never told so
- * and every call is as before.
+ * browser's worker is told by its URL (protocol/backend-choice.ts). In the
+ * apps (`shell`) the backend holds the calls and the shell tells it
+ * (src-tauri/src/app.rs `two_videos`): the desktop's yes, Android's no. Not
+ * asked, a peer is never told so and every call is as before.
  *
  * Of the browsers those by name where offers that cross were seen to leave
  * every picture moving, Chromium's and Firefox. WebKit's (Safari, every browser on
@@ -122,6 +122,9 @@ const midOf = (section: string) => /^a=mid:(\S+)$/m.exec(section)?.[1] ?? '';
 /** A section rejected (port 0), its mid kept. */
 const rejected = (section: string) => `${section.split('\n')[0]!.replace(/^(m=\S+) \d+/, '$1 0')}\nc=IN IP4 0.0.0.0\na=mid:${midOf(section)}\na=inactive`;
 
+/** A section not rejected: port 0 is, but for one that waits for its bundle. */
+const isLive = (section: string) => !/^m=\S+ 0 /.test(section) || /^a=bundle-only$/m.test(section);
+
 const DIRECTION = /^a=(sendrecv|sendonly|recvonly|inactive)$/m;
 
 /**
@@ -133,7 +136,6 @@ const DIRECTION = /^a=(sendrecv|sendonly|recvonly|inactive)$/m;
  * on after one but never shows them again.
  */
 export function refusal(offer: string, remote: string, local: string): string {
-    const live = (section: string) => !/^m=\S+ 0 /.test(section) || /^a=bundle-only$/m.test(section);
     const direction = (section: string) => DIRECTION.exec(section)?.[1] ?? 'sendrecv';
     const [head = '', ...theirs] = split(remote);
     // The side of DTLS the peer is on: its own word, or, its description being an offer, the other of ours.
@@ -141,8 +143,8 @@ export function refusal(offer: string, remote: string, local: string): string {
     const kept: string[] = [];
     const sections = split(offer).slice(1).map((ours) => {
         const mid = midOf(ours);
-        const had = theirs.find((x) => midOf(x) === mid && live(x));
-        if (!had || !live(ours)) return rejected(ours);
+        const had = theirs.find((x) => midOf(x) === mid && isLive(x));
+        if (!had || !isLive(ours)) return rejected(ours);
         kept.push(mid);
         const said = `a=${answerDirection(direction(had), direction(ours))}`;
         return (DIRECTION.test(had) ? had.replace(DIRECTION, said) : `${had}\n${said}`)
@@ -156,15 +158,28 @@ export function refusal(offer: string, remote: string, local: string): string {
 }
 
 /**
- * The peer's offer with the lines it lacks of `local`, our description in
- * force, at its end, rejected: it was made before the lines of an offer of
- * ours that gave way (`refusal`), and a browser refuses one with fewer lines
- * than the pc has.
+ * The peer's offer with its lines as a pc takes them whose own offer gave way
+ * (`refusal`), `local` being our description in force. The peer made it
+ * before the lines of ours, so what it lacks of them comes at its end,
+ * rejected: a browser refuses an offer with fewer lines than the pc has. And
+ * where our offer had put a new line in the place of one long over, the
+ * peer's still says the old one there: that place takes the peer's line of
+ * the same name (both sides count alike), else ours, rejected, since a
+ * browser refuses a rejected line under another name too.
  */
 export function withOurLines(offer: string, local: string): string {
     const parts = split(offer);
-    const lost = split(local).slice(parts.length);
-    return lost.length ? joined([...parts, ...lost.map(rejected)]) : offer;
+    const ours = split(local);
+    let same = true;
+    for (let i = 1; i < ours.length; i++) {
+        const theirs = parts[i];
+        const mid = midOf(ours[i]!);
+        if (theirs !== undefined && (midOf(theirs) === mid || isLive(theirs))) continue;
+        same = false;
+        const at = parts.findIndex((x, k) => k > i && midOf(x) === mid);
+        parts[i] = at > 0 ? parts.splice(at, 1)[0]! : rejected(ours[i]!);
+    }
+    return same ? offer : joined(parts);
 }
 
 /** A call's own pictures, as the self-view and the feeds read them. */

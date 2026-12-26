@@ -3,9 +3,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { withAppPin } from '../src/protocol/mock/app-pin.js';
-import { Store } from '../src/state/store.js';
+import { Store, onStoreOpen } from '../src/state/store.js';
+import { dismissTopLayer } from '../src/state/shell.js';
+import { render } from 'lit';
+import { sheetRenderer } from '../src/views/sheets/registry.js';
+import { serverCommand } from '../src/views/command-sheet.js';
+import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
+import { gateways } from '../src/state/gateways.js';
+import { ShareIn } from '../src/state/share-in.js';
+import { settingsGate } from '../src/state/settings-gate.js';
 import { desktopKey } from '../src/state/desktop-key.js';
-import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell, type DeviceUnlockShell } from '../src/state/storage.js';
+import { PIN_PUT_OFF, StorageControl, installAutoEncrypt, mockDeviceUnlockShell, type DeviceUnlockShell } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { LOCKED_NOW } from '../src/state/device-lock.js';
 import '../src/views/app-shell.js';
@@ -19,9 +27,10 @@ import { WAIT } from './timing.js';
 
 /*
  * The app's PIN on Android, the page's half (docs/android-pin.md): made at
- * the first start or "Don't encrypt the database" chosen twice over; the
+ * the first start or "Don't use database encryption" chosen; the
  * keypad at every unlock, the fingerprint's prompt over it where that is
- * on and never in its way; offered once to older installs; Settings' rows.
+ * on and never in its way; asked of older installs before they open;
+ * Settings' rows, and the gate before its private parts.
  * A shell without `pin` changes nothing (the older gate tests hold that).
  */
 
@@ -220,31 +229,35 @@ describe('the first start', () => {
         expect(store.state.storageStatus).toBe('plaintext');
     });
 
-    it("Don't encrypt the database: two questions and the tick, then the store opens plaintext for good, with no PIN asked", async () => {
+    it("Don't use database encryption: one question, No the safe answer; Yes opens the store plaintext for good, its files decrypted, with no PIN asked", async () => {
         const { store, asked, encrypt } = await phone({ pin: 'none' });
         const s = steps((await gate(store)).shadowRoot!);
         await s.at('Create a PIN');
-        s.click('.no-encrypt');
-        await s.at('Are you sure?');
-        s.click('.cancel');
-        await s.at('Create a PIN');
-        s.click('.no-encrypt');
-        await s.at('Are you sure?');
-        s.click('.yes');
-        await s.at("Don't encrypt the database");
-        expect(s.root().querySelector('.warning')!.textContent).toBe("Your messages can be read by anyone who gets access to the phone's file system.");
-        const ok = s.root().querySelector<HTMLButtonElement>('.ok')!;
-        expect(ok.disabled).toBe(true);
+        const ask = async () => {
+            s.click('.no-encrypt');
+            await until(() => store.ui.state.dialog, 'the question');
+            return store.ui.state.dialog!;
+        };
+        const d = await ask();
+        expect(d).toMatchObject({
+            type: 'confirm',
+            title: 'Are you sure?',
+            text: "This lowers security and lets anyone who gets access to the device's file system read your messages and files.",
+            confirm: 'Yes',
+            cancel: 'No',
+            safeFocus: true,
+        });
+        // Back and a tap beside it answer No: the PIN is asked for as before.
+        expect(dismissTopLayer(store)).toBe(true);
+        await wait(20);
+        expect([s.title(), store.state.storageBlocked]).toEqual(['Create a PIN', true]);
         expect(store.settings.get('store_plain')).not.toBe('1');
-        const box = s.root().querySelector<HTMLInputElement>('input[type=checkbox]')!;
-        box.checked = true;
-        box.dispatchEvent(new Event('change'));
-        await s.el().updateComplete;
-        expect(ok.disabled).toBe(false);
-        ok.click();
+        (await ask()).resolve(true as never);
         await until(() => !store.state.storageBlocked, 'the gate let go');
         expect(store.state.storageStatus).toBe('plaintext');
         expect(await store.settings.read('store_plain')).toBe('1');
+        // Received files are kept decrypted: libtacky's switch for it, written at the open.
+        await until(() => store.settings.get('keep_attachments_decrypted') === '1', 'the files');
         expect([asked, encrypt.mock.calls]).toEqual([[], []]);
     });
 
@@ -435,73 +448,166 @@ describe('the unlock', () => {
 /** An older install, its messages opened by today's prompt. */
 async function opened(o: Options = {}) {
     const p = await phone({ pin: 'none', status: 'call', ...o });
+    // With no PIN: its making put off, as where the phone could not make one.
+    if (o.pin !== 'set') sessionStorage.setItem(PIN_PUT_OFF, '1');
     await gate(p.store);
     if (o.pin === 'set') await p.control.openWithPin(OLD);
+    else if (o.pin === 'bio') await until(() => !p.store.state.storageBlocked, 'open by the fingerprint');
     await until(() => !p.store.state.storageBlocked, 'open');
     await p.control.readSlots();
     document.body.replaceChildren();
     return p;
 }
 
-describe('the offer to an older install', () => {
-    it('Later is remembered', async () => {
-        const { store } = await opened();
-        await until(() => store.ui.state.dialog, 'the offer');
-        const d = store.ui.state.dialog!;
-        expect([d.type, d.title, d.text, d.confirm, d.type === 'confirm' && d.cancel]).toEqual([
-            'confirm',
-            'Create a PIN?',
-            'It opens your messages when the fingerprint does not work.',
-            'Create',
-            'Later',
-        ]);
-        d.resolve(false as never);
-        await until(() => store.settings.get('pin_offered') === '1', 'remembered');
-        expect(store.ui.state.sheets).toEqual([]);
-        const { offerPin } = await import('../src/views/pin-steps.js');
-        await offerPin(store);
-        expect(store.ui.state.dialog).toBeNull();
-    });
-
-    it('Create opens the steps: twice the PIN, then the fingerprint question (the old wrap goes)', async () => {
-        const { store, asked } = await opened({ canBiometrics: true });
-        await until(() => store.ui.state.dialog, 'the offer');
-        store.ui.state.dialog!.resolve(true as never);
-        await until(() => store.ui.state.sheets.length, 'the sheet');
-        const done = vi.fn();
-        const s = sheet(store, 'create', done);
+describe('an install from before the PIN', () => {
+    /** Opened by today's prompt; the gate as the app draws it. */
+    async function before(o: Options = {}) {
+        const p = await phone({ pin: 'none', status: 'call', ...o });
+        const el = await gate(p.store);
+        return { ...p, el, s: steps(el.shadowRoot!) };
+    }
+    const twice = async (s: ReturnType<typeof steps>) => {
         await s.at('Create a PIN');
         await enter(s.root(), PIN);
         await s.at('Repeat the PIN');
         await enter(s.root(), PIN);
+    };
+
+    it('makes one before the chats show, with no Later and no plain store; a "Later" of before counts for nothing', async () => {
+        const { store, asked, s } = await before({ settings: { pin_offered: '1' } });
+        await s.at('Create a PIN');
+        expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['unlocked', true]);
+        expect(s.root().querySelector('.no-encrypt, .later, .not-now')).toBeNull();
+        expect(s.root().querySelector('.reason')!.textContent).toBe('It opens your messages when the fingerprint does not work.');
+        await twice(s);
         await s.at('Unlock with fingerprint or face?');
+        expect(s.root().querySelector('.not-now')!.textContent).toBe('No');
         s.click('.yes');
-        await until(() => done.mock.calls.length, 'done');
+        await until(() => !store.state.storageBlocked, 'the gate let go');
         expect(asked).toEqual([['create', PIN, '1']]);
     });
 
-    it('Create with no fingerprint enrolled: twice the PIN, no question', async () => {
-        const { store, asked } = await opened({ canBiometrics: false });
-        await until(() => store.ui.state.dialog, 'the offer');
-        store.ui.state.dialog!.resolve(true as never);
-        await until(() => store.ui.state.sheets.length, 'the sheet');
-        expect(store.settings.get('pin_offered')).toBe('1');
-        expect(store.ui.state.sheets[0]).toMatchObject({ kind: 'app-pin', props: { mode: 'create' } });
-        const done = vi.fn();
-        const s = sheet(store, 'create', done);
-        await s.at('Create a PIN');
-        expect(s.root().querySelector('.no-encrypt')).toBeNull();
-        await enter(s.root(), PIN);
-        await s.at('Repeat the PIN');
-        await enter(s.root(), PIN);
-        await until(() => done.mock.calls.length, 'done');
-        expect(asked).toEqual([['create', PIN, '']]);
+    it('killed in the middle, it asks again at the next start', async () => {
+        const a = await before();
+        await a.s.at('Create a PIN');
+        await enter(a.s.root(), PIN);
+        const b = await before();
+        await b.s.at('Create a PIN');
+        expect(a.asked).toEqual([]);
     });
 
-    it('nobody with a PIN is asked', async () => {
+    it('the messages already open (the app kept running): asked too', async () => {
+        const p = await phone({ pin: 'none', status: 'call' });
+        await p.store.api.storageUnlockWithKey(K, K);
+        const s = steps((await gate(p.store)).shadowRoot!);
+        await s.at('Create a PIN');
+        expect(p.store.state.storageBlocked).toBe(true);
+    });
+
+    it('the fingerprint fails to release the key: the same PIN with the screen lock alone', async () => {
+        const { store, asked, s } = await before({ canBiometrics: false, answers: (a) => (a === 'create' ? 'unlock:lockout' : undefined) });
+        await twice(s);
+        await s.at("Confirm it's you");
+        expect(s.root().querySelector('.why')!.textContent!.trim()).toBe('Too many tries. Fingerprint is locked for now.');
+        s.click('.credential');
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(asked).toEqual([['create', PIN, ''], ['create-credential', PIN, '']]);
+    });
+
+    it('a cancelled prompt is asked again, not a way round', async () => {
+        let n = 0;
+        const { store, s } = await before({ canBiometrics: false, answers: (a) => (a === 'create' && !n++ ? 'cancelled' : undefined) });
+        await twice(s);
+        await s.at("Confirm it's you");
+        expect(store.state.storageBlocked).toBe(true);
+        s.click('.again');
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+    });
+
+    for (const word of ['cancelled', 'unlock:interrupted']) {
+        it(`prompts closed or left (${word}), the screen lock's too, however often: still on the step, and the PIN is made in the end`, async () => {
+            let shut = true;
+            const { store, control, asked, s } = await before({ canBiometrics: false, answers: (a) => (shut && a.startsWith('create') ? word : undefined) });
+            const toast = vi.spyOn(store.ui, 'toast');
+            await twice(s);
+            await s.at("Confirm it's you");
+            for (const [i, button] of ['.credential', '.credential', '.again', '.credential'].entries()) {
+                s.click(button);
+                // a second tap before the first is answered asks nothing and loses nothing
+                s.click(button);
+                await until(() => asked.length === i + 2 && !control.busy && s.root().querySelector('.credential:not([disabled])') && s.root().querySelector('.again:not([disabled])'), 'the step again');
+                expect([s.title(), store.state.storageBlocked]).toEqual(["Confirm it's you", true]);
+            }
+            expect(asked.map(([a]) => a)).toEqual(['create', 'create-credential', 'create-credential', 'create', 'create-credential']);
+            expect([toast.mock.calls, sessionStorage.getItem(PIN_PUT_OFF)]).toEqual([[], null]);
+            shut = false;
+            s.click('.credential');
+            await until(() => !store.state.storageBlocked, 'the gate let go');
+            expect(asked.at(-1)).toEqual(['create-credential', PIN, '']);
+        });
+    }
+
+    for (const [what, first, second, why] of [
+        ['neither the fingerprint nor the screen lock', 'unlock:stuck', 'unlock:stuck', "The phone's fingerprint service isn't responding."],
+        ['a Keystore error', 'unlock:keystore', '', "The phone's key store isn't responding. Try again, or restart the phone."],
+        ['a full disk', 'write failed: ENOSPC', '', "Couldn't set the PIN. Try again."],
+    ] as const) {
+        it(`${what}: the messages open for this run, it is said, and the next start asks`, async () => {
+            const { store, s, control } = await before({ canBiometrics: false, answers: (a) => (a === 'create' ? first : a === 'create-credential' ? second : undefined) });
+            const toast = vi.spyOn(store.ui, 'toast');
+            await twice(s);
+            if (second) {
+                await s.at("Confirm it's you");
+                s.click('.credential');
+            }
+            await until(() => !store.state.storageBlocked, 'open for this run');
+            expect(toast.mock.calls[0]![0]).toBe(`${why} You will be asked to create a PIN again at the next start.`);
+            expect(control.pinSet).toBe(false);
+            // the page reloaded in the same run (the phone locked and unlocked) does not ask
+            const again = await before();
+            await until(() => !again.store.state.storageBlocked, 'open');
+            // the next start does
+            sessionStorage.clear();
+            await (await before()).s.at('Create a PIN');
+        });
+    }
+
+    it('a call that rings or was answered is drawn over it, and what waits for the store is not lost', async () => {
+        const { store, s } = await before({ accounts: ['me@example.org'] });
+        await s.at('Create a PIN');
+        // a share that started the app, the accounts already known to the page: its picker waits
+        await store.backend.request('account', 'add', { acc: 'new@example.org', password: 'x' });
+        await until(() => store.state.accountsKnown, 'the accounts');
+        const share = new ShareIn(store, { takeShare: () => JSON.stringify({ id: 's1', text: 'words', files: [] }), shareTaken: () => undefined, shareDiscard: () => undefined });
+        share.take();
+        const shell = document.createElement('aim-app-shell') as HTMLElement & { store: Store; updateComplete: Promise<unknown> };
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await shell.updateComplete;
+        await until(() => shell.shadowRoot?.querySelector('aim-storage-gate'), 'the gate');
+        expect(shell.shadowRoot!.querySelector('aim-call-dock')).not.toBeNull();
+        expect(shell.shadowRoot!.querySelector('aim-overlays')).not.toBeNull();
+        const opened = vi.fn();
+        const off = onStoreOpen((x) => void (x === store && opened()));
+        const g = shell.shadowRoot!.querySelector('aim-storage-gate')!.shadowRoot!;
+        const st = steps(g);
+        expect(opened).not.toHaveBeenCalled();
+        expect(store.state.storageBlocked).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+        await twice(st);
+        await st.at('Unlock with fingerprint or face?');
+        st.click('.not-now');
+        await until(() => opened.mock.calls.length, 'what waited runs');
+        await until(() => store.ui.state.sheets.some((x) => x.kind === 'share-to'), 'the share’s picker');
+        off();
+    });
+
+    it('nobody with a PIN is asked, nor one who keeps a plain store', async () => {
         const { store } = await opened({ pin: 'set' });
-        await wait(50);
-        expect(store.ui.state.dialog).toBeNull();
+        expect(store.state.storageBlocked).toBe(false);
+        const plain = await phone({ pin: 'none', settings: { store_plain: '1' } });
+        await until(() => !plain.store.state.storageBlocked, 'open');
+        expect(plain.asked).toEqual([]);
     });
 });
 
@@ -518,12 +624,14 @@ describe('Settings', () => {
         el.store = store;
         (el as unknown as { section: string }).section = 'privacy';
         document.body.replaceChildren(el);
+        await el.updateComplete;
+        if (settingsGate(store).locked) settingsGate(store).pass();
         await until(() => el.shadowRoot!.querySelector('.db-encryption'), 'the page');
         return { el, q: (s: string) => el.shadowRoot!.querySelector<HTMLElement>(s) };
     }
 
     it('no PIN: Create a PIN, and no fingerprint switch; an old shell has neither row', async () => {
-        const { store } = await opened({ settings: { pin_offered: '1' } });
+        const { store } = await opened();
         const { q } = await settings(store);
         await until(() => q('.app-pin'), 'the row');
         expect(q('.app-pin')!.textContent!.trim()).toBe('Create a PIN');
@@ -674,6 +782,329 @@ describe('Settings', () => {
         await wait(20);
         expect(encrypt).not.toHaveBeenCalled();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'app-pin', props: { mode: 'encrypt' } });
+    });
+});
+
+describe('the gate in Settings', () => {
+    const ME = 'me@example.org';
+    /** Settings over open messages, as the overlays draw it and every sheet over it. */
+    async function app(o: Options = {}) {
+        const p = await opened({ pin: 'bio', accounts: [ME], ...o });
+        p.asked.length = 0;
+        const over = document.createElement('aim-overlays') as HTMLElement & { store: Store; updateComplete: Promise<unknown> };
+        over.store = p.store;
+        document.body.replaceChildren(over);
+        const root = over.shadowRoot!;
+        const slot = (kind: string) => root.querySelector<HTMLElement>(`.sheet-slot[data-kind="${kind}"]`);
+        const prefs = () => slot('preferences')?.querySelector('aim-preferences') as AimPreferences | null;
+        const q = (sel: string) => prefs()?.shadowRoot?.querySelector<HTMLElement>(sel) ?? null;
+        const lock = () => (slot('settings-lock')?.querySelector('aim-settings-lock') ?? q('aim-settings-lock') ?? root.querySelector('aim-behind-gate aim-settings-lock'))?.shadowRoot ?? null;
+        return { ...p, root, slot, prefs, q, lock, gate: settingsGate(p.store) };
+    }
+    const hide = (state: 'hidden' | 'visible') => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+        document.dispatchEvent(new Event('visibilitychange'));
+    };
+    afterEach(() => {
+        delete (document as unknown as { visibilityState?: string }).visibilityState;
+    });
+    const never: Options['answers'] = (a) => (a === 'check-bio' ? 'cancelled' : undefined);
+
+    it('Privacy and security: nothing of it drawn before; the fingerprint comes first, by itself, and lets in', async () => {
+        const a = await app({ answers: (x) => (x === 'check-bio' ? null : undefined) });
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(a.lock, 'the gate');
+        expect(a.asked.map(([x]) => x)).toEqual(['check-bio']);
+        expect(a.prefs()!.shadowRoot!.querySelector('.db-encryption, .ice-relay-only, .screen-protect, .app-pin, .see-also')).toBeNull();
+        androidCallbacks().__anotherDeviceUnlock!('');
+        await until(() => a.q('.db-encryption'), 'the section');
+        expect(a.lock()).toBeNull();
+    });
+
+    it('a wrong PIN counts, five wait, the right one opens; it holds until Settings is closed', async () => {
+        const a = await app({ pin: 'set' });
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(a.lock, 'the gate');
+        for (let i = 0; i < 4; i++) {
+            await enter(a.lock()!, PIN);
+            await until(() => a.control.pinState.fails === i + 1 && line(a.lock()!)[0] === 'Wrong PIN', 'the refusal');
+        }
+        expect(a.q('.db-encryption')).toBeNull();
+        await enter(a.lock()!, OLD);
+        await until(() => a.q('.db-encryption'), 'the section');
+        expect(a.asked.map(([x]) => x)).toEqual(['check', 'check', 'check', 'check', 'check']);
+        // another page and back: still passed
+        const prefs = a.prefs()! as unknown as { section: string; updateComplete: Promise<unknown> };
+        prefs.section = 'accounts';
+        await prefs.updateComplete;
+        prefs.section = 'privacy';
+        await until(() => a.q('.db-encryption'), 'the section again');
+        a.store.ui.close();
+        await until(() => a.gate.locked, 'locked again');
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(a.lock, 'the gate');
+        for (let i = 0; i < 5; i++) {
+            await enter(a.lock()!, PIN);
+            await until(() => a.control.pinState.fails === i + 1 && !a.control.pinTrying && a.lock(), 'counted');
+        }
+        await until(() => /^Try again in 0:/.test(line(a.lock()!)[1]!), 'the wait');
+        expect((a.lock()!.querySelector('aim-pin-pad') as AimPinPad).disabled).toBe(true);
+    });
+
+    it('the app leaves the screen, or the messages close: asked again, and a question left open goes', async () => {
+        const a = await app({ answers: never });
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(a.lock, 'the gate');
+        a.gate.pass();
+        await until(() => a.q('.db-encryption:not([disabled])'), 'the section');
+        a.q('.db-encryption')!.click();
+        await until(() => a.store.ui.state.dialog, 'Turn off?');
+        hide('hidden');
+        expect(a.store.ui.state.dialog).toBeNull();
+        await until(a.lock, 'the gate');
+        expect(a.q('.db-encryption')).toBeNull();
+        const n = a.asked.length;
+        hide('visible');
+        await until(() => a.asked.length === n + 1, 'the prompt again');
+        a.gate.pass();
+        a.store.holdClose();
+        expect(a.gate.locked).toBe(true);
+        expect(a.store.state.storageStatus).toBe('call');
+    });
+
+    it('an answer that comes once the app left opens nothing', async () => {
+        const a = await app({ answers: (x) => (x === 'check-bio' ? null : undefined) });
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(a.lock, 'the gate');
+        hide('hidden');
+        androidCallbacks().__anotherDeviceUnlock!('');
+        await wait(20);
+        expect(a.gate.locked).toBe(true);
+    });
+
+    it('the search finds one row that leads to the gate, and no row of the section', async () => {
+        const a = await app({ answers: never });
+        a.store.ui.open('preferences', {});
+        await until(a.prefs, 'Settings');
+        (a.prefs()! as unknown as { query: string }).query = 'Screenshot';
+        await until(() => a.q('.results .gate-open'), 'the row');
+        expect(a.q('.results .screen-protect, .results .db-encryption, .results .ice-relay-only')).toBeNull();
+        a.q('.results .gate-open')!.click();
+        await until(a.lock, 'the gate');
+    });
+
+    it('"See also" and an old id lead to the gate; the raw settings too', async () => {
+        const a = await app({ answers: never });
+        a.store.ui.open('preferences', { section: 'storage' });
+        await until(() => a.q('.see-also button[data-to=".file-never-plain"]'), 'the link');
+        a.q('.see-also button[data-to=".file-never-plain"]')!.click();
+        await until(a.lock, 'the gate');
+        const el = a.prefs()! as unknown as { section: string; updateComplete: Promise<unknown> };
+        el.section = 'security';
+        await el.updateComplete;
+        expect(a.lock()).not.toBeNull();
+        el.section = 'expert';
+        await until(() => a.q('.raw-open'), 'the row');
+        a.q('.raw-open')!.click();
+        await until(a.lock, 'the gate');
+        expect(a.q('.raw-continue')).toBeNull();
+    });
+
+    it("an account's password, server and privacy: a row that asks; the search leads there through the gate", async () => {
+        const a = await app({ answers: never });
+        a.store.ui.open('preferences', { section: 'accounts', acc: ME });
+        await until(() => a.q('.account-privacy.locked'), 'the page');
+        const fields = () => a.q('aim-account-fields')!.shadowRoot!;
+        await until(() => fields().querySelector('.account.locked'), 'the card');
+        expect(fields().querySelector('#password, #host, #change-password, .sasl2, .certificates')).toBeNull();
+        expect(a.q('.strangers, .seen, .privacy-sync, .server-history, .peracc-verify')).toBeNull();
+        (a.q('.account-privacy.locked .gate-open') as HTMLElement).click();
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        // put away: nothing is shown
+        a.store.ui.back();
+        await wait(20);
+        expect(a.gate.locked).toBe(true);
+        (fields().querySelector('.gate-open') as HTMLElement).click();
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        await enter(a.lock()!, OLD);
+        await until(() => fields().querySelector('#password') && a.q('.privacy-sync'), 'the cards');
+        expect(a.slot('settings-lock')).toBeNull();
+        // what was typed goes with the cards as the gate closes
+        const pw = fields().querySelector<HTMLInputElement>('#password')!;
+        pw.value = 'typed';
+        pw.dispatchEvent(new Event('input'));
+        hide('hidden');
+        await until(() => !fields().querySelector('#password'), 'gone');
+        hide('visible');
+        a.gate.pass();
+        await until(() => fields().querySelector('#password'), 'back');
+        expect(fields().querySelector<HTMLInputElement>('#password')!.value).not.toBe('typed');
+    });
+
+    it('My profile: the sessions with their keys and who sees it ask first', async () => {
+        const a = await app({ answers: never });
+        a.store.ui.open('contact-info', { acc: ME, jid: ME });
+        const root = () => a.slot('contact-info')?.querySelector('aim-contact-info')?.shadowRoot;
+        await until(() => root()?.querySelector('.sessions-locked'), 'the page');
+        expect(root()!.querySelector('aim-own-sessions, .profile-visibility')).toBeNull();
+        root()!.querySelector<HTMLElement>('.sessions-locked .gate-open')!.click();
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        await enter(a.lock()!, OLD);
+        await until(() => root()!.querySelector('aim-own-sessions') && root()!.querySelector('.profile-visibility'), 'both');
+        await wait(20);
+        expect(a.gate.locked).toBe(false);
+        a.store.ui.close();
+        await until(() => a.gate.locked, 'locked with the page gone');
+    });
+
+    for (const [what, kind, props, inside] of [
+        ['our own keys and devices', 'encryption-info', { acc: ME, jid: ME }, 'aim-encryption-info'],
+        ['our devices to review', 'own-review', { acc: ME }, 'aim-own-review'],
+        ['a backup', 'backup', {}, 'aim-backup-sheet'],
+    ] as const) {
+        it(`${what}: behind the gate whoever opens it`, async () => {
+            const a = await app({ answers: never });
+            a.store.ui.open(kind, props);
+            await until(a.lock, 'the gate');
+            expect(a.slot(kind)!.querySelector(inside)).toBeNull();
+            await enter(a.lock()!, OLD);
+            await until(() => a.slot(kind)!.querySelector(inside), 'the window');
+            hide('hidden');
+            await until(() => !a.slot(kind)!.querySelector(inside), 'gone again');
+        });
+    }
+
+    it("a server's commands are behind it, a bot's and a gateway's not", async () => {
+        const a = await app({ answers: never });
+        gateways(a.store).apply(ME, [{ jid: 'tg.example.org', identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }] as never);
+        const open = (p: Record<string, unknown>) => serverCommand({ acc: ME, ...p }, a.store);
+        expect(open({ jid: 'example.org' })).toBe(true);
+        expect(open({ jid: 'EXAMPLE.org/x', node: 'change' })).toBe(true);
+        expect(open({ jid: 'bot@example.org', target: 'example.org' })).toBe(true);
+        expect(open({ jid: ME })).toBe(true);
+        expect(open({ jid: 'other.host' })).toBe(true);
+        expect(open({ jid: 'bot@example.org' })).toBe(false);
+        expect(open({ jid: 'tg.example.org' })).toBe(false);
+        a.store.ui.open('adhoc', { acc: ME, jid: 'example.org' });
+        await until(a.lock, 'the gate');
+        expect(a.slot('adhoc')!.querySelector('aim-command-sheet')).toBeNull();
+        await enter(a.lock()!, OLD);
+        await until(() => a.slot('adhoc')!.querySelector('aim-command-sheet'), 'the commands');
+    });
+
+    it('the XML console: asked for before it takes the stream, and again over one left recording', async () => {
+        const a = await app({ answers: never });
+        const dock = xmlConsoleDock(a.store);
+        dock.toggle(ME);
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        expect(dock.console).toBeNull();
+        a.store.ui.back();
+        await wait(20);
+        expect(dock.console).toBeNull();
+        // drawn over the window as the shell does, as soon as it is up
+        const host = document.createElement('div');
+        document.body.append(host);
+        const close = vi.fn(() => dock.hide());
+        const off = a.store.ui.subscribe((u) => u.attached.some((x) => x.kind === 'xml-console') && render(sheetRenderer('xml-console')!({ acc: ME }, { store: a.store, id: 1, mode: 'modal', close }), host));
+        dock.toggle(ME);
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        await enter(a.lock()!, OLD);
+        await until(() => host.querySelector('aim-xml-console'), 'drawn');
+        hide('hidden');
+        await until(() => !host.querySelector('aim-xml-console') && host.querySelector('aim-settings-lock'), 'the gate in its place');
+        expect(dock.recording).toBe(true);
+        host.querySelector('aim-sheet')!.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+        expect(close).toHaveBeenCalledTimes(1);
+        expect(dock.shown).toBe(false);
+        off();
+        host.remove();
+        await dock.stop();
+    });
+
+    it("a contact's keys are not behind it; our own under them are", async () => {
+        const a = await app({ answers: never });
+        a.store.ui.open('encryption-info', { acc: ME, jid: 'juliet@example.org' });
+        await until(() => a.slot('encryption-info')?.querySelector('aim-encryption-info'), 'the window');
+        const root = () => a.slot('encryption-info')!.querySelector('aim-encryption-info')!.shadowRoot!;
+        await until(() => root().querySelector('.show-mine'), 'the row');
+        root().querySelector<HTMLElement>('.show-mine')!.click();
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        expect(root().querySelector('.mine')).toBeNull();
+        await enter(a.lock()!, OLD);
+        await until(() => root().querySelector('.mine'), 'our keys');
+        a.gate.lock();
+        await until(() => !root().querySelector('.mine'), 'gone again');
+    });
+
+    it("a new device's code is asked for only through the gate, once; no code stays on show after it closed", async () => {
+        const a = await app({ answers: never });
+        const link = vi.spyOn(a.backend, 'request');
+        const linked = () => link.mock.calls.filter(([, m]) => m === 'link_device').length;
+        a.store.ui.open('preferences', { section: 'accounts', acc: ME, card: 'link-device' });
+        const fields = () => a.q('aim-account-fields')?.shadowRoot;
+        await until(() => fields()?.querySelector('.make-link'), 'the row');
+        fields()!.querySelector<HTMLElement>('.make-link')!.click();
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        expect(linked()).toBe(0);
+        a.store.ui.back();
+        await wait(20);
+        expect(linked()).toBe(0);
+        await until(() => !(fields()!.querySelector('.make-link') as HTMLButtonElement).disabled, 'the row again');
+        fields()!.querySelector<HTMLElement>('.make-link')!.click();
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        await enter(a.lock()!, OLD);
+        await until(() => linked() === 1, 'asked');
+        expect(a.asked.filter(([x]) => x === 'check')).toHaveLength(1);
+        hide('hidden');
+        await wait(20);
+        expect(fields()!.querySelector('.link-code')).toBeNull();
+    });
+
+    it('Forgot PIN? only where the fingerprint opens: a new PIN by it', async () => {
+        const none = await app({ pin: 'set' });
+        none.store.ui.open('preferences', { section: 'privacy' });
+        await until(none.lock, 'the gate');
+        expect(none.lock()!.querySelector('.forgot, .bio')).toBeNull();
+        const a = await app({ answers: never });
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(a.lock, 'the gate');
+        await until(() => a.lock()!.querySelector('.forgot'), 'the link');
+        a.lock()!.querySelector<HTMLElement>('.forgot')!.click();
+        await until(() => a.slot('app-pin')?.querySelector('aim-pin-steps'), 'the steps');
+        const s = steps(a.slot('app-pin')!);
+        await s.at('Create a PIN');
+        await enter(s.root(), PIN);
+        await s.at('Repeat the PIN');
+        await enter(s.root(), PIN);
+        await until(() => a.asked.some(([x]) => x === 'change'), 'changed');
+        expect(a.asked.at(-1)).toEqual(['change', '', PIN]);
+        await until(() => !a.slot('app-pin'), 'the steps gone');
+        expect(a.gate.locked).toBe(true);
+    });
+
+    it('no PIN: no gate, and one made from the page does not shut the page', async () => {
+        const a = await app({ pin: 'none', canBiometrics: false });
+        a.store.ui.open('preferences', { section: 'privacy' });
+        await until(() => a.q('.db-encryption'), 'the section');
+        expect(a.lock()).toBeNull();
+        await a.control.createPin(PIN, false);
+        await wait(20);
+        expect(a.gate.locked).toBe(false);
+        expect(a.q('.db-encryption')).not.toBeNull();
+        a.store.ui.close();
+        await until(() => a.gate.locked, 'and is asked for the next time');
+    });
+
+    it('a shell with no PIN (the desktop, a browser): the dialogs are drawn as they were', async () => {
+        const { store } = await phone();
+        await gate(store);
+        await until(() => !store.state.storageBlocked, 'open');
+        const over = document.createElement('aim-overlays') as HTMLElement & { store: Store };
+        over.store = store;
+        document.body.replaceChildren(over);
+        store.ui.open('backup');
+        await until(() => over.shadowRoot!.querySelector('aim-backup-sheet'), 'the sheet');
+        expect(over.shadowRoot!.querySelector('aim-behind-gate')).toBeNull();
     });
 });
 

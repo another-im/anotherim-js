@@ -605,6 +605,36 @@ const CLOSE = 'call-window://close';
 /** The window that owns the calls (page_windows.rs MAIN). */
 const OWNER = 'main';
 
+/** What goes over the wire of a sync: when it was said, so that it is known from a later one. */
+type SentSync = CallSync & { at: number };
+
+/**
+ * Sends each sync with its place in time. The shell carries every event on
+ * a thread of its own, so two sent one after the other may come the other
+ * way round, and the older would then stand until the call changes next: a
+ * shared screen named with no picture. By the clock, so a main window that
+ * loaded its page again goes on after its last one.
+ */
+export function stampSync(): (sync: CallSync) => SentSync {
+    let last = 0;
+    return (sync) => ({ ...sync, at: (last = Math.max(last + 1, Date.now())) });
+}
+
+/** Further back than this a sync is no late one: the clock was set back. */
+const LATE_MS = 10_000;
+
+/** `fn` for each sync but one that comes after a later one. */
+export function inOrder(fn: (sync: CallSync) => void): (sync: SentSync) => void {
+    let last = 0;
+    return ({ at, ...sync }) => {
+        if (at < last && last - at < LATE_MS) return;
+        last = at;
+        fn(sync);
+    };
+}
+
+const stamp = stampSync();
+
 export const tauriCallHost: CallWindowHostShell = {
     async open(spec) {
         const { invoke } = await import('@tauri-apps/api/core');
@@ -623,7 +653,8 @@ export const tauriCallHost: CallWindowHostShell = {
         await invoke('call_window_close', { key });
     },
     sync(label, sync) {
-        void import('@tauri-apps/api/event').then(({ emitTo }) => emitTo(label, SYNC, sync)).catch((err: unknown) => console.warn('anotherim: the call window was not told', err));
+        const sent = stamp(sync);
+        void import('@tauri-apps/api/event').then(({ emitTo }) => emitTo(label, SYNC, sent)).catch((err: unknown) => console.warn('anotherim: the call window was not told', err));
     },
     onAction(fn) {
         void import('@tauri-apps/api/event').then(({ listen }) => listen<{ key: string; action: string }>(ACTION, (e) => fn(e.payload.key, e.payload.action)));
@@ -656,7 +687,7 @@ export function tauriCallGuest(): CallWindowGuestShell {
         attach: () => invoke('call_window_attach'),
         hello: (key) => emitOwner(HELLO, { key }),
         act: (key, action) => emitOwner(ACTION, { key, action }),
-        onSync: (fn) => listenHere<CallSync>(SYNC, fn),
+        onSync: (fn) => listenHere<SentSync>(SYNC, inOrder(fn)),
         onMode: (fn) => listenHere<CallWindowMode>(MODE, fn),
         onClose: (fn) => listenHere<null>(CLOSE, () => fn()),
         onMoved(fn) {

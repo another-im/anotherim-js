@@ -151,7 +151,8 @@ class UnlockFailureTest {
       BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT to UnlockFailure.LOCKOUT,
       BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT to UnlockFailure.LOCKOUT_PERMANENT,
       BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS to UnlockFailure.NO_BIOMETRICS,
-      BiometricPrompt.BIOMETRIC_ERROR_CANCELED to UnlockFailure.INTERRUPTED,
+      // Never over our window here: theSystemsCancelIsTheStuckServiceOnlyWhereNoPromptWasSeen.
+      BiometricPrompt.BIOMETRIC_ERROR_CANCELED to UnlockFailure.STUCK,
       BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED to PresenceUnlock.CANCELLED,
     )) {
       ShadowBiometricPrompt.reset()
@@ -253,6 +254,24 @@ class UnlockFailureTest {
     assertEquals(UnlockFailure.NO_PROMPT, answer.error)
     assertTrue(silent.cancel!!.isCanceled)
     assertTrue(System.currentTimeMillis() - started < 5_000)
+  }
+
+  @Test fun theSystemsCancelIsTheStuckServiceOnlyWhereNoPromptWasSeen() {
+    val unseen = Silent()
+    val never = ask(PresenceUnlock.SystemPrompt(activity(), credentialOnly = true, launch = unseen), {
+      launched(unseen)
+      unseen.callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_CANCELED, "cancelled")
+    }, waitUp = false)!!
+    assertEquals(UnlockFailure.STUCK, never.error)
+    // Shown, and taken down as the person went elsewhere (Home, the screen off).
+    val seen = Silent()
+    val window = window()
+    val left = ask(PresenceUnlock.SystemPrompt(window.get(), credentialOnly = true, launch = seen), {
+      launched(seen)
+      window.windowFocusChanged(false)
+      seen.callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_CANCELED, "cancelled")
+    }, waitUp = false)!!
+    assertEquals(UnlockFailure.INTERRUPTED, left.error)
   }
 
   @Test fun aFingerThatDidNotMatchIsAShownPromptToo() {

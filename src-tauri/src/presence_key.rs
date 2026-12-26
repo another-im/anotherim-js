@@ -617,15 +617,30 @@ pub fn windows_keep(
 
 /// The CSPRNG the platform arms give: set once by presence_keyring.rs; the
 /// tests call the `create_with` forms with named bytes instead.
+#[cfg(not(test))]
 static FRESH: std::sync::OnceLock<fn() -> [u8; KEY_LEN]> = std::sync::OnceLock::new();
+
+// Each test's own: this module's tests name fixed bytes in the process where
+// the app's (app_tests.rs) have presence_keyring.rs name the real source.
+#[cfg(test)]
+thread_local! {
+    static FRESH: std::cell::Cell<Option<fn() -> [u8; KEY_LEN]>> = const { std::cell::Cell::new(None) };
+}
 
 /// Name the CSPRNG `create` draws K2 from (presence_keyring.rs, at first use).
 pub fn set_fresh(f: fn() -> [u8; KEY_LEN]) {
+    #[cfg(not(test))]
     let _ = FRESH.set(f);
+    #[cfg(test)]
+    FRESH.set(Some(f));
 }
 
 fn crate_fresh() -> [u8; KEY_LEN] {
-    (FRESH.get().expect("presence_key: no CSPRNG named (set_fresh)"))()
+    #[cfg(not(test))]
+    let f = FRESH.get().copied();
+    #[cfg(test)]
+    let f = FRESH.get();
+    (f.expect("presence_key: no CSPRNG named (set_fresh)"))()
 }
 
 // -- K2 from a Windows Hello signature -----------------------------------------------

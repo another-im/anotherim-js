@@ -648,6 +648,9 @@ object PresenceUnlock {
     /** The prompt reported a finger: it is up, whatever the focus says. */
     @Volatile private var touched = false
 
+    /** Our window lost the focus once the prompt was asked for: something was over it, the prompt or what the person went to. */
+    @Volatile private var covered = false
+
     /** Why the prompt is to be taken down, once it is; "" when it was answered. */
     private fun outcome(answered: CountDownLatch): String {
       val since = System.nanoTime()
@@ -655,6 +658,7 @@ object PresenceUnlock {
       while (!answered.await(LOOK_MS, TimeUnit.MILLISECONDS)) {
         val now = System.nanoTime()
         if (now - since >= answerMs * 1_000_000) return CANCELLED
+        if (launched && !activity.hasWindowFocus()) covered = true
         if (!launched || touched || !activity.hasWindowFocus()) bare = now
         else if (now - bare >= appearMs * 1_000_000) return UnlockFailure.NO_PROMPT
       }
@@ -688,7 +692,10 @@ object PresenceUnlock {
               }
 
               override fun onAuthenticationError(code: Int, message: CharSequence) {
-                val word = UnlockFailure.fromPrompt(code)
+                // The system's own cancel of a prompt that was never over our window is the
+                // service failing, not a prompt taken from the person (Home, the screen off).
+                val unseen = code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED && !covered && !touched && activity.hasWindowFocus()
+                val word = if (unseen) UnlockFailure.STUCK else UnlockFailure.fromPrompt(code)
                 if (word != CANCELLED) Log.w(TAG, "the prompt failed: $code $message")
                 answered(Answer(null, word))
               }

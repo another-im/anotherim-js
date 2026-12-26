@@ -31,7 +31,9 @@
  * not open the pool anyway; the store is also held under a Web Lock for the
  * worker's life, and a tab that cannot get it within LOCK_WAIT_MS (a reload
  * waits for the page it replaces to let go) is refused with a StoreBusyError
- * before anything is opened. The IDBFS fallback takes the same lock: two
+ * before anything is opened. With the lock ours, files still held are a gone
+ * worker's (the browser lets its lock go first, its handles a moment after): they are tried
+ * again for HANDLES_WAIT_MS. The IDBFS fallback takes the same lock: two
  * tabs on one IndexedDB copy would each write back their own snapshot over
  * the other's.
  *
@@ -44,6 +46,8 @@ export const OPFS_DIR = 'anotherim-store';
 export const MARKER = 'store.json';
 export const LOCK = 'anotherim-store';
 export const LOCK_WAIT_MS = 5000;
+export const HANDLES_WAIT_MS = 2000;
+const HANDLES_PAUSE_MS = 50;
 const IDB_NAME = STORE; // IDBFS names its database after the mount point
 const SUBDIRS = ['config', 'data', 'cache'];
 
@@ -103,7 +107,9 @@ export async function openStore(Module, env = {}) {
     const legacy = env.legacy ?? idbfsLegacy(Module);
     const log = env.log ?? console;
 
-    await takeLock(nav?.locks, env.lockWaitMs ?? LOCK_WAIT_MS);
+    const locked = await takeLock(nav?.locks, env.lockWaitMs ?? LOCK_WAIT_MS);
+    // Without the lock, held files may be an open tab's: no second try.
+    const handlesWaitMs = locked ? (env.handlesWaitMs ?? HANDLES_WAIT_MS) : 0;
     Module.FS.mkdir(STORE);
 
     if (SyncHandle && Module.OPFSFS && typeof nav?.storage?.getDirectory === 'function') {
@@ -116,7 +122,7 @@ export async function openStore(Module, env = {}) {
             log.warn('anotherim: no OPFS here:', err);
         }
         if (root) {
-            const opened = await openOpfs(Module, root, legacy, log);
+            const opened = await openOpfs(Module, root, legacy, log, handlesWaitMs);
             if (opened) return opened;
         }
     }
@@ -131,21 +137,21 @@ export async function openStore(Module, env = {}) {
  * a marker there is no falling back, since the old store is gone and an
  * empty one in its place would look like every account had been lost.
  */
-async function openOpfs(Module, root, legacy, log) {
+async function openOpfs(Module, root, legacy, log, handlesWaitMs) {
     const OPFSFS = Module.OPFSFS;
     const dir = await root.getDirectoryHandle(OPFS_DIR, { create: true });
     let pool;
     try {
-        pool = await OPFSFS.openPool(dir);
+        pool = await whenLetGo(() => OPFSFS.openPool(dir), handlesWaitMs);
     } catch (err) {
-        if (err?.name === 'NoModificationAllowedError') throw new StoreBusyError();
+        if (isHeld(err)) throw new StoreBusyError();
         if (err?.code === 'unsupported') {
             log.warn('anotherim: OPFS sync access handles are asynchronous here; staying on IndexedDB');
             return null;
         }
         throw err;
     }
-    const marker = await readMarker(dir);
+    const marker = await whenLetGo(() => readMarker(dir), handlesWaitMs);
     if (marker) {
         mountPool(Module, pool);
         // The old database outlived its copy once (a delete that failed or
@@ -203,6 +209,22 @@ async function openOpfs(Module, root, legacy, log) {
     mountPool(Module, pool);
     await dropLegacy(legacy, log);
     return { kind: 'opfs', marker: done, migrated: copied };
+}
+
+/* Whether `err` is a file's sync access handle being another's. */
+const isHeld = (err) => err?.name === 'NoModificationAllowedError';
+
+/* `open`, tried again for `waitMs` while the files are held. */
+async function whenLetGo(open, waitMs) {
+    const until = Date.now() + waitMs;
+    for (;;) {
+        try {
+            return await open();
+        } catch (err) {
+            if (!isHeld(err) || Date.now() >= until) throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, HANDLES_PAUSE_MS));
+    }
 }
 
 /*
@@ -338,26 +360,26 @@ async function mountLegacy(Module, legacy, log) {
 }
 
 /*
- * The store's Web Lock, held until the worker goes. Waits up to `waitMs` for
+ * The store's Web Lock, held until the worker goes: true once it is ours. Waits up to `waitMs` for
  * a holder to let go (a reload's old page), then refuses. A browser with no
  * lock manager goes on unguarded, as before; the OPFS handles still refuse a
  * second tab on their own.
  */
 async function takeLock(locks, waitMs) {
-    if (typeof locks?.request !== 'function') return;
+    if (typeof locks?.request !== 'function') return false;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), waitMs);
-    await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
         locks
             .request(LOCK, { signal: abort.signal }, () => {
                 clearTimeout(timer);
-                resolve();
+                resolve(true);
                 return new Promise(() => {}); // held for the worker's life
             })
             .catch((err) => {
                 clearTimeout(timer);
                 if (err?.name === 'AbortError') reject(new StoreBusyError());
-                else resolve(); // a lock manager that fails is no guard; go on without
+                else resolve(false); // a lock manager that fails is no guard; go on without
             });
     });
 }
