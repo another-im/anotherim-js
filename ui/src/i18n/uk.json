@@ -369,7 +369,7 @@
   "CAPTCHA": "CAPTCHA",
   "Cache limit": "Ліміт кешу",
   "Call": "Дзвінок",
-  "Call again": "Зателефонувати ще раз",
+  "Call again": "Дзвонити знову",
   "Call anyway": "Усе одно дзвонити",
   "Call declined": "Дзвінок відхилено",
   "Call declined by contact": "Контакт відхилив дзвінок",
@@ -4117,7 +4117,7 @@
   "Attach it again": "Додайте заново",
   "Could not load {name}": "Не вдалося завантажити {name}",
   "Not on the server": "Немає на сервері",
-  "Not here yet": "Ще не завантажено",
+  "Not here yet": "Ще не тут",
   "Send without the file?": {
     "one": "Надіслати без файлу?",
     "few": "Надіслати без файлів?",
