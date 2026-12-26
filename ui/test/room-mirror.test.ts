@@ -495,6 +495,32 @@ describe('another client’s pin', () => {
         expect(asked(s.transport, 'pin')).toEqual([`${NEW}?join`]);
     });
 
+    it('of a room with no row, or one the list does not take, is not asked about without end', async () => {
+        const s = await start([everyRoom()], [bookmark({ pinned: 1 }), bookmark({ jid: NEW, pinned: 1 })]);
+        // The room with a row was taken; the other waits, and a pin refused is left too.
+        expect(asked(s.transport, 'pin')).toEqual([`${ROOM}?join`]);
+        let tries = 0;
+        const refused = vi.spyOn(s.store.api.wire.chatlist, 'pin').mockImplementation((() => (tries++, Promise.reject(new Error('no such chat')))) as never);
+        const looks = () => s.transport.calls('sync', 'status').length;
+        const was = looks();
+        await settled();
+        await settled();
+        expect(looks()).toBe(was);
+        // The row comes with no word on the bookmark: looked at then, once.
+        s.transport.event('chatlist', 'Item', { acc: ACC, item: newRoom() as never });
+        await vi.waitFor(() => expect(looks()).toBeGreaterThan(was));
+        await settled();
+        await settled();
+        expect(looks() - was).toBeLessThan(4);
+        expect(tries).toBeLessThan(4);
+        // Any word on the account's bookmarks has it tried anew.
+        refused.mockRestore();
+        const pins = asked(s.transport, 'pin').length;
+        s.tell('update', NEW, [bookmark({ pinned: 1 }), bookmark({ jid: NEW, pinned: 1 })]);
+        await settled();
+        expect(asked(s.transport, 'pin').length).toBeGreaterThan(pins);
+    });
+
     it('set while the app was closed is taken at the next start: on a new room and on a known one', async () => {
         await start([everyRoom()], [bookmark()]);
         const s = await start([everyRoom(), newRoom()], [bookmark()], [bookmark({ pinned: 1 }), bookmark({ jid: NEW, pinned: 1 })]);

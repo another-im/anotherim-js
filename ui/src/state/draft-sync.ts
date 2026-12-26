@@ -19,7 +19,8 @@ import { isSecretChatJid } from './secret-chat.js';
  * more often than that per chat and only when the words changed since the
  * last write; an emptied field deletes the key the same way, and so does a
  * send (libtacky no longer clears a draft on send: the host does). A draft
- * from another device (`sync <Changed>` remote) is applied when the field
+ * from another device (`sync <Changed>` remote)
+ * or from another window of this one is applied when the field
  * for that chat is not the one being typed in -- the chat is not open, or
  * the last local edit is older than `DRAFT_SYNC_MS` -- and the incoming
  * stamp is newer than that edit; otherwise the local words win and go out
@@ -105,8 +106,9 @@ export class DraftSync {
         onAccountRemoved(store.backend, (acc) => this.#forgetAccount(acc));
         setDraftProbe((c) => !!drafts.get(chatAcc(c, store.state.activeAccount), c.jid).text);
         const sync = syncStore(store);
-        sync.on(PREFIX, (acc, key, v, remote) => {
-            if (remote) this.#heardStored(acc, key.slice(PREFIX.length), v);
+        sync.on(PREFIX, (acc, key, v, remote, _read, _was, ts) => {
+            // Another device's, or another window's of this one (its Send too, which empties the draft).
+            if (remote || ts) this.#heardStored(acc, key.slice(PREFIX.length), v);
         });
         // A chat moved to another JID (a room's private chat following its
         // occupant's new nick): its draft goes with it.
@@ -152,7 +154,8 @@ export class DraftSync {
             for (const setting of [SECRET_DRAFTS, LONG_DRAFTS]) {
                 for (const [k, text] of Object.entries(secretMap(await this.#store.settings.read(setting)))) {
                     const [acc, jid] = k.split('\u001f') as [string, string];
-                    if (!acc || !jid || !text) continue;
+                    // Written here meanwhile, the settings answering late: that is the newer.
+                    if (!acc || !jid || !text || this.#lastEdit.has(k)) continue;
                     if (setting === LONG_DRAFTS) {
                         // Writing a long one deletes its entry: one that is there came after it, from another device.
                         await this.#loaded(acc);
@@ -399,8 +402,24 @@ export class DraftSync {
 
     /** A draft into one of this device's settings, '' out of it; false when it stood so already. */
     #writeHere(setting: string, acc: string, jid: string, text: string): boolean {
-        const m = secretMap(this.#store.settings.get(setting, ''));
         const k = key(acc, jid);
+        // Not read yet, the others' drafts in it would be written over.
+        const waits = this.#unwritten.get(setting);
+        if (waits || !this.#store.settings.has(setting)) {
+            if (waits) waits.set(k, text);
+            else {
+                this.#unwritten.set(setting, new Map([[k, text]]));
+                this.#store.settings.read(setting).then(
+                    () => this.#writeWaiting(setting),
+                    () => {
+                        for (const x of this.#unwritten.get(setting)?.keys() ?? []) this.#published.delete(x);
+                        this.#unwritten.delete(setting);
+                    },
+                );
+            }
+            return true;
+        }
+        const m = secretMap(this.#store.settings.get(setting, ''));
         if ((m[k] ?? '') === text) return false;
         if (text) m[k] = text;
         else delete m[k];
@@ -411,6 +430,18 @@ export class DraftSync {
             this.#published.delete(k);
         }
         return true;
+    }
+
+    /** Drafts for a setting that was not read as they were written: setting -> chat -> words. */
+    #unwritten = new Map<string, Map<string, string>>();
+
+    #writeWaiting(setting: string): void {
+        const waits = this.#unwritten.get(setting);
+        this.#unwritten.delete(setting);
+        for (const [k, text] of waits ?? []) {
+            const [acc, jid] = k.split('\u001f') as [string, string];
+            this.#writeHere(setting, acc, jid, text);
+        }
     }
 
     /** A secret chat's draft moved here from libtacky 1.2's settings (state/secret-carry.ts): shown as a draft of the last run is. */

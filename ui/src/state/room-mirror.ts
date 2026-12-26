@@ -117,6 +117,8 @@ export class RoomMirror {
     #comparing = new Set<string>();
     /** Those with a change that came meanwhile. */
     #again = new Set<string>();
+    /** acc -> what its last comparing left apart: not looked at again for that alone, until something is told. */
+    #left = new Map<string, string>();
     /** The accounts being removed: nothing of theirs is kept any more. */
     #leaving = new Set<string>();
     /** acc\u001froom -> its bookmark was told changed on its own, not in a whole list. */
@@ -255,7 +257,10 @@ export class RoomMirror {
 
     /** Forget the timed levels' ends of `acc`, or all of them, and keep nothing more: it is being removed. */
     forget(acc?: string): void {
-        for (const a of acc === undefined ? Object.keys(this.#store.state.connState) : [acc]) this.#leaving.add(a);
+        for (const a of acc === undefined ? Object.keys(this.#store.state.connState) : [acc]) {
+            this.#leaving.add(a);
+            this.#left.delete(a);
+        }
         for (const k of [...this.#ends.keys()]) {
             if (acc !== undefined && !k.startsWith(`${acc}\u001f`)) continue;
             clearTimeout(this.#timers.get(k));
@@ -320,6 +325,7 @@ export class RoomMirror {
         this.#store.backend.on('bookmarks', 'Changed', (args) => {
             const acc = String(args.acc ?? '');
             const room = roomOf(String(args.jid ?? ''));
+            this.#left.delete(acc);
             // `clear`: the server's list, whole, in place of the one here.
             // A read asked for before it may still answer with the old one.
             if (args.action === 'clear')
@@ -330,8 +336,19 @@ export class RoomMirror {
             else if (args.action === 'update') this.#told.add(key(acc, room));
             else if (args.action === 'remove') this.#joined(acc, room, false);
         });
-        this.#store.backend.on('sync', 'Synced', () => this.#scan());
+        // What was left apart for want of a row is looked at again as the rows come.
+        let chats = this.#store.state.chats;
+        this.#store.subscribe((s) => {
+            if (s.chats === chats) return;
+            chats = s.chats;
+            if (this.#left.size) this.#scan();
+        });
+        this.#store.backend.on('sync', 'Synced', (args) => {
+            this.#left.delete(String(args.acc ?? ''));
+            this.#scan();
+        });
         const ask = (acc: string) => {
+            this.#left.delete(acc);
             this.#fresh.delete(acc);
             this.#leaving.delete(acc);
             bm.list(acc);
@@ -362,7 +379,10 @@ export class RoomMirror {
             const first = !this.#pins(acc);
             const pins = this.#fresh.has(acc) ? this.#pins(acc) : null;
             for (const room of pins ?? []) if (!rows.some((b) => b.jid === room)) this.#joined(acc, room, false);
-            if (this.#pinsApart(acc).length) void this.#comparePins(acc, first);
+            const apart = this.#pinsApart(acc);
+            if (apart.length) {
+                if (this.#left.get(acc) !== this.#apartText(acc, apart)) void this.#comparePins(acc, first);
+            }
             else if (first && this.#fresh.has(acc)) this.#keepPins(acc, new Set());
         }
     }
@@ -405,11 +425,18 @@ export class RoomMirror {
         });
     }
 
+    /** What is apart, and how the chat list has it. */
+    #apartText(acc: string, apart: readonly RoomBookmark[]): string {
+        return JSON.stringify(apart.map((b) => [b.jid, b.pinned, this.#row(acc, b.jid)?.pinned ?? null]));
+    }
+
     async #comparePins(acc: string, first: boolean): Promise<void> {
         const on = () => this.#store.state.connState[acc] === 'connected';
         if (this.#comparing.has(acc)) this.#again.add(acc);
         if (this.#comparing.has(acc) || !on()) return;
         this.#comparing.add(acc);
+        // The round itself reads the bookmarks, which tells of a change: one that settled nothing is not followed by another.
+        let looked = false;
         try {
             await new Promise((r) => setTimeout(r, this.#settleMs * (first ? FIRST_WAITS : 1)));
             if (!on() || !this.#pinsApart(acc).length) return;
@@ -423,6 +450,7 @@ export class RoomMirror {
                 this.#fresh.add(acc);
             } else await bookmarks(this.#store).refresh(acc);
             if (!on()) return;
+            looked = true;
             for (const b of this.#pinsApart(acc)) {
                 const row = this.#row(acc, b.jid);
                 if (!row) continue;
@@ -435,6 +463,8 @@ export class RoomMirror {
             // Compared again at the next change or connect.
         } finally {
             this.#comparing.delete(acc);
+            const apart = looked ? this.#pinsApart(acc) : [];
+            if (apart.length && !this.#leaving.has(acc)) this.#left.set(acc, this.#apartText(acc, apart));
             if (this.#again.delete(acc)) this.#scan();
         }
     }

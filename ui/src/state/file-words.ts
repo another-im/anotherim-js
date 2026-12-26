@@ -364,8 +364,26 @@ export class FileWords {
         }
     }
 
+    /** Changes made before the settings were read: with them, or what the last page kept would be written over. */
+    #unwritten: Array<(all: KeptWords[]) => KeptWords[]> = [];
+    #asked = false;
+
     #write(change: (all: KeptWords[]) => KeptWords[]): void {
-        const all = change(this.#stored());
+        const { settings } = this.#store;
+        this.#unwritten.push(change);
+        if (settings.has(FILE_WORDS)) return this.#writeAll();
+        if (this.#asked) return;
+        this.#asked = true;
+        const again = (): void =>
+            void settings.read(FILE_WORDS).then(
+                () => this.#writeAll(),
+                () => void setTimeout(() => this.#store.backend.stopped || again(), againMs),
+            );
+        again();
+    }
+
+    #writeAll(): void {
+        const all = this.#unwritten.splice(0).reduce((was, change) => change(was), this.#stored());
         try {
             this.#store.settings.set(FILE_WORDS, all.length ? JSON.stringify(all) : '');
         } catch {

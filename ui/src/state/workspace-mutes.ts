@@ -2,6 +2,7 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { chatLevel, muteEnd } from './mute.js';
 import { onStoreOpen, type Store } from './store.js';
 import { syncStore } from './sync.js';
+import { refusedForGood } from './workspace-pins.js';
 import { normJid } from './tag-filter.js';
 import { tags } from './tags.js';
 import { workspaces } from './workspaces.js';
@@ -20,37 +21,63 @@ import { workspaces } from './workspaces.js';
  * Recomputed, a moment after the records, the switch, the accounts or the
  * chat list change.
  *
- * A chat the user muted themselves is never touched: the mutes made here are
- * kept per account in the sync store (`shared`/`workspace-mutes`,
- * {"<chat jid>": "none"|"mentions"}), and only those are lifted when the
- * chat is no longer silenced. One the user changed meanwhile (unmuted,
- * muted for a time, set otherwise) is theirs from then on: an unmute made
- * while it is still silenced is remembered as "user", so it is not muted
- * again until the workspace lets it go. The map is one entry per account
- * (the last writer's whole): nothing is muted or written for an account
- * before its store was read in step with the server this session
- * (SyncStore.synced), or a device starting from a stale copy would undo
- * another device's "user".
+ * A chat the user muted themselves is never touched: each mute made here is
+ * noted in the account's sync store, an entry a chat (`shared`,
+ * `wsmute/<chat jid>` "none"|"mentions"), and only those noted are lifted
+ * when the chat is no longer silenced. So the note comes first, and a chat
+ * whose note the store does not take is not muted. One the user changed
+ * meanwhile (unmuted, muted for a time, set otherwise) is theirs from then
+ * on: an unmute made while it is still silenced is remembered as "user", so
+ * it is not muted again until the workspace lets it go. Nothing is muted or
+ * written for an account before its store was read in step with the server
+ * this session (SyncStore.synced), or a device starting from a stale copy
+ * would undo another device's "user".
+ *
+ * The versions through 0.11 keep all notes of an account in one value
+ * (`workspace-mutes`, {"<chat jid>": word}), which holds a few hundred. It is
+ * read beside the entries, a "user" in either being the user's word, and
+ * written on for them while it fits; else the "user" ones alone.
  *
  * All messages is a level too (issue #306): the window's rooms on mentions
  * only, a room's default, are put on every message, since libtacky tells of
- * nothing else there. Kept apart (`WORKSPACE_RAISED_KEY`: an older version
- * would drop what it does not know from the map above), "all" for a room
- * raised here, put back on mentions only when the window lets it go, "user"
+ * nothing else there. Noted apart, likewise (`wsraise/<chat jid>`, and
+ * `WORKSPACE_RAISED_KEY` for the older versions), "all" for a room raised here, put back on mentions only when the window lets it go, "user"
  * for one the user set back meanwhile, left alone until then. A room off,
  * quiet or on mentions for a time is the user's own and not raised.
  */
 
-/** The sync store key of the mutes the workspaces made, per account. */
+/** The sync store key of the mutes the workspaces made, per account, as the versions through 0.11 keep them. */
 export const WORKSPACE_MUTES_KEY = 'workspace-mutes';
 
-/** The sync store key of the rooms the workspaces put on every message, per account. */
+/** The same of the rooms the workspaces put on every message. */
 export const WORKSPACE_RAISED_KEY = 'workspace-raised';
+
+/** A chat's own note, of a mute and of a room raised: these and the chat's JID. */
+export const WSMUTE_PREFIX = 'wsmute/';
+export const WSRAISE_PREFIX = 'wsraise/';
 
 /** What a workspace asks of a chat: silenced, or mentions only; "user" for one the user took back. */
 export type ImposedMute = 'none' | 'mentions' | 'user';
 
 const SETTLE_MS = 400;
+/** The most bytes of an older version's map written: a value may take 16384. */
+const MAP_MAX = 15_000;
+/** How long until a note that failed for now is tried again. */
+const AGAIN_MS = 60_000;
+
+type Note = ImposedMute | 'all';
+
+/** One kind of note: its entries' prefix, the older versions' map, the words it takes. */
+interface Kind<T extends Note> {
+    prefix: string;
+    map: string;
+    words: readonly T[];
+}
+const MUTED: Kind<ImposedMute> = { prefix: WSMUTE_PREFIX, map: WORKSPACE_MUTES_KEY, words: ['none', 'mentions', 'user'] };
+const RAISED: Kind<'all' | 'user'> = { prefix: WSRAISE_PREFIX, map: WORKSPACE_RAISED_KEY, words: ['all', 'user'] };
+
+/** What is asked of libtacky for a chat once its note stands. */
+type Acts = Map<string, () => void>;
 
 export class WorkspaceMutes {
     #store: Store;
@@ -64,6 +91,11 @@ export class WorkspaceMutes {
     /** The same three for the rooms raised (`#raise`). */
     #raised = { confirmed: new Set<string>(), sent: new Set<string>(), lifted: new Set<string>() };
     #rows: readonly ChatEntry[] | null = null;
+    /** "acc\nentry key" of the notes the store did not take, and until when they are not tried again (ms). */
+    #refused = new Map<string, number>();
+    /** "acc\nprefix" -> the newest look whose notes were sent: it alone writes the older versions' map. */
+    #looks = new Map<string, number>();
+    #look = 0;
 
     constructor(store: Store) {
         this.#store = store;
@@ -74,10 +106,12 @@ export class WorkspaceMutes {
             this.#soon();
         });
         const sync = syncStore(store);
-        for (const mine of [WORKSPACE_MUTES_KEY, WORKSPACE_RAISED_KEY])
-            sync.on(mine, (_acc, key) => {
-                if (key === mine) this.#soon();
+        for (const { map, prefix } of [MUTED, RAISED]) {
+            sync.on(map, (_acc, key) => {
+                if (key === map) this.#soon();
             });
+            sync.on(prefix, () => this.#soon());
+        }
         // An account's store in step with the server: its turn now.
         let synced = '';
         sync.subscribe(() => {
@@ -130,13 +164,82 @@ export class WorkspaceMutes {
             // there) would be muted again here and the whole map written over theirs.
             if (!sync.synced(acc) || !chatsListed.includes(acc)) continue;
             const rows = byAcc.get(acc) ?? [];
-            const had = readImposed(sync.json(acc, WORKSPACE_MUTES_KEY));
-            const raised = readMap(sync.json(acc, WORKSPACE_RAISED_KEY), ['all', 'user'] as const);
-            const up = this.#raise(acc, rows, raised, had);
-            const next = this.#account(acc, rows, had, up.back);
-            if (!sameMap(raised, up.map)) sync.put(acc, WORKSPACE_RAISED_KEY, Object.keys(up.map).length ? up.map : null);
-            if (!sameMap(had, next)) sync.put(acc, WORKSPACE_MUTES_KEY, Object.keys(next).length ? next : null);
+            const had = this.#notes(acc, MUTED);
+            const raised = this.#notes(acc, RAISED);
+            const [loud, quiet]: [Acts, Acts] = [new Map(), new Map()];
+            const up = this.#raise(acc, rows, raised, had, loud);
+            const next = this.#account(acc, rows, had, up.back, quiet);
+            this.#keep(acc, RAISED, raised, up.map, loud);
+            this.#keep(acc, MUTED, had, next, quiet);
         }
+    }
+
+    /** The account's notes, by chat: the entries and an older version's map, "user" in either first. */
+    #notes<T extends Note>(acc: string, kind: Kind<T>): Record<string, T> {
+        const sync = syncStore(this.#store);
+        const out = readMap(sync.json(acc, kind.map), kind.words);
+        for (const [key, v] of sync.entries(acc, kind.prefix)) {
+            const jid = key.slice(kind.prefix.length);
+            if (jid && out[jid] !== 'user' && kind.words.includes(v.value as T)) out[jid] = v.value as T;
+        }
+        return out;
+    }
+
+    /** Bring the notes from `had` to `next`, each chat's `acts` done once its note stands; then the older versions' map. */
+    #keep<T extends Note>(acc: string, kind: Kind<T>, had: Record<string, T>, next: Record<string, T>, acts: Acts): void {
+        const sync = syncStore(this.#store);
+        const sent: Promise<void>[] = [];
+        for (const jid of new Set([...Object.keys(had), ...Object.keys(next)])) {
+            const key = kind.prefix + jid;
+            if (sync.get(acc, key)?.value === next[jid]) {
+                acts.get(jid)?.();
+                continue;
+            }
+            // Only in the map, and no room for an entry: it is noted there.
+            if (had[jid] === next[jid] && this.#barred(acc, key)) {
+                acts.get(jid)?.();
+                continue;
+            }
+            sent.push(
+                sync.set(acc, key, next[jid] ?? null).then(
+                    () => {
+                        this.#refused.delete(`${acc}\n${key}`);
+                        // Let go of meanwhile: not done.
+                        if (sync.get(acc, key)?.value === next[jid]) acts.get(jid)?.();
+                    },
+                    (err: unknown) => {
+                        this.#refused.set(`${acc}\n${key}`, refusedForGood(err) ? Infinity : Date.now() + AGAIN_MS);
+                        if (had[jid] === next[jid]) acts.get(jid)?.();
+                    },
+                ),
+            );
+        }
+        if (!sent.length && sameMap(readMap(sync.json(acc, kind.map), kind.words), this.#copy(acc, kind, next))) return;
+        const look = ++this.#look;
+        this.#looks.set(`${acc}\n${kind.prefix}`, look);
+        void Promise.all(sent).then(() => {
+            if (this.#store.backend.stopped || this.#looks.get(`${acc}\n${kind.prefix}`) !== look) return;
+            const copy = this.#copy(acc, kind, next);
+            if (!sameMap(readMap(sync.json(acc, kind.map), kind.words), copy)) sync.put(acc, kind.map, Object.keys(copy).length ? copy : null);
+        });
+    }
+
+    /** The map the versions through 0.11 are to find: the notes that stand, or, where they are too many, the "user" ones. */
+    #copy<T extends Note>(acc: string, kind: Kind<T>, next: Record<string, T>): Record<string, T> {
+        const stands = this.#notes(acc, kind);
+        const all = Object.fromEntries(Object.entries(stands).filter(([jid]) => jid in next));
+        const fits = (m: Record<string, T>) => new TextEncoder().encode(JSON.stringify(m)).length <= MAP_MAX;
+        if (fits(all)) return all;
+        const theirs = Object.fromEntries(Object.entries(all).filter(([, v]) => v === 'user'));
+        // What stands in the map alone stays there.
+        const sync = syncStore(this.#store);
+        for (const [jid, v] of Object.entries(all)) if (!sync.get(acc, kind.prefix + jid)) theirs[jid] = v;
+        return fits(theirs) ? theirs : readMap(sync.json(acc, kind.map), kind.words);
+    }
+
+    /** Whether the store refused the note and is not asked again yet. */
+    #barred(acc: string, key: string): boolean {
+        return (this.#refused.get(`${acc}\n${key}`) ?? 0) > Date.now();
     }
 
     /**
@@ -144,7 +247,7 @@ export class WorkspaceMutes {
      * by a window is let go first (`#account`) and raised once its row says
      * so; one put `back` here is muted, if a window asks, once its row does.
      */
-    #raise(acc: string, rows: readonly ChatEntry[], had: Record<string, 'all' | 'user'>, muted: Record<string, ImposedMute>): { map: Record<string, 'all' | 'user'>; back: Set<string> } {
+    #raise(acc: string, rows: readonly ChatEntry[], had: Record<string, 'all' | 'user'>, muted: Record<string, ImposedMute>, acts: Acts): { map: Record<string, 'all' | 'user'>; back: Set<string> } {
         const api = this.#store.api;
         const { confirmed, sent, lifted } = this.#raised;
         const map: Record<string, 'all' | 'user'> = {};
@@ -177,23 +280,23 @@ export class WorkspaceMutes {
                 } else if (level === 'mentions' && !timed) {
                     // Seen in place and set back since: the user's choice. Else not in place yet: asked once more.
                     if (confirmed.delete(key)) map[jid] = 'user';
-                    else if (!sent.has(key)) this.#all(acc, jid, key);
+                    else if (!sent.has(key)) this.#all(acc, jid, key, acts);
                 }
-            } else if (level === 'mentions' && !timed && !(muted[jid] === 'none' || muted[jid] === 'mentions')) {
-                this.#all(acc, jid, key);
+            } else if (level === 'mentions' && !timed && !(muted[jid] === 'none' || muted[jid] === 'mentions') && !this.#barred(acc, WSRAISE_PREFIX + jid)) {
+                this.#all(acc, jid, key, acts);
                 map[jid] = 'all';
             }
         }
         return { map, back };
     }
 
-    #all(acc: string, jid: string, key: string): void {
+    #all(acc: string, jid: string, key: string, acts: Acts): void {
         this.#raised.sent.add(key);
         this.#raised.lifted.delete(key);
-        this.#store.api.chatNotifyAll(acc, jid);
+        acts.set(jid, () => this.#store.api.chatNotifyAll(acc, jid));
     }
 
-    #account(acc: string, rows: readonly ChatEntry[], had: Record<string, ImposedMute>, back: ReadonlySet<string>): Record<string, ImposedMute> {
+    #account(acc: string, rows: readonly ChatEntry[], had: Record<string, ImposedMute>, back: ReadonlySet<string>, acts: Acts): Record<string, ImposedMute> {
         const api = this.#store.api;
         const out: Record<string, ImposedMute> = {};
         const seen = new Set<string>();
@@ -228,8 +331,9 @@ export class WorkspaceMutes {
                 if (ours === 'yes') {
                     this.#lifted.delete(key);
                     this.#confirmed.add(key);
-                    if (mine !== want) this.#mute(acc, row, want, key, true);
-                    out[jid] = want;
+                    const barred = mine !== want && this.#barred(acc, WSMUTE_PREFIX + jid);
+                    if (mine !== want && !barred) this.#mute(acc, row, want, key, true, acts);
+                    out[jid] = barred ? mine : want;
                 } else if (ours === 'louder') {
                     if (this.#confirmed.has(key)) {
                         // Seen in place and lifted since: the user's choice.
@@ -237,7 +341,7 @@ export class WorkspaceMutes {
                         out[jid] = 'user';
                     } else if (!this.#sent.has(key)) {
                         // Not in place yet (a mute lost on the way, a row not told yet): asked once more.
-                        this.#mute(acc, row, want, key, false);
+                        this.#mute(acc, row, want, key, false, acts);
                         out[jid] = want;
                     } else {
                         out[jid] = mine;
@@ -247,19 +351,21 @@ export class WorkspaceMutes {
                 continue;
             }
             // Not one of ours: muted already as much as asked (by the user, or a room's default) stays untouched.
-            if (quietEnough(row, want)) continue;
-            this.#mute(acc, row, want, key, true);
+            if (quietEnough(row, want) || this.#barred(acc, WSMUTE_PREFIX + jid)) continue;
+            this.#mute(acc, row, want, key, true, acts);
             out[jid] = want;
         }
         return out;
     }
 
-    #mute(acc: string, row: ChatEntry, want: 'none' | 'mentions', key: string, fresh: boolean): void {
+    #mute(acc: string, row: ChatEntry, want: 'none' | 'mentions', key: string, fresh: boolean, acts: Acts): void {
         if (fresh) this.#confirmed.delete(key);
         this.#sent.add(key);
         this.#lifted.delete(key);
-        if (want === 'mentions') this.#store.api.chatMute(acc, row.jid, 'never', true);
-        else this.#store.api.chatMute(acc, row.jid, 'never');
+        acts.set(row.jid, () => {
+            if (want === 'mentions') this.#store.api.chatMute(acc, row.jid, 'never', true);
+            else this.#store.api.chatMute(acc, row.jid, 'never');
+        });
     }
 }
 
@@ -281,11 +387,6 @@ function quietEnough(row: ChatEntry, want: 'none' | 'mentions'): boolean {
     const level = chatLevel(row);
     if (level === 'off') return true;
     return want === 'mentions' && !!row.groupchat && level === 'mentions';
-}
-
-/** The mutes' map as kept (`WORKSPACE_MUTES_KEY`), anything unknown left out. */
-function readImposed(v: unknown): Record<string, ImposedMute> {
-    return readMap(v, ['none', 'mentions', 'user'] as const);
 }
 
 /** A map as kept, chat to one of `words`, anything else left out. */

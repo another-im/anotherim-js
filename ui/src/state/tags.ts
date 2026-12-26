@@ -596,10 +596,20 @@ export class Tags extends Observable {
         return docked[0]?.id ?? '';
     }
 
-    /** Read the records (the store-open hook) and the dock's front; with none kept, the main record alone and the look for 0.9's. */
+    #readAgain: ReturnType<typeof setTimeout> | undefined;
+
+    /** Read the records (the store-open hook) and the dock's front; with none kept, the main record alone and the look for 0.9's. Rejects where they could not be read. */
     async refresh(): Promise<void> {
         const settings = this.#store.settings;
-        const [raw, active] = await Promise.all([settings.read(WINDOWS).catch(() => ''), settings.read(ACTIVE_KEY).catch(() => '')]);
+        clearTimeout(this.#readAgain);
+        const [raw, active] = await Promise.all([
+            // Not answered is not "none kept": nothing is written over it, and it is read again.
+            settings.read(WINDOWS).catch((err: unknown) => {
+                if (!this.#store.backend.stopped) this.#readAgain = setTimeout(() => this.#store.backend.stopped || void this.refresh().catch(() => undefined), MIRROR.retry);
+                throw err;
+            }),
+            settings.read(ACTIVE_KEY).catch(() => ''),
+        ]);
         this.#active = settings.get(ACTIVE_KEY, active);
         if (raw) {
             if (raw !== this.#raw) this.#take(raw);

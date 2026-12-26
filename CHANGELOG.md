@@ -69,6 +69,10 @@ new words: the end-to-end tests find controls by their English labels.
 - log out takes the account's notices off the screen (browser)
 - browser: a tapped notice opens its chat without naming it to the web server
 - browser: an app from a chat asks before it opens for the first time
+- a workspace set to Off gives its chats their sound back when it is turned on
+  again, however many they are
+- a message sent in one window leaves no draft of it in the other
+- a start with many pinned messages is quicker
 
 ## 0.11-rc2 — 2026-12-25
 
