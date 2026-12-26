@@ -52,6 +52,8 @@ export class PushTold {
             this.#open = true;
             void this.read();
         });
+        // Now as well: libtacky connects before the page has its store, and what it told meanwhile comes first of all.
+        if (!this.#open) void this.read();
         source.onShown(() => void this.read());
         onAccountRemoved(store.backend, (acc) => {
             const gone = [...this.#named.values()].flatMap((ids) => [...ids.values()]).filter((r) => r.acc === acc);
