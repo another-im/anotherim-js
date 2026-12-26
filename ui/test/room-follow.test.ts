@@ -56,6 +56,9 @@ interface Server {
     /** The server's MUX services, and our levels in its rooms' channels. */
     mux?: string[];
     levels?: Array<{ channel: string; level: string; origin: string; hat?: string }>;
+    /** Rooms bookmarked beside those in the list; refusing to write one. */
+    books?: Set<string>;
+    noBooks?: boolean;
     /** Rooms that refuse a subscription. */
     refuse?: Set<string>;
 }
@@ -86,6 +89,11 @@ async function pump(t: FakeTransport, server: Server, answered: Set<number>) {
             } else if (module === 'mucsub' && method === 'unsubscribe') {
                 server.subs.delete(String(args.jid));
                 value = '';
+            } else if (module === 'bookmarks' && method === 'get') {
+                value = [...(server.books ?? [])].map((jid) => ({ jid, autojoin: 1 }));
+            } else if (module === 'bookmarks' && method === 'item') {
+                if (server.noBooks) error = 'internal-server-error';
+                else value = '';
             } else if (module === 'mux' && method === 'services') {
                 value = (server.mux ?? []).map((jid) => ({ jid, name: 'Rooms', may_create: true }));
             } else if (module === 'mux' && method === 'subscriptions') {
@@ -117,6 +125,7 @@ async function world(rows: ChatEntry[], server: Partial<Server> = {}) {
     follow.watch();
     const srv: Server = { subs: new Map(), mucsub: new Set([SUB]), settings: new Map(), ...server };
     const answered = new Set<number>();
+    srv.books ??= new Set(rows.filter((r) => r.source === 'bookmarks').map((r) => r.jid.replace(/\?join$/, '')));
     for (const r of rows) transport.event('chatlist', 'Item', { acc: ACC, item: r as unknown as JsonValue });
     await flush();
     const go = () => pump(transport, srv, answered);
@@ -128,6 +137,35 @@ async function world(rows: ChatEntry[], server: Partial<Server> = {}) {
     const row = (jid: string) => store.state.chats.find((c) => c.jid === `${jid}?join`);
     return { transport, store, follow, srv, go, connect, sent, row, done: () => backend.stop() };
 }
+
+describe('the bookmark a followed room has (libtacky 1.5: without one our other devices take it for an invitation)', () => {
+    it('is written before the subscription where there is none: joined as it is, or not joined; one that is there is left alone', async () => {
+        const w = await world([room(TCL), room(POND, { room_state: 'idle', autojoin: false })], { books: new Set() });
+        await w.connect();
+        const order = () => w.transport.sent.filter((f) => (f[0] === 'bookmarks' && f[1] === 'item') || (f[0] === 'mucsub' && f[1] === 'subscribe')).map((f) => [f[1], (f[2] as Record<string, JsonValue>).jid, (f[2] as Record<string, JsonValue>).autojoin]);
+        expect(order()).toEqual([['item', TCL, 1], ['subscribe', TCL, undefined]]);
+        const following = w.follow.follow(ACC, POND, 'ann');
+        await w.go();
+        await following;
+        expect(order().slice(2)).toEqual([['item', POND, 0], ['subscribe', POND, undefined]]);
+        await w.done();
+        const had = await world([room(TCL)]);
+        await had.connect();
+        expect(had.transport.calls('bookmarks', 'item')).toEqual([]);
+        expect(had.sent('subscribe')).toHaveLength(1);
+        await had.done();
+    });
+
+    it('not written, nothing is subscribed, and Follow says so', async () => {
+        const w = await world([room(POND, { room_state: 'idle', autojoin: false })], { books: new Set(), noBooks: true });
+        await w.connect();
+        const following = w.follow.follow(ACC, POND, 'ann').then(() => 'done', () => 'refused');
+        await w.go();
+        expect(await following).toBe('refused');
+        expect(w.sent('subscribe')).toEqual([]);
+        await w.done();
+    });
+});
 
 describe('following rooms by themselves', () => {
     it('after a connect, follows every room we are in on a MUC/Sub service that is not followed yet, once, with its nick', async () => {

@@ -47,6 +47,8 @@ export interface OmemoDevice {
      * `megolm_device`): one device, one trust; "" or absent for none.
      */
     megolmDevice?: string;
+    /** One of our own (the account's list alone, libtacky 1.5): its trust rests on compared codes. Without that the account's own keys do not go to it. */
+    compared?: boolean;
     /** An OpenPGP key's row (state/key-list.ts): its short id, shown for the device number. */
     keyId?: string;
     /** Why an inactive key is that, where it is known: revoked, expired. */
@@ -457,6 +459,7 @@ export class OmemoDevices extends Observable {
             resource: String(m.resource ?? ''),
             resourceSeen: Number(m.resource_seen) || 0,
             megolmDevice: String(m.megolm_device ?? ''),
+            ...(m.compared === undefined ? {} : { compared: wireBool(m.compared) }),
         }));
         // By device id: the backend lists them in its store's own order,
         // which a trust change rewrites (a row made or dropped moves the

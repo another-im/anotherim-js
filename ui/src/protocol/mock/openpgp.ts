@@ -443,6 +443,15 @@ mockHandler('mock.mailFile', (_args, ctx) => {
     return null;
 });
 
+/** A mail in Bob's name that neither his domain nor a key of his signed (libtacky 1.5): the notice of it. */
+mockHandler('mock.mailUnsigned', (_args, ctx) => {
+    addWorld(ctx);
+    const m = msg({ timestamp: nowUs(), is_outgoing: false, from_jid: MAIL_BOB, encryption: 'unreadable:urn:xmpp:openpgp:0', content: { type: 'text', body: 'Encrypted message (Delta Chat)' } });
+    ctx.history[MAIL_BOB]!.push(m);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: MAIL_BOB, message: m as unknown as JsonValue });
+    return null;
+});
+
 mockHandler('mock.mailFailed', (_args, ctx) => {
     step(ctx, MAIL_ERIN, 'joiner', 'failed', 0, { reason: 'key_mismatch' });
     return null;

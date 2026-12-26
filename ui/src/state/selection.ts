@@ -1,4 +1,4 @@
-import { isNotice, messageAttachments, messageBody, type Message } from '../protocol/model.js';
+import { isMailNotice, isNotice, messageAttachments, messageBody, type Message } from '../protocol/model.js';
 import { copyText } from './drafts.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Store } from './store.js';
@@ -256,7 +256,7 @@ export function exportStamp(ts: number): string {
 
 /** A message a run picks up: anything but a call's line, an unreadable run's pill or a notice in the history. */
 export function selectable(m: Message): boolean {
-    return m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m);
+    return m.content?.type !== 'call' && m.content?.type !== 'unreadable' && !isNotice(m) && !isMailNotice(m);
 }
 
 function sameKeys(a: Map<MsgKey, unknown>, b: Map<MsgKey, unknown>): boolean {

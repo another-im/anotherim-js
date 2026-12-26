@@ -4179,5 +4179,6 @@
   "Don't use database encryption": "Не использовать шифрование БД",
   "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "Это снизит безопасность и позволит получить доступ к сообщениям и файлам при получении доступа к ФС устройства",
   "You will be asked to create a PIN again at the next start.": "При следующем запуске приложение снова попросит создать ПИН-код.",
-  "Your fingerprint, face or screen lock is needed once to set the PIN.": "Чтобы задать ПИН-код, один раз нужен отпечаток, лицо или блокировка экрана."
+  "Your fingerprint, face or screen lock is needed once to set the PIN.": "Чтобы задать ПИН-код, один раз нужен отпечаток, лицо или блокировка экрана.",
+  "Not shown: this message could not be checked or opened": "Не показано: сообщение не удалось проверить или открыть"
 }

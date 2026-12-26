@@ -429,6 +429,12 @@ export class AimTrustList extends LitElement {
                 background: color-mix(in srgb, var(--warning) 18%, var(--surface));
             }
 
+            /* An offer, no warning. */
+            .new-key.not-compared {
+                padding: 0;
+                background: none;
+            }
+
             .new-key-text {
                 font-size: var(--font-size-small);
             }
@@ -851,7 +857,7 @@ export class AimTrustList extends LitElement {
                       </button>
                   </div>`
                 : nothing}
-            ${row.newFingerprint ? this.#newKey(d, row) : nothing}
+            ${row.newFingerprint ? this.#newKey(d, row) : this.#compare(d, row)}
         </div>`;
     }
 
@@ -878,6 +884,15 @@ export class AimTrustList extends LitElement {
             <span class="new-key-text">${t('This device now uses a new key. Check it with the contact before you accept it.')}</span>
             <aim-fingerprint compact .value=${row.newFingerprint} .ui=${this.store.ui}></aim-fingerprint>
             <button type="button" class="btn accept-key" @click=${() => void this.#acceptKey(d, row)}>${t('Accept new key')}</button>
+        </div>`;
+    }
+
+    /** Our own device, trusted before without its codes compared (libtacky 1.5): the comparison, as the Matrix keys window offers it. */
+    #compare(d: KeyList, row: OmemoDevice) {
+        if (!row.active || row.compared !== false || trustLevel(row) !== 'verified' || !d.ownRow(row)) return nothing;
+        return html`<div class="new-key not-compared">
+            <span class="new-key-text caption">${t('For older messages, compare codes.')}</span>
+            <button type="button" class="btn btn--quiet compare" @click=${() => void ownVerify(this.store).start(d.acc, row.device)}>${t('Verify with emoji')}</button>
         </div>`;
     }
 

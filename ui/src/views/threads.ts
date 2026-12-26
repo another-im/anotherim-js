@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { isNotice, sameChat, type ThreadRow } from '../protocol/model.js';
+import { isMailNotice, isNotice, sameChat, type ThreadRow } from '../protocol/model.js';
 import { label } from '../state/drafts.js';
 import type { Store } from '../state/store.js';
 import { threads } from '../state/threads.js';
@@ -26,7 +26,7 @@ import './room-threads.js';
 
 // Right under Reply.
 contribute('message', 110, ({ message: m, thread }, store) => {
-    if (thread || !threads(store).enabled || threads(store).roomView() || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
+    if (thread || !threads(store).enabled || threads(store).roomView() || m.retracted || m.content?.type === 'call' || isNotice(m) || isMailNotice(m)) return [];
     const n = threads(store).countFor(m);
     return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];
 });
