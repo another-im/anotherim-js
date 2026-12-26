@@ -8,6 +8,7 @@ import { tags } from './tags.js';
 import { chatActions } from './chat-actions.js';
 import { workspaces } from './workspaces.js';
 import { localGet, localSet } from './local.js';
+import { groupNames } from './order.js';
 
 /*
  * The chat list's view switches, in the list's
@@ -59,6 +60,19 @@ export class ChatlistView extends Observable {
         tags(store).subscribe(() => {
             if (tags(store).enabled === on) return;
             on = tags(store).enabled;
+            this.changed();
+        });
+        // The roster is read again after its rows were drawn (store.ts
+        // #readRoster): a group that came or went with it draws the tabs,
+        // and the list under a tab that went (issue #253).
+        let roster = store.state.roster;
+        let names = groupNames(roster).join('\n');
+        store.subscribe(() => {
+            if (store.state.roster === roster) return;
+            roster = store.state.roster;
+            const now = groupNames(roster).join('\n');
+            if (now === names) return;
+            names = now;
             this.changed();
         });
     }

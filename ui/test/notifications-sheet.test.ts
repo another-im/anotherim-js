@@ -118,7 +118,8 @@ describe('the Notifications sheet in a browser', () => {
 
     it("says how to unblock a site the reader blocked, with no switch and no account rows", async () => {
         const { root, text } = await sheet({ permission: () => 'denied' });
-        expect(text('.notices .browser-denied')).toBe("Blocked for this site. Allow them in the browser's site settings.");
+        expect(text('.notices .browser-denied .title')).toBe('Notifications');
+        expect(text('.notices .browser-denied .sub')).toBe("Blocked for this site. Allow them in the browser's site settings.");
         expect(root.querySelector('.notify-push, .notify-permission, .vendor-push')).toBeNull();
         expect(root.querySelector('.row.account')).toBeNull();
     });

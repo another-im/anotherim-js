@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { Push, SERVER_MUTE_LISTS, lastPushWords, pushRoute, serverMuteListsShown, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, card, childRow, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, card, childRow, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon } from './icon.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { t, tc, tn } from '../i18n/index.js';
@@ -383,7 +383,15 @@ export class AimNotificationSettings extends LitElement {
             ];
         }
         if (p.permission === 'denied') {
-            return [noteRow(t("Blocked for this site. Allow them in the browser's site settings."), { cls: 'browser-denied' })];
+            // Its title kept, so the line says what is blocked (issue #261).
+            return [
+                infoRow({
+                    label: t('Notifications'),
+                    subtitle: t("Blocked for this site. Allow them in the browser's site settings."),
+                    value: '',
+                    cls: 'browser-denied',
+                }),
+            ];
         }
         // The permission and the push apart: allowing notices subscribes nothing; push is the
         // browser vendor's service, named, and on only from its own switch.

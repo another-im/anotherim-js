@@ -117,14 +117,19 @@ export function markup(
     // The links' offsets are UTF-16 units into the body; each piece's is
     // the sum of the pieces before it.
     let at = 0;
-    return html`${pieces.map((r) => {
-        const from = at;
-        at += r.text.length;
-        return cut(r.text, from, links).map((p) => {
+    // A link's pieces stay in one link: a mention the search found part of
+    // is one chip, not a chip a piece with a gap between (issue #261).
+    const out: Array<{ link: LinkRange | null; parts: Array<TemplateResult | string> }> = [];
+    for (const r of pieces) {
+        for (const p of cut(r.text, at, links)) {
             const text = r.marked ? html`<span class="m-match">${p.text}</span>` : p.text;
-            return p.link ? link(text, p.link) : text;
-        });
-    })}`;
+            const last = out.at(-1);
+            if (last && p.link && last.link === p.link) last.parts.push(text);
+            else out.push({ link: p.link, parts: [text] });
+        }
+        at += r.text.length;
+    }
+    return html`${out.map((o) => (o.link ? link(html`${o.parts}`, o.link) : o.parts))}`;
 }
 
 /** The class `markup` puts out, for the element that draws a body. */

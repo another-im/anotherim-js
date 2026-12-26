@@ -164,6 +164,10 @@ export class AimContactInfo extends LitElement {
                 background-size: cover;
                 background-position: center;
                 background-attachment: local;
+                /* Down to the foot of the window, whatever the page holds (issue #261). */
+                box-sizing: border-box;
+                min-height: 100%;
+                align-content: start;
             }
 
             /* Beside the chat, this element is the column the sheet fills. */
@@ -197,6 +201,11 @@ export class AimContactInfo extends LitElement {
 
             .head {
                 padding: 0 var(--row-inset);
+            }
+
+            /* Under the bar with its line, the picture stands off it (issue #261). */
+            aim-sheet:not([bare]) .page {
+                padding-top: 16px;
             }
 
             aim-sheet[bare] .page {

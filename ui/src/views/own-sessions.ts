@@ -116,8 +116,9 @@ export class AimOwnSessions extends LitElement {
                 padding: 8px 16px;
             }
 
+            /* 16px in, as the lines between the page's sections (primitives.ts .flat). */
             .session + .session {
-                border-top: var(--hairline-width) solid var(--hairline);
+                background: linear-gradient(var(--hairline), var(--hairline)) no-repeat top / calc(100% - 2 * var(--row-inset)) var(--hairline-width);
             }
 
             .session > .res {

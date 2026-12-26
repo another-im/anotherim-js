@@ -43,7 +43,8 @@ new words: the end-to-end tests find controls by their English labels.
   signing up, and needs no host-meta there: `site.json` beside the page
   (docs/building.md)
 - rooms with channels: Ban… in a member's menu, and Manage members…, where a
-  ban is lifted (#314)
+  ban is lifted (#314); the open list of members follows who comes and
+  who is put out
 - a message a push told you of does not ring again when you open the app; it
   stays unread
 - Android: a group set to all messages also rings while your messages are
@@ -53,6 +54,14 @@ new words: the end-to-end tests find controls by their English labels.
   message" for a push that brought none
 - an encrypted group set to mentions only also rings for a mention that its
   silent notice came before
+- chat list: a contacts' group's tab goes with its last contact (#253)
+- verify keys: a code with an OMEMO 2 key in its Ed25519 form, as some other
+  apps show it, is read too (#315)
+- web: a sign-in through your organisation that was refused says why at once
+  (#310)
+- small faults of looks: the call's picture beside its settings, a contact's
+  wallpaper down to the foot, a mention the search found part of, blocked
+  notifications named, groups ticked where the chosen contacts are (#261)
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats

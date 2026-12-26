@@ -218,16 +218,21 @@ const styles = css`
         text-transform: uppercase;
     }
 
+    /* Columns of one width, so a second row's buttons stand under the first's (issue #261). */
     .actions {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
         gap: 8px;
     }
 
     .actions .btn {
         display: inline-flex;
         align-items: center;
+        justify-content: flex-start;
         gap: 6px;
+        min-width: 0;
+        padding-inline: 8px;
+        text-align: start;
     }
 
     .presets {

@@ -64,6 +64,26 @@ export const formStyles = css`
         padding-right: 30px;
     }
 
+    input:disabled,
+    select:disabled {
+        opacity: 0.55;
+        cursor: default;
+    }
+
+    /* The browser's file field, its button drawn as the app's quiet one. */
+    input[type='file']::file-selector-button {
+        min-height: 36px;
+        margin-inline-end: 10px;
+        padding: 0 14px;
+        border: var(--hairline-width) solid var(--hairline);
+        border-radius: var(--radius-control);
+        background: var(--field);
+        color: var(--text-primary);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
     input:focus-visible,
     select:focus-visible {
         border-color: var(--accent);

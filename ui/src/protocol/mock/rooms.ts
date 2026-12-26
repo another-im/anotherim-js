@@ -63,6 +63,8 @@ export interface MockRoom {
     subject: string;
     occupants: Row[];
     away?: Row[];
+    /** A MUX room's members `mux participants` alone tells of, not `muc people`: its lists have them too. */
+    members?: Row[];
     /** The ban list (`muc get_list -what outcasts`): bare JIDs, each with the ban's reason. */
     outcasts?: Array<{ jid: string; reason?: string }>;
     /** Its MUC/Sub subscribers (`mucsub subscribers`); a JID '' where the room names one by nick alone. */
@@ -198,6 +200,13 @@ function room(ctx: MockContext, jid: string) {
 export function mockAddRoom(ctx: MockContext, jid: string, r: MockRoom): void {
     const rooms = roomsOf(ctx);
     if (!rooms[jid]) rooms[jid] = r;
+}
+
+/** Who belongs to a room as its bans and standings now have it: whether `user` is banned, the row of `members` it has, and whether the room keeps such rows at all. */
+export function mockStanding(ctx: MockContext, jid: string, user: string): { banned: boolean; kept: boolean; member?: Row } {
+    const r = room(ctx, jid);
+    const member = r?.members?.find((m) => m.jid === user);
+    return { banned: !!r?.outcasts?.some((b) => b.jid === user), kept: !!r?.members, ...(member ? { member } : {}) };
 }
 
 /** The occupant rows of a room the mock hosts, to change in place (mock/big-room.ts's join); null for one it does not host. */
@@ -714,7 +723,7 @@ mockHandler('muc.get_list', (args, ctx) => {
         return [...banned, ...more] as unknown as JsonValue;
     }
     const here = r.occupants.filter((o) => o.jid && o.affiliation === what).map((o) => ({ jid: o.jid!, affiliation: what }));
-    const gone = (r.away ?? []).filter((o) => o.jid && o.affiliation === what).map((o) => ({ jid: o.jid!, nick: o.nick, affiliation: what }));
+    const gone = [...(r.away ?? []), ...(r.members ?? [])].filter((o) => o.jid && o.affiliation === what).map((o) => ({ jid: o.jid!, nick: o.nick, affiliation: what }));
     const known = new Set([...here, ...gone].map((i) => i.jid));
     const away = [...absent(ctx, ctx.jid)].filter(([j, a]) => a === what && !known.has(j)).map(([jid]) => ({ jid, affiliation: what }));
     return [...here, ...gone, ...away] as unknown as JsonValue;
@@ -736,6 +745,13 @@ mockHandler('muc.affiliation', (args, ctx) => {
     if (r && target) {
         r.outcasts = (r.outcasts ?? []).filter((b) => b.jid !== target);
         if (affiliation === 'outcast') r.outcasts.push({ jid: target, ...(args.reason ? { reason: String(args.reason) } : {}) });
+        const member = r.members?.find((a) => a.jid === target);
+        if (member) {
+            if (affiliation === 'outcast' || affiliation === 'none') r.members = r.members!.filter((a) => a !== member);
+            else member.affiliation = affiliation;
+            ctx.later(() => affiliationNotice(ctx, target, affiliation), 100);
+            return '';
+        }
         const was = r.away?.find((a) => a.jid === target);
         if (was) {
             if (affiliation === 'outcast' || (affiliation === 'none' && !was.subscribed)) r.away = r.away!.filter((a) => a !== was);
