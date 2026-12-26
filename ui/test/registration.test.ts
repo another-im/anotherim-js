@@ -220,6 +220,26 @@ describe('Registration', () => {
         expect(transport.calls('register', 'connect')).toHaveLength(2);
     });
 
+    it('a form that comes after the connection failed takes its error away; the refusal of a submit stays', async () => {
+        const { transport, reg } = await started();
+        // The certificate is not trusted; once it is, libtacky dials again by itself.
+        transport.event('register', 'Error', { token: reg.token, message: 'io: TLS with pond.example:5222: invalid peer certificate' });
+        expect([reg.state, reg.error]).toEqual(['failed', 'io: TLS with pond.example:5222: invalid peer certificate']);
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', FORM as never);
+        await flush();
+        expect([reg.state, reg.error]).toEqual(['ready', '']);
+        // The form is good to send, not a spent one.
+        reg.submit({ username: ['ann'], password: ['pw'] });
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+        transport.event('register', 'Error', { token: reg.token, message: 'User already exists', condition: 'conflict' });
+        // The other challenge's form, asked for with the refusal standing.
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', FORM as never);
+        await flush();
+        expect(reg.error).toBe('User already exists');
+    });
+
     it('fails with the reply when the form cannot be had', async () => {
         const { transport, reg } = await started();
         transport.event('register', 'Form', { token: reg.token });

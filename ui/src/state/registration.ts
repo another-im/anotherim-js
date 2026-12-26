@@ -68,6 +68,8 @@ export class Registration extends Observable {
     #store: Store;
     #state: RegistrationState = 'idle';
     #error = '';
+    /** The error is the connection's, not a refusal of what was sent: over once a form comes. */
+    #dialFailed = false;
     /** The refusal's condition and the server's own text for it, '' before libtacky 1.5.0. */
     #condition = '';
     #said = '';
@@ -111,6 +113,8 @@ export class Registration extends Observable {
                         this.#challenges = Array.isArray(args.challenges) ? args.challenges.map(String) : String(args.challenges ?? '').split(/\s+/).filter(Boolean);
                         this.#challenge = String(args.challenge ?? '');
                         this.#formCame = true;
+                        // libtacky dialled again by itself, the certificate trusted meanwhile.
+                        if (this.#dialFailed) this.#forgetError();
                         this.#askForm();
                         return;
 
@@ -124,6 +128,7 @@ export class Registration extends Observable {
                         this.#error = String(args.message ?? '');
                         this.#condition = String(args.condition ?? '');
                         this.#said = String(args.text ?? '').trim();
+                        this.#dialFailed = this.#state !== 'submitting';
                         if (this.#form) this.#spent = true;
                         this.#resend = false;
                         this.#set('failed');
@@ -348,6 +353,14 @@ export class Registration extends Observable {
             ...(this.#preauth ? { preauth: this.#preauth } : {}),
         });
         this.#set('connecting');
+    }
+
+    #forgetError(): void {
+        this.#error = '';
+        this.#condition = '';
+        this.#said = '';
+        this.#spent = false;
+        this.#dialFailed = false;
     }
 
     #askForm(): void {
