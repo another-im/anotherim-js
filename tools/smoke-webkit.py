@@ -7685,6 +7685,7 @@ SCREENS = [
 PIN_STEPS = f"{GATE}.querySelector('aim-pin-steps').shadowRoot"
 PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-steps').shadowRoot"
 PIN_ASK = f"{OVERLAYS}.querySelector('form.dialog')"
+PIN_LOCK = f"{OVERLAYS}.querySelector('aim-settings-lock')?.shadowRoot"
 PIN_GATE = f"{PREFS}.querySelector('aim-settings-lock').shadowRoot"
 
 
@@ -7885,6 +7886,22 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         "",
         ('its password and server, and its privacy, each one row with a lock', f"(() => {{ const f = {PREFS}.querySelector('aim-account-fields').shadowRoot; return !!f.querySelector('.account.locked .gate-open svg[data-icon=lock]') && !!{PREFS}.querySelector('.account-privacy.locked .gate-open svg[data-icon=lock]') && !f.querySelector('#password, #change-password') && !{PREFS}.querySelector('.strangers, .seen, .privacy-sync'); }})()"),
         f"{PREFS}.querySelector('aim-account-fields').shadowRoot.querySelector('.account.locked').scrollIntoView({{ block: 'center' }})",
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    (f'app pin log out{suffix}', 360, 760, [
+        "",
+        pin_keys(GATE, '123456'),
+        "",
+        "anotherim.store.ui.open('preferences', { section: 'accounts', acc: 'ann@another.im' })",
+        "",
+        "",
+        f"{PREFS}.querySelector('aim-account-fields').shadowRoot.querySelector('.remove-account').click()",
+        "",
+        ('the gate first, in a sheet, no question yet', f"!!{PIN_LOCK} && !{PIN_ASK}"),
+        ('its keypad inside the window', f"[...{PIN_LOCK}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('.key')].every((k) => {{ const b = k.getBoundingClientRect(); return b.width >= 48 && b.height >= 48 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }})"),
+        pin_keys(PIN_LOCK, '123456'),
+        "",
+        "",
+        ('then the question, nothing done yet', f"!{OVERLAYS}.querySelector('aim-settings-lock') && !!{PIN_ASK}.querySelector('.cancel') && anotherim.store.state.accounts.includes('ann@another.im')"),
     ], PIN_LOCKED + '&pin=set', None, theme),
 ]]
 # "Confirm it's you" in Spanish, whose two buttons are the longest.

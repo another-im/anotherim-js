@@ -203,6 +203,11 @@ keypad where it is on, and draw nothing of themselves before:
   contact's keys;
 - making a backup, and a code that links a new device (the owner,
   2026-12-26). Not signing in on this phone, nor restoring a backup;
+- logging out of an account (its messages and keys here go) and deleting it
+  on its server: the gate, then the question there always was (the owner,
+  2026-12-26). An account whose sign-in is refused or was given up goes the
+  same way. Turning one off or on, Disconnect and Reconnect are free, and so
+  is Start over at the locked gate, the only way on with a forgotten PIN;
 - the XML console, and a server's commands (Service discovery, ad-hoc),
   which could change the password round the gate. A bot's or a gateway's
   commands are free.
@@ -330,8 +335,8 @@ the app's files tried offline. But the emulator's Keystore is
 - 6 to 12 digits on the app's own keypad, no letters.
 - People updating make a PIN before the chats show, with no Later
   (2026-12-26; until then it was offered once).
-- Settings' private parts, a backup and a new device's code ask for the PIN
-  or the fingerprint (2026-12-26).
+- Settings' private parts, a backup, a new device's code, logging out and
+  deleting an account ask for the PIN or the fingerprint (2026-12-26).
 - A plain store is chosen at the first start only, by one question with Yes
   and No, no tick box (2026-12-26); Settings can still turn encryption off.
 - A PIN is removed only by turning database encryption off; a forgotten
