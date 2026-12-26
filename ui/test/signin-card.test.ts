@@ -356,6 +356,8 @@ describe('<aim-signin-card>: a refused certificate (issues #227, #228)', () => {
         await flush();
         await el.updateComplete;
         expect(certificates(store).pending?.acc).toBe(acc);
+        // In front of this card, not under it (certificate-prompt.ts).
+        expect(certificates(store).isOwn(certificates(store).pending!)).toBe(true);
         expect(transport.calls('account', 'remove')).toEqual([]);
         expect(failed).toEqual([]);
         expect(el.pendingAccount).toBe(acc);

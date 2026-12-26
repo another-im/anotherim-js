@@ -673,7 +673,12 @@ export class AimSignInCard extends LitElement {
         this.#offSite ??= site.subscribe(() => this.#siteKnown());
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
         // An answer to the certificate prompt moves a sign-in that waits on it.
-        if (this.store && !this.#offCerts) this.#offCerts = certificates(this.store).subscribe(() => this.#watch());
+        if (this.store && !this.#offCerts) {
+            const certs = certificates(this.store);
+            // Its question comes in front of this screen, not under it.
+            const offs = [certs.attend(() => this.pending), certs.subscribe(() => this.#watch())];
+            this.#offCerts = () => offs.forEach((off) => off());
+        }
         // The Conversations import's way in waits for the backend to say it has it.
         if (this.store && !this.#offCeb) this.#offCeb = conversationsImport(this.store).subscribe(() => this.rev++);
         if (this.store && !this.#offSso && buildConfig.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);

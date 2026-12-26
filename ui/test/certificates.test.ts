@@ -11,7 +11,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
-import { expireLayerGuards } from '../src/views/modal-layer.js';
+import { expireLayerGuards, holdLayer, topLayerElement } from '../src/views/modal-layer.js';
 
 const ACC = 'me@example.org';
 const SHA = Array(32).fill('AB').join(':');
@@ -212,6 +212,102 @@ describe('the certificate prompt', () => {
     });
 });
 
+describe('the certificate question of the window the person has open', () => {
+    const front = () => topLayerElement() as (HTMLElement & { heading?: string }) | null;
+    const settle = async (el: AimCertificatePrompt) => {
+        await sheetOf(el);
+        await flush();
+    };
+    /** The window the form is in: a layer of its own, as `<aim-add-account>` is. */
+    function form() {
+        const win = document.body.appendChild(document.createElement('div'));
+        const field = win.appendChild(document.createElement('input'));
+        const release = holdLayer(win);
+        field.focus();
+        return { win, release };
+    }
+
+    it('a sign-up’s stands in front of it, says server and reason, and takes no key or click meant for the form', async () => {
+        const { transport, store } = await setup();
+        const el = await mount(store);
+        const { release } = form();
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: 't1' }));
+        await settle(el);
+        const root = el.shadowRoot!;
+        const sheet = root.querySelector('aim-sheet')!;
+        expect(front()).toBe(sheet);
+        expect(root.querySelector('.lead')!.textContent).toContain('Signing up at example.org');
+        expect(root.querySelector('.lead')!.textContent).toContain(reasonText('self_signed'));
+        expect(root.activeElement).toBe(root.querySelector('.cancel'));
+        // What was aimed at the form a moment ago.
+        root.querySelector<HTMLButtonElement>('.trust')!.click();
+        root.querySelector<HTMLButtonElement>('.cancel')!.click();
+        expect(transport.calls('account', 'trust_certificate')).toHaveLength(0);
+        expect(certificates(store).pending).not.toBeNull();
+        expireLayerGuards();
+        root.querySelector<HTMLButtonElement>('.trust')!.click();
+        expect(transport.calls('account', 'trust_certificate')).toHaveLength(1);
+        release();
+    });
+
+    it('its Cancel is on screen when it is given the focus, which nothing hidden can take', async () => {
+        const { transport, store } = await setup();
+        const el = await mount(store);
+        const { release } = form();
+        const shown: boolean[] = [];
+        el.shadowRoot!.addEventListener('focusin', () => shown.push(!!el.shadowRoot!.querySelector('aim-sheet')!.shadowRoot!.querySelector('.actions.has')));
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: 't1' }));
+        await settle(el);
+        expect(shown[0]).toBe(true);
+        release();
+    });
+
+    it('one that comes under a dialog takes the focus on Cancel once that is answered', async () => {
+        const { transport, store } = await setup();
+        const el = await mount(store);
+        const { release } = form();
+        const dialog = document.body.appendChild(document.createElement('div'));
+        dialog.style.zIndex = '40';
+        dialog.style.position = 'fixed';
+        const ok = dialog.appendChild(document.createElement('button'));
+        const answered = holdLayer(dialog);
+        ok.focus();
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'example.org', registration: true, token: 't1' }));
+        await settle(el);
+        expect(front()).toBe(dialog);
+        dialog.remove();
+        answered();
+        await settle(el);
+        const root = el.shadowRoot!;
+        expect(front()).toBe(root.querySelector('aim-sheet'));
+        expect(root.activeElement).toBe(root.querySelector('.cancel'));
+        root.querySelector<HTMLButtonElement>('.trust')!.click();
+        expect(transport.calls('account', 'trust_certificate')).toHaveLength(0);
+        release();
+    });
+
+    it('a sign-in’s stands in front, before another account’s that came first; that one waits under the window as ever', async () => {
+        const { transport, store, certs } = await setup();
+        const el = await mount(store);
+        const { win, release } = form();
+        transport.event('account', 'CertificateUntrusted', report({ acc: 'other@example.com', host: 'example.com' }));
+        await settle(el);
+        expect(front()).toBe(win);
+        const off = certs.attend(() => ACC);
+        transport.event('account', 'CertificateUntrusted', report());
+        await settle(el);
+        expect(certs.pending?.acc).toBe(ACC);
+        expect(front()).toBe(el.shadowRoot!.querySelector('aim-sheet'));
+        // Its Cancel puts away that question alone, and the other is under the window again.
+        certs.dismiss();
+        await settle(el);
+        expect(certs.pending?.acc).toBe('other@example.com');
+        expect(front()).toBe(win);
+        off();
+        release();
+    });
+});
+
 describe('the certificates card', () => {
     it('sums a pin and an exception up in one line', () => {
         const pinned = certificateSummary({ host: 'h', sha256: SHA, trusted_at: 1, ignore_until: 0, ignored_at: 0, pin_use: '', ignore_sha256: '', expired: false });
@@ -302,7 +398,8 @@ describe('a sign-up’s and the app’s certificates', () => {
             seen.push(certs.pending.scope);
             certs.dismiss();
         }
-        expect(seen).toEqual(['account', 'registration', 'app']);
+        // The sign-up's first: it is of the window that is open.
+        expect(seen).toEqual(['registration', 'account', 'app']);
     });
 });
 

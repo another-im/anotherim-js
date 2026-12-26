@@ -120,9 +120,10 @@ let refreshQueued = false;
  * request). One that comes while another layer is up waits under all of
  * them, inert, and comes to the front when they have gone, the first come
  * the first; whenever it comes to the front its buttons ignore clicks and
- * keys for `GUARD_MS`, Esc and its ✕ excepted.
+ * keys for `GUARD_MS`, Esc and its ✕ excepted. With `inFront`, one about
+ * the very thing the user has open: no wait, the guard alone.
  */
-export function holdLayer(el: HTMLElement, opts: { unasked?: boolean } = {}): (focusBack?: boolean) => void {
+export function holdLayer(el: HTMLElement, opts: { unasked?: boolean; inFront?: boolean } = {}): (focusBack?: boolean) => void {
     let returnTo = deepActive();
     let under = layers.find((l) => returnTo && composedContains(l.el, returnTo)) ?? null;
     // In the place of a layer that just went (a sheet swapping its
@@ -133,12 +134,13 @@ export function holdLayer(el: HTMLElement, opts: { unasked?: boolean } = {}): (f
         pendingBack = null;
     }
     const unasked = !!opts.unasked;
+    const waits = unasked && !opts.inFront;
     const layer: Layer = { el, returnTo, under, seq: ++seqs, unasked, guardUntil: 0 };
-    if (unasked && goneUnasked) {
+    if (waits && goneUnasked) {
         // In the place of a question that just went: its place, not a wait.
         layer.seq = goneUnasked.seq;
         layer.cap = goneUnasked.cap;
-    } else if (unasked) {
+    } else if (waits) {
         const { order, rank } = stacked();
         if (order.length) {
             layer.cap = Math.min(...order.map((l) => rank.get(l)!));
@@ -147,6 +149,8 @@ export function holdLayer(el: HTMLElement, opts: { unasked?: boolean } = {}): (f
         }
     }
     layers.push(layer);
+    // Something of a higher place (a dialog) stands over it: the focus comes to it after that.
+    if (unasked && !waits && topLayer() !== layer) layer.waited = true;
     const offGuard = unasked ? guard(layer) : null;
     refresh();
     let done = false;
@@ -158,7 +162,7 @@ export function holdLayer(el: HTMLElement, opts: { unasked?: boolean } = {}): (f
         // In front, or gone from the page or closed (`letGo`) while it was the last of those still up.
         const top = topLayer() === layer || ((!!layer.leaving || !el.isConnected) && !layers.slice(at + 1).some((l) => l.el.isConnected && !l.leaving));
         if (at >= 0) layers.splice(at, 1);
-        if (unasked) {
+        if (waits) {
             const gone = { seq: layer.seq, cap: layer.cap };
             goneUnasked = gone;
             queueMicrotask(() => {

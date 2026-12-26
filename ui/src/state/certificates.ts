@@ -106,6 +106,8 @@ export class Certificates extends Observable {
     #error = '';
     /** How each account's last question about its own connection ended, until it asks again. */
     #settled = new Map<string, 'answered' | 'dismissed'>();
+    /** The address each open sign-in waits on, '' for none (`attend`). */
+    #signingIn = new Set<() => string>();
 
     constructor(store: Store) {
         super();
@@ -146,9 +148,24 @@ export class Certificates extends Observable {
         return this.#settled.get(acc) ?? '';
     }
 
-    /** The report the prompt shows now, or null. */
+    /** A sign-in is open and waits on `acc()` ('' for none yet); returns the way to end that. */
+    attend(acc: () => string): () => void {
+        this.#signingIn.add(acc);
+        return () => void this.#signingIn.delete(acc);
+    }
+
+    /**
+     * Whether the question belongs to what the person has open right now, a
+     * sign-up or the address of a sign-in: it is asked at once, in front of
+     * that window, which cannot go on without the answer.
+     */
+    isOwn(c: UntrustedCertificate): boolean {
+        return c.scope === 'registration' || (c.scope === 'account' && [...this.#signingIn].some((acc) => acc() === c.acc));
+    }
+
+    /** The report the prompt shows now, or null: one of the window open before any other. */
     get pending(): UntrustedCertificate | null {
-        return this.#queue.pending;
+        return this.#queue.find((q) => this.isOwn(q)) ?? this.#queue.pending;
     }
 
     get error(): string {
@@ -200,7 +217,7 @@ export class Certificates extends Observable {
     dismiss(): void {
         const c = this.pending;
         if (c?.scope === 'account') this.#settled.set(c.acc, 'dismissed');
-        this.#queue.shift();
+        this.#queue.drop((q) => q === c);
         this.#error = '';
         this.changed();
     }

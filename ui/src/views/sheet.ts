@@ -460,6 +460,12 @@ export class AimSheet extends LitElement {
      * device asked in the same window).
      */
     @property({ type: String }) unasked = '';
+    /**
+     * An `unasked` question about the very thing the user has open (the
+     * certificate of the server they are signing up at): in front of it from
+     * the start (`holdLayer`'s `inFront`), its buttons guarded the same.
+     */
+    @property({ type: Boolean, attribute: 'in-front' }) inFront = false;
 
     /** Draw the close button before the title, as a full-height picker does. */
     @property({ type: Boolean, reflect: true, attribute: 'close-first' }) closeFirst = false;
@@ -544,7 +550,7 @@ export class AimSheet extends LitElement {
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
         this.addEventListener('pointerdown', this.#press.down);
-        if (!this.inline) this.#release = holdLayer(this, { unasked: !!this.unasked });
+        if (!this.inline) this.#release = holdLayer(this, { unasked: !!this.unasked, inFront: this.inFront });
         else if (this.takeFocus) {
             const was = deepActiveElement();
             this.#returnTo = was instanceof HTMLElement && was !== document.body ? was : null;
@@ -572,6 +578,8 @@ export class AimSheet extends LitElement {
     }
 
     override willUpdate(changed: PropertyValues<this>) {
+        // Known at the first draw: a button there may take the focus, and one not shown yet cannot.
+        if (!this.hasUpdated) this.#hasActions = [...this.children].some((c) => c.slot === 'actions');
         // `inline` changed, so has `mode`: said in this update, so the
         // attribute follows.
         if (changed.has('inline')) this.requestUpdate('mode', changed.get('inline') ? 'attached' : 'modal');
@@ -757,7 +765,7 @@ export class AimSheet extends LitElement {
             if (this.inline) {
                 this.#release?.(false);
                 this.#release = null;
-            } else if (!this.#release) this.#release = holdLayer(this, { unasked: !!this.unasked });
+            } else if (!this.#release) this.#release = holdLayer(this, { unasked: !!this.unasked, inFront: this.inFront });
         }
         if (changed.has('unasked') && changed.get('unasked') && this.unasked) rearmLayer(this);
         // The scrim is the host, and only a click pressed and let go on it

@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { keyed } from 'lit/directives/keyed.js';
 import { t, formatLocale } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { certificates, type Certificates, type UntrustedCertificate } from '../state/certificates.js';
@@ -163,7 +164,11 @@ export class AimCertificatePrompt extends LitElement {
         const c = this.#certs?.pending;
         if (!c) return nothing;
         const heading = c.changed ? t('The certificate of {host} has changed', { host: c.host }) : t('Untrusted certificate');
-        return html`<aim-sheet data-sheet="certificate" unasked=${`${c.acc} ${c.host} ${c.sha256}`} heading=${heading} @close=${() => this.#certs?.dismiss()}>
+        // The sign-up's or sign-in's the person has open: in front of that
+        // window, the focus on Cancel. Any other waits under what is up. A
+        // sheet of its own for each, as a layer keeps the place it came to.
+        const own = !!this.#certs?.isOwn(c);
+        return html`${keyed(own, html`<aim-sheet data-sheet="certificate" unasked=${`${c.acc} ${c.host} ${c.sha256}`} ?in-front=${own} heading=${heading} @close=${() => this.#certs?.dismiss()}>
             ${c.changed ? this.#alarm(c) : nothing}
             <p class="lead">${leadText(c)} ${reasonText(c.reason)}</p>
             <dl>
@@ -185,7 +190,7 @@ export class AimCertificatePrompt extends LitElement {
                 ${t("Compare the fingerprint with the server administrator's before trusting it.")}
             </p>
             ${this.#certs?.error ? html`<p class="error">${this.#certs.error}</p>` : nothing}
-            <button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => this.#certs?.dismiss()}>
+            <button slot="actions" type="button" class="btn btn--quiet cancel" ?autofocus=${own} @click=${() => this.#certs?.dismiss()}>
                 ${t('Cancel')}
             </button>
             ${c.changed
@@ -206,7 +211,7 @@ export class AimCertificatePrompt extends LitElement {
             >
                 ${t('Trust this certificate')}
             </button>
-        </aim-sheet>`;
+        </aim-sheet>`)}`;
     }
 
     #alarm(c: UntrustedCertificate) {
