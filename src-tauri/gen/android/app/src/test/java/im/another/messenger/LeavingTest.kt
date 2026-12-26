@@ -34,8 +34,7 @@ class LeavingTest {
     for (acc in listOf(ann, eve)) {
       val key = PushNotices.keyOf(acc, "bob@x")
       ShellNotifications.showSealed(app, key, "Bob", "1 new message", acc, "bob@x", 1, ids = listOf("m1"), t = 5)
-      CallNotifier(app).showMissed(acc, "bob@x")
-      MissedCalls.told(app, MissedCalls.Missed(acc, "mira@x", "c-$acc", System.currentTimeMillis()))
+      CallNotifier(app).showMissed(acc, "bob@x", "c-$acc")
       PushStamps.note(app, key, 5)
       PushMutes.save(app, acc, "[{\"jid\":\"pond@muc.x\"}]")
       AccountNames.save(app, acc, "Name of $acc")
