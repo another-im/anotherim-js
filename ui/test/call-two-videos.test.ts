@@ -156,6 +156,15 @@ class FakePeerConnection {
         return { type: 'answer' as const, sdp: `v=0\r\n${this.lines.map((l) => `a=${l.mid}:${l.direction}\r\n`).join('')}` };
     }
     async setLocalDescription(d: RTCSessionDescriptionInit) {
+        if (d.type === ('rollback' as RTCSdpType)) {
+            // Freezes a picture that is received, as Chromium's does.
+            if (this.lines.some((l) => l.receiver.track.kind === 'video' && /recv/.test(l.currentDirection ?? ''))) this.frozen = true;
+            for (const l of this.#offered) l.mid = null;
+            this.#offered = [];
+            this.localDescription = this.currentLocalDescription;
+            this.signalingState = 'stable';
+            return;
+        }
         this.localDescription = d;
         this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
         if (d.type !== 'answer') return;
@@ -175,6 +184,7 @@ class FakePeerConnection {
             return;
         }
         this.#theirs = d;
+        this.lines = this.lines.filter((l) => l.direction !== 'stopped');
         // The browser's implicit rollback: the lines of our offer have no mid again.
         if (this.signalingState === 'have-local-offer') {
             this.frozen = true;
@@ -857,9 +867,34 @@ describe('the native engine', () => {
         const r = await rig({ engine: 'native' });
         r.eng.shareScreen(SID, true);
         await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
         r.ev('Warning', { reason: 'screen sharing ended: the screen share was stopped' });
         r.ev('ScreenShare', { jid: ACC, enabled: 0 });
         expect(r.call()).toMatchObject({ screen: false, beside: false, cameraOff: false, warning: '' });
+    });
+
+    it.each(['native', 'remote'] as const)('stopped and shared again at once (%s): the end of the first, heard late, does not end the second', async (engine) => {
+        const r = await rig({ engine });
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        if (engine === 'remote') r.ev('MediaAddScreen');
+        await settle();
+        r.eng.shareScreen(SID, false);
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 0 });
+        expect(r.call()).toMatchObject({ screen: true, beside: true });
+        if (engine === 'remote') r.ev('MediaRemoveScreen');
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        if (engine === 'remote') {
+            r.ev('MediaAddScreen');
+            await settle();
+            expect(screens.map((t) => t.stopped)).toEqual([true, false]);
+        }
+        // The second's own end is one.
+        r.ev('ScreenShare', { jid: ACC, enabled: 0 });
+        expect(r.call().screen).toBe(engine === 'remote');
     });
 
     it('refused by the backend: the button back off, with a word', async () => {

@@ -1040,6 +1040,7 @@ export class Calls {
                 for (const t of stream.getTracks()) if (t !== track) t.stop();
                 if (!track) return;
                 this.#pickedScreens.set(key, stream);
+                this.#begun.delete(key);
                 track.onended = () => this.shareScreen(key, false);
                 // The capture runs from here on: the button says so, and stops it.
                 this.#update(key, (x) => ({ ...x, screen: true, beside: true, screenStream: this.#streamOf(track) }));
@@ -1059,6 +1060,9 @@ export class Calls {
         this.dropScreen(key);
         this.#update(key, (x) => (x.beside ? { ...x, ...NOT_BESIDE } : x));
     }
+
+    /** The calls whose screen beside the camera libtacky has said is begun, since it was last picked. */
+    #begun = new Set<string>();
 
     /** The calls whose screen picker is open (`#shareBeside`). */
     #picking = new Set<string>();
@@ -1259,6 +1263,7 @@ export class Calls {
 
     /** Our screen beside the camera: `set_screen_share` is the whole of it, the picker over the call's window. */
     #nativeShareBeside(key: string): void {
+        this.#begun.delete(key);
         this.#update(key, (x) => ({ ...x, screen: true, beside: true }));
         void this.screenParent(key).then((parent) => {
             const now = this.#calls[key];
@@ -1483,6 +1488,21 @@ export class Calls {
         peer.due = true;
         peer.waiting ??= peer.pending;
         peer.pending = null;
+        // No picture received that a rollback would freeze: that way then. A line refused is kept by Chromium with its
+        // header extensions, and the peer's of the same name with others (Firefox's) is not taken any more.
+        if (!pc.getTransceivers().some((tr) => tr.receiver.track?.kind === 'video' && /recv/.test(tr.currentDirection ?? ''))) {
+            // What was new in it goes too: a line left over would be taken for the peer's, its screen's perhaps.
+            const had = pc.currentLocalDescription?.sdp ?? '';
+            const fresh = pc.getTransceivers().filter((tr) => tr.mid && !new RegExp(`^a=mid:${tr.mid}\\s*$`, 'm').test(had));
+            try {
+                await pc.setLocalDescription({ type: 'rollback' });
+                for (const tr of fresh) tr.stop();
+                if (fresh.some((tr) => tr.sender === screenSender)) peer.screenSender = null;
+                return;
+            } catch (err) {
+                console.warn('anotherim: our offer did not roll back', message(err));
+            }
+        }
         const sdp = refusal(pc.localDescription?.sdp ?? '', pc.currentRemoteDescription?.sdp ?? '', pc.currentLocalDescription?.sdp ?? '');
         try {
             await pc.setRemoteDescription({ type: 'answer', sdp: withinOffer(sdp, pc.localDescription?.sdp ?? '') });
@@ -1731,7 +1751,7 @@ export class Calls {
                 peerCameraOff: Boolean(row.peer_video_muted),
                 peerHeld: Boolean(row.peer_held),
                 peerScreen: row.category === 'screen',
-                ...seededScreens(row),
+                ...seededScreens(row, () => this.#begun.add(key)),
                 encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
                 trust: row.encryption === 'omemo' ? wireStr(row.omemo_trust) : '',
                 sas: sasOf(row.sas_emoji, row.sas_names),
@@ -1904,6 +1924,7 @@ export class Calls {
             case 'VideoPreview':
                 if (!wireStr(args.name)) return;
                 // Our screen beside the camera has a self-view of its own, and may have been shared from another window.
+                if (args.source === 'screen') this.#begun.add(key);
                 if (args.source === 'screen') this.#learn(key, { screen: true, beside: true, selfScreenName: wireStr(args.name) });
                 else this.#learn(key, { video: true, selfVideoName: wireStr(args.name) });
                 return;
@@ -1930,8 +1951,12 @@ export class Calls {
                 const c = this.#calls[key];
                 if (!c) return;
                 if (wireStr(args.jid).toLowerCase() !== c.peer.toLowerCase()) {
-                    if (!wireBool(args.enabled)) this.#unpick(key);
-                    this.#ownScreenShare(key, wireBool(args.enabled));
+                    const on = wireBool(args.enabled);
+                    if (on) this.#begun.add(key);
+                    // An end with no begin since the last pick is the share before it, stopped here: heard late, it ends nothing.
+                    else if (!this.#begun.delete(key) && c.beside) return;
+                    if (!on) this.#unpick(key);
+                    this.#ownScreenShare(key, on);
                     return;
                 }
                 this.#update(key, (x) => ({ ...x, peerScreen: wireBool(args.enabled) }));
@@ -2772,12 +2797,14 @@ export class Calls {
 
     /** `<MediaRemoveScreen>`: the screen's line off the publisher, the capture stopped, the new offer reported. */
     #removeScreen(key: string, acc: string, sid: string): void {
-        this.dropScreen(this.#calls[key] ? key : acc);
+        // Shared again already: what was picked since, not begun yet, is not the screen this ends.
+        const again = !!this.#calls[key] && this.#pickedScreens.has(key) && !this.#begun.has(key);
+        if (!again) this.dropScreen(this.#calls[key] ? key : acc);
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
             const track = peer?.screen;
             if (!peer || peer.closed || !track || (peer.sfu !== 'publisher' && !peer.ownLine)) return;
-            if (this.#calls[key]) this.#endBeside(key, peer);
+            if (this.#calls[key] && !again) this.#endBeside(key, peer);
             peer.screen = null;
             peer.ownLine = false;
             track.onended = null;
@@ -3100,8 +3127,9 @@ function isStable(pc: RTCPeerConnection): boolean {
 }
 
 /** The screens beside the cameras of a call the backend still has (CallRow, libtacky 1.5.0). */
-function seededScreens(row: CallRow): Partial<Call> {
+function seededScreens(row: CallRow, shared: () => void): Partial<Call> {
     const own = wireStr(row.screen_preview);
+    if (own) shared();
     return {
         both: Boolean(row.screen_with_camera),
         ...(own ? { screen: true, beside: true, selfScreenName: own } : {}),
