@@ -30,8 +30,8 @@ what changed since 0.11-rc2.
 
 - a new installation starts with OTR secret chats, Telegram secret chats and
   Megolm encryption off; switch them on in Advanced settings, where OTR secret
-  chats have a switch now. After an update or a restore from a backup they stay
-  as they were; OMEMO is always on
+  chats have a switch now. After an update or a restore from a backup they
+  stay as they were; OMEMO is not touched by this
 - an invitation link that makes an account is used: open it, paste or scan it,
   and the sign-up form of its server comes, the name filled in where it names
   one; a contact's invitation makes the account and adds them. A reload in
@@ -129,6 +129,8 @@ Chats and calls:
 Signing in:
 
 - changing the password asks for the current one where the server wants it
+- the question about a server's certificate comes in front of the sign-up and
+  sign-in window
 - web: a sign-in through your organisation that was refused says why at once
   (#310)
 - a server that does not take a sign-in by link on a linked device: the app
