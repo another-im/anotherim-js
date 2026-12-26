@@ -4029,5 +4029,6 @@
   "{server} makes accounts by invitation only.": "{server} solo crea cuentas con invitación.",
   "An invitation works once, for a few days. Ask for a new one.": "Una invitación sirve una vez, durante unos días. Pide otra.",
   "Continue without an invitation": "Continuar sin invitación",
-  "That is not an invitation to make an account.": "Esa no es una invitación para crear una cuenta."
+  "That is not an invitation to make an account.": "Esa no es una invitación para crear una cuenta.",
+  "Could not read how your accounts connect.": "No se pudo leer cómo se conectan tus cuentas."
 }

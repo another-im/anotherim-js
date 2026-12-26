@@ -52,6 +52,8 @@ async function boot(hash = '', accounts: string[] = []) {
 }
 type App = Awaited<ReturnType<typeof boot>>;
 
+const close = (app: App) => app.shell.shadowRoot!.querySelector('aim-add-account')!.dispatchEvent(new CustomEvent('cancel-form', { bubbles: true, composed: true }));
+
 async function answer(store: Store, yes = true) {
     const d = await until(() => {
         expect(store.ui.state.dialog).not.toBeNull();
@@ -192,19 +194,27 @@ describe('an invitation followed', () => {
         expect(kept()).toBeNull();
     });
 
-    it('closed by who has no account, waits for Create an account, and opens nothing by itself', async () => {
+    it('closed, is given up: nothing kept, nothing asked behind the page', async () => {
+        const app = await boot(`#${LINK}`);
+        await answer(app.store);
+        await until(() => expect(app.connects()).toHaveLength(1));
+        close(app);
+        await wait(100);
+        expect(app.connects()).toHaveLength(1);
+        expect(kept()).toBeNull();
+    });
+
+    it('stays in hand when another link is answered No, before a reload and after one', async () => {
         let app = await boot(`#${LINK}`);
         await answer(app.store);
         await until(() => expect(app.connects()).toHaveLength(1));
-        app.shell.shadowRoot!.querySelector('aim-add-account')!.dispatchEvent(new CustomEvent('cancel-form'));
-        await wait(100);
-        // The closed form asks nothing more behind the page.
-        expect(app.connects()).toHaveLength(1);
+        app.shell.followUri('xmpp:evil.example?register;preauth=zzz');
+        await until(() => expect(app.store.ui.state.dialog).not.toBeNull());
         app = await reload(app);
-        await wait(150);
-        expect(app.shell.shadowRoot!.querySelector('aim-add-account')).toBeNull();
-        (await part<HTMLButtonElement>(await until(() => app.shell.shadowRoot!.querySelector('aim-welcome')!), '.create')).click();
+        expect(await answer(app.store, false)).toContain('evil.example');
         await until(() => expect(app.connects()[0]).toMatchObject({ domain: 'invited.example', preauth: 'good-token' }));
+        expect(kept()).toContain('good-token');
+        expect(kept()).not.toContain('zzz');
     });
 
     it('goes to no other server', async () => {
@@ -259,6 +269,51 @@ describe("a contact's invitation that makes an account (ibr=y)", () => {
         expect(app.store.ui.state.dialog).toBeNull();
     });
 
+    // The second reader's (BETA1-READ2 I1): the sign-up closed, another account of the person's comes up.
+    for (const days of [0, 6])
+        it(`gives its inviter to no account it did not make${days ? `, ${days} days and a reload later` : ''}`, async () => {
+            let app = await boot(`#${IBR}`);
+            await answer(app.store);
+            await card(app.shell);
+            await until(() => expect(app.connects()).toHaveLength(1));
+            if (days) {
+                // Not closed, but the app gone: the sign-up is there again, and closed then.
+                const k = JSON.parse(kept()!);
+                k.kept.at -= days * 24 * 3600 * 1000;
+                localStorage.setItem(ACCOUNT_INVITE_KEY, JSON.stringify(k));
+                app = await reload(app);
+                await card(app.shell);
+            }
+            close(app);
+            await wait(50);
+            app.store.signIn('real.name@work.example', 'pw', 'wss://work.example/ws');
+            await until(() => expect(app.store.state.connState['real.name@work.example']).toBe('connected'));
+            await wait(100);
+            expect(app.calls.filter((x) => x[1] === 'accept_invite')).toEqual([]);
+            expect(kept()).toBeNull();
+        });
+
+    it('gives its inviter to no account that signs in on the same sheet', async () => {
+        const app = await boot(`#${IBR}`);
+        await answer(app.store);
+        await until(() => expect(app.connects()).toHaveLength(1));
+        app.store.signIn('real.name@work.example', 'pw', 'wss://work.example/ws');
+        await until(() => expect(app.store.state.connState['real.name@work.example']).toBe('connected'));
+        await wait(100);
+        expect(app.calls.filter((x) => x[1] === 'accept_invite')).toEqual([]);
+    });
+
+    it('answered No adds nobody and connects nowhere', async () => {
+        const app = await boot(`#${IBR}`);
+        await answer(app.store, false);
+        app.store.signIn('real.name@work.example', 'pw', 'wss://work.example/ws');
+        await until(() => expect(app.store.state.connState['real.name@work.example']).toBe('connected'));
+        await wait(100);
+        expect(app.calls.filter((x) => x[1] === 'accept_invite')).toEqual([]);
+        expect(app.connects()).toEqual([]);
+        expect(kept()).toBeNull();
+    });
+
     it('is a contact request for who has one', async () => {
         const app = await boot(`#${IBR}`, [ACCOUNT]);
         expect(await answer(app.store)).toContain('Add ann@invited.example as a contact?');
@@ -290,7 +345,7 @@ describe('the way it goes', () => {
         try {
             const app = await boot('');
             const invites = accountInvites(app.store);
-            invites.take(LINK, true);
+            invites.take(LINK);
             invites.goes('proxy');
             expect(kept()).not.toContain('socks');
             const again = await reload(app);

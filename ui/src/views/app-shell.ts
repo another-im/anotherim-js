@@ -413,7 +413,7 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
-        if (this.#deepLink) accountInvites(this.store).take(this.#deepLink.uri, false);
+        if (this.#deepLink) accountInvites(this.store).ask(this.#deepLink.uri);
         // A browser tab opens xmpp: links itself, invite links among them (state/xmpp-handler.ts).
         registerXmppHandler();
         // A new account in front, and one made by a sign-up that never met
@@ -780,22 +780,27 @@ export class AimAppShell extends LitElement {
 
     #inviteResumed = false;
 
-    /** An invitation whose sign-up a reload, or the app closed, cut short: asked about if it was not yet, else its form again. */
+    /** A link not answered before a reload, or the app closed, is asked about again; else the sign-up it cut short is there again. */
     #resumeInvite() {
         this.#inviteResumed = true;
         const invites = accountInvites(this.store);
+        if (this.#deepLink) return;
+        if (invites.asked) this.#deepLink = classify(invites.asked);
+        else this.#resumeSignUp();
+    }
+
+    /** The sign-up agreed to before, when it is not on screen: given up where an account came to be here without it. */
+    #resumeSignUp() {
+        const invites = accountInvites(this.store);
         const kept = invites.current;
-        if (!kept || this.#deepLink) return;
-        if (!kept.agreed) this.#deepLink = classify(kept.uri);
-        else if (kept.open && kept.token && !(kept.first && this.store.state.accounts.some((acc) => !isGuestAccount(acc)))) this.#openSheet('register', kept.host);
+        if (!kept || kept.made || this.sheet !== 'none') return;
+        if (!kept.token || (kept.first && this.store.state.accounts.some((acc) => !isGuestAccount(acc)))) invites.shut();
+        else this.#openSheet('register', kept.host);
     }
 
     /** The sign-up with a link's invitation: asked about already, or the person's own act (pasted). */
     #signUpWith(uri: string) {
-        const invites = accountInvites(this.store);
-        if (invites.current?.uri === uri && !invites.current.agreed) invites.agree();
-        else invites.take(uri, true);
-        const kept = invites.current;
+        const kept = accountInvites(this.store).take(uri);
         if (!kept) return;
         const card = this.renderRoot.querySelector('aim-add-account')?.renderRoot.querySelector('aim-signin-card');
         if (card) card.useInvite(kept);
@@ -821,7 +826,7 @@ export class AimAppShell extends LitElement {
     followUri(uri: string, on = '') {
         this.#deepLink = classify(uri);
         this.#deepLinkOn = on;
-        accountInvites(this.store).take(uri, false);
+        accountInvites(this.store).ask(uri);
         const s = this.store.state;
         const acc = on || s.activeAccount;
         this.#followDeepLink(s.connState[acc] === 'connected' ? acc : null);
@@ -879,7 +884,9 @@ export class AimAppShell extends LitElement {
         if (link.kind === 'register' || signUp) {
             this.#deepLink = null;
             void this.#askSignUp(link.kind === 'register' ? link.host : signUp!.host, signUp).then((yes) => {
-                if (!yes) accountInvites(this.store).drop();
+                accountInvites(this.store).answered(link.uri);
+                // A no is to this link: the sign-up in hand stays.
+                if (!yes) this.#resumeSignUp();
                 else if (signUp) this.#signUpWith(link.uri);
                 else if (link.kind === 'register') this.#openSheet('register', link.host);
             });
@@ -966,7 +973,7 @@ export class AimAppShell extends LitElement {
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
         // With an account it is a contact's invitation alone.
-        if (link.kind === 'invite' && accountInvites(this.store).current?.uri === link.uri) accountInvites(this.store).drop();
+        accountInvites(this.store).answered(link.uri);
         // A join link with a token of a room on one of the server's MUX
         // services (XEP-0488's shape): once asked, Join room with the room's
         // card, joined from there. Nothing goes to the room before the answer, and

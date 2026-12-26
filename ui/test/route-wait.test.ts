@@ -196,6 +196,22 @@ describe('an account that waits for its route', () => {
         expect(out).toContain('http.download');
     });
 
+    it('a forward, a sticker and a failed message sent again stay, and the person is told why', async () => {
+        const file = await backup([ME], { old: true });
+        const o = await opened();
+        await backupControl(o.store).restore(file, 'pw'); await wait();
+        const out: string[] = [];
+        const send = o.transport.send.bind(o.transport);
+        o.transport.send = (f: any) => { out.push(`${f[0]}.${f[1]}`); send(f); };
+        const toast = vi.spyOn(o.store.ui, 'toast');
+        o.store.forward(ME, 'bob@x.example', 'k' as never, 'eve@x.example'); await wait();
+        expect(toast.mock.calls.map((c) => c[0])).toEqual(['Choose how this account connects first.']);
+        await expect(o.store.api.wire.stickers.send({ acc: ME, jid: 'bob@x.example', pack_id: 'p', sticker_id: 's' })).rejects.toBeInstanceOf(RouteWaits);
+        for (const n of ['resend', 'retry', 'retry_upload']) o.backend.notify('message', n, { acc: ME, chat: 'bob@x.example', id: '1' });
+        await wait();
+        expect(out.filter((x) => /forward|stickers\.|resend|retry/.test(x))).toEqual([]);
+    });
+
     it('a browser tab’s own transfers wait too, and a tap on a picture is told why', async () => {
         const got: string[] = [];
         const w = vi.spyOn(XMLHttpRequest.prototype, 'open').mockImplementation(((_m: string, u: string) => { got.push(u); }) as never);

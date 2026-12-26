@@ -1131,21 +1131,37 @@ export class Notifications {
      * chat lists are in: opened then, the chat would have no account to open on
      * and no row to be placed by, so the tap waits for them. The newest tap
      * is the one carried out.
+     *
+     * `unknown`: the chat was named by the page's address, which any page can
+     * link to (boot.ts takeNoticeChat). One that is no chat or contact here
+     * goes to it, to be asked about as a link's is; the rest opens as ever.
      */
-    activate(acc: string, jid: string): void {
+    activate(acc: string, jid: string, unknown?: (jid: string) => void): void {
         this.#pendingTap?.();
         this.#pendingTap = undefined;
+        const open = () => (unknown && jid && !this.#has(acc, jid) ? unknown(jid) : this.#openTapped(acc, jid));
         if (this.#settled(acc)) {
-            this.#openTapped(acc, jid);
+            open();
             return;
         }
         const off = this.#store.subscribe(() => {
             if (!this.#settled(acc)) return;
             off();
             this.#pendingTap = undefined;
-            this.#openTapped(acc, jid);
+            open();
         });
         this.#pendingTap = off;
+    }
+
+    /** Whether the chat is a row or a contact of the account's (of the one in front, when the notice names none of ours). */
+    #has(acc: string, jid: string): boolean {
+        const { activeAccount, roster } = this.#store.state;
+        const on = this.#ours(acc) ?? activeAccount;
+        if (!on) return false;
+        const peer = mtprotoPeerOfJid(jid);
+        // The roster read is the front account's; another's contact without a chat is asked about.
+        const contact = (want: string) => on === activeAccount && roster.some((r) => noticeJid(r.jid) === noticeJid(want));
+        return !!this.#tappedRow(on, jid) || contact(jid) || (!!peer && (!!this.#tappedRow(on, peer) || contact(peer)));
     }
 
     /**

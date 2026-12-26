@@ -133,7 +133,8 @@ export class Backend {
      * second sign-in on a stream of its own, and the enable that opens the
      * first. For an account that waits for its route (state/route-hold.ts)
      * none of them leaves the page. The rest needs the session, which such an
-     * account has not, or reads the store.
+     * account has not, or reads the store. A method new to libtacky is put
+     * here or among those (test/route-outward.test.ts fails until it is).
      */
     static readonly OUTWARD: ReadonlySet<string> = new Set([
         'account.enable',
@@ -141,12 +142,21 @@ export class Backend {
         'account.link_device',
         'account.check_password',
         'account.oauth_begin',
+        'account.oauth_finish',
         'http.download',
         'http.upload',
         'http.request',
         'file.download',
         'file.upload',
         'message.upload_file',
+        // The file of the message, where this device has it not, is fetched
+        // from its address first: a forward's, a sticker's, and that of a
+        // failed one sent again (libtacky's RowFiles, in a Delta Chat chat).
+        'message.forward',
+        'message.resend',
+        'message.retry',
+        'message.retry_upload',
+        'stickers.send',
         'linkmeta.preview',
         'stickers.add',
         'stickers.fetch_pack',
@@ -156,6 +166,9 @@ export class Backend {
 
     /** Whether an account waits for its route: RouteHold's word (`waits`), a promise until it was read. None before there is one. */
     routeGate: ((acc: string) => boolean | Promise<boolean>) | null = null;
+
+    /** A notify of the person's own was kept back for its route: what is to say so, since a notify has no reply. */
+    onKeptBack: ((module: string, method: string) => void) | null = null;
 
     /** The gate's answer for this call: false to go on. */
     #gated(module: string, method: string, args: Args): boolean | Promise<boolean> {
@@ -559,7 +572,10 @@ export class Backend {
         const waits = this.#gated(module, method, args);
         if (waits !== false) {
             void Promise.resolve(waits).then((w) => {
-                if (w) console.warn(`anotherim: ${module}.${method} not sent: ${RouteWaits.TEXT}`);
+                if (w) {
+                    console.warn(`anotherim: ${module}.${method} not sent: ${RouteWaits.TEXT}`);
+                    this.onKeptBack?.(module, method);
+                }
                 else if (!this.#stopped) this.#tell(module, method, args);
             });
             return;

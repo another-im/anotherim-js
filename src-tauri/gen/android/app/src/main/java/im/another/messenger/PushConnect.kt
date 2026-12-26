@@ -432,7 +432,9 @@ object PushConnect {
       return Notice(PushNotices.keyOf(acc, jid), SealedNotices.SECRET_TITLE, secret, acc, jid, "", secret, unread, silent)
     }
     if (row?.kind == "mtproto") {
-      val name = row.name.ifEmpty { row.peer }.ifEmpty { jid }
+      // A name nobody vouched for has the network beside it, as the page's title: its people have no address of their own.
+      val stranger = row.stranger && chats[row.peer]?.contact != true
+      val name = if (stranger && row.name.isNotEmpty()) SealedNotices.withAddress(row.name, "Telegram") else row.name.ifEmpty { row.peer }.ifEmpty { jid }
       val said = NoticeWords.current.newMessage()
       return Notice(PushNotices.keyOf(acc, jid), name, said, acc, jid, "", said, unread, silent, message)
     }

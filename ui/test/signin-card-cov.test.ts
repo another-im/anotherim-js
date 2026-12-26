@@ -239,6 +239,55 @@ describe('Create an account', () => {
 });
 
 describe('the route of one more account', () => {
+    it('an invitation followed on the open sign-up waits for it, then goes by it with its token', async () => {
+        const { el, start, tell } = await withRoute({ proxy: '', tor: true, i2p: false });
+        const { accountInvites } = await import('../src/state/account-invite.js');
+        el.useInvite(accountInvites(el.store!).take('xmpp:other.example?register;preauth=T0KEN')!);
+        await flush();
+        await el.updateComplete;
+        expect(start).not.toHaveBeenCalled();
+        await tell();
+        expect(start.mock.calls.map((c) => c.slice(1))).toEqual([['other.example', { tor: true, preauth: 'T0KEN' }]]);
+        accountInvites(el.store!).shut();
+    });
+
+    it('that cannot be read is said, with Try again, and nothing connects until it is', async () => {
+        inShell();
+        const { transport, store } = await seededStore({ 'ann@another.im': [] });
+        const start = vi.spyOn(store.api, 'registerConnect').mockImplementation(() => undefined as never);
+        const el = await mount(store, (c) => Object.assign(c, { stage: 'register', presetServer: 'pond.example' }));
+        const answer = async (...reply: unknown[]) => {
+            for (const f of transport.sent.splice(0)) {
+                if (f[3] === undefined || f[0] !== 'account') continue;
+                if (f[1] === 'list') transport.deliver(['result', f[3], ['ann@another.im']]);
+                if (f[1] === 'get') transport.deliver([reply[0], f[3], ...reply.slice(1)] as never);
+            }
+            await flush();
+            await el.updateComplete;
+        };
+        for (let i = 0; i < 3 && !root(el).querySelector('.route-unread'); i++) await answer('error', 'the store is busy');
+        expect(root(el).querySelector('.route-unread')!.textContent).toBe('Could not read how your accounts connect.');
+        expect(start).not.toHaveBeenCalled();
+        root(el).querySelector<HTMLButtonElement>('.read-routes')!.click();
+        await answer('result', { acc: 'ann@another.im', proxy: '', tor: true, i2p: false });
+        expect(root(el).querySelector('.route-unread')).toBeNull();
+        expect(start.mock.calls.map((c) => c.slice(1))).toEqual([['pond.example', { tor: true }]]);
+    });
+
+    it('a WebSocket address typed for one server does not go with an invitation to another', async () => {
+        const { store } = await seededStore({ 'ann@another.im': [] });
+        const start = vi.spyOn(store.api, 'registerConnect').mockImplementation(() => undefined as never);
+        const el = await mount(store);
+        (el as unknown as { websocketUrl: string }).websocketUrl = 'wss://typed.example/ws';
+        const { accountInvites } = await import('../src/state/account-invite.js');
+        accountInvites(store).take('xmpp:pond.example?register;preauth=T0KEN');
+        el.open('register');
+        await el.updateComplete;
+        await flush();
+        expect(start.mock.calls.map((c) => c.slice(1))).toEqual([['pond.example', { preauth: 'T0KEN' }]]);
+        accountInvites(store).shut();
+    });
+
     async function withRoute(route: Record<string, unknown> | null) {
         inShell();
         const { transport, store } = await seededStore({ 'ann@another.im': [] });
@@ -274,7 +323,7 @@ describe('the route of one more account', () => {
     it('an invitation taken before it is read is asked with once it is, a password sent before is held', async () => {
         const { el, start, tell } = await withRoute({ proxy: '', tor: true, i2p: false });
         const { accountInvites } = await import('../src/state/account-invite.js');
-        const kept = accountInvites(el.store!).take('xmpp:pond.example?register;preauth=T0KEN', true)!;
+        const kept = accountInvites(el.store!).take('xmpp:pond.example?register;preauth=T0KEN')!;
         el.useInvite(kept);
         await flush();
         expect(start).not.toHaveBeenCalled();

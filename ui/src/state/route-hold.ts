@@ -3,6 +3,7 @@ import { localGet, localSet } from './local.js';
 import type { AppState, Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
+import { waitsForRoute } from './reason.js';
 import { DIRECT, routeKind, routeOf, routesByBrowser, sameRoute, type Route, type RouteKind } from './route.js';
 
 /**
@@ -104,6 +105,10 @@ export class RouteHold extends Observable {
         super();
         this.#store = store;
         store.backend.routeGate = (acc) => this.waits(acc);
+        // A message forwarded or sent again is a word without a reply: why nothing came of it.
+        store.backend.onKeptBack = (module) => {
+            if (module === 'message' || module === 'stickers') store.ui.toast(waitsForRoute(), 5000);
+        };
         store.backend.on('account', 'Removed', (a) => this.release(String(a.acc ?? '')));
         // Another window's word: an account asked about there, or answered for.
         store.backend.on('setting', 'Changed', (a) => {
