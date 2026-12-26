@@ -4143,6 +4143,8 @@
   "OTR secret chats are off in Advanced settings. You can only read this chat.": "Секретні чати OTR вимкнено в розширених налаштуваннях. Цей чат можна лише читати.",
   "Telegram secret chats are off in Advanced settings. You can only read this chat.": "Секретні чати Telegram вимкнено в розширених налаштуваннях. Цей чат можна лише читати.",
   "Megolm encryption is off in Advanced settings. You can only read this chat.": "Шифрування Megolm вимкнено в розширених налаштуваннях. Цей чат можна лише читати.",
+  "Matrix encryption is off. Messages here are not encrypted.": "Шифрування Matrix вимкнено. Повідомлення тут не шифруються.",
+  "Turn on Matrix encryption to write here": "Щоб писати сюди, увімкніть шифрування Matrix",
   "Off in Advanced settings": "Вимкнено в розширених налаштуваннях",
   "An OTR message. OTR secret chats are off in Advanced settings.": "Повідомлення OTR. Секретні чати OTR вимкнено в розширених налаштуваннях.",
   "Invites you to an OTR secret chat. They are off in Advanced settings.": "Запрошення до секретного чату OTR. Такі чати вимкнено в розширених налаштуваннях.",

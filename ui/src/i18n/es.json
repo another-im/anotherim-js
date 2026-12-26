@@ -4013,6 +4013,8 @@
   "OTR secret chats are off in Advanced settings. You can only read this chat.": "Los chats secretos OTR están desactivados en Preferencias avanzadas. Este chat solo se puede leer.",
   "Telegram secret chats are off in Advanced settings. You can only read this chat.": "Los chats secretos de Telegram están desactivados en Preferencias avanzadas. Este chat solo se puede leer.",
   "Megolm encryption is off in Advanced settings. You can only read this chat.": "El cifrado Megolm está desactivado en Preferencias avanzadas. Este chat solo se puede leer.",
+  "Matrix encryption is off. Messages here are not encrypted.": "El cifrado de Matrix está desactivado. Los mensajes aquí no se cifran.",
+  "Turn on Matrix encryption to write here": "Activa el cifrado de Matrix para escribir aquí",
   "Off in Advanced settings": "Desactivado en Preferencias avanzadas",
   "An OTR message. OTR secret chats are off in Advanced settings.": "Un mensaje OTR. Los chats secretos OTR están desactivados en Preferencias avanzadas.",
   "Invites you to an OTR secret chat. They are off in Advanced settings.": "Te invita a un chat secreto OTR. Están desactivados en Preferencias avanzadas.",

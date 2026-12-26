@@ -118,6 +118,18 @@ export function roomSilentLine(): string {
     return t('The room did not answer.');
 }
 
+/** The refusal of a send into a chat known to be sealed with Megolm, which is switched off ({MESSAGE CARRIER_OFF matrix}): nothing goes in the clear. */
+export function matrixOff(err: unknown): boolean {
+    return refusedAs(err, { code: /^MESSAGE CARRIER_OFF (?:matrix|olm)\b/, text: MATRIX_OFF });
+}
+
+function matrixOffLine(): string {
+    return t('Turn on Matrix encryption to write here');
+}
+
+/** libtacky's own words for that, as a failed row keeps them. */
+const MATRIX_OFF = /\bencrypted (?:with Megolm|by matrix), which is off\b/;
+
 /** libtacky's own words for it (tacky/core/build.tcl), as a failed row keeps them. */
 const NOT_BUILT = /: this build has no .+ \(libtacky built with WITH_\w+=0\)/;
 
@@ -138,6 +150,7 @@ export function notSaved(err: unknown): boolean {
 function ownWords(s: string): string {
     if (NOT_BUILT.test(s)) return notHere();
     if (s === NOT_SAVED) return t('The messages could not be saved on this device');
+    if (MATRIX_OFF.test(s)) return matrixOffLine();
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
     // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
@@ -196,6 +209,7 @@ export function reason(err: unknown): string {
     if (code === 'MESSAGE ROOM_UNKNOWN') return roomSilentLine();
     if (err instanceof RouteWaits) return waitsForRoute();
     if (notBuilt(err)) return notHere();
+    if (matrixOff(err)) return matrixOffLine();
     return reasonWords(rawReason(err), errorCondition(err), detailed(err));
 }
 

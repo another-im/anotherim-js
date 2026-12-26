@@ -22,6 +22,8 @@ new words: the end-to-end tests find controls by their English labels.
 - a chat whose encryption is switched off can only be read, and says where the
   switch is: "Megolm encryption is off in Settings. …" is now "Megolm
   encryption is off in Advanced settings. …"
+- a Matrix contact's chat says over the message field when Matrix encryption is
+  off, with the way to the switch
 - the cross on a file of an unsent message takes it off all your devices and
   deletes it from the server at once, where the server offers that; a file
   you sent stays

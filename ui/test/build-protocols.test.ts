@@ -4,6 +4,7 @@ import { BackendError } from '../src/protocol/backend.js';
 import { MATRIX_BOB } from '../src/protocol/mock/matrix.js';
 import { MIRA_SECRET } from '../src/protocol/mock/otr.js';
 import { MUX_ROOM, MUX_VOICE } from '../src/protocol/mock/mux.js';
+import { MATRIX_SERVICE, addMockService } from '../src/protocol/mock/people.js';
 import { MOCK_PROTOCOLS } from '../src/protocol/mock/preferences.js';
 import { messageBody, sameChat, type ChatEntry, type Message } from '../src/protocol/model.js';
 import { buildProtocols, type BuildProtocol } from '../src/state/build-protocols.js';
@@ -217,6 +218,55 @@ describe('a chat sealed with what the build lacks', () => {
         await until(() => buildProtocols(store).gone(ANN, NEW) === 'olm');
         await expect(store.api.messageSend(ANN, NEW, 'in the clear?')).rejects.toThrow(OFF);
         expect(messageBody(last as unknown as Message)).toBe('A Megolm message. Megolm encryption is off in Advanced settings.');
+    });
+
+    it('Matrix off, nothing sealed heard yet: a line over the composer, with the way to the switch; none elsewhere, none while on', async () => {
+        // The server lists its Matrix gateway.
+        addMockService(MATRIX_SERVICE);
+        const { store, transport } = await world({});
+        await until(() => buildProtocols(store).told);
+        const NEW = `new%matrix.org@${MATRIX_BOB.split('@')[1]}`;
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: NEW }) as never });
+        await until(() => store.state.chats.some((c) => c.jid === NEW));
+        const p = await page(store, NEW);
+        const line = () => p.root.querySelector('.plain-notice.matrix-off');
+        await until(() => p.root.querySelector('aim-composer'));
+        await settle(100);
+        expect(line()).toBeNull();
+        store.settings.set('matrix_e2e_enabled', '0');
+        await until(line);
+        expect(line()!.querySelector('span')!.textContent).toBe('Matrix encryption is off. Messages here are not encrypted.');
+        expect(line()!.nextElementSibling!.localName).toBe('aim-composer');
+        expect(p.root.querySelector('.plain-card')).toBeNull();
+        const open = vi.spyOn(store.ui, 'open').mockReturnValue(undefined as never);
+        line()!.querySelector('button')!.click();
+        expect(open).toHaveBeenCalledWith('preferences', { section: 'expert' });
+        store.settings.set('matrix_e2e_enabled', '1');
+        await until(() => !line());
+        store.settings.set('matrix_e2e_enabled', '0');
+        const other = await page(store, 'mari@example.net');
+        await settle(100);
+        expect(other.root.querySelector('.matrix-off')).toBeNull();
+    });
+
+    it('a send libtacky refuses as Matrix encryption is off: said, and the words are back in the field', async () => {
+        const { store } = await world({});
+        await store.openChat('mari@example.net', ANN);
+        const said = 'Turn on Matrix encryption to write here';
+        const words = (key: string) => `this chat is encrypted with Megolm, which is off here (${key}): nothing is sent in the clear`;
+        const err = new BackendError('message', 'send', words('olm_enabled'), 'MESSAGE CARRIER_OFF matrix');
+        const { drafts } = await import('../src/state/drafts.js');
+        drafts(store);
+        vi.spyOn(store.api, 'messageSend').mockRejectedValue(err);
+        const toast = vi.spyOn(store.ui, 'toast');
+        store.send('hello');
+        await until(() => toast.mock.calls.length);
+        expect(toast).toHaveBeenCalledWith(said, 5000);
+        expect(drafts(store).get(ANN, 'mari@example.net').text).toBe('hello');
+        // On a failed row, and of a libtacky that sends no code.
+        expect(reasonWords(words('matrix_e2e_enabled'))).toBe(said);
+        expect(reason(new BackendError('message', 'send', words('matrix_e2e_enabled')))).toBe(said);
+        expect(reason(new BackendError('message', 'send', 'x', 'MESSAGE CARRIER_OFF chatmail'))).not.toBe(said);
     });
 
     it('OTR off: not offered; its chat is read, says where the switch is, can be deleted, and no dead button', async () => {

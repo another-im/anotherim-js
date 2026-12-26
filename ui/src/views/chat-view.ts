@@ -112,7 +112,7 @@ import { presenceTones, presenceWords } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner, NoteDetail, SendMenuDetail } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
 import { below, menuItems, type MenuScope } from './menus.js';
 import { feedContext, messageRow, openPerson } from './message-feed.js';
 import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
@@ -5349,7 +5349,7 @@ export class AimChatView extends LitElement {
         }
         const mode = out ? null : roomModeGate(chat);
         if (mode) return mode;
-        return html`${out
+        return html`${this.#matrixOffLine()}${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
@@ -5890,6 +5890,23 @@ export class AimChatView extends LitElement {
         return nothing;
     }
 
+    /** A Matrix gateway's chat while Megolm is switched off here: whether Matrix encrypts it cannot be told, so what is sent goes in the clear. */
+    #matrixOff(): boolean {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat) || !buildProtocols(store).off('olm')) return false;
+        return gatewayChats(store).want(this.acc, roomOf(chat.jid))?.kind === 'matrix';
+    }
+
+    /** ...said over the composer, with the way to the switch; a chat known to be sealed has no composer (requires-gate.ts). */
+    #matrixOffLine() {
+        if (!this.#matrixOff()) return nothing;
+        return html`<div class="plain-notice matrix-off" role="status">
+            ${icon('lockOpen', 16)}<span>${t('Matrix encryption is off. Messages here are not encrypted.')}</span>
+            <button type="button" class="link" @click=${() => this.store?.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>
+        </div>`;
+    }
+
     /**
      * What the "not end-to-end encrypted" card says, or '' when it is not
      * up: a 1:1 known to be in the clear, its card not closed here. A
@@ -5899,7 +5916,8 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat) || isMtproto(chat) || isSecret(chat)) return '';
-        if (plainCardClosed(this.acc, chat.jid)) return '';
+        // The line over the composer says it (#matrixOffLine).
+        if (plainCardClosed(this.acc, chat.jid) || this.#matrixOff()) return '';
         const mx = this.#matrix();
         if (mx) return mx.encrypted ? '' : t('This Matrix chat is not end-to-end encrypted');
         const via = encryptionGateway(store, this.acc, chat.jid);
