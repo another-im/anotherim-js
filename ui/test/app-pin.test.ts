@@ -10,6 +10,8 @@ import { sheetRenderer } from '../src/views/sheets/registry.js';
 import { serverCommand } from '../src/views/command-sheet.js';
 import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { gateways } from '../src/state/gateways.js';
+import { accountsState } from '../src/state/accounts.js';
+import { confirmRemove } from '../src/views/account-fields.js';
 import { ShareIn } from '../src/state/share-in.js';
 import { settingsGate } from '../src/state/settings-gate.js';
 import { desktopKey } from '../src/state/desktop-key.js';
@@ -1058,6 +1060,103 @@ describe('the gate in Settings', () => {
         hide('hidden');
         await wait(20);
         expect(fields()!.querySelector('.link-code')).toBeNull();
+    });
+
+    describe('logging out and deleting an account', () => {
+        async function danger(o: Options = {}) {
+            const a = await app({ answers: never, ...o });
+            const removed = vi.spyOn(a.store.api, 'accountRemove').mockImplementation(() => undefined);
+            const unregister = vi.spyOn(a.store.api.wire.account, 'unregister').mockResolvedValue(undefined as never);
+            a.store.ui.open('preferences', { section: 'accounts', acc: ME });
+            const fields = () => a.q('aim-account-fields')?.shadowRoot;
+            await until(() => fields()?.querySelector('.remove-account'), 'the danger card');
+            const press = (cls: string) => fields()!.querySelector<HTMLElement>(cls)!.click();
+            return { ...a, removed, unregister, press };
+        }
+
+        it('Log out: the gate, then the question there is; neither alone does it', async () => {
+            const a = await danger();
+            a.press('.remove-account');
+            await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+            expect(a.store.ui.state.dialog).toBeNull();
+            a.store.ui.back();
+            await wait(20);
+            expect([a.store.ui.state.dialog, a.removed.mock.calls]).toEqual([null, []]);
+            a.press('.remove-account');
+            await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+            await enter(a.lock()!, OLD);
+            await until(() => a.store.ui.state.dialog, 'the question');
+            await wait(20);
+            expect(a.store.ui.state.dialog!.title).toBe('Log out');
+            expect(a.removed).not.toHaveBeenCalled();
+            a.store.ui.state.dialog!.resolve(true as never);
+            await until(() => a.removed.mock.calls.length, 'gone');
+            expect(a.removed).toHaveBeenCalledWith(ME);
+        });
+
+        it('the app left over the question: it goes as a No, and the gate is asked again', async () => {
+            const a = await danger();
+            a.press('.remove-account');
+            await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+            await enter(a.lock()!, OLD);
+            await until(() => a.store.ui.state.dialog, 'the question');
+            hide('hidden');
+            await wait(20);
+            expect([a.store.ui.state.dialog, a.removed.mock.calls, a.gate.locked]).toEqual([null, [], true]);
+        });
+
+        it('Delete account: the same, for a connected one', async () => {
+            const a = await danger();
+            vi.spyOn(accountsState(a.store), 'connState').mockReturnValue('connected');
+            a.press('.delete-account');
+            await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+            expect(a.store.ui.state.dialog).toBeNull();
+            await enter(a.lock()!, OLD);
+            await until(() => a.store.ui.state.dialog, 'the question');
+            expect(a.store.ui.state.dialog).toMatchObject({ title: 'Delete account?', typePhrase: 'Yes, I want this. Yes, despite everything.' });
+            expect(a.unregister).not.toHaveBeenCalled();
+            a.store.ui.state.dialog!.resolve(true as never);
+            await until(() => a.removed.mock.calls.length, 'gone');
+            expect(a.unregister).toHaveBeenCalledWith({ acc: ME });
+        });
+
+        it('asked from outside Settings the question stands too, not taken for a page left', async () => {
+            const a = await app({ answers: never });
+            const said = confirmRemove(a.store, ME);
+            await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+            await enter(a.lock()!, OLD);
+            await until(() => a.store.ui.state.dialog, 'the question');
+            await wait(30);
+            a.store.ui.state.dialog!.resolve(true as never);
+            expect(await said).toBe(true);
+            await until(() => a.gate.locked, 'asked for again the next time');
+        });
+
+        for (const state of ['auth-error', 'conn-error', 'disconnected']) {
+            it(`an account that is ${state} (a refused sign-in, a sign-up given up) can be logged out`, async () => {
+                const a = await danger();
+                vi.spyOn(accountsState(a.store), 'connState').mockReturnValue(state as never);
+                a.press('.remove-account');
+                await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+                await enter(a.lock()!, OLD);
+                await until(() => a.store.ui.state.dialog, 'the question');
+                a.store.ui.state.dialog!.resolve(true as never);
+                await until(() => a.removed.mock.calls.length, 'gone');
+            });
+        }
+
+        it('turning it off and disconnecting ask nothing; with no PIN the question comes at once', async () => {
+            const a = await danger();
+            const disable = vi.spyOn(accountsState(a.store), 'disable').mockImplementation(() => undefined);
+            const enable = vi.spyOn(accountsState(a.store), 'enable').mockImplementation(() => undefined);
+            a.press('.toggle-enabled');
+            expect(disable.mock.calls.length + enable.mock.calls.length).toBe(1);
+            expect(a.slot('settings-lock')).toBeNull();
+            const none = await danger({ pin: 'none' });
+            none.press('.remove-account');
+            expect(none.store.ui.state.dialog?.title).toBe('Log out');
+            expect(none.slot('settings-lock')).toBeNull();
+        });
     });
 
     it('Forgot PIN? only where the fingerprint opens: a new PIN by it', async () => {
