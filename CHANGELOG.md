@@ -8,10 +8,35 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+### New
+
+- android: after an update the app asks you to create a PIN; the fingerprint
+  goes only together with a PIN
+- android: privacy and security settings, passwords, your keys, a backup and
+  linking a device ask for the PIN or the fingerprint
+- android: at the first start "Don't encrypt the database" is now "Don't use
+  database encryption", with one question
+- android: a group call or a voice channel keeps its microphone when you leave
+  the app, with a notification to return or leave
+- calls: camera and shared screen at the same time in the Linux app, and shown
+  so in the Windows and macOS apps, with a peer that takes both
+- photos: HEIC, AVIF and TIFF go without place, time and camera data too, also
+  where the browser names no type; for a raw or an animated AVIF the app says
+  that it may still hold them (#308)
+
+### Fixes
+
 - push: an account whose server lists push.another.im but runs no mod_apush
   registers through the public way (#316)
 - calls: a participant not connected keeps the name on a small tile of a group
   call (#317)
+- calls: both sharing at once after an earlier share no longer leaves both
+  unseen in a browser
+- topics: "General" no longer shows old messages as unread on the first join; a
+  mention in a topic made while the app was off is told under the topic's name
+- web: a tab that leaves the page and comes back at once opens, instead of
+  "already open in another tab"; a link in the address is kept when a start
+  fails
 
 ## 1.5.0-beta1 — 2026-12-26
 
