@@ -388,6 +388,8 @@ object DeviceLock {
     val before = hadActivity
     hadActivity = true
     if (freshTask(before, restored)) {
+      // The windows of the task that is gone, whether or not their onStop came.
+      shown.clear()
       Log.i(TAG, "a new window after the task was gone: the messages close")
       onEvent(context, Event.TASK_REMOVED)
     }
@@ -400,8 +402,22 @@ object DeviceLock {
     unlocked(context)
   }
 
-  /** The activity left the foreground (MainActivity.onStop). */
+  /** The windows of ours on screen, between their onStart and onStop (main thread). */
+  private val shown = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Context, Boolean>())
+
+  /** A window of ours came on screen (MainActivity's and AppHostActivity's onStart). */
+  fun started(activity: Context) {
+    shown.add(activity)
+  }
+
+  /**
+   * A window of ours left the screen (onStop): the app left the foreground,
+   * unless another of ours is up: an app's window starts, and is in front
+   * ([front]), before the main one under it stops.
+   */
   fun background(context: Context) {
+    shown.remove(context)
+    if (shown.isNotEmpty()) return
     onEvent(context, Event.BACKGROUND)
   }
 

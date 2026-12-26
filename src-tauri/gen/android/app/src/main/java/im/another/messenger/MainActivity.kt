@@ -211,6 +211,15 @@ class MainActivity : TauriActivity() {
     } catch (e: UnsatisfiedLinkError) {
       Log.w(TAG, "no early backend: ${e.message}")
     }
+    // wry reads the extras on its own way up, outside takeIntent's catch: ones
+    // that cannot be read here (Android 11 and 12 throw) go first.
+    try {
+      intent.removeExtra(WRY_ACTIVITY_ID)
+      intent.extras?.isEmpty
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "an intent's extras that could not be read were dropped: $e")
+      intent.replaceExtras(null as Bundle?)
+    }
     // The Rust side's window outlived the last activity (onDestroy): this one takes it over by its id.
     keptWindow?.let { if (savedInstanceState == null) intent.putExtra(WRY_ACTIVITY_ID, it) }
     keptWindow = null
@@ -402,6 +411,11 @@ class MainActivity : TauriActivity() {
     calls.coordinator.inFront = false
     if (NetworkWatch.watching) NetworkWatch.foreground(false)
     else page("window.__anotherPaused && window.__anotherPaused()")
+  }
+
+  override fun onStart() {
+    super.onStart()
+    DeviceLock.started(this)
   }
 
   /** Out of sight: on a phone with no secure lock the messages close (DeviceLock). */
@@ -1172,8 +1186,9 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun pushMap(tag: String, acc: String) {
-      PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
+      val last = PushCrypto.map(PushCrypto.keysPath(this@MainActivity), tag, acc)
       if (acc.isEmpty()) PushTargets.forgetTag(this@MainActivity, tag)
+      if (last) Leaving.letGo(this@MainActivity)
     }
 
     /**
@@ -1210,33 +1225,16 @@ class MainActivity : TauriActivity() {
     fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
 
     /**
-     * `acc` was removed on this phone: what the notices keep of its chats,
-     * its chats' shortcuts with their pictures and the copy of a file of
-     * its handed to another app go too. Said again at the next start when
-     * something of its was left (ui/src/state/account-files.ts).
+     * `acc` was removed on this phone: what the shell keeps of it goes, its
+     * notices and its chats' shortcuts with it (Leaving). Said again at the
+     * next start when something of its was left (ui/src/state/account-files.ts).
      */
-    /** The store was started over (the page's storage.ts): nothing the shell kept about messages told of names its accounts and chats. */
     @JavascriptInterface
-    fun storeGone() {
-      NoticeTold.forget(this@MainActivity)
-      NoticeMarks.forget(this@MainActivity)
-      RoomsHeld.forget(this@MainActivity)
-      UnrungCalls.forget(this@MainActivity)
-      MissedCalls.forget(this@MainActivity)
-    }
+    fun accountGone(acc: String) = Leaving.account(this@MainActivity, acc)
 
+    /** The store was started over (the page's storage.ts): the same of every account. */
     @JavascriptInterface
-    fun accountGone(acc: String) {
-      NoticeMarks.forgetAccount(this@MainActivity, acc)
-      NoticeTold.forgetAccount(this@MainActivity, acc)
-      RoomsHeld.forgetAccount(this@MainActivity, acc)
-      UnrungCalls.forgetAccount(this@MainActivity, acc)
-      if (acc.isNotEmpty()) MissedCalls.forget(this@MainActivity, acc)
-      PushStamps.forgetAccount(this@MainActivity, acc)
-      ChatShortcuts.forgetAccount(this@MainActivity, acc)
-      MentionNotices.withdrawWhere(this@MainActivity) { it.startsWith(PushNotices.keyOf(acc, "")) }
-      FileHandout.forgetAccount(cacheDir, acc)
-    }
+    fun storeGone() = Leaving.everyone(this@MainActivity)
 
     @JavascriptInterface
     fun pushUnregister() {
@@ -2136,7 +2134,7 @@ class MainActivity : TauriActivity() {
     }
 
     /** The UnifiedPush connector's calls from the bridge, in order, off the main thread. */
-    private val pushWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-push") }
+    internal val pushWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-push") }
 
     /** A share's streams copied in (MainActivity.takeShare), in order, off the main thread. */
     private val shareWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-share") }

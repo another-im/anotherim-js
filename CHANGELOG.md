@@ -90,13 +90,18 @@ new words: the end-to-end tests find controls by their English labels.
 - one more account starts on the route your others use: Tor, I2P or a proxy
 - a contact link, a contact request and Add contact spell out a domain that
   has letters outside the English alphabet
-- log out takes the account's notices off the screen (browser)
 - browser: a tapped notice opens its chat without naming it to the web server
 - browser: an app from a chat asks before it opens for the first time
 - a workspace set to Off gives its chats their sound back when it is turned on
   again, however many they are
 - a message sent in one window leaves no draft of it in the other
 - a start with many pinned messages is quicker
+- after a log out or Start over the app shows no notice for that account, also
+  where its server still sends some
+- Android without a screen lock: your messages stay open while you use an app
+  opened from a chat
+- Android: when an app opened from a chat crashes, only its window closes
+- Linux and macOS: a window whose page crashed loads it again by itself
 
 ## 0.11-rc2 — 2026-12-25
 

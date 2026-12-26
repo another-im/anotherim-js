@@ -1588,6 +1588,45 @@ fn pushes(cx: &Ctx) {
     assert_eq!(dist.registered.lock().unwrap().len(), before + 1);
     assert_eq!(other.registered.lock().unwrap().len(), 1);
     ok(&main, "unifiedpush_unregister", json!({}));
+
+    // An account logged out: its tag, mutes, told messages and notices go,
+    // and with the last one the registration. A push its server sends on
+    // shows nothing and names nobody.
+    let kept = || -> crate::push_crypto::Keys { serde_json::from_slice(&std::fs::read(app.path().app_config_dir().unwrap().join("unifiedpush.json")).unwrap()).unwrap() };
+    let data = |name: &str| std::fs::read_to_string(app.path().app_data_dir().unwrap().join(name)).unwrap_or_default();
+    let fill = || {
+        ok(&main, "unifiedpush_map", json!({ "tag": "T1", "acc": "ann@another.im" }));
+        ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": r#"[{"jid":"lobby@muc.another.im"}]"# }));
+        app.state::<crate::push_told::PushTold>().shown(crate::push_told::Row { acc: "ann@another.im".into(), chat: "pavel@another.im".into(), id: "A9".into(), t: 9, count: 1, at: crate::push_mutes::now_ms() });
+        ok(&main, "notify_show", json!({ "key": key, "title": "Pavel", "body": "Hello", "ids": ["m9", "A9"] }));
+        assert!(data("push-mutes.tsv").contains("lobby") && data("push-told.tsv").contains("A9") && kept().tags.contains_key("T1"));
+    };
+    let nothing = |what: &str| {
+        let shown = cx.notices.shown.lock().unwrap().len();
+        message("anotherim-test", push_for(&cx.keys, "T1"));
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(cx.notices.shown.lock().unwrap().len(), shown, "{what}");
+        assert!(!data("push-mutes.tsv").contains("another.im\t"), "{what}: {}", data("push-mutes.tsv"));
+        assert_eq!((data("push-told.tsv").as_str(), kept().tags.len()), ("", 0), "{what}");
+    };
+    fill();
+    let (gone, closed) = (dist.unregistered.lock().unwrap().len(), cx.notices.closed.lock().unwrap().len());
+    ok(&main, "push_forget", json!({ "acc": "eve@another.im" }));
+    assert!(kept().tags.contains_key("T1"), "another account's log out");
+    ok(&main, "push_forget", json!({ "acc": "Ann@another.im" }));
+    assert_eq!((dist.unregistered.lock().unwrap().len(), cx.notices.closed.lock().unwrap().len()), (gone + 1, closed + 1));
+    nothing("logged out");
+    // The page forgets the tag itself where it still has the record.
+    ok(&main, "unifiedpush_map", json!({ "tag": "T1", "acc": "ann@another.im" }));
+    ok(&main, "unifiedpush_map", json!({ "tag": "T1", "acc": "" }));
+    assert_eq!(dist.unregistered.lock().unwrap().len(), gone + 2);
+    // Start over: the same of all, and the keys and the token are new ones.
+    fill();
+    ok(&main, "push_forget", json!({ "acc": "" }));
+    assert_eq!(dist.unregistered.lock().unwrap().last().map(String::as_str), Some("anotherim-test"));
+    let new = kept();
+    assert!(new.token != "anotherim-test" && new.x25519_secret != cx.keys.x25519_secret && new.distributor == "org.unifiedpush.Distributor.fake");
+    nothing("started over");
     let _ = base64::engine::general_purpose::STANDARD.encode([0u8]);
     main.show().unwrap();
 }
@@ -2866,6 +2905,44 @@ fn page_notices(cx: &Ctx) {
     main.show().unwrap();
 }
 
+/// A page whose web process is killed (a crash, the system short of memory)
+/// is loaded again and works, in the window it was in; one that dies again
+/// and again is left alone (web_process.rs).
+fn dead_page(cx: &Ctx) {
+    let main = cx.main();
+    main.navigate(main.url().unwrap().join("/index.html").unwrap()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    // A page that was loaded anew, and answers; none within `wait`: false.
+    let fresh = |n: usize, wait: Duration| {
+        let end = Instant::now() + wait;
+        let head = format!(r#"["probe","fresh-{n}""#);
+        while Instant::now() < end {
+            main.eval(format!(
+                "window.__old || window.__TAURI_INTERNALS__.invoke('tacky_send', {{ frame: JSON.stringify(['probe', 'fresh-{n}', location.pathname]) }})"
+            ))
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            if sent().iter().any(|f| f.starts_with(&head)) {
+                return true;
+            }
+        }
+        false
+    };
+    for n in 0..=crate::web_process::MAX {
+        assert_eq!(page_value(&main, "window.__old = 1"), json!(1));
+        let pids: Vec<String> = webkit_children().into_iter().filter(|(comm, _)| comm.contains("Web")).map(|(_, pid)| pid).collect();
+        assert!(!pids.is_empty());
+        assert!(std::process::Command::new("kill").arg("-9").args(&pids).status().unwrap().success());
+        if n == crate::web_process::MAX {
+            assert!(!fresh(n, Duration::from_secs(3)), "a page that keeps dying is not loaded for ever");
+            break;
+        }
+        assert!(fresh(n, WAIT), "the page is back after its process was killed ({n})");
+    }
+    main.reload().unwrap();
+    assert!(fresh(99, WAIT));
+}
+
 /// A request of the shell's own the backend never answers: given up on.
 fn unanswered(_cx: &Ctx) {
     assert_eq!(crate::app::shell_request("fake", "quiet", "{}").unwrap_err(), "the backend did not answer fake quiet");
@@ -2881,8 +2958,8 @@ fn quit(cx: &Ctx) {
 }
 
 /// The processes this one started that run WebKit (its web and network
-/// processes), by their parent and their name.
-fn webkit_children() -> Vec<String> {
+/// processes), by their parent and their name; each with its pid.
+fn webkit_children() -> Vec<(String, String)> {
     let me = std::process::id().to_string();
     let mut found = Vec::new();
     for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
@@ -2893,7 +2970,7 @@ fn webkit_children() -> Vec<String> {
         let ppid = stat[close + 1..].split_whitespace().nth(1).unwrap_or("");
         let comm = stat.find('(').map(|o| stat[o + 1..close].to_owned()).unwrap_or_default();
         if ppid == me && comm.contains("WebKit") {
-            found.push(comm);
+            found.push((comm, entry.file_name().to_string_lossy().into_owned()));
         }
     }
     found
@@ -3617,6 +3694,7 @@ fn the_app_on_a_real_display() {
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("page_notices", page_notices),
+                ("dead_page", dead_page),
                 ("apphost_seal", apphost_seal::apphost_seal),
                 ("apphost_real", apphost_seal::apphost_real),
                 ("apphost_page", apphost_seal::apphost_page),

@@ -97,7 +97,7 @@ gtk = { version = "0.18", optional = true }
 # page's own voice and video messages (src/media_permission.rs), and a field
 # menu's own Insert Emoji (src/app.rs, a GAction entry: v2_18). The one wry
 # already links.
-webkit2gtk = { version = "2.0", optional = true, features = ["v2_18"] }
+webkit2gtk = { version = "2.0", optional = true, features = ["v2_20"] }
 # The time format of the locale named for times (LC_TIME), for the page's
 # 12- or 24-hour clock (src/clock.rs): newlocale and nl_langinfo_l. And
 # SIGTERM, SIGINT and SIGHUP caught to quit as Quit does (src/quit_signal.rs).

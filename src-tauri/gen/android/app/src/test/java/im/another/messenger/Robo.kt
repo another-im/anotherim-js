@@ -132,6 +132,7 @@ object Robo {
     setStatic(DeviceLock::class.java, "closedAway", false)
     setStatic(DeviceLock::class.java, "hadActivity", false)
     DeviceLock.launchedOwn = false
+    (getStatic(DeviceLock::class.java, "shown") as MutableCollection<*>).clear()
     DeviceLock.closeHeld = false
     // No page answers `deviceLockFlushed` here: a close waits a moment only.
     DeviceLock.flushWaitMs = 20L

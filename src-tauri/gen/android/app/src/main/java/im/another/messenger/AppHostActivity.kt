@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -115,7 +116,7 @@ class AppHostActivity : ComponentActivity() {
       WebViewCompat.addDocumentStartJavaScript(wv, NO_RTC, setOf(AppHosts.instanceOrigin(e.instance)))
     }
 
-    wv.webViewClient = object : WebViewClient() {
+    wv.webViewClient = object : AppClient() {
       override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = serve(e, request)
 
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -199,15 +200,38 @@ class AppHostActivity : ComponentActivity() {
     wv.loadUrl(AppHosts.chromeUrl(e))
   }
 
+  /**
+   * The app's renderer died, of its own doing (memory filled) or the
+   * system's: the app's window goes, and the messenger stays. Unanswered,
+   * Android ends the whole process for it, the connection and any call with
+   * it (RendererGuard). A main window that shared the renderer hears of its
+   * own end there.
+   */
+  internal open inner class AppClient : WebViewClient() {
+    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+      ShellLog.warn("${entry?.label ?: "an app"}: its renderer is gone (" + (if (detail.didCrash()) "crashed" else "killed") + "), its window closed")
+      if (web === view) web = null
+      (view.parent as? android.view.ViewGroup)?.removeView(view)
+      view.destroy()
+      finish()
+      return true
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    DeviceLock.started(this)
+  }
+
   override fun onResume() {
     super.onResume()
     DeviceLock.front(this)
   }
 
-  /** Out of sight, not closed by Back: as the main activity's, the messages may close (DeviceLock). */
+  /** Out of sight, closed by Back or not: with the main window not up either, the messages may close (DeviceLock). */
   override fun onStop() {
     super.onStop()
-    if (!isFinishing) DeviceLock.background(this)
+    DeviceLock.background(this)
   }
 
   override fun onDestroy() {

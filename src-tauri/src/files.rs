@@ -803,6 +803,9 @@ pub fn log_file_read(path: String, name: String) -> Result<String, String> {
 /// `store_dirs`). Elsewhere the page alone starts the backend's file.
 #[tauri::command]
 pub fn log_choice(app: AppHandle, on: bool, level: String) -> Result<(), String> {
+    if !on {
+        crate::log_days::rest();
+    }
     #[cfg(target_os = "android")]
     {
         let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(crate::args::PRODUCT_SEGMENT);
@@ -810,7 +813,7 @@ pub fn log_choice(app: AppHandle, on: bool, level: String) -> Result<(), String>
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, on, level);
+        let _ = (app, level);
         Ok(())
     }
 }

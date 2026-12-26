@@ -17,6 +17,7 @@ import type { AppStore } from './apps.js';
 import type { GifStore } from './gifs.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
 import { orAfter } from './or-after.js';
+import { shellForgets } from './shell-gone.js';
 
 /**
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
@@ -182,6 +183,9 @@ export const KEY_STORE_WAIT_MS = 30_000;
 export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): DeviceUnlockShell | null {
     return shell;
 }
+
+/** How long Start over waits for the pushes to be withdrawn. */
+const LEAVE_MS = 3000;
 
 /**
  * Local storage encryption, as `StorageController` runs it: the actions the
@@ -1049,6 +1053,9 @@ export class StorageControl extends Observable {
         this.#step = 'encrypt';
         this.changed();
         try {
+            // While a session may still be there to tell the servers.
+            const { leavePushes } = await import('./push.js');
+            await orAfter(leavePushes(this.#store), LEAVE_MS, undefined).catch((err: unknown) => console.warn('anotherim: the pushes were not withdrawn', err));
             await this.#store.api.storageDestroy();
             await desktopKey(this.#store).forget();
             // The page's own entries naming accounts and chats go too.
@@ -1058,7 +1065,7 @@ export class StorageControl extends Observable {
             void wipe().catch((err: unknown) => console.warn('anotherim: what the pushes kept was not deleted', errorText(err)));
             // What the pushes told of (state/push-told.ts), and the Android shell's own notes of it.
             void this.#store.peekFeature<PushTold>('push-told')?.forgetAll().catch(() => undefined);
-            androidShell()?.storeGone?.();
+            void shellForgets('');
             // The saved GIFs too (state/gifs.ts): every account's bytes cached here, and the installation's GIFs of before.
             const saved = this.#store.peekFeature<GifStore>('gifs');
             if (saved) void saved.clear();

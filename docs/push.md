@@ -146,6 +146,15 @@ registers exactly like a browser -- only the subscription is the shell's:
   notices this process put up: the ids `org.freedesktop.Notifications`
   hands out are kept in memory, so a notice that outlived its process
   (on a server that keeps notices of a sender gone) stays until dismissed.
+- **An account that is gone shows nothing**, though its server goes on
+  pushing (a log out it could not be told of, Start over): its tags leave the
+  map, and a push whose tag is not in the map, or over FCM whose summary names
+  no account of the map, is dropped before anything of it is shown
+  (`push_notice.rs` `nobodys`). With the tags go its muted chats, the rows of
+  `push-told.tsv` and its notices (the `push_forget` command;
+  `Leaving.kt` on Android). With the last account the distributor's
+  registration, or the FCM token, is let go; Start over makes new keys as
+  well, and withdraws the targets first where a session still stands.
 - No distributor on the bus: the Notifications sheet says which to install.
 
 ## The Android app, through UnifiedPush

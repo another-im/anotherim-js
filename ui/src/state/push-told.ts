@@ -1,5 +1,6 @@
 import { noticeKey } from '../push/notice.js';
 import { toldStore, type ToldRow } from '../push/told.js';
+import { orAfter } from './or-after.js';
 import { onAccountRemoved } from './per-account.js';
 import { onStoreOpen, type Store } from './store.js';
 
@@ -20,6 +21,9 @@ import { onStoreOpen, type Store } from './store.js';
  * nothing names; as many as were counted and not named, stamped up to that
  * push, pass for told here.
  */
+
+/** How long a notice waits for them to be read. */
+const READ_MS = 3000;
 
 /** Where the pushes shown are kept, and what shows of them. */
 export interface ToldSource {
@@ -56,16 +60,29 @@ export class PushTold {
         });
     }
 
+    /** While what the pushes showed is being read: a notice asks `knows` after it. A near server brings the archive sooner than the shell answers. */
+    get reading(): Promise<unknown> | null {
+        return this.#reading;
+    }
+
+    #reading: Promise<unknown> | null = null;
+
     /** Read what the pushes showed, and tell libtacky of what no longer shows. */
     async read(): Promise<void> {
-        let rows: ToldRow[];
-        try {
-            rows = await this.#source.rows();
-        } catch (err) {
-            console.warn('anotherim: what the pushes showed could not be read', err);
-            return;
-        }
-        for (const r of rows) this.#note(r);
+        const noted = this.#source.rows().then(
+            (rows) => {
+                for (const r of rows) this.#note(r);
+                return rows;
+            },
+            (err: unknown) => void console.warn('anotherim: what the pushes showed could not be read', err),
+        );
+        const reading = orAfter(noted, READ_MS, undefined);
+        this.#reading = reading;
+        void reading.then(() => {
+            if (this.#reading === reading) this.#reading = null;
+        });
+        const rows = await noted;
+        if (!rows) return;
         // The messages are closed: a `told` made now is kept nowhere.
         if (!this.#open) return;
         const chats = new Map<string, ToldRow[]>();

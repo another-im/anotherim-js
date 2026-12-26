@@ -930,6 +930,12 @@ export class Notifications {
     /** A notice that passed every rule: shown, or held back by the throttle. `pushed`: a push may have told of it, as of a message. */
     #deliver(key: string, alert: Alert, pushed = true): void {
         this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
+        const reading = this.#pushTold?.reading;
+        if (reading) {
+            // Read elsewhere meanwhile: `#told` went with it.
+            void reading.then(() => this.#told.has(key) && this.#deliver(key, alert));
+            return;
+        }
         // Told of by a push already: its words over that notice, quietly, and
         // nothing where the person swiped it away.
         if (pushed && !alert.edited && this.#pushTold?.knows(alert.acc, alert.jid, alert.ids ?? [], alert.at ?? 0)) {

@@ -50,6 +50,14 @@ impl Keys {
         }
     }
 
+    /// `acc`'s tags gone (its case aside); whether it had any.
+    pub fn forget(&mut self, acc: &str) -> bool {
+        let gone = crate::push_notice::notice_jid(acc);
+        let had = self.tags.len();
+        self.tags.retain(|_, a| crate::push_notice::notice_jid(a) != gone);
+        self.tags.len() != had
+    }
+
     pub fn p256(&self) -> Result<p256::SecretKey, String> {
         let raw = URL_SAFE_NO_PAD.decode(&self.p256_secret).map_err(|e| e.to_string())?;
         p256::SecretKey::from_slice(&raw).map_err(|e| e.to_string())

@@ -1,3 +1,4 @@
+import { fakeIdb } from './views1-cov-idb.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -230,7 +231,8 @@ describe('the storage control and the backend', () => {
         });
         try {
             const deleted: string[] = [];
-            vi.stubGlobal('indexedDB', { open: () => ({}), deleteDatabase: (name: string) => (deleted.push(name), {}) });
+            const { indexedDB: idb } = fakeIdb();
+            vi.stubGlobal('indexedDB', { open: idb.open.bind(idb), deleteDatabase: (name: string) => (deleted.push(name), {}) });
             const { transport, store } = await begunStore('locked');
             desktopKey(store, fakeShell({}).load);
             const c = storageControl(store);

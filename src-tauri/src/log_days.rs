@@ -25,7 +25,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// How many days of logs are kept, today's among them (log-days.ts's LOG_KEEP_DAYS).
@@ -240,33 +239,51 @@ pub fn start_args(dir: &Path, level: &str, name: &str) -> Vec<String> {
     vec!["--debug-level".to_owned(), level.to_owned(), "--debug-file".to_owned(), dir.join(name).to_string_lossy().into_owned()]
 }
 
-/// The folder the keeper looks after, the last one named.
-static KEPT: Mutex<Option<(PathBuf, fn(&Path))>> = Mutex::new(None);
-static KEEPER: AtomicBool = AtomicBool::new(false);
+/// What looks after the day's files: the folder, the last one named, and
+/// whether its thread runs.
+struct Keeper {
+    kept: Option<(PathBuf, fn(&Path))>,
+    runs: bool,
+}
+
+static KEEPER: Mutex<Keeper> = Mutex::new(Keeper { kept: None, runs: false });
+
+fn keeper() -> std::sync::MutexGuard<'static, Keeper> {
+    KEEPER.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Look after the day's files in `dir` ([sweep]) now and every
-/// [SWEEP_EVERY] for the rest of the process: one thread, however often
-/// it is asked. After each look, on that thread, `then`, the last one given
-/// (log_mask.rs's: `follow` at a start on Android, the page's `sweep` later).
+/// [SWEEP_EVERY] until [rest]: one thread, however often it is asked. After
+/// each look, on that thread, `then`, the last one given (log_mask.rs's:
+/// `follow` at a start on Android, the page's `sweep` later).
 pub fn keep(dir: PathBuf, then: fn(&Path)) {
     sweep(&dir, PIECE_BYTES, TOTAL_BYTES);
-    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((dir, then));
-    if KEEPER.swap(true, Ordering::SeqCst) {
+    let mut k = keeper();
+    k.kept = Some((dir, then));
+    if k.runs {
         return;
     }
     let spawned = std::thread::Builder::new().name("anotherim-log-keeper".to_owned()).spawn(|| {
         loop {
-            let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            if let Some((dir, then)) = kept {
-                sweep(&dir, PIECE_BYTES, TOTAL_BYTES);
-                then(&dir);
-            }
+            let (dir, then) = {
+                let mut k = keeper();
+                let Some(kept) = k.kept.clone() else {
+                    k.runs = false;
+                    return;
+                };
+                kept
+            };
+            sweep(&dir, PIECE_BYTES, TOTAL_BYTES);
+            then(&dir);
             std::thread::sleep(SWEEP_EVERY);
         }
     });
-    if spawned.is_err() {
-        KEEPER.store(false, Ordering::SeqCst);
-    }
+    k.runs = spawned.is_ok();
+}
+
+/// Logging was switched off: nothing grows any more, and the thread ends at its next look.
+pub fn rest() {
+    keeper().kept = None;
 }
 
 #[cfg(test)]
@@ -279,6 +296,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_keeper_ends_as_logging_goes_off_and_begins_again_with_it() {
+        static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let looks = || LOOKS.load(std::sync::atomic::Ordering::SeqCst);
+        let until = |what: &str, ok: &dyn Fn() -> bool| {
+            let end = std::time::Instant::now() + SWEEP_EVERY * 5;
+            while !ok() {
+                assert!(std::time::Instant::now() < end, "{what}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let look: fn(&Path) = |_| {
+            LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        };
+        let dir = scratch("keeper");
+        keep(dir.clone(), look);
+        until("the first look", &|| looks() == 1);
+        assert!(keeper().runs);
+        rest();
+        until("the thread's end", &|| !keeper().runs);
+        assert_eq!(looks(), 1);
+        keep(dir, look);
+        until("a look again", &|| looks() == 2);
+        rest();
     }
 
     fn left(dir: &Path) -> Vec<String> {

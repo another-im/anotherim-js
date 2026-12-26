@@ -42,7 +42,7 @@ function source(rows: ToldRow[], up: string[] = []) {
     return s;
 }
 
-async function start(rows: ToldRow[], up: string[] = []) {
+async function start(rows: ToldRow[], up: string[] = [], other?: ToldSource) {
     const seeded = await seededStore({
         [ANN]: [chatRow({ jid: BOB, name: 'Bob' }), chatRow({ jid: MIRA, name: 'Mira' }), chatRow({ jid: `${TEAM}?join`, name: 'Team', groupchat: true })],
     });
@@ -50,7 +50,7 @@ async function start(rows: ToldRow[], up: string[] = []) {
     const src = source(rows, up);
     const n = new Shown();
     let sounds = 0;
-    new Notifications(seeded.store, n, () => false, { sound: () => void sounds++, told: new PushTold(seeded.store, src) });
+    new Notifications(seeded.store, n, () => false, { sound: () => void sounds++, told: new PushTold(seeded.store, other ?? src) });
     await flush();
     const notify = async (acc: string, jid: string, body: string, at: number, id: string, more: Record<string, unknown> = {}) => {
         seeded.transport.event('notify', 'Notify', { acc, jid, nick: 'x', body, unread: 1, timestamp: at * 1000, id: `o-${id}`, server_id: id, ...more });
@@ -83,6 +83,22 @@ describe('a message a push told of', () => {
         await w.notify(ANN, BOB, 'one', 900, 'A1');
         expect([w.n.log, w.sounds()]).toEqual([['quiet one'], 0]);
         expect(w.src.left()).toEqual([]);
+    });
+
+    it('told by the archive before the shell has said what its pushes showed: the same, and what is new rings once that is known', async () => {
+        for (const up of [[], [keyFor(ANN, BOB)]]) {
+            let answer!: () => void;
+            const rows = [row(BOB, 'A1', 1000)];
+            const src = source(rows, up);
+            const w = await start([], up, { ...src, rows: () => new Promise((r) => (answer = () => r([...rows]))) });
+            await w.notify(ANN, BOB, 'one', 900, 'A1');
+            await w.notify(ANN, BOB, 'two', 1100, 'A2');
+            expect(w.n.log).toEqual([]);
+            answer();
+            await flush();
+            await flush();
+            expect([...w.n.log].sort()).toEqual([...(up.length ? ['quiet one'] : []), 'ring two']);
+        }
     });
 
     it('a new one beside it, another chat\u2019s and another account\u2019s of the same id ring once each', async () => {

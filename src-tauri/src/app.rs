@@ -452,6 +452,7 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         no_native_menu(window, true);
         own_file_chooser(window);
         no_empty_paste(window);
+        revive_on_death(window);
         if crate::files::NATIVE_DROPS {
             own_drags(window);
         }
@@ -461,6 +462,38 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
+}
+
+/// The page of `window` loaded again: its web process is gone (web_process.rs).
+#[cfg(all(unix, not(target_os = "android")))]
+fn revive(label: &str, reload: impl FnOnce() -> Result<(), String>) {
+    static RELOADS: Mutex<Option<crate::web_process::Reloads>> = Mutex::new(None);
+    let again = RELOADS.lock().map(|mut r| r.get_or_insert_default().again(label, std::time::Instant::now())).unwrap_or(false);
+    if !again {
+        eprintln!("anotherim: {label}: its page's process is gone again and again; left as it is");
+        return;
+    }
+    eprintln!("anotherim: {label}: its page's process is gone, the page loaded again");
+    if let Err(err) = reload() {
+        eprintln!("anotherim: {label}: the page was not loaded again: {err}");
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn revive_on_death(window: &tauri::WebviewWindow) {
+    let label = window.label().to_owned();
+    let done = window.with_webview(move |wv| {
+        use webkit2gtk::WebViewExt;
+        wv.inner().connect_web_process_terminated(move |view, _| {
+            revive(&label, || {
+                view.reload();
+                Ok(())
+            });
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: a page whose process dies will stay blank, the webview was not reached: {err}");
+    }
 }
 
 /// WebKitGTK's compositor set to paint whole frames (webkit_damage.rs):
@@ -1934,6 +1967,14 @@ fn reopen(app: &AppHandle, has_visible_windows: bool) {
 /// window events (the glue's tests build the same one, app_tests.rs).
 pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     let builder = tauri::Builder::default();
+    // On Linux each window's own signal (`revive_on_death`). An app's window
+    // is its opener's to close and open again.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|w| {
+        if !crate::apphost_logic::is_app_label(w.label()) {
+            revive(w.label(), || w.reload().map_err(|e| e.to_string()));
+        }
+    });
     // One instance, however many times the app is launched -- for the
     // default store. Not on Android, where the system runs one activity
     // anyway and the plugin does not build.
@@ -2091,7 +2132,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     + &crate::clock::init_script())
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::file_adopt_photo, files::outbox_trim, files::outbox_usage, files::account_files_forget, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::log_prune, files::log_choice, files::log_open, files::log_files, files::log_file_read, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_choose, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, unifiedpush::pushes_told, unifiedpush::pushes_told_drop, notify::notice_showing, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, presence_keyring::presence_key_moved, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, call_window::call_group, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, page_window::window_close, window_frame::window_touch_move, window_frame::display_caps, crate::apphost::apphost_files, crate::apphost::apphost_open, crate::apphost::apphost_send, crate::apphost::apphost_close, crate::apphost::apphost_focus, crate::apphost::apphost_attach, crate::apphost::apphost_post, crate::apphost::apphost_window, crate::apphost::apphost_forget, crate::apphost::apphost_forget_all, crate::apphost::apphost_docks, crate::apphost::apphost_place, crate::apphost::apphost_detach, crate::apphost::apphost_reattach])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::file_adopt_photo, files::outbox_trim, files::outbox_usage, files::account_files_forget, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::log_prune, files::log_choice, files::log_open, files::log_files, files::log_file_read, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_choose, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_forget, unifiedpush::push_mutes, unifiedpush::pushes_told, unifiedpush::pushes_told_drop, notify::notice_showing, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, presence_keyring::presence_key_moved, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, call_window::call_group, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, page_window::window_close, window_frame::window_touch_move, window_frame::display_caps, crate::apphost::apphost_files, crate::apphost::apphost_open, crate::apphost::apphost_send, crate::apphost::apphost_close, crate::apphost::apphost_focus, crate::apphost::apphost_attach, crate::apphost::apphost_post, crate::apphost::apphost_window, crate::apphost::apphost_forget, crate::apphost::apphost_forget_all, crate::apphost::apphost_docks, crate::apphost::apphost_place, crate::apphost::apphost_detach, crate::apphost::apphost_reattach])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before

@@ -363,6 +363,10 @@ mod app_menu;
 // Open at Login on macOS (background.rs): plain std, `make test-shell`.
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod login_item;
+// A window whose web process died loads its page again (app.rs `revive`):
+// plain std, `make test-shell`.
+#[cfg(all(feature = "desktop", unix, not(target_os = "android")))]
+mod web_process;
 // Touch ID reuse after the Mac's own unlock (presence_keyring.rs): plain
 // std, `make test-shell`.
 #[cfg(all(feature = "desktop", target_os = "macos"))]

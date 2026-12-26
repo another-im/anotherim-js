@@ -629,6 +629,11 @@ export class Push {
             await this.#env.keystore.put({ ...rec, node: '', service: '' });
             this.#account(rec.acc, 'off', '');
         }
+        await this.#unsubscribe();
+    }
+
+    /** The subscription behind the registrations. */
+    async #unsubscribe(): Promise<void> {
         if (this.#env.shell) {
             await this.#env.shell.unsubscribe();
             return;
@@ -662,6 +667,18 @@ export class Push {
             delete accounts[acc];
             this.#patch({ accounts });
         }
+    }
+
+    /**
+     * The store is about to be started over: every account's registration
+     * withdrawn, by the session that may still be there (a phone's call
+     * tier), then forgotten, and the subscription with them, so that a server
+     * nobody could tell pushes to nobody (`leavePushes`).
+     */
+    async leaveAll(): Promise<void> {
+        const recs = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
+        for (const acc of new Set([...recs.map((r) => r.acc), ...this.#inflight.keys()])) await this.forget(acc);
+        await this.#unsubscribe();
     }
 
     async #drop(rec: PushRecord): Promise<void> {
@@ -1292,6 +1309,16 @@ async function activated(reg: ServiceWorkerRegistration): Promise<ServiceWorkerR
         });
     });
     return reg;
+}
+
+/** `Push.leaveAll`, or the same by the records alone where the gate stands and no `Push` was made yet. */
+export async function leavePushes(store: Store): Promise<void> {
+    const push = store.peekFeature<Push>('push');
+    if (push) return push.leaveAll();
+    for (const rec of await idbKeystore.all()) {
+        if (rec.node && rec.service) store.backend.notify('push', 'remove_target', { acc: rec.acc, serviceJid: rec.service, node: rec.node });
+        await Promise.all([idbKeystore.remove(rec.acc), idbNames.forget(rec.acc), idbMutes.forget(rec.acc)]);
+    }
 }
 
 /**

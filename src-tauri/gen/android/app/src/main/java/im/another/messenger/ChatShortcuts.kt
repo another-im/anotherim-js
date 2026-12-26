@@ -263,9 +263,13 @@ object ChatShortcuts {
   }
 
   /** `acc` was logged out: its chats' shortcuts go, those the system keeps for a notice too, and their pictures. */
+  fun forgetAccount(context: Context, acc: String) = forgetOf(context, PushNotices.noticeJid(acc) + "\u001f")
+
+  /** Every account's (Start over), an earlier process's too. */
+  fun forgetAll(context: Context) = forgetOf(context, "")
+
   @Synchronized
-  fun forgetAccount(context: Context, acc: String) {
-    val of = PushNotices.noticeJid(acc) + "\u001f"
+  private fun forgetOf(context: Context, of: String) {
     fun mine(id: String) = keyOf(id)?.startsWith(of) == true
     last = last.filter { !mine(idOf(PushNotices.keyOf(it.acc, it.jid))) }
     pictures.keys.removeAll { it.startsWith(of) }
