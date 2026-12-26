@@ -95,4 +95,14 @@ class LeavingTest {
     Shell().bridge.storeGone()
     assertFalse(NoticeActions.waiting(app))
   }
+
+  @Test fun whoAskedToBeAContactGoesWithTheAccount() {
+    val ask = { for (acc in listOf(ann, eve)) ShellNotifications.showRequest(app, acc, "mira@x", "Mira", "Wants to be your contact") }
+    ask()
+    Shell().bridge.accountGone("Ann@x")
+    assertEquals(setOf(ShellNotifications.requestsKey(eve)), prefs("requests").all.keys)
+    ask()
+    Shell().bridge.storeGone()
+    assertTrue(prefs("requests").all.isEmpty())
+  }
 }

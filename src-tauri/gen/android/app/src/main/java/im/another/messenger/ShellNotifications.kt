@@ -456,6 +456,14 @@ object ShellNotifications {
 
   private const val REQUESTS_JID = "<requests>"
 
+  private fun requests(context: Context) = context.getSharedPreferences("requests", Context.MODE_PRIVATE)
+
+  /** `acc` was removed here, "" for every account: who asked it goes. */
+  @Synchronized
+  fun forgetRequests(context: Context, acc: String) {
+    requests(context).edit().apply { if (acc.isEmpty()) clear() else remove(requestsKey(acc)) }.commit()
+  }
+
   /**
    * A contact request's push (mod_apush's `kind: "subscribe"`): one notice
    * per account for them all, so fifty strangers asking make one notice,
@@ -472,7 +480,7 @@ object ShellNotifications {
     val key = requestsKey(acc)
     val now = clock()
     val shade = shade(context, now)
-    val prefs = context.getSharedPreferences("requests", Context.MODE_PRIVATE)
+    val prefs = requests(context)
     val who = if (shade.containsKey(key)) LinkedHashSet(prefs.getStringSet(key, emptySet()).orEmpty()) else LinkedHashSet()
     who.add(PushNotices.noticeJid(jid))
     prefs.edit().putStringSet(key, who).apply()
