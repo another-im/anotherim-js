@@ -194,7 +194,7 @@ import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
 import { followMenu } from './menu-follow.js';
 import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
-import { buildProtocols, goneLine } from '../state/build-protocols.js';
+import { buildProtocols, goneLine, shutWords } from '../state/build-protocols.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -3334,7 +3334,7 @@ export class AimChatView extends LitElement {
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
                         : nothing}
                     ${this.store && secret
-                        ? buildProtocols(this.store).lacks('otr') ? nothing : html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
+                        ? buildProtocols(this.store).shut('otr') ? nothing : html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
                         : nothing}
                     ${this.#plainNotice()}
                     ${this.store && hasPins(this.store, this.acc, this.chat.jid)
@@ -3634,7 +3634,7 @@ export class AimChatView extends LitElement {
         // before it (state/stranger-name.ts).
         const hint = plain ? NO_HINT : strangerHint(store, this.acc, chat);
         // A Telegram secret chat's lock: its blue once set up, dim before.
-        const tgReady = !secret || !store || !buildProtocols(store).lacks('mtproto') && mtproto(store).info(this.acc, chat.jid).state === 'ready';
+        const tgReady = !secret || !store || !buildProtocols(store).shut('mtproto') && mtproto(store).info(this.acc, chat.jid).state === 'ready';
         const address = hint.address;
         // A guest's channel (views/guest.ts): no way back to a list it has
         // not got, no details, people, calls or encryption from an anonymous
@@ -3718,9 +3718,9 @@ export class AimChatView extends LitElement {
      */
     #secretHeader(store: Store, chat: ChatEntry, name: string) {
         const s = secretChats(store).session(this.acc, chat.jid);
-        // Not in this build: what the lock and the line said of a session holds no more, and there is none to verify.
-        const none = buildProtocols(store).lacks('otr');
-        const line = none ? notHere() : secretStatusLine(s, name);
+        // Not in this build, or switched off: what the lock and the line said of a session holds no more, and there is none to verify.
+        const none = buildProtocols(store).shut('otr');
+        const line = none ? shutWords(store, 'otr') : secretStatusLine(s, name);
         const device = secretDevice(chat);
         // Green only once verified: an unverified session reads in the lock's yellow.
         const tone = none ? 'finished' : s.state === 'encrypted' ? (isVerified(s.trust) ? 'encrypted' : 'unverified') : s.state === 'finished' ? 'finished' : 'pending';

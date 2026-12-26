@@ -16,6 +16,7 @@ import { installWindowClose, tauriClose } from './state/window-close.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './state/keyboard-pad.js';
+import './state/new-installation.js';
 import './state/secret-carry.js';
 // The "Always download from" list's test, handed to every store as it opens.
 import './state/trusted-senders.js';

@@ -5,6 +5,7 @@ import { t } from '../i18n/index.js';
 import { mux } from './mux.js';
 import type { Store } from './store.js';
 import { MEGOLM_NS } from '../protocol/megolm.js';
+import { isOff } from '../protocol/missing.js';
 import { megolmChannels } from './megolm-channels.js';
 
 export { CLEAR_NS };
@@ -30,8 +31,8 @@ export function missingFeatures(store: Store, acc: string, c: ChatEntry | { jid:
     return req.filter((ns) => (ns === MEGOLM_NS ? megolmChannels(store).device(acc) === false : ns !== CLEAR_NS || mode !== 'none'));
 }
 
-/** What a channel needs that this app lacks, in one line: "Needs Megolm." for megolm/0 alone. */
+/** What a channel needs that this app lacks, in one line: "Needs Megolm." for megolm/0 alone, or where Megolm is switched on. */
 export function needsAppText(features: readonly string[] = []): string {
-    if (features.length === 1 && features[0] === MEGOLM_NS) return t('Needs Megolm.');
+    if (features.length === 1 && features[0] === MEGOLM_NS) return isOff('olm') ? t('Megolm encryption is off in Advanced settings.') : t('Needs Megolm.');
     return t('Needs a newer app.');
 }

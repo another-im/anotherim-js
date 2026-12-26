@@ -1291,6 +1291,7 @@ export class MockTransport implements Transport {
                 this.#enabled.clear();
                 this.#deviceKey = this.#passphrase = this.#mainKey = '';
                 this.#keyOnly = this.#split = false;
+                this.#settings.clear();
                 this.#storageStatus = 'plaintext';
                 this.#emit('storage', 'Destroyed', {});
                 return null;
@@ -1366,6 +1367,8 @@ export class MockTransport implements Transport {
                 }
                 this.#storageStatus = 'unlocked';
                 const bytes = this.#xfer.get(String(args.path))?.byteLength ?? 0;
+                // The backup's settings in place of the store's; the mock's files hold none.
+                this.#settings.clear();
                 this.#emit('storage', 'Imported', { accounts: file.accounts });
                 return { bytes, accounts: file.accounts, entries: file.entries } as unknown as JsonValue;
             }

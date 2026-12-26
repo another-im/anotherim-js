@@ -791,7 +791,7 @@ export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: D
 export function joinFailure(chat: ChatEntry): string {
     // A channel that requires what this client lacks (its XEP-0045 join refused).
     const needs = refusalRequires(chat);
-    if (needs) return needsAppText();
+    if (needs) return needsAppText(needs);
     // The server refused the nick's characters (ejabberd's stringprep, state/nick-chars.ts).
     // With none of them to name, libtacky's nick-not-accepted keeps its own words (below).
     if (

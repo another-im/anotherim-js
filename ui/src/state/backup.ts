@@ -6,6 +6,7 @@ import { androidFiles, byPath, saveToDownloads } from './android-files.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey } from './desktop-key.js';
 import { storageControl } from './storage.js';
+import type { NewInstallation } from './new-installation.js';
 
 /** The sealed file's extension, which is also what the picker filters on. */
 export const BACKUP_EXTENSION = '.aimbak';
@@ -113,6 +114,7 @@ export class BackupControl extends Observable {
         return this.#act(async () => {
             const files = this.#files();
             const path = await writeFile(files, 'xfer', file.name || `restore${BACKUP_EXTENSION}`, file);
+            let emptied = false;
             // The copy is the whole backup; it goes once the backend has
             // read it, restored or not.
             try {
@@ -122,6 +124,7 @@ export class BackupControl extends Observable {
                 const fresh = st.accountsKnown && st.accounts.length === 0;
                 const encrypted = st.storageStatus === 'unlocked' || st.storageStatus === 'call';
                 if (fresh && encrypted) {
+                    emptied = true;
                     await this.#store.api.storageDestroy();
                     await desktopKey(this.#store).forget();
                 }
@@ -134,6 +137,10 @@ export class BackupControl extends Observable {
                     .catch((err: unknown) => console.warn('anotherim: the restored store keeps its passphrase alone', errorText(err)));
                 await this.#store.recheckStorage().catch(() => undefined);
                 return summary;
+            } catch (err) {
+                // Nothing came in, and what a new installation starts with went with the store.
+                if (emptied) await this.#store.peekFeature<NewInstallation>('new-installation')?.look();
+                throw err;
             } finally {
                 await files.drop?.(path).catch(() => {});
             }

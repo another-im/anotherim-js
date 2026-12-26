@@ -804,7 +804,7 @@ export class Mux extends Observable {
             const raw = rawReason(err);
             // A channel or room requiring what this client lacks (libtacky's missing_features): said as the app's line.
             const needs = featuresOfRefusal(raw);
-            const why = needs && needs.length ? needsAppText() : reason(err);
+            const why = needs && needs.length ? needsAppText(needs) : reason(err);
             const refused = s.refusals.get(k);
             s.refusals.delete(k);
             if (refused && isKnock(refused.condition, refused.app)) {

@@ -32,6 +32,7 @@ import {
     LOG_LEVEL,
     LOG_TO_FILE,
     MTPROTO_ENABLED,
+    OTR_ENABLED,
     LEGACY_FILE_METADATA,
     legacyFileMetadata,
     directFallback,
@@ -1198,10 +1199,11 @@ export class AimPreferences extends LitElement {
                     const exp = this.#experimentalRows(p);
                     return [
                         this.#section(t('Logs and debug'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
-                        // The gateways' encryption, the raw settings editor, then custom CSS last: its switch, and its editor's row.
+                        // The other encryptions, the raw settings editor, then custom CSS last: its switch, and its editor's row.
                         this.#section(t('Experimental features'), 'experimental', [
                             exp[0],
                             exp[1],
+                            this.#otrRow(p),
                             actionRow({ title: t('Raw settings editor'), cls: 'raw-open', onClick: () => void this.#enter('raw') }),
                             this.#customCssRow(),
                             actionRow({ title: t('Edit custom CSS'), cls: 'custom-css-edit', onClick: () => this.#openCssEditor() }),
@@ -2437,6 +2439,22 @@ export class AimPreferences extends LitElement {
                 onClick: () => this.store.ui.open('backup'),
             }),
         ]);
+    }
+
+    /**
+     * "OTR secret chats" (libtacky's `otr_enabled`, unset is on), last of the
+     * three encryptions switched there, all off in a new installation
+     * (state/new-installation.ts).
+     */
+    #otrRow(p: Preferences): unknown {
+        if (!buildProtocols(this.store).has('otr')) return nothing;
+        return toggleRow({
+            title: t('OTR secret chats'),
+            subtitle: t('With XMPP contacts, on this device only.'),
+            checked: p.get(OTR_ENABLED) !== '0',
+            cls: 'otr-enabled',
+            onChange: (on) => p.set(OTR_ENABLED, on ? '1' : '0'),
+        });
     }
 
     /**

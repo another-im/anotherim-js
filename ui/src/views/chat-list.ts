@@ -100,6 +100,7 @@ import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { ListPull, REVEAL_AT, type PullEnd } from './list-pull.js';
 import { notHere } from '../state/reason.js';
+import { buildProtocols, shutWords } from '../state/build-protocols.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -3171,7 +3172,7 @@ export class AimChatList extends LitElement {
         return html`<span class="face">${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}</span>
             <span class="who">
                 <span class="line">
-                    <span class="title" title=${lacks.length ? needsAppText() : nothing}>
+                    <span class="title" title=${lacks.length ? needsAppText(lacks) : nothing}>
                         <span class="kind-glyph" title=${lobby ? t('Lobby') : t('Channel')}>${lobby ? icon('forum', 16) : this.#channelGlyph('text', priv)}</span>
                         <span class="name ${tone}">${name}</span>
                         ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
@@ -3297,6 +3298,10 @@ export class AimChatList extends LitElement {
         const secret = isMtproto(c) && !!this.store;
         const sinfo = secret ? mtproto(this.store!).info(acc, c.jid) : null;
         const sstate = sinfo?.state ?? '';
+        // A secret chat whose kind this build has not, or that Settings has off: nothing to accept, and why.
+        const kind = secret ? 'mtproto' : otr ? 'otr' : '';
+        const shut = !!kind && !!this.store && buildProtocols(this.store).shut(kind);
+        const offLine = shut && buildProtocols(this.store!).off(kind) ? shutWords(this.store!, kind) : '';
         const secretLabel = secretChatLabel(sinfo);
         // A name its person chose and nobody vouched for has their address
         // beside it, dim, on the same line, or a gateway network's mark
@@ -3433,7 +3438,7 @@ export class AimChatList extends LitElement {
                     <span class="line">
                         <span class="preview">
                             ${lacks.length
-                                ? html`<span class="needs-line">${needsAppText()}</span>`
+                                ? html`<span class="needs-line">${needsAppText(lacks)}</span>`
                                 : typed
                                 ? html`<span class="typing-line">${typingDots()}${typed}</span>`
                                 : draft
@@ -3446,6 +3451,8 @@ export class AimChatList extends LitElement {
                                           : ''}${dark === 'key_changed' ? html`<span class="media key-changed">${icon('shieldCross', 14)}</span>` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
+                                      : offLine
+                                        ? html`<span class="secret-state">${offLine}</span>`
                                       : secret
                                         ? html`<span class="secret-state ${sstate === 'offered' ? 'asking' : ''}"
                                               >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name, '', sinfo?.reason) || secretLabel}</span
@@ -3493,13 +3500,13 @@ export class AimChatList extends LitElement {
             ${head && !picking
                 ? html`<button class="go-hit" title=${t('Open room page')} aria-label=${`${t('Open room page')}: ${shownName}`} @click=${() => mux(this.store!).openPage(acc, head.room)}></button>`
                 : nothing}
-            ${secret && sstate === 'offered'
+            ${secret && sstate === 'offered' && !shut
                 ? html`<div class="secret-offer">
                       <button class="btn btn--quiet decline" @click=${() => void mtproto(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
                       <button class="btn accept" @click=${() => void mtproto(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
                   </div>`
                 : nothing}
-            ${otr && c.otr_state === 'pending' && this.store
+            ${otr && c.otr_state === 'pending' && this.store && !shut
                 ? html`<div class="secret-offer">
                       <button class="btn btn--quiet decline" @click=${() => secretChats(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
                       <button class="btn accept" @click=${() => secretChats(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>

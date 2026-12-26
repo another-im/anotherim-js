@@ -13,8 +13,7 @@ import { sharedStyles } from './shared-styles.js';
 import { chatBarStyles } from './chat-bar-styles.js';
 import { kindLock, secretLockStyles } from './secret-lock.js';
 import './e2e-key-sheet.js';
-import { buildProtocols } from '../state/build-protocols.js';
-import { notHere } from '../state/reason.js';
+import { buildProtocols, shutWords } from '../state/build-protocols.js';
 
 /**
  * A Telegram secret chat's bar under the chat header (design §5): the
@@ -110,10 +109,10 @@ export class AimE2eBar extends LitElement {
         const ctl = mtproto(this.store);
         const info = ctl.info(this.acc, this.chat.jid);
         const state = info.state;
-        const ready = state === 'ready' && !buildProtocols(this.store).lacks('mtproto');
+        const ready = state === 'ready' && !buildProtocols(this.store).shut('mtproto');
         // The device of ours that owns it, by its client's name (state/device-names.ts).
         const owner = info.owner ? deviceNames(this.store).name(this.acc, `${this.acc.split('/')[0]}/${info.owner}`) || info.owner : '';
-        const words = buildProtocols(this.store).lacks('mtproto') ? notHere() : stateText(state, this.name, owner, info.reason);
+        const words = buildProtocols(this.store).shut('mtproto') ? shutWords(this.store, 'mtproto') : stateText(state, this.name, owner, info.reason);
         return html`<div class="bar" role="status" data-state=${state || 'unknown'}>
             <span class="glyph">${kindLock('telegram', 16, '', ready)}</span>
             <span class="what"
@@ -151,7 +150,7 @@ export class AimE2eBar extends LitElement {
  * that ended (Delete chat). Nothing goes out until it is ready.
  */
 registerComposerGate(({ store, acc, chat }) => {
-    if (!isMtproto(chat) || buildProtocols(store).lacks('mtproto')) return null;
+    if (!isMtproto(chat) || buildProtocols(store).shut('mtproto')) return null;
     const state = mtproto(store).info(acc, chat.jid).state;
     if (state === 'ready' || state === '') return null;
     return html`<aim-e2e-gate .store=${store} .acc=${acc} .chat=${chat}></aim-e2e-gate>`;
@@ -226,6 +225,12 @@ function secretEntries(acc: string, chat: ChatEntry, store: Store, header: boole
     const ctl = mtproto(store);
     const info = ctl.info(acc, chat.jid);
     const name = chat.name || mtprotoPeer(chat);
+    // Switched off: it can be turned down or deleted, nothing else.
+    if (buildProtocols(store).off('mtproto')) {
+        return info.state === 'offered'
+            ? [{ label: t('Decline'), icon: 'close' as const, separator: true, run: () => void ctl.decline(acc, chat.jid) }]
+            : [{ label: t('Delete secret chat…'), icon: 'trash' as const, danger: true, separator: true, run: () => void ctl.forget(acc, chat.jid, name) }];
+    }
     if (info.state === 'offered') {
         return [
             { label: t('Accept secret chat'), icon: 'check' as const, separator: true, run: () => void ctl.accept(acc, chat.jid) },
