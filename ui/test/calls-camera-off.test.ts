@@ -458,6 +458,32 @@ describe("a group call's legs", () => {
         expect(open()).toHaveLength(1);
     });
 
+    it('an SFU call come back to with the camera off opens none: a blank track names the line, and the camera goes on it when turned on', async () => {
+        const blank = () => new Track('video', {}, 'blank');
+        vi.stubGlobal('document', { createElement: () => ({ getContext: () => null, captureStream: () => new Stream([blank()]) }) });
+        try {
+            const r = await legs();
+            r.eng.setLegsCamera(false);
+            asked = [];
+            await r.add('pub', { sfu: 'publisher' });
+            expect(asked).toEqual([{ audio: true, video: false }]);
+            expect(open()).toEqual([]);
+            const pc = Pc.made.at(-1)!;
+            expect(pc.lines.map((l) => [l.receiver.track.kind, l.direction, l.sender.track?.what ?? null])).toEqual([
+                ['audio', 'sendonly', 'device'],
+                ['video', 'sendonly', null],
+            ]);
+            expect(made.filter((t) => t.what === 'blank').map((t) => t.readyState)).toEqual(['ended']);
+            r.eng.setLegsCamera(true);
+            await settle();
+            expect(open()).toHaveLength(1);
+            expect(pc.lines[1]!.sender.track).toBe(open()[0]);
+            expect(pc.offers).toBe(1);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('a microphone switched while muted stays muted', async () => {
         const r = await legs('l1');
         r.eng.setLegsMuted(true);

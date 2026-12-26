@@ -813,7 +813,8 @@ describe('a voice call against a transport the test answers', () => {
         ])('%s: the new channel\u2019s microphone is off before it goes on a connection, and stays off; the buttons say so; no camera is asked for', async (_what, stood) => {
             const w = await moved(stood);
             expect(w.first).toMatchObject({ phase: 'joining', muted: true, camera: false, voice: { self_deaf: 'deaf' in stood } });
-            expect(w.log).toEqual(['audio off', 'sent audio off']);
+            expect(w.log.slice(0, 2)).toEqual(['audio off', 'sent audio off']);
+            expect(w.log.filter((x) => x.endsWith(' on'))).toEqual([]);
             expect(w.asked.map((c) => !!c.video)).toEqual([false, false]);
             // In the call: nothing opens it.
             const now = (over: Record<string, JsonValue>) => w.transport.event('groupcall', 'State', live({ jid: STAGE, chat: STAGE, voice: { occupant_id: 'me' }, ...over }));
