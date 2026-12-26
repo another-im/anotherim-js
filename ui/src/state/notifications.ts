@@ -17,6 +17,7 @@ import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf, mtprotoPeerOfJid } from './secret-chat.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
+import { orAfter } from './or-after.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
 import { bookmarks } from './bookmarks.js';
 import { wireStr } from '../protocol/coerce.js';
@@ -234,6 +235,8 @@ export const SEALED_IDS_MAX = 512;
 
 /** A missed call this lately is news: it sounds, and its notice says no time. */
 const MISSED_FRESH_MS = 5 * 60_000;
+/** How long a room's notice waits for the name libtacky has of it. */
+const NAME_MS = 2_000;
 
 /** When a missed call was: the time, with the day where it was not today. */
 function whenText(ms: number): string {
@@ -563,7 +566,7 @@ export class Notifications {
             // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
             // notify body): it names its sender already.
             const action = !!nick && body.startsWith(`* ${nick} `);
-            this.#deliver(keyFor(acc, jid), {
+            const alert: Alert = {
                 acc,
                 jid,
                 // An alert with a blank sender is worse than one naming the JID.
@@ -581,7 +584,9 @@ export class Notifications {
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
                 ...stampOf(args),
                 ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
-            });
+            };
+            if (room && !row) return this.#deliverNamed(alert);
+            this.#deliver(keyFor(acc, jid), alert);
         };
         const onRead = (args: Record<string, unknown>) => {
             const acc = wireStr(args.acc);
@@ -925,6 +930,21 @@ export class Notifications {
         if (mediaOver(this.#store.ui) || acc !== st.activeAccount || !st.openChat) return false;
         // A room's notice names it bare; the open chat may be the list's `room?join`.
         return roomOf(jid) === roomOf(st.openChat);
+    }
+
+    /**
+     * A room's notice whose row is not here yet: a topic made while the app
+     * was off, told as the archive is read. libtacky has the name by then
+     * (`muc room_info`, answered from what it knows).
+     */
+    #deliverNamed(alert: Alert): void {
+        const key = keyFor(alert.acc, alert.jid);
+        this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
+        const asked = this.#store.backend.request<{ name?: string }>('muc', 'room_info', { acc: alert.acc, jid: roomOf(alert.jid) }).catch(() => null);
+        void orAfter(asked, NAME_MS, null).then((info) => {
+            // Read meanwhile: `#told` went with it.
+            if (this.#told.has(key)) this.#deliver(key, info?.name ? { ...alert, title: chatTitle(this.#store, alert.acc, { jid: alert.jid, name: info.name, groupchat: true }) } : alert);
+        });
     }
 
     /** A notice that passed every rule: shown, or held back by the throttle. `pushed`: a push may have told of it, as of a message. */

@@ -7,7 +7,7 @@ import { isGhost, isRow, type PlacedRow } from '../src/protocol/mux.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
 import { authorOf, authors } from '../src/state/authors.js';
 import { filterCandidates, mentionSource } from '../src/state/mentions.js';
-import { SAID_AGAIN_MS, SAID_MS, mux } from '../src/state/mux.js';
+import { RECOUNT_MS, SAID_AGAIN_MS, SAID_MS, mux } from '../src/state/mux.js';
 import { CATCHUP_MAX_MS, JOIN_GAP_MS, NO_CATCHUP_MS, WAIT_MS, watchNamedChannels } from '../src/state/mux-named.js';
 import { localJson, localSetJson } from '../src/state/local.js';
 import { BEGUN_KEY, forgetLocal } from '../src/state/local-keys.js';
@@ -244,6 +244,67 @@ describe('the channels a room names in <joined/>', () => {
         await resumed.lobby();
         expect(resumed.joins()).toEqual([CATS]);
         resumed.done();
+    });
+
+    it("have the lobby start read beside them, on the first join of a gateway's room: its number is the room's, until it is read here", async () => {
+        const old = [{ id: 'a', timestamp: 7 }, { id: 'b', timestamp: 8 }, { id: 'new', timestamp: 9 }];
+        const said = [{ channel: FORUM, unread: 0, mentions: 0 }];
+        const w = await world([row(FORUM)], { archive: { [FORUM]: old }, said });
+        const counts = () => mux(w.store).roomItems(w.store.state.chats, ACC, FORUM).filter(isRow).map((r) => [r.unread, r.unread_mentions])[0];
+        const filed = () => {
+            w.ev('chatlist', 'Item', { item: row(FORUM, { unread: 3, unread_mentions: 1, last_message: old.at(-1) as never }) as unknown as JsonValue });
+            w.ev('message', 'CatchupDone', { jid: `${FORUM}?join`, count: 3 });
+        };
+        await w.lobby();
+        // Its page is on its way: nothing is read before it is here.
+        expect(w.transport.calls('message', 'mark_own_read').map(([a]) => a.chat)).not.toContain(`${FORUM}?join`);
+        w.ev('message', 'New', { jid: `${FORUM}?join`, message: { id: 'new', timestamp: 9 } });
+        filed();
+        await w.run();
+        expect(w.transport.calls('message', 'mark_own_read').filter(([a]) => a.chat === `${FORUM}?join`).map(([a]) => a.id)).toEqual(['b']);
+        expect(counts()).toEqual([0, 0]);
+        // What Telegram has unread there is what it shows.
+        said[0] = { channel: FORUM, unread: 4, mentions: 1 };
+        await mux(w.store).refreshUnread(ACC, FORUM);
+        expect(counts()).toEqual([4, 1]);
+        // The next time in the lobby reads nothing by itself.
+        w.ev('muc', 'Left', { jid: FORUM, involuntary: true, codes: ['332'] });
+        await w.lobby();
+        filed();
+        await w.run();
+        expect(w.transport.calls('message', 'mark_own_read').filter(([a]) => a.chat === `${FORUM}?join`)).toHaveLength(1);
+        w.done();
+    });
+
+    it("have what they had missed counted once, by their row and not by the room's number beside it", async () => {
+        localSetJson(BEGUN_KEY, { [`${ACC} ${CATS}`]: 5, [`${ACC} ${DOGS}`]: 5 });
+        const w = await world([row(FORUM), ...[CATS, DOGS].map((c) => row(c, { source: 'free', autojoin: false, room_state: 'idle', last_message: { id: 'a', timestamp: 5 } as never }))], { said: [{ channel: CATS, unread: 2, mentions: 1 }] });
+        const cats = () => mux(w.store).roomItems(w.store.state.chats, ACC, FORUM).filter(isRow).map((r) => [r.unread, r.unread_mentions]).filter(([n]) => n);
+        w.ev('mux', 'Joined', { room: FORUM, nick: 'Ann', occupant_id: 'me' });
+        await w.lobby();
+        expect(cats()).toEqual([[2, 1]]);
+        const asked = w.transport.calls('mux', 'summary').length;
+        // Joined, the two lines the room counted come by the catch-up.
+        w.ev('chatlist', 'Item', { item: row(CATS, { source: 'free', autojoin: false, unread: 2, unread_mentions: 1, last_message: { id: 'c', timestamp: 9 } as never }) as unknown as JsonValue });
+        w.ev('message', 'CatchupDone', { jid: `${CATS}?join`, count: 2 });
+        w.ev('message', 'CatchupDone', { jid: `${DOGS}?join`, count: 1 });
+        await w.run(RECOUNT_MS + 100);
+        expect(cats()).toEqual([[2, 1]]);
+        expect(w.transport.calls('mux', 'summary')).toHaveLength(asked + 1);
+        w.done();
+    });
+
+    it('leave the lobby its own count where something of it was here, and in a room of no gateway', async () => {
+        const last = { id: 'a', timestamp: 7 };
+        const w = await world([row(FORUM, { unread: 1, last_message: last as never }), row(TEAM, { mux_room: TEAM })], { archive: { [FORUM]: [last], [TEAM]: [last] }, said: [{ channel: FORUM, unread: 0, mentions: 0 }] });
+        for (const jid of [FORUM, TEAM]) {
+            await w.lobby(jid);
+            w.ev('message', 'CatchupDone', { jid: `${jid}?join`, count: 1 });
+            await w.run();
+        }
+        expect(w.transport.calls('message', 'mark_own_read').map(([a]) => a.chat).filter((c) => c !== `${CATS}?join` && c !== `${DOGS}?join`)).toEqual([]);
+        expect(mux(w.store).roomItems(w.store.state.chats, ACC, FORUM).filter(isRow)[0]!.unread).toBe(1);
+        w.done();
     });
 
     it('do not pass a line that came while the first page was fetched', async () => {

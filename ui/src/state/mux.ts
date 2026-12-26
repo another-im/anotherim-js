@@ -289,6 +289,14 @@ export class Mux extends Observable {
             const at = jid.endsWith('?join') ? this.#begunAt(acc, low(jid)) : undefined;
             if (at !== undefined && Number(a.timestamp) > at) this.#begunOver(acc, jid);
         });
+        // What a channel that started read had missed is filed: its row counts lines the room's number, asked for before, has in it too.
+        store.backend.on('message', 'CatchupDone', (a: Record<string, JsonValue>) => {
+            const acc = String(a.acc ?? '');
+            const jid = String(a.jid ?? '');
+            if (!jid.endsWith('?join') || !Number(a.count) || this.#begunAt(acc, low(jid)) === undefined) return;
+            const room = store.state.chats.find((c) => c.groupchat && low(c.jid) === low(jid) && chatAcc(c, store.state.activeAccount) === acc)?.mux_room;
+            if (room) this.#recount(acc, low(room));
+        });
         if (typeof window !== 'undefined') window.addEventListener('focus', this.#focused);
         // A reconnect: what failed to be read is asked again at once.
         store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
@@ -1656,6 +1664,17 @@ export class Mux extends Observable {
         return run;
     }
 
+    /** `acc room` whose number is asked for anew in a moment: once for all the channels that catch up together. */
+    readonly #recounts = new Map<string, ReturnType<typeof setTimeout>>();
+    #recount(acc: string, room: string): void {
+        const k = foldKey(acc, room);
+        clearTimeout(this.#recounts.get(k));
+        this.#recounts.set(k, setTimeout(() => {
+            this.#recounts.delete(k);
+            if (this.#store.state.connState[acc] === 'connected') void this.refreshUnread(acc, room);
+        }, RECOUNT_MS));
+    }
+
     /** The question out for the room's unread answered, or none out. */
     unreadSettled(acc: string, room: string): Promise<void> {
         return this.#account(acc).saidRun.get(low(room)) ?? Promise.resolve();
@@ -1692,9 +1711,10 @@ export class Mux extends Observable {
             let old = false;
             for (const r of rows) {
                 const ch = low(String(r.channel ?? ''));
-                if (ch === k) continue;
                 const row = mine.get(ch);
                 const begun = foldKey(acc, ch) in begunHere;
+                // The lobby's own count is right but where it started read.
+                if (ch === k && !begun) continue;
                 const last = String(r.last ?? '');
                 if (!begun && (row?.room_state === 'joined' || (row?.last_message && !row.unread && row.last_message.server_id === last))) continue;
                 // The room had not seen the newest line here yet when it counted, or had more: its number is of another moment.
@@ -1777,7 +1797,7 @@ export class Mux extends Observable {
     #withSaid(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): readonly ChatEntry[] {
         let out: ChatEntry[] | null = null;
         rows.forEach((c, i) => {
-            if (!c.mux_room || low(c.jid) === low(c.mux_room)) return;
+            if (!c.mux_room) return;
             // One that was left counts no more.
             if (c.source === 'bookmarks' && !c.autojoin) return;
             const u = this.#said(accOf(c), c.mux_room).get(low(c.jid));
@@ -1821,6 +1841,8 @@ const numbers = (key: string) => kept(key, (v): v is number => typeof v === 'num
 
 /** How long what a room said of its unread is good for, as the window is looked at again. */
 export const SAID_MS = 60_000;
+/** How long after a channel's catch-up the room's number is asked for again: others end theirs meanwhile. */
+export const RECOUNT_MS = 500;
 /** The pauses before a question for it that got no answer goes again. */
 export const SAID_AGAIN_MS = [3_000, 10_000, 30_000];
 
