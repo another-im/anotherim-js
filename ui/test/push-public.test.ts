@@ -612,6 +612,23 @@ describe('push.another.im listed by another server as its own', () => {
         expect(t.transport.calls('push', 'set_target')).toHaveLength(0);
     });
 
+    it("withdrawn, the phone's shell declares it for no new endpoint either", async () => {
+        const withdrawn = vi.fn();
+        const shell: ShellPush = {
+            subscribe: vi.fn(async () => ({ endpoint: 'https://up.example/1', p256dh: 'BP', auth: 'AU', envelope_key: 'K' })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'unifiedpush',
+            registered: vi.fn(),
+            withdrawn,
+        };
+        const t = await setup({ shell });
+        t.records.set(ACC, old());
+        expect(await run(t, ['urn:xmpp:push:0'], true)).toContain('remove_target');
+        expect(withdrawn.mock.calls).toEqual([[ACC]]);
+        expect(shell.registered).not.toHaveBeenCalled();
+    });
+
     it('without an answer a registration made before stands and is asked again; a new one takes the public path', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const t = await setup();

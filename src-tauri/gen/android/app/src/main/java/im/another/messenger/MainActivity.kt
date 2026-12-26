@@ -1203,6 +1203,12 @@ class MainActivity : TauriActivity() {
       pushWork.execute { runCatching { PushServiceImpl.settle(this@MainActivity) }.onFailure { PushLog.warn("push: the other way not let go: $it") } }
     }
 
+    /** The page withdrew the account's registration and has no new one yet: not declared again from here (PushTargets.forget). */
+    @JavascriptInterface
+    fun pushWithdrawn(acc: String) {
+      PushTargets.forget(this@MainActivity, acc)
+    }
+
     /**
      * The account's muted chats, `[{"jid","until","mentions"}]`, replacing
      * the list before (PushMutes, state/shell-mutes.ts): what a push for

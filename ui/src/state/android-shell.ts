@@ -124,6 +124,8 @@ export interface AndroidShell {
      * token or UnifiedPush endpoint while no page is up (PushTargets.kt).
      */
     pushRegistered?(json: string): void;
+    /** The account's registration was withdrawn before a new one stands (PushTargets.forget). */
+    pushWithdrawn?(acc: string): void;
     /**
      * An account's muted chats, `[{jid, until, mentions, quiet}]` as JSON, replacing
      * the list before (state/shell-mutes.ts, PushMutes.kt): what a push for

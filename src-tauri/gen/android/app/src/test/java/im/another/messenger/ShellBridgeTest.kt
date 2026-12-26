@@ -142,6 +142,11 @@ class ShellBridgeTest {
     // The page's registration kept for a new token (PushTargets); the tag forgotten with it.
     bridge.pushRegistered("""{"acc":"ann@x","service":"push.x","node":"n1","options":{},"muteLists":false,"tag":"tag1","via":"unifiedpush"}""")
     assertEquals(listOf("n1"), PushTargets.all(app).map { it.node })
+    // Withdrawn by the page: not declared again from here, the tag still the account's.
+    bridge.pushWithdrawn("ann@x")
+    assertTrue(PushTargets.all(app).isEmpty())
+    assertEquals(listOf("tag1=ann@x"), NativeFake.maps)
+    bridge.pushRegistered("""{"acc":"ann@x","service":"push.x","node":"n1","options":{},"muteLists":false,"tag":"tag1","via":"unifiedpush"}""")
     bridge.pushMap("tag1", "")
     assertTrue(PushTargets.all(app).isEmpty())
     // A chat muted outright loses its notice; one muted with mentions on keeps it.

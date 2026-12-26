@@ -109,6 +109,14 @@ describe('the Android push environment', () => {
         expect(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG')).toBe('eyJlIjoiaHR0cHM6Ly91cC5leGFtcGxlL25ldyIsImsiOiJCUCIsImEiOiJBVSIsInQiOiJUQUcifQ');
     });
 
+    it('tells the shell of a withdrawn registration; an older shell is left alone', () => {
+        const gone: string[] = [];
+        const { shell } = fakeShell();
+        androidEnv({ ...shell, pushWithdrawn: (acc: string) => void gone.push(acc) }).shell!.withdrawn!('ann@x');
+        expect(gone).toEqual(['ann@x']);
+        expect(() => androidEnv(shell).shell!.withdrawn!('ann@x')).not.toThrow();
+    });
+
     it('hears a new FCM token as the subscription changing', () => {
         const env = androidEnv(fakeShell().shell);
         const cb = vi.fn();

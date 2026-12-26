@@ -693,7 +693,8 @@ without it, the app is the same and offers no Google push.
   (`__anotherPushChanged`), which withdraws the old node. With no page up
   the shell declares it itself from the registrations the page handed it
   (`pushRegistered`, PushTargets.kt): through the app's backend when it
-  runs, else from a connect-on-push run started for it. A UnifiedPush
+  runs, else from a connect-on-push run started for it; one the page
+  withdrew (`pushWithdrawn`) it forgets. A UnifiedPush
   endpoint the distributor moves is handled the same way.
 - **A push** is apushd's high-priority data message, `apushEncrypted` and
   `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up; a

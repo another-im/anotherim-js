@@ -319,6 +319,8 @@ export interface ShellPush {
      * declared from there while no page is up (PushTargets.kt).
      */
     registered?(r: RegisteredTarget): void;
+    /** The account's registration was withdrawn and none made yet: the shell declares it for no new token or endpoint. */
+    withdrawn?(acc: string): void;
 }
 
 /** What `ShellPush.registered` hands over. */
@@ -764,6 +766,7 @@ export class Push {
                     // first: a refused register would leave its fields going out.
                     this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node: declared.node });
                     await this.#env.keystore.put({ ...declared, node: '', service: '' });
+                    this.#env.shell?.withdrawn?.(acc);
                 }
                 if (!runs) service = '';
             }
@@ -1556,6 +1559,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             unsubscribe: async () => shell.pushUnregister(),
             // An older shell has no pushRegistered: a new token then waits for the page, as before.
             registered: (r) => shell.pushRegistered?.(JSON.stringify(r)),
+            withdrawn: (acc) => shell.pushWithdrawn?.(acc),
             via: () => status().via ?? '',
             distributor: () => status().distributor_label ?? '',
             dead: () => status().fallback === 'moved',
