@@ -146,11 +146,10 @@ export class BuildProtocols extends Observable {
     /**
      * A chat opened with Megolm switched off: libtacky asks the gateway
      * whether it is encrypted (`matrix state`, once a connection; 1.5), so the
-     * composer goes before anything is written rather than after. A build
-     * without Olm has no such method; there the chat's row says it.
+     * composer goes before anything is written rather than after.
      */
     look(acc: string, jid: string): void {
-        if (!this.off('olm') || !acc || !this.#maybeMatrix(acc, jid)) return;
+        if (!this.shut('olm') || !acc || !this.#maybeMatrix(acc, jid)) return;
         this.#store.api.matrixState(acc, roomOf(jid)).then(
             (st) => {
                 if (wireBool(st?.encrypted)) this.#seal(acc, jid);

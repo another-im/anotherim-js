@@ -2001,7 +2001,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    // libtacky 1.5 reads the lists of a contact without OMEMO once more as the first line is written, <Enabled> ahead of <ChatState>.
+    // libtacky 1.5 reads the lists of a contact without OMEMO once more as the first line is written (<Enabled> ahead of <ChatState>, the order before: chat-state.test.ts).
     it.each([
         [false, ['open', 'key', 'open']],
         [true, ['open', 'key', 'closed']],

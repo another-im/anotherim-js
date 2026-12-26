@@ -114,6 +114,15 @@ describe('the message menu, for a send that failed', () => {
         failedItem(store, upload, 'Retry')!.run();
         expect(transport.calls('message', 'retry_upload').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, id: 'r42' }]);
 
+        // Forwarded into an encrypted Matrix chat, or a sticker there: no path of its own, and libtacky still has its bytes (1.5).
+        for (const url of ['', 'https://example.org/sticker.png']) {
+            transport.sent = [];
+            const mx = failed({ encryption: 'matrix', fail_reason: 'upload', content: { type: 'media', caption: '', attachments: [attachment({ type: 'image', name: 'a.png', mime: 'image/png', path: '', url })] } });
+            failedItem(store, mx, 'Retry')!.run();
+            expect(transport.calls('message', 'retry_upload')).toHaveLength(1);
+            expect(transport.calls('message', 'resend')).toEqual([]);
+        }
+
         // The file found gone: the menu has no Retry, and the row's own Retry (chat-view) is told why.
         const real = store.state;
         vi.spyOn(store, 'state', 'get').mockReturnValue({ ...real, goneFiles: { '/home/ann/a.pdf': true } });

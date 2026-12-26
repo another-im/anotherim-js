@@ -593,12 +593,12 @@ mockHandler('mock.omemoSession', (args, ctx) => {
 mockHandler('mock.omemoAskedAgain', (args, ctx) => {
     const jid = String(args.jid ?? '');
     const tell = (enabled: boolean, peer: string, was: boolean) => {
-        if (was !== enabled) ctx.emit('omemo', 'Enabled', { acc: ctx.acc, jid, value: enabled });
         ctx.emit('omemo', 'ChatState', {
             acc: ctx.acc,
             jid,
             state: { jid, enabled, explicit: false, peer_supports: peer, reason: enabled ? 'default' : 'peer_unsupported', profiles: peer === 'yes' ? ['v2'] : [], legacy_jids: [] },
         });
+        if (was !== enabled) ctx.emit('omemo', 'Enabled', { acc: ctx.acc, jid, value: enabled });
     };
     tell(true, 'unknown', false);
     ctx.later(() => tell(!!args.device, args.device ? 'yes' : 'no', true), Number(args.ms ?? 2000));

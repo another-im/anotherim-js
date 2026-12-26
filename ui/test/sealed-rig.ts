@@ -46,7 +46,7 @@ export class Tapped implements Transport {
     send(frame: OutboundFrame) {
         this.sent.push(frame);
         const gone = MODULES[frame[0]];
-        if (gone && this.without.includes(gone) && !frame[1].startsWith('webapp_')) {
+        if (gone && this.without.includes(gone) && !frame[1].startsWith('webapp_') && !(gone === 'olm' && frame[1] === 'state')) {
             const said = `${frame[0]} ${frame[1]}: this build has no ${gone} (libtacky built with WITH_${gone.toUpperCase()}=0)`;
             if (frame[3] !== undefined) queueMicrotask(() => this.#onFrame?.(['error', frame[3]!, said, { code: `TACKY NOT_BUILT ${gone}` }]));
             return;

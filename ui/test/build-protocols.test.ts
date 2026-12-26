@@ -192,7 +192,8 @@ describe('a chat sealed with what the build lacks', () => {
         await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(GONE);
         store.api.messageResend(ANN, MATRIX_BOB, '9' as never);
         expect(transport.sent.filter((f) => f[0] === 'message' && ['send', 'resend'].includes(f[1]))).toEqual([]);
-        expect(transport.sent.filter((f) => f[0] === 'matrix')).toEqual([]);
+        // Whether it is encrypted, which a build without Olm answers too, and no more.
+        expect([...new Set(transport.sent.filter((f) => f[0] === 'matrix').map((f) => f[1]))]).toEqual(['state']);
         expect(p.root.querySelector('aim-gone-gate')!.shadowRoot!.querySelector('.switch')).toBeNull();
     });
 

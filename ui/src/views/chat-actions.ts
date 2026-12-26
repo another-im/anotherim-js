@@ -269,7 +269,9 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
         store.ui.toast(t('Not sent: the file is no longer on this device'), 5000);
         return;
     }
-    if (first && first.path && !first.url) store.api.messageRetryUpload(acc, chat, keyOf(m));
+    // A file forwarded into an encrypted Matrix chat, or a sticker there, has no path of its own (libtacky 1.5): it has where its bytes came from.
+    const matrixUpload = m.encryption === 'matrix' && m.fail_reason === 'upload';
+    if (first && ((first.path && !first.url) || matrixUpload)) store.api.messageRetryUpload(acc, chat, keyOf(m));
     else if (sealedFiles(m) && (m.fail_reason === 'encrypt' || !m.encryption)) void once(store, m, () => retrySealed(store, acc, chat, m));
     else store.api.messageResend(acc, chat, keyOf(m), false);
 }
