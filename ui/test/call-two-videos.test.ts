@@ -5,7 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { MediaEngine } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withinOffer, withOurLines } from '../src/state/call-video.js';
+import { knownExtensions, markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withinOffer, withOurLines } from '../src/state/call-video.js';
 import { snapshotOf } from '../src/state/call-window.js';
 
 /*
@@ -156,15 +156,6 @@ class FakePeerConnection {
         return { type: 'answer' as const, sdp: `v=0\r\n${this.lines.map((l) => `a=${l.mid}:${l.direction}\r\n`).join('')}` };
     }
     async setLocalDescription(d: RTCSessionDescriptionInit) {
-        if (d.type === ('rollback' as RTCSdpType)) {
-            // Freezes a picture that is received, as Chromium's does.
-            if (this.lines.some((l) => l.receiver.track.kind === 'video' && /recv/.test(l.currentDirection ?? ''))) this.frozen = true;
-            for (const l of this.#offered) l.mid = null;
-            this.#offered = [];
-            this.localDescription = this.currentLocalDescription;
-            this.signalingState = 'stable';
-            return;
-        }
         this.localDescription = d;
         this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
         if (d.type !== 'answer') return;
@@ -184,7 +175,6 @@ class FakePeerConnection {
             return;
         }
         this.#theirs = d;
-        this.lines = this.lines.filter((l) => l.direction !== 'stopped');
         // The browser's implicit rollback: the lines of our offer have no mid again.
         if (this.signalingState === 'have-local-offer') {
             this.frozen = true;
@@ -826,6 +816,17 @@ describe('the peer\'s screen beside its camera, on the page', () => {
         expect(withinOffer(offer, offer)).toBe(offer);
         // The first answer of a call, and one with no offer known, are left alone.
         expect(withinOffer(offer, '')).toBe(offer);
+    });
+
+    it("the peer's offer over ours names no header extension under an id ours had for another, which Chromium refuses", () => {
+        const sdp = (audio: string[], video: string[]) => ['v=0', 'm=audio 9 X 111', 'a=mid:0', ...audio, 'm=video 9 X 96', 'a=mid:1', ...video, ''].join('\r\n');
+        const [level, csrc, mid, time, toffset] = ['a=extmap:1 urn:level', 'a=extmap:2/recvonly urn:csrc', 'a=extmap:3 urn:mid', 'a=extmap:2 http://x/time', 'a=extmap:4 urn:toffset'];
+        const local = sdp([level!, mid!], []).replace(/m=video[^]*/, '');
+        const lost = sdp([level!, mid!], [time!, mid!]);
+        // Firefox: its audio line as at first, its video line with ids of its own.
+        const theirs = sdp([level!, csrc!, mid!], [mid!, toffset!, 'a=extmap:2 http://x/twcc']);
+        expect(knownExtensions(theirs, local, lost)).toBe(sdp([level!, mid!], [mid!, toffset!]));
+        expect(knownExtensions(theirs, local, undefined)).toBe(theirs);
     });
 
     it('reads the mark by line', () => {

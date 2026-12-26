@@ -205,6 +205,29 @@ export function withinOffer(answer: string, offer: string): string {
     return same ? answer : joined(parts);
 }
 
+/**
+ * The peer's offer over one of ours that gave way (`lost`), without the
+ * header extensions Chromium would refuse it for. It holds an id to what our
+ * offer used it for, given up or not; Firefox names again on a line that
+ * stands what we had left out there, under such an id. So a line that stands
+ * (`local`) has those we took, and no line one whose id is another's.
+ */
+export function knownExtensions(offer: string, local: string, lost: string | undefined): string {
+    if (!lost) return offer;
+    const ext = /^a=extmap:(\d+)(?:\/\w+)? (\S+)/;
+    const all = (section: string) => section.split('\n').flatMap((l) => (ext.test(l) ? [ext.exec(l)!] : []));
+    const held = new Map(split(lost).slice(1).flatMap((x) => all(x).map((m) => [m[1]!, m[2]!])));
+    const ours = new Map(split(local).slice(1).filter(isLive).map((x) => [midOf(x), new Set(all(x).map((m) => m[2]))]));
+    return joined(
+        split(offer).map((section, i) => {
+            if (!i) return section;
+            const taken = ours.get(midOf(section));
+            const keeps = (m: RegExpExecArray) => (held.get(m[1]!) ?? m[2]) === m[2] && (!taken || taken.has(m[2]));
+            return section.split('\n').filter((l) => !ext.test(l) || keeps(ext.exec(l)!)).join('\n');
+        }),
+    );
+}
+
 /** A call's own pictures, as the self-view and the feeds read them. */
 type OwnVideo = Partial<Pick<Call, 'screen' | 'beside' | 'video' | 'cameraOff' | 'localStream' | 'selfVideoName' | 'screenStream' | 'selfScreenName'>>;
 

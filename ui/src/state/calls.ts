@@ -6,7 +6,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { reason } from './reason.js';
-import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withinOffer, withOurLines } from './call-video.js';
+import { browserDisplayMedia, canCaptureScreen, knownExtensions, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withinOffer, withOurLines } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
     attachFrameTransform,
@@ -345,6 +345,8 @@ interface Peer {
      * came first and ours gave way. The other of the two then means nothing new.
      */
     crossed?: '' | 'said' | 'given';
+    /** The last offer of ours that gave way, for the header extensions it named (call-video.ts `knownExtensions`). */
+    givenUp?: string;
     /** The video tracks the peer sends, by their line's mid. */
     videos?: Map<string, MediaStreamTrack>;
     /** Lines the peer's offer marked as a screen of its own, until `<ScreenShare>` names them. */
@@ -1488,21 +1490,7 @@ export class Calls {
         peer.due = true;
         peer.waiting ??= peer.pending;
         peer.pending = null;
-        // No picture received that a rollback would freeze: that way then. A line refused is kept by Chromium with its
-        // header extensions, and the peer's of the same name with others (Firefox's) is not taken any more.
-        if (!pc.getTransceivers().some((tr) => tr.receiver.track?.kind === 'video' && /recv/.test(tr.currentDirection ?? ''))) {
-            // What was new in it goes too: a line left over would be taken for the peer's, its screen's perhaps.
-            const had = pc.currentLocalDescription?.sdp ?? '';
-            const fresh = pc.getTransceivers().filter((tr) => tr.mid && !new RegExp(`^a=mid:${tr.mid}\\s*$`, 'm').test(had));
-            try {
-                await pc.setLocalDescription({ type: 'rollback' });
-                for (const tr of fresh) tr.stop();
-                if (fresh.some((tr) => tr.sender === screenSender)) peer.screenSender = null;
-                return;
-            } catch (err) {
-                console.warn('anotherim: our offer did not roll back', message(err));
-            }
-        }
+        peer.givenUp = pc.localDescription?.sdp ?? '';
         const sdp = refusal(pc.localDescription?.sdp ?? '', pc.currentRemoteDescription?.sdp ?? '', pc.currentLocalDescription?.sdp ?? '');
         try {
             await pc.setRemoteDescription({ type: 'answer', sdp: withinOffer(sdp, pc.localDescription?.sdp ?? '') });
@@ -2335,7 +2323,7 @@ export class Calls {
             try {
                 if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer') await this.#giveWay(peer);
                 const both = !!this.#calls[key]?.both;
-                await pc.setRemoteDescription({ type, sdp: type !== 'offer' ? withinOffer(sdp, pc.localDescription?.sdp ?? '') : both ? withOurLines(sdp, pc.currentLocalDescription?.sdp ?? '') : sdp });
+                await pc.setRemoteDescription({ type, sdp: type !== 'offer' ? withinOffer(sdp, pc.localDescription?.sdp ?? '') : both ? knownExtensions(withOurLines(sdp, pc.currentLocalDescription?.sdp ?? ''), pc.currentLocalDescription?.sdp ?? '', peer.givenUp) : sdp });
                 if (type !== 'offer') {
                     peer.negotiated = true;
                     return;
