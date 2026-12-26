@@ -12,8 +12,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 - android: after an update the app asks you to create a PIN; the fingerprint
   goes only together with a PIN
-- android: privacy and security settings, passwords, your keys, a backup and
-  linking a device ask for the PIN or the fingerprint
+- android: privacy and security settings, passwords, your keys, a backup, linking
+  a device, logging out and deleting an account ask for the PIN or the
+  fingerprint
 - android: at the first start "Don't encrypt the database" is now "Don't use
   database encryption", with one question
 - android: a group call or a voice channel keeps its microphone when you leave
