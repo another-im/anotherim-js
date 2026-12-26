@@ -774,6 +774,9 @@ WS_SWIPE = [
 TAB_SWIPE_SLOW = ("window.__tabSwipe = async (x0, x1, n, lift) => { window.__ts = null; "
                   "const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const sc = L.querySelector('.scroll'); "
                   "const raf = () => new Promise((r) => requestAnimationFrame(() => r())); "
+                  # A touch within 150 ms of the list's last scroll stops a flick and swipes nothing (row-swipe.ts
+                  # SCROLL_REST_MS): the finger comes down once the list has rested, however late its scroll event came.
+                  "await raf(); await raf(); while (performance.now() - window.__scrolledAt < 200) await raf(); "
                   "const rows = (root) => [...root.querySelectorAll('ul.chats > li[data-jid]')].map((li) => [li.dataset.jid, Math.round(li.getBoundingClientRect().top)]); "
                   "const first = () => { const top = sc.getBoundingClientRect().top; return rows(sc).find((r) => r[1] + 20 > top) || null; }; "
                   "const before = { scrollTop: sc.scrollTop, row: first() }; const y = Math.round(sc.getBoundingClientRect().top + 150); "
@@ -786,7 +789,8 @@ TAB_SWIPE_SLOW = ("window.__tabSwipe = async (x0, x1, n, lift) => { window.__ts 
                   "peekTop: pr ? Math.round(pr.top) : null, peekH: pr ? Math.round(pr.height) : null, peekRow: pk ? rows(pk)[0] || null : null }); } "
                   "let after = null; if (lift) { p('pointerup', x1); for (let i = 0; i < 120 && L.host.hasAttribute('data-tab-slide'); i++) await raf(); await raf(); await raf(); "
                   "after = { scrollTop: sc.scrollTop, rows: rows(sc) }; } "
-                  "window.__ts = { done: true, before, frames, after }; }")
+                  "window.__ts = { done: true, before, frames, after }; }; window.__scrolledAt = -1000; "
+                  "document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot.querySelector('.scroll').addEventListener('scroll', (e) => { window.__scrolledAt = e.timeStamp; })")
 
 
 def TAB_SWIPE_SLOW_CHECKS(out, into):
