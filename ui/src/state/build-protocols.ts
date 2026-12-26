@@ -5,7 +5,7 @@ import { localJson, localSetJson } from './local.js';
 import { PLAIN_CHATS_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
 import { accChatKey, onAccountRemoved } from './per-account.js';
-import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
+import { OLM_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { notHere, refusedAs } from './reason.js';
 import { isMtprotoJid } from './secret-chat.js';
 import { MTPROTO_ENABLED, OTR_ENABLED, mtprotoEnabled, otrEnabled } from './preferences.js';
@@ -67,7 +67,7 @@ export class BuildProtocols extends Observable {
             if (k === OTR_ENABLED || k === MTPROTO_ENABLED) this.changed();
         });
         store.settings.subscribe((k) => {
-            if (k === MATRIX_E2E_ENABLED) this.changed();
+            if (k === OLM_ENABLED) this.changed();
         });
         onAccountRemoved(store.backend, (acc) => {
             const kept = this.#plain().filter((k) => !k.startsWith(`${acc}\n`));

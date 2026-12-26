@@ -1967,7 +1967,7 @@ export class MockTransport implements Transport {
                         for (const rows of Object.values(this.#history)) for (const m of rows) delete m.has_history;
                     }
                 }
-                this.#emit('setting', 'Changed', { ...(args.acc ? { acc: String(args.acc) } : {}), key: String(args.key ?? ''), value: String(args.value ?? '') });
+                this.#emit('setting', 'Changed', { ...(args.acc ? { acc: String(args.acc) } : {}), key: settingName(args.key), value: String(args.value ?? '') });
                 // The at-rest walk (file.tcl's Sweep, file <Sweep>): each
                 // account's cached OMEMO files decrypted
                 // in place, or sealed again, in a few steps.
@@ -2998,8 +2998,13 @@ function captioned(row: Message, args: Record<string, unknown>): void {
     }
 }
 
+/** A setting's name now (setting.tcl RENAMED): the one before is still taken, and `<Changed>` says the new one alone. */
+function settingName(key: unknown): string {
+    return key === 'matrix_e2e_enabled' ? 'olm_enabled' : String(key ?? '');
+}
+
 /** A setting's place in the mock's map: the installation's by its key, an account's (`acc`) apart. */
 function settingKey(args: Record<string, unknown>): string {
-    const key = String(args.key ?? '');
+    const key = settingName(args.key);
     return args.acc ? `${String(args.acc)}\u001f${key}` : key;
 }

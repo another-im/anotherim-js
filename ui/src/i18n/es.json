@@ -938,7 +938,7 @@
   "Forwarded from {who}, {when}": "Reenviado de {who}, {when}",
   "Forwarded: {text}": "Reenviado: {text}",
   "Forward…": "Reenviar…",
-  "Free software under the GPL 3.0 or later": "Software libre bajo la GPL 3.0 o posterior",
+  "Free software under the GPL 3.0 only": "Software libre solo bajo la GPL 3.0",
   "Free software under the MPL 2.0": "Software libre bajo la MPL 2.0",
   "Free to chat": "Disponible para chatear",
   "Freed {size}": "Se liberaron {size}",
@@ -4041,5 +4041,7 @@
   "An invitation works once, for a few days. Ask for a new one.": "Una invitación sirve una vez, durante unos días. Pide otra.",
   "Continue without an invitation": "Continuar sin invitación",
   "That is not an invitation to make an account.": "Esa no es una invitación para crear una cuenta.",
-  "Could not read how your accounts connect.": "No se pudo leer cómo se conectan tus cuentas."
+  "Could not read how your accounts connect.": "No se pudo leer cómo se conectan tus cuentas.",
+  "This server does not accept a sign-in by link here. Use your password.": "Este servidor no acepta aquí el inicio de sesión por enlace. Usa tu contraseña.",
+  "Password needed": "Se necesita la contraseña"
 }

@@ -951,7 +951,7 @@
   "Forwarded from {who}, {when}": "Переслано от {who}, {when}",
   "Forwarded: {text}": "Переслано: {text}",
   "Forward…": "Переслать…",
-  "Free software under the GPL 3.0 or later": "Свободное ПО под GPL 3.0 или новее",
+  "Free software under the GPL 3.0 only": "Свободное ПО только под GPL 3.0",
   "Free software under the MPL 2.0": "Свободное ПО под MPL 2.0",
   "Free to chat": "Готов поболтать",
   "Freed {size}": "Освобождено {size}",
@@ -4172,5 +4172,7 @@
   "An invitation works once, for a few days. Ask for a new one.": "Приглашение действует один раз и несколько дней. Попросите новое.",
   "Continue without an invitation": "Продолжить без приглашения",
   "That is not an invitation to make an account.": "Это не приглашение создать аккаунт.",
-  "Could not read how your accounts connect.": "Не удалось узнать, как подключаются ваши аккаунты."
+  "Could not read how your accounts connect.": "Не удалось узнать, как подключаются ваши аккаунты.",
+  "This server does not accept a sign-in by link here. Use your password.": "Этот сервер не принимает здесь вход по ссылке. Войдите с паролем.",
+  "Password needed": "Нужен пароль"
 }

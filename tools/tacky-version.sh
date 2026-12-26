@@ -1,7 +1,7 @@
 #!/bin/sh
 # What the About page says of the libtacky a build embeds (ui/vite.config.ts
 # buildInfo, the Makefile, docker/run.sh, flatpak/build.sh): the release the
-# tree says it is, its LibraryVersion (tacky/xmpp/modules/disco.tcl, the
+# tree says it is, its LibraryVersion (disco.tcl, the
 # last release until the next release commit), and the commit, which tells
 # builds apart, with -dirty when the tree has changes -- "1.2.14 (5b201e0b)". Without
 # LibraryVersion, the tag git describe names; without git, the version alone;
@@ -9,7 +9,9 @@
 #
 #   tools/tacky-version.sh <libtacky tree>
 dir=${1:-libtacky}
-version=$(sed -n 's/^namespace eval ::tacky { variable LibraryVersion \([^ }]*\) }.*/\1/p' "$dir/tacky/xmpp/modules/disco.tcl" 2>/dev/null | head -n 1)
+# xmpp/discovery/ since 1.5-rc3, xmpp/modules/ before.
+version=$(sed -n 's/^namespace eval ::tacky { variable LibraryVersion \([^ }]*\) }.*/\1/p' \
+    "$dir/tacky/xmpp/discovery/disco.tcl" "$dir/tacky/xmpp/modules/disco.tcl" 2>/dev/null | head -n 1)
 describe=
 # Only a tree with its own .git: git -C in one not checked out would
 # describe the superproject.

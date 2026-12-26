@@ -42,7 +42,14 @@ let
 
   version = builtins.head (
     builtins.match ".*namespace eval ::tacky [{] variable LibraryVersion ([^ }]+) [}].*" (
-      read "tacky/xmpp/modules/disco.tcl"
+      read (
+        lib.findFirst (path: builtins.pathExists (src + "/${path}"))
+          (throw "libtacky: no disco.tcl, which holds LibraryVersion")
+          [
+            "tacky/xmpp/discovery/disco.tcl"
+            "tacky/xmpp/modules/disco.tcl" # before 1.5-rc3
+          ]
+      )
     )
   );
 
@@ -172,7 +179,7 @@ stdenv.mkDerivation {
   meta = {
     description = "The Tacky XMPP client library";
     homepage = "https://dev.another.im/another-im/libtacky";
-    license = lib.licenses.gpl3Plus;
+    license = lib.licenses.gpl3Only;
     platforms = lib.platforms.linux;
   };
 }

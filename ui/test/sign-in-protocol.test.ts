@@ -57,6 +57,8 @@ describe('the refusals and the row', () => {
         const pinned = 'Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".';
         expect(signInProtocolError({ code: 'CERT_PINNED_ONLY' })).toBe(pinned);
         expect(signInProtocolError({ code: 'CERT_PINNED_ONLY' }, 'signin')).toBe(pinned);
+        // A linked device's token this server takes nowhere (libtacky 1.5-rc3).
+        expect(signInProtocolError({ code: 'TOKEN_UNUSABLE' })).toBe('This server does not accept a sign-in by link here. Use your password.');
         expect(signInProtocolError({ code: 'NO_ANONYMOUS' })).toBe('');
         expect(signInProtocolError({})).toBe('');
     });

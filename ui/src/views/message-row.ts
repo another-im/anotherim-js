@@ -2462,7 +2462,7 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) exposed = false;
     /** Our own message, waiting in a room that has not said yet what it is (state/omemo-room.ts `unheardRow`): no shield. */
     @property({ type: Boolean }) unheard = false;
-    /** Whether Matrix end-to-end encryption is switched on (`matrix_e2e_enabled`): a Matrix row's shield is drawn only then. */
+    /** Whether Matrix end-to-end encryption is switched on (`olm_enabled`): a Matrix row's shield is drawn only then. */
     @property({ type: Boolean }) matrixUi = false;
 
     /** What has happened to each attachment, keyed by the url the row quotes. */

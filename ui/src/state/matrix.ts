@@ -18,7 +18,7 @@ import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { errorCode, errorCondition, rawReason, reasonWords, reason } from './reason.js';
-import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
+import { OLM_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { localJson, localSetJson } from './local.js';
@@ -480,13 +480,13 @@ export class MatrixChats extends Observable {
         buildProtocols(store).subscribe(() => this.changed());
         // The experimental switch moved: every Matrix piece is drawn again, or put away.
         store.settings.subscribe((k) => {
-            if (k === MATRIX_E2E_ENABLED) this.changed();
+            if (k === OLM_ENABLED) this.changed();
         });
     }
 
     /**
      * Whether the app shows Matrix end-to-end encryption at all: the
-     * installation setting `matrix_e2e_enabled` (experimental, on unless
+     * installation setting `olm_enabled` (experimental, on unless
      * `0`; state/preferences.ts), in a build that has Olm. Off, no chat is a Matrix chat here
      * (`entry` null, `isMatrix` false), nothing waits for the user and no
      * emoji verification is drawn or taken in: a Matrix contact is an

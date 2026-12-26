@@ -199,6 +199,18 @@ describe('<aim-connection-notice>', () => {
         expect(conn.trouble?.relink).toBe(false);
     });
 
+    it('asks for the password, and offers no new code, where the server takes no sign-in by link (libtacky 1.5-rc3)', async () => {
+        const { transport, store, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'the token cannot be used here', code: 'TOKEN_UNUSABLE', relink: 0 });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, relink: false, code: 'TOKEN_UNUSABLE' });
+        const el = await mount(store);
+        expect(words(el)).toBe('Password needed This server does not accept a sign-in by link here. Use your password.');
+        expect(el.shadowRoot!.querySelector('button.relink')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['account', { acc: ACC, card: 'account' }]]);
+    });
+
     it('links the device again with a new code: the token replaced, the account enabled, the notice gone', async () => {
         const { transport, store, conn } = await setup();
         transport.event('conn', 'AuthError', { acc: ACC, relink: 1 });

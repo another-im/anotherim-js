@@ -222,7 +222,7 @@ export class Backend {
 
     /**
      * The modules of an account's client, libtacky's full tier
-     * (tacky/xmpp/modules/client.tcl `mods`; `gateway` is search's words),
+     * (client.tcl `mods`; `gateway` is search's words),
      * and those its call tier keeps (`CALL_MODULES`). While the main tier
      * is closed -- the phone locked, the Mac asleep: `storage close_main`
      * rebuilds every account's client with the call tier's modules alone --

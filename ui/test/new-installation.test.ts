@@ -54,7 +54,7 @@ describe('the three switches at the first start', () => {
         await w.answer();
         expect(w.written()).toEqual(ALL_OFF);
         const s = w.store.settings;
-        expect([otrEnabled(s), mtprotoEnabled(s), s.get('matrix_e2e_enabled')]).toEqual([false, false, '0']);
+        expect([otrEnabled(s), mtprotoEnabled(s), s.get('olm_enabled')]).toEqual([false, false, '0']);
         expect(w.transport.calls('account', 'add')).toEqual([]);
     });
 

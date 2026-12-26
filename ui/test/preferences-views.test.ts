@@ -1693,21 +1693,21 @@ describe('Data and storage', () => {
         await backend.stop();
     });
 
-    it('Encryption in other networks: Telegram secret chats on while mtproto_enabled is unset, Megolm on while matrix_e2e_enabled is (libtacky 1.3.0); each writes its installation setting', async () => {
+    it('Encryption in other networks: Telegram secret chats on while mtproto_enabled is unset, Megolm on while olm_enabled is (libtacky 1.3.0); each writes its installation setting', async () => {
         const { backend, store, el, root, rows } = await page({}, 'expert');
         // The fold keeps the old card's class `experimental`.
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.experimental .switch.${cls}`)!;
         expect(await store.api.settingGet('mtproto_enabled')).toBe('');
-        expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('');
+        expect(await store.api.settingGet('olm_enabled')).toBe('');
         expect(rows('experimental').slice(0, 2)).toEqual(['Telegram secret chats', 'Megolm encryption']);
         expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('true');
         expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
         sw('matrix-e2e-enabled').click();
-        await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('0'), WAIT);
+        await vi.waitFor(async () => expect(await store.api.settingGet('olm_enabled')).toBe('0'), WAIT);
         await el.updateComplete;
         expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('false');
         sw('matrix-e2e-enabled').click();
-        await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('1'), WAIT);
+        await vi.waitFor(async () => expect(await store.api.settingGet('olm_enabled')).toBe('1'), WAIT);
         // Telegram secret chats off: written "0".
         sw('mtproto-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('0'), WAIT);

@@ -1,4 +1,4 @@
-import { DEFAULTS } from './preferences.js';
+import { DEFAULTS, OLM_ENABLED } from './preferences.js';
 import { onStoreOpen, STREAM_LANGUAGE, type Store } from './store.js';
 import { isMainWindow } from './windows.js';
 
@@ -9,8 +9,8 @@ import { isMainWindow } from './windows.js';
  * signed in, where the store is known to be new, and nowhere else.
  */
 
-/** By the names libtacky takes from every version on (`matrix_e2e_enabled` is `olm_enabled` since 1.5-rc3, which still takes it). */
-export const OFF_WHEN_NEW: readonly string[] = ['otr_enabled', 'mtproto_enabled', 'matrix_e2e_enabled'];
+/** libtacky's switches of the three. */
+export const OFF_WHEN_NEW: readonly string[] = ['otr_enabled', 'mtproto_enabled', OLM_ENABLED];
 
 /**
  * What every version since 0.5.2 has written by the end of its first start,

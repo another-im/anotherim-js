@@ -84,9 +84,9 @@ describe('the licences list', () => {
 
     it('bundles every text it names: each licence, the native terms, the notices', () => {
         expect(doc.app.license).toBe('MPL-2.0');
-        expect(doc.libtacky.license).toBe('GPL-3.0-or-later');
+        expect(doc.libtacky.license).toBe('GPL-3.0-only');
         expect(readFileSync(resolve(DIR, 'MPL-2.0.txt'), 'utf8')).toBe(readFileSync(resolve(UI, '../LICENSE'), 'utf8'));
-        expect(readFileSync(resolve(DIR, 'GPL-3.0-or-later.txt'), 'utf8')).toContain('GNU GENERAL PUBLIC LICENSE');
+        expect(readFileSync(resolve(DIR, 'GPL-3.0-only.txt'), 'utf8')).toContain('GNU GENERAL PUBLIC LICENSE');
         for (const g of licenseGroups(doc.components, doc.texts)) {
             for (const x of g.texts) expect(existsSync(resolve(DIR, x.file)), `${g.license}: ${x.file}`).toBe(true);
             // Each group's licence has its text, unless the expression names none we know.
@@ -216,7 +216,7 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.licenses-own .desc')).toBeNull();
         expect(root.querySelector('.licenses-own')!.textContent).toContain('Copyright (c) 2026 Another Foundation MTÜ');
         expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('Free software under the MPL 2.0');
-        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('Free software under the GPL 3.0 or later');
+        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('Free software under the GPL 3.0 only');
         // The components are a page under About: one row there.
         expect(root.querySelector('.license-group')).toBeNull();
         root.querySelector<HTMLButtonElement>('.license-components')!.click();

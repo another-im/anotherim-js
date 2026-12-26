@@ -218,7 +218,7 @@ stdenv.mkDerivation {
   meta = {
     description = "libtacky's media library over libwebrtc";
     homepage = "https://dev.another.im/another-im/libtacky";
-    license = lib.licenses.gpl3Plus;
+    license = lib.licenses.gpl3Only;
     platforms = [ "x86_64-linux" ];
   };
 }

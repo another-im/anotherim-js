@@ -41,7 +41,7 @@ import {
     CLEAN_PHOTO_METADATA,
     cleansPhotos,
     FILE_NEVER_PLAIN,
-    MATRIX_E2E_ENABLED,
+    OLM_ENABLED,
     FOLLOW_ROOMS,
     matrixE2eEnabled,
     MESSAGE_STYLING,
@@ -1377,7 +1377,7 @@ export class AimPreferences extends LitElement {
             card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky'), this.#aboutButtons()]),
             card({ title: t('Licenses'), cls: 'licenses-own' }, [
                 actionRow({ title: 'anotherim-js', subtitle: t('Free software under the MPL 2.0'), cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
-                actionRow({ title: 'libtacky', subtitle: t('Free software under the GPL 3.0 or later'), cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
+                actionRow({ title: 'libtacky', subtitle: t('Free software under the GPL 3.0 only'), cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-only', 'GPL-3.0-or-later.txt') }),
                 actionRow({
                     title: t('Open source components'),
                     subtitle: list && list !== 'error' ? tn('{n} open source component is used in this project', '{n} open source components are used in this project', componentCount(list.components)) : undefined,
@@ -2466,7 +2466,7 @@ export class AimPreferences extends LitElement {
      * chats", on by default (libtacky's `mtproto_enabled`, unset is on),
      * not where every account's server said it has no Telegram gateway;
      * "Megolm encryption", on by default (libtacky's
-     * `matrix_e2e_enabled`, unset is on: megolm/0 between XMPP accounts,
+     * `olm_enabled`, unset is on: megolm/0 between XMPP accounts,
      * no gateway needed, and Matrix contacts through one). Both are installation settings
      * libtacky applies as they are written, in the browser too (its
      * worker carries MTProto and Olm, src/tacky.c), each left out in a build
@@ -2493,7 +2493,7 @@ export class AimPreferences extends LitElement {
                 subtitle: t('Megolm chats, channels, Matrix contacts'),
                 checked: matrixE2eEnabled(this.store.settings),
                 cls: 'matrix-e2e-enabled',
-                onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
+                onChange: (on) => p.set(OLM_ENABLED, on ? '1' : '0'),
             }),
             // Off by default: a file goes through the server.
             toggleRow({

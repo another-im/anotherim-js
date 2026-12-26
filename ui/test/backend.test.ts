@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { Backend, BackendError, onNewerStore } from '../src/protocol/backend.js';
 import { parseInbound } from '../src/protocol/frames.js';
@@ -566,8 +566,11 @@ describe('Backend and the main tier', () => {
     });
 
     it('names the modules libtacky’s client and its call tier have (the pinned submodule’s client.tcl)', () => {
-        const tcl = readFileSync(new URL('../../libtacky/tacky/xmpp/modules/client.tcl', import.meta.url), 'utf8');
-        const mods = /set mods \{([^}]*)\}/.exec(tcl)![1]!.split(/\s+/).filter(Boolean);
+        // xmpp/client/ since 1.5-rc3, xmpp/modules/ before (client/ then had another client.tcl).
+        const at = ['modules', 'client'].map((d) => new URL(`../../libtacky/tacky/xmpp/${d}/client.tcl`, import.meta.url)).find((u) => existsSync(u))!;
+        const tcl = readFileSync(at, 'utf8');
+        // `matrixgateway`, since 1.5-rc3, is libtacky's own: it has nothing on the wire.
+        const mods = /set mods \{([^}]*)\}/.exec(tcl)![1]!.split(/\s+/).filter((m) => m && m !== 'matrixgateway');
         const call = /typevariable CALL_MODULES \{([^}]*)\}/.exec(tcl)![1]!.split(/\s+/).filter(Boolean);
         expect([...Backend.CLIENT_MODULES].filter((m) => m !== 'gateway').sort()).toEqual([...mods].sort());
         expect([...Backend.CALL_TIER].sort()).toEqual([...call].sort());

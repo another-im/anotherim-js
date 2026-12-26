@@ -925,7 +925,7 @@
   "Forwarded from {who}, {when}": "Edastatud: {who}, {when}",
   "Forwarded: {text}": "Edastatud: {text}",
   "Forward…": "Edasta…",
-  "Free software under the GPL 3.0 or later": "Vaba tarkvara GPL 3.0 või uuema all",
+  "Free software under the GPL 3.0 only": "Vaba tarkvara ainult GPL 3.0 all",
   "Free software under the MPL 2.0": "Vaba tarkvara MPL 2.0 all",
   "Free to chat": "Valmis vestlema",
   "Freed {size}": "Vabastati {size}",
@@ -3922,5 +3922,7 @@
   "An invitation works once, for a few days. Ask for a new one.": "Kutse kehtib ühe korra ja mõne päeva. Küsi uus.",
   "Continue without an invitation": "Jätka ilma kutseta",
   "That is not an invitation to make an account.": "See pole kutse konto loomiseks.",
-  "Could not read how your accounts connect.": "Ei õnnestunud lugeda, kuidas sinu kontod ühenduvad."
+  "Could not read how your accounts connect.": "Ei õnnestunud lugeda, kuidas sinu kontod ühenduvad.",
+  "This server does not accept a sign-in by link here. Use your password.": "See server ei luba siin lingiga sisselogimist. Kasuta parooli.",
+  "Password needed": "Vaja on parooli"
 }

@@ -335,19 +335,20 @@ export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 
 /**
- * The installation setting `matrix_e2e_enabled` (libtacky's matrix module,
- * the key kept from before megolm/0): `1` lets libtacky publish this
- * device's Megolm keys and speak megolm/0 -- between XMPP accounts with no
- * gateway, and with Matrix users through one --; `0` leaves it off. Unset
- * is on, and the switch says what libtacky does. The app draws none of its
+ * The installation setting `olm_enabled` (libtacky's Olm and Megolm;
+ * `matrix_e2e_enabled` before 1.5-rc3, whose stored value libtacky takes
+ * over): `1` lets libtacky publish this device's Megolm keys and speak
+ * megolm/0 -- between XMPP accounts with no gateway, and with Matrix users
+ * through one --; `0` leaves it off. Unset is on, and the switch says what
+ * libtacky does. The app draws none of its
  * Megolm pieces while it is off (state/matrix.ts `MatrixChats.enabled`): a
  * Matrix contact is then an ordinary gateway contact with its badge.
  */
-export const MATRIX_E2E_ENABLED = 'matrix_e2e_enabled';
+export const OLM_ENABLED = 'olm_enabled';
 
 /** Whether Megolm (megolm/0, and Matrix's encryption through a gateway) is switched on (on unless `0`, as libtacky has it). */
 export function matrixE2eEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
-    return settings.get(MATRIX_E2E_ENABLED, '1') !== '0';
+    return settings.get(OLM_ENABLED, '1') !== '0';
 }
 
 /**
@@ -435,7 +436,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [ENTER_MODE]: '0',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
-    [MATRIX_E2E_ENABLED]: '1',
+    [OLM_ENABLED]: '1',
     [MTPROTO_ENABLED]: '1',
     [OTR_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',

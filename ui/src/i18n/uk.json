@@ -951,7 +951,7 @@
   "Forwarded from {who}, {when}": "Переслано від {who}, {when}",
   "Forwarded: {text}": "Переслано: {text}",
   "Forward…": "Переслати…",
-  "Free software under the GPL 3.0 or later": "Вільне ПЗ під GPL 3.0 або новішою",
+  "Free software under the GPL 3.0 only": "Вільне ПЗ лише під GPL 3.0",
   "Free software under the MPL 2.0": "Вільне ПЗ під MPL 2.0",
   "Free to chat": "Готовий до розмови",
   "Freed {size}": "Звільнено {size}",
@@ -4172,5 +4172,7 @@
   "An invitation works once, for a few days. Ask for a new one.": "Запрошення діє один раз і кілька днів. Попросіть нове.",
   "Continue without an invitation": "Продовжити без запрошення",
   "That is not an invitation to make an account.": "Це не запрошення створити обліковий запис.",
-  "Could not read how your accounts connect.": "Не вдалося дізнатися, як з’єднуються ваші облікові записи."
+  "Could not read how your accounts connect.": "Не вдалося дізнатися, як з’єднуються ваші облікові записи.",
+  "This server does not accept a sign-in by link here. Use your password.": "Цей сервер не приймає тут вхід за посиланням. Увійдіть із паролем.",
+  "Password needed": "Потрібен пароль"
 }

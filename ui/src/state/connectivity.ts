@@ -102,7 +102,7 @@ export class Connectivity extends Observable {
     #relink = new Set<string>();
     /** Those of them where libtacky stopped over sessions replacing this one. */
     #replaced = new Set<string>();
-    /** The sign-in protocol's refusal code (SASL2_REQUIRED, SASL2_ONLY, DOWNGRADE_REFUSED, CERT_PINNED_ONLY) of an account's last refusal. */
+    /** The sign-in protocol's refusal code (SASL2_REQUIRED, SASL2_ONLY, DOWNGRADE_REFUSED, CERT_PINNED_ONLY, TOKEN_UNUSABLE) of an account's last refusal. */
     #code = new Map<string, string>();
     /**
      * Refusals put away with the notice's x, by the words they had: the same
