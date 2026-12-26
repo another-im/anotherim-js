@@ -3867,6 +3867,8 @@
   "OTR secret chats are off in Advanced settings. You can only read this chat.": "OTR-salavestlused on täpsemates seadetes välja lülitatud. Seda vestlust saab ainult lugeda.",
   "Telegram secret chats are off in Advanced settings. You can only read this chat.": "Telegrami salavestlused on täpsemates seadetes välja lülitatud. Seda vestlust saab ainult lugeda.",
   "Megolm encryption is off in Advanced settings. You can only read this chat.": "Megolmi krüpteerimine on täpsemates seadetes välja lülitatud. Seda vestlust saab ainult lugeda.",
+  "Matrix encryption is off. Messages here are not encrypted.": "Matrixi krüpteerimine on väljas. Siinseid sõnumeid ei krüpteerita.",
+  "Turn on Matrix encryption to write here": "Siia kirjutamiseks lülita Matrixi krüpteerimine sisse",
   "Off in Advanced settings": "Täpsemates seadetes välja lülitatud",
   "An OTR message. OTR secret chats are off in Advanced settings.": "OTR-sõnum. OTR-salavestlused on täpsemates seadetes välja lülitatud.",
   "Invites you to an OTR secret chat. They are off in Advanced settings.": "Kutse OTR-salavestlusse. Need on täpsemates seadetes välja lülitatud.",

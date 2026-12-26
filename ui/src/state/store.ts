@@ -1,5 +1,6 @@
 import { metered } from './metered.js';
-import { errorCode, detailed, errorCondition, notHere, rawReason, reasonWords } from './reason.js';
+import type { Drafts } from './drafts.js';
+import { errorCode, detailed, errorCondition, matrixOff, notHere, rawReason, reason, reasonWords } from './reason.js';
 import type { BuildProtocols } from './build-protocols.js';
 import { withKind } from './secret-chat.js';
 import { accChatKey } from './per-account.js';
@@ -956,12 +957,19 @@ export class Store {
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
         const fit = fitMentions(body, mentions);
-        const send = () =>
+        const sent = () =>
             this.api.messageSend(acc, chat, body, {
                 ...(replyTo ? { replyTo } : {}),
                 ...(fit.length ? { mentions: fit } : {}),
                 ...opts,
                 ...threadArgs({ thread, threadParent }),
+            });
+        // Sealed with Megolm, which is off: no row was written, so it is said, and the words go back into the field.
+        const send = () =>
+            sent().catch((err: unknown) => {
+                if (!matrixOff(err)) throw err;
+                this.peekFeature<Drafts>('drafts')?.restore({ acc, chat, body, replyTo, files: [] });
+                this.ui.toast(reason(err), 5000);
             });
         const mail = this.#mailChat(acc, chat) || this.#mayBeMail(acc, chat) ? this.peekFeature<MailChats>('chatmail') : undefined;
         // Delta Chat refuses before a row is written: tried again, or said with the words put back.
