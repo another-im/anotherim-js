@@ -50,6 +50,8 @@ new words: the end-to-end tests find controls by their English labels.
 - delta chat: a contact's messages lose the "not trusted" mark once you wrote to
   them; a mail that could not be checked says so
 - matrix: Retry works for a forwarded file or a sticker whose upload failed
+- accounts: a sign-up with a picture to read no longer shows two fields meant for
+  apps that cannot show it
 - accounts: a linked device on a network that blocks it is offered the password
   while it goes on trying
 - android: a secret chat is told in your language while the app is closed
