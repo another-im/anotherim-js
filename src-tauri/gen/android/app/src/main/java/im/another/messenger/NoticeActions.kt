@@ -172,6 +172,13 @@ object NoticeActions {
     return out
   }
 
+  /** `acc` was removed here, "" for every account: what waits for it goes unsent, and unsaid. */
+  @Synchronized
+  fun forget(context: Context, acc: String) {
+    val left = if (acc.isEmpty()) emptyList() else read(context).filter { PushNotices.noticeJid(it.acc) != PushNotices.noticeJid(acc) }
+    prefs(context).edit().apply { if (left.isEmpty()) remove(WAITING) else putString(WAITING, encode(left)) }.commit()
+  }
+
   // -- doing one ----------------------------------------------------------------
 
   /**

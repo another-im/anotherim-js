@@ -140,6 +140,11 @@ export class AccountFiles {
             let done = everything && (await forgetAccountCache(acc));
             done = (await (last ? appCache(this.#store).clear() : appCache(this.#store).forget(acc))) && done;
             done = (await (idbShelfCache()?.clearAccount(acc) ?? Promise.resolve()).then(() => true, () => false)) && done;
+            // Signed in again since the list was read: its new push tag is in use, as all of it (above).
+            if ((await this.#store.api.accountList()).includes(acc)) {
+                delete left[acc];
+                continue;
+            }
             await shellForgets(acc);
             if (f.apps.length) {
                 const { webxdc } = await import('./webxdc.js');
