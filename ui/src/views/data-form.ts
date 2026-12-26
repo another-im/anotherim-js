@@ -218,6 +218,14 @@ export class AimDataForm extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            .fallback {
+                overflow-wrap: anywhere;
+            }
+
+            .fallback a {
+                color: var(--accent);
+            }
+
             .instructions {
                 margin: 0 0 16px;
                 color: var(--text-dim);
@@ -310,7 +318,9 @@ export class AimDataForm extends LitElement {
 
     override render() {
         if (!this.form) return nothing;
-        const fields = this.form.fields.filter((f) => f.type !== 'hidden');
+        // The CAPTCHA's words and address for a client that shows no picture (XEP-0158 §4): not beside the picture.
+        const pictured = this.form.fields.some((f) => this.#picture(f));
+        const fields = this.form.fields.filter((f) => f.type !== 'hidden' && !(pictured && FALLBACKS.includes(fieldVar(f))));
         return html`
             <form @submit=${this.#onSubmit} novalidate>
                 ${this.form.title ? html`<h2 class="title">${this.form.title}</h2>` : nothing}
@@ -325,6 +335,11 @@ export class AimDataForm extends LitElement {
                       </div>`}
             </form>
         `;
+    }
+
+    /** The picture a field asks about, once it is here. */
+    #picture(f: FormField): string | undefined {
+        return f.media ? (this.media[fieldVar(f)] ?? this.media[f.media.cid]) : undefined;
     }
 
     /** A result table: the `reported` columns as the header, an `items` row each. */
@@ -374,6 +389,8 @@ export class AimDataForm extends LitElement {
         // Never drawn, but kept in the answers: a hidden field is the
         // server's own state riding the form (FORM_TYPE, a session id).
         if (f.type === 'hidden') return nothing;
+        const page = fieldVar(f) === FALLBACK_URL ? webAddress(f.value[0] ?? '') : '';
+        if (page) return html`<p class="prose fallback"><a class="link" href=${page} target="_blank" rel="noopener noreferrer">${page}</a></p>`;
         switch (control(f.type)) {
             case 'prose': {
                 // A gateway's login QR code arrives as fixed text with an
@@ -465,7 +482,7 @@ export class AimDataForm extends LitElement {
                 </div>`;
             }
             default: {
-                const media = f.media ? (this.media[fieldVar(f)] ?? this.media[f.media.cid]) : undefined;
+                const media = this.#picture(f);
                 const problem = this.problems[fieldVar(f)] ?? '';
                 return html`<div class="field">
                     ${this.#label(f)}
@@ -534,6 +551,19 @@ export function control(type: string): 'prose' | 'tick' | 'block' | 'choice' | '
             return 'ticks';
         default:
             return 'line';
+    }
+}
+
+/** The CAPTCHA's page in the web, and the words before it. */
+const FALLBACK_URL = 'captcha-fallback-url';
+const FALLBACKS = ['captcha-fallback-text', FALLBACK_URL];
+
+/** ADDRESS when it is a web page's, else ''. */
+function webAddress(address: string): string {
+    try {
+        return /^https?:$/.test(new URL(address).protocol) ? address : '';
+    } catch {
+        return '';
     }
 }
 
