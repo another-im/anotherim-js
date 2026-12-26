@@ -1011,6 +1011,17 @@ export class Calls {
         this.#withCamera(key, () => this.#nativeSetVideo(key, true, 'camera'));
     }
 
+    /** A native call's <Warning> with our camera on: when libtacky has our video off since, it was that no camera opened, and the button says so. */
+    async #cameraLost(key: string, why: string): Promise<void> {
+        const on = (c: Call | undefined) => !!c && c.video && !c.cameraOff && !c.screen && this.#isNative(key);
+        const c = this.#calls[key];
+        if (!c || !on(c)) return;
+        const rows = await this.api.callsList(c.acc).catch(() => []);
+        const row = Array.isArray(rows) ? rows.find((r) => r.sid === c.sid) : undefined;
+        if (!row || !wireBool(row.video_muted) || !on(this.#calls[key])) return;
+        this.#update(key, (x) => ({ ...x, cameraOff: true, warning: x.warning === why ? t('Camera failed: {why}', { why }) : x.warning }));
+    }
+
     /** The calls whose camera `setAway` turned off, to turn back on when the app is in sight again. */
     #awayCameras = new Set<string>();
 
@@ -1731,6 +1742,7 @@ export class Calls {
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, warning: wireStr(args.reason) }));
+                void this.#cameraLost(key, wireStr(args.reason));
                 return;
             case 'PeerState':
                 this.#update(key, (c) => ({
@@ -1775,6 +1787,10 @@ export class Calls {
                 // Our screen beside the camera has a self-view of its own, and may have been shared from another window.
                 if (args.source === 'screen') this.#learn(key, { screen: true, beside: true, selfScreenName: wireStr(args.name) });
                 else this.#learn(key, { video: true, selfVideoName: wireStr(args.name) });
+                return;
+            case 'VideoPreviewEnded':
+                // The native engine let our camera go while the call goes on (off, or on hold): the next <VideoPreview> brings it back.
+                this.#update(key, (c) => (c.selfVideoName ? { ...c, selfVideoName: '' } : c));
                 return;
             case 'VideoEnded':
                 this.#early.delete(key);

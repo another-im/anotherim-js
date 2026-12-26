@@ -34,6 +34,8 @@ interface Row {
     nick: string;
     self_mute: boolean;
     self_deaf: boolean;
+    /** Ours: the microphone as it was before the deafen, which the undeafen brings back. */
+    muted_before_deaf?: boolean;
     server_mute: boolean;
     server_mute_by: string;
     server_mute_camera: boolean;
@@ -222,7 +224,8 @@ function inCall(ctx: MockContext, jid: string): [Channel, Row] {
     return [c, mine];
 }
 
-function join(ctx: MockContext, c: Channel): void {
+/** `stood`: how our call in the channel a moderator moved us from stood (libtacky 1.5): this one begins so. */
+function join(ctx: MockContext, c: Channel, stood: Partial<Row> = {}): void {
     const at = mockVoiceChannel(ctx, c.jid)!;
     if (!at.member) {
         ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', code: 'not-member', reason: 'not a member of the room' });
@@ -232,7 +235,7 @@ function join(ctx: MockContext, c: Channel): void {
     for (const o of voices(ctx).values()) if (o !== c && o.joined && mockVoiceChannel(ctx, o.jid)?.room === at.room) leave(ctx, o, 'moved');
     c.joined = true;
     c.since = Date.now() * 1000;
-    if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, mockGuestNick(ctx.state, ctx.acc) || 'ann', { speaker: !c.stage || at.owner }));
+    if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, mockGuestNick(ctx.state, ctx.acc) || 'ann', { speaker: !c.stage || at.owner, ...stood }));
     ctx.emit('groupcall', 'State', state(ctx, c, 'joining'));
     ctx.later(() => {
         ctx.emit('groupcall', 'Joined', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice' });
@@ -346,7 +349,11 @@ mockHandler('mock.voiceShare', (args, ctx) => {
 
 mockHandler('muxvoice.set_deafen', (args, ctx) => {
     const [c, mine] = inCall(ctx, String(args.jid ?? ''));
-    mine.self_deaf = args.enabled === true || args.enabled === 1;
+    const on = args.enabled === true || args.enabled === 1;
+    // Deafened is muted too, and back as it was.
+    if (on && !mine.self_deaf) (mine.muted_before_deaf = mine.self_mute), (mine.self_mute = true);
+    if (!on && mine.self_deaf) (mine.self_mute = mine.muted_before_deaf ?? true), delete mine.muted_before_deaf;
+    mine.self_deaf = on;
     tell(ctx, c);
     return '';
 });
@@ -427,8 +434,9 @@ mockHandler('mock.voiceMoved', (args, ctx) => {
     const from = need(ctx, String(args.jid ?? ''));
     const to = channelAt(ctx, String(args.to ?? ''));
     ctx.emit('muxvoice', 'Moved', { acc: ctx.acc, jid: from.jid, to: to?.jid ?? '', by: 'occ-pavel' });
+    const mine = from.joined ? from.rows.find((r) => r.occupant_id === SELF) : undefined;
     if (from.joined) leave(ctx, from, 'moved');
-    if (to) join(ctx, to);
+    if (to) join(ctx, to, mine ? { self_mute: mine.self_mute, self_deaf: mine.self_deaf, muted_before_deaf: mine.muted_before_deaf, camera: mine.camera } : {});
     return null;
 });
 

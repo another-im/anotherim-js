@@ -432,6 +432,13 @@ export class GroupCallGrid extends Observable {
                 if (c && !c.preview) this.changed();
             }
         });
+        // Over while the call goes on (the camera let go, 1.5): the next one brings it back.
+        on('calls', 'VideoPreviewEnded', (acc, a) => {
+            const sid = str(a.sid);
+            for (const [k, m] of this.#sids) {
+                if (sid && k.startsWith(`${acc}\n`) && [...m.values()].includes(sid) && this.#legPreview.delete(k)) this.changed();
+            }
+        });
         // A voice channel's screen watched or no longer (watch_stream, the share ended, a leave).
         on('groupcall', 'StreamWatch', (acc, a) => {
             const k = gridKey(acc, str(a.jid));
@@ -484,6 +491,12 @@ export class GroupCallGrid extends Observable {
             // The call's server did not take a track of ours: nobody gets it, the call goes on (libtacky 1.5).
             if (str(a.code) === 'track-refused') {
                 store.ui.toast(str(a.track) === 'microphone' ? t('The call did not take your microphone') : t('The call did not take your camera or screen'), 5000);
+                return;
+            }
+            // No camera opened on the native engine: <State> has it off again (the page says its own).
+            const camera = /^(?:camera|the camera could not be added to the call): (.+)$/.exec(str(a.reason));
+            if (!str(a.code) && camera && store.state.mediaEngine === 'native') {
+                store.ui.toast(t('Camera failed: {why}', { why: camera[1]! }), 4000);
                 return;
             }
             if (str(a.code) !== 'e2ee-track') return;
@@ -605,7 +618,8 @@ export class GroupCallGrid extends Observable {
         };
         this.#set(next);
         if (kind !== 'muji' && phase === 'live' && was?.phase !== 'live') this.#askBoth(k);
-        // The page's microphone as this call shows it (a new call does not inherit the last one's mute).
+        // The page's microphone as this call shows it: a new call does not inherit the last one's mute, and one
+        // that begins muted (a moderator moved us, 1.5) says so before its microphone is opened.
         if ((!was || was.muted !== next.muted) && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(next.muted);
         // Brought up once, by the window that holds the calls (not a call window mirroring them).
         if (!this.#opened.has(k) && !this.#store.callsMirrored) {
@@ -704,7 +718,6 @@ export class GroupCallGrid extends Observable {
         this.#legPreview.delete(k);
         this.#opened.delete(k);
         this.#elsewhere.delete(k);
-        this.#mutedBeforeDeaf.delete(k);
         this.#awayCameras.delete(k);
         this.#own.delete(k);
         this.#rawParticipants.delete(k);
@@ -1019,11 +1032,9 @@ export class GroupCallGrid extends Observable {
         }
     }
 
-    /** A voice channel's call: hear nobody, or hear them again. */
     /**
-     * A voice channel's call: hear nobody, or hear them again. Deafened we
-     * are muted too, as Discord has it (libtacky's set_deafen only stops the
-     * sound coming in): the microphone goes off with Deafen, and Undeafen
+     * Hear nobody, or hear them again. Deafened we are muted too, as Discord
+     * has it: libtacky's set_deafen turns the microphone off with it and
      * puts it back as it was before (left off when we had muted it).
      */
     async toggleDeafen(key: string): Promise<void> {
@@ -1042,21 +1053,24 @@ export class GroupCallGrid extends Observable {
             }
             return;
         }
+        // libtacky mutes us with it, and puts the microphone back as it was, in a channel a moderator moved us to as well.
         const on = !c.voice?.self_deaf;
-        const mine = c.voice ?? null;
-        if (mine) this.#set({ ...c, voice: { ...mine, self_deaf: on } });
-        if (on) {
-            this.#mutedBeforeDeaf.set(key, c.muted);
-            if (!c.muted) this.toggleMute(key);
-        } else {
-            const was = this.#mutedBeforeDeaf.get(key);
-            this.#mutedBeforeDeaf.delete(key);
-            if (was === false && this.#calls.get(key)?.muted) this.toggleMute(key);
-        }
+        this.#set({ ...c, voice: c.voice ? { ...c.voice, self_deaf: on } : null });
+        if (on) this.#mic(key, true);
         if (!(await muxVoice(this.#store).setDeafen(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, self_deaf: !on } });
+            if (on) this.#mic(key, c.muted);
         }
+    }
+
+    /** A voice channel's microphone drawn, and on the page's own track, ahead of libtacky's <State>. */
+    #mic(key: string, muted: boolean): void {
+        const c = this.#calls.get(key);
+        if (!c) return;
+        this.#own.set(key, muted);
+        this.#set({ ...c, muted: this.#silent || muted });
+        if (this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(muted);
     }
 
     /**
@@ -1079,9 +1093,6 @@ export class GroupCallGrid extends Observable {
             this.#store.ui.toast(errorText(err), 4000);
         }
     }
-
-    /** Per call: whether our microphone was off when we deafened (Undeafen puts it back so). */
-    #mutedBeforeDeaf = new Map<string, boolean>();
 
     /** A voice channel's call on a stage: raise our hand, or lower it. */
     async toggleHand(key: string): Promise<void> {

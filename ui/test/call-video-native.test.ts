@@ -18,6 +18,8 @@ import { Calls, type Call } from '../src/state/calls.js';
 class StubTransport implements Transport {
     sent: OutboundFrame[] = [];
     status: JsonValue = { media: { backend: 'webrtc', fallback: false, reason: '', requested: 'webrtc' }, backends: {}, screen: true };
+    /** `calls list`. */
+    rows: JsonValue = [];
     /** Methods that answer an error. */
     refuse = new Set<string>();
     #onFrame: ((f: InboundFrame) => void) | null = null;
@@ -35,7 +37,7 @@ class StubTransport implements Transport {
             queueMicrotask(() => this.#onFrame?.(['error', token, `${module}.${method}: no`]));
             return;
         }
-        const value = module === 'calls' && method === 'status' ? this.status : null;
+        const value = module === 'calls' && method === 'status' ? this.status : module === 'calls' && method === 'list' ? this.rows : null;
         queueMicrotask(() => this.#onFrame?.(['result', token, value]));
     }
     /** Every frame to calls.<method>, with the token dropped. */
@@ -106,6 +108,26 @@ describe('the native engine: video joins a running call', () => {
         await settle();
         expect(r.transport.to('set_video').at(-1)).toEqual({ acc: ACC, sid: SID, on: 0 });
         expect(r.call()).toMatchObject({ video: true, cameraOff: true });
+    });
+
+    it('the camera let go while the call goes on (<VideoPreviewEnded>, libtacky 1.5): the self-view goes, the next one is there again', async () => {
+        const r = await rig({ video: true });
+        r.ev('VideoPreviewEnded');
+        expect(r.call()).toMatchObject({ selfVideoName: '', remoteVideoName: '/c/peer.sock', video: true, state: 'active' });
+        r.ev('VideoPreview', { name: '/c/self-2.sock' });
+        expect(r.call()).toMatchObject({ selfVideoName: '/c/self-2.sock', cameraOff: false });
+    });
+
+    it('a camera that does not open again: off, and said; another warning leaves it on', async () => {
+        const r = await rig({ video: true });
+        r.transport.rows = [{ sid: SID, video_muted: false }];
+        r.ev('Warning', { reason: 'input device unavailable, using default' });
+        await settle();
+        expect(r.call()).toMatchObject({ cameraOff: false, warning: 'input device unavailable, using default' });
+        r.transport.rows = [{ sid: SID, video_muted: true }];
+        r.ev('Warning', { reason: 'no such camera' });
+        await settle();
+        expect(r.call()).toMatchObject({ cameraOff: true, warning: 'Camera failed: no such camera', state: 'active' });
     });
 
     it('refused (a Telegram contact): the camera back off, the toast, the call stays audio', async () => {

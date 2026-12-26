@@ -2171,6 +2171,8 @@ export interface CallRow {
     /** The frame streams of `<VideoTrack>` and `<VideoPreview>` (their `name`) while they are up; absent likewise. */
     video_track?: string;
     video_preview?: string;
+    /** Our video is muted: turned off by us, or no camera opened. */
+    video_muted?: boolean;
 }
 
 /** One emoji of a call's SAS, as the two ends read it aloud. */
