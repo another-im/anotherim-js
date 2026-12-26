@@ -372,7 +372,7 @@ export type CallRow = {
     video_local: boolean;
     /** We muted our video (set_mute, set_video off). */
     video_muted: boolean;
-    /** Since 1.5.0. Our self-view, as the last <VideoPreview> told it: its `name` with a native media backend, its `id` with the `host` one. Absent while there is none, and always on a page with its own peer connection. */
+    /** Since 1.5.0. Our self-view, as the last <VideoPreview> told it: its `name` with a native media backend, its `id` with the `host` one. Absent while there is none (with a native backend while our video is off or the call held, <VideoPreviewEnded>), and always on a page with its own peer connection. */
     video_preview?: string;
     /** The peer sends video: the call has a video content whose senders include it. On an incoming call its propose says so at first; on ours it is false until the peer accepts, and is then what its accept says (since 1.5.0; false for the whole call before). A renegotiation moves it (<Renegotiated>). A peer whose camera is off keeps it true: that is peer_video_muted. */
     video_remote: boolean;
@@ -534,7 +534,7 @@ export type ChatEntry = {
     listed?: string;
     /** Since 1.2.4. The user marked the chat unread (`chatlist mark_unread`): a host draws an unread badge or dot though `unread` may be 0, which stays the real count. Taken away when the chat is read on this device (`message mark_own_read`, `chats view`), when our read point moves past the moment of the mark (a message of ours, a read on another device of ours after it), and by `mark_unread` with `on` false. Synced across the account's devices as the pins are (since 1.4.0 the sync store's entry unread/<chat>; before, https://ns.another.im/chatunread/0); a secret chat's mark stays on this device. */
     marked_unread?: boolean;
-    /** Since 1.2.0. On a Megolm chat (a 1:1 or a room on a Matrix gateway, or since 1.3.0 a chat between XMPP accounts in Megolm, https://ns.another.im/megolm/0): whether it is encrypted and its trust in a word; absent on any other row. */
+    /** Since 1.2.0. On a Megolm chat (a 1:1 or a room on a Matrix gateway, or since 1.3.0 a chat between XMPP accounts in Megolm, https://ns.another.im/megolm/0): whether it is encrypted and its trust in a word; absent on any other row. Since 1.5.0 also with `olm_enabled` 0 or no Olm in the build, of a gateway's chats known to be encrypted alone (`encrypted` true, `trust` `none`): nothing can be written there, a send fails with MESSAGE CARRIER_OFF matrix (TACKY NOT_BUILT olm in a build without it). */
     matrix?: MatrixChatEntry;
     /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`) and, for a bot, its web apps (`mtproto webapp_list`). Since 1.4.0-rc2 what the gateway carries alone: the installation setting `mtproto_enabled` at 0 refuses secret chats but no longer clears this word, so the web apps stay. */
     mtproto_capable?: boolean;
@@ -1091,7 +1091,7 @@ export type GroupcallCall = {
     kind?: string;
     /** `mesh`. Since 1.3.0 `sfu` for a MatrixRTC call. */
     mode: string;
-    /** Our self-view for the whole call, empty until it is up or without the backend's `preview` capability (then each leg's `calls <VideoPreview>` is the self-view). */
+    /** Our self-view for the whole call, empty until it is up, while our camera is off (an in-process backend, since 1.5.0), or without the backend's `preview` capability (then each leg's `calls <VideoPreview>` is the self-view). */
     preview?: GroupcallPreview;
     /** We joined with video. */
     video: boolean;
@@ -1600,7 +1600,7 @@ export type MatrixChatState = {
     can_encrypt?: boolean;
     /** A DM. */
     direct: boolean;
-    /** Whether the room has m.room.encryption. */
+    /** Whether the room has m.room.encryption. Since 1.5.0 with `olm_enabled` 0 too: the gateway is asked at the first `state` or message of a session, and a `<State>` follows where it says so. */
     encrypted: boolean;
     /** Since 1.3.0-rc9 (megolm/0). The chat is one through a Matrix gateway. */
     gateway?: boolean;
@@ -1628,6 +1628,8 @@ export const MatrixChatTrustValues = ['verified', 'unverified', 'mixed', 'none']
 export type MatrixDevice = {
     /** Since 1.3.0-rc9 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision (since 1.4.0 a bare `matrix trust` tap on a device of the account's own does not trust its OMEMO device: megolm-0 section 8.3). */
     bound?: boolean;
+    /** Since 1.5.0. For a device of the account's own: its trust rests on compared codes (an emoji or key verification, `matrix trust` with `compared_key`, the verify window for its OMEMO device, or cross-signing). Only then does it get the keys of messages from before it was linked, and is asked for ours. false with `trust` `verified`: the user only marked it, or it was trusted by a version that did not keep how; comparing its codes makes it true. Always false for another user's device. */
+    compared?: boolean;
     /** Its Curve25519 key, unpadded base64. */
     curve25519: string;
     /** The Matrix device id. */
@@ -1797,7 +1799,7 @@ export type Message = {
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `pending` row of a Delta Chat contact (since 1.5.0): `key`, the message waits for the contact's key, which an invite exchange under way is to bring. On a `failed` row, why: `encrypt` (it could not be encrypted; `error` says why. Since 1.4.0 a contact none of whose devices a send may write to for their trust says so: "no usable recipients for JID: 2 of its devices' keys await a trust decision (blind trust is off)" while a key awaits the user's decision, "no usable recipients for JID: none of its devices is trusted" when every one was distrusted, where before both read "no usable recipients for JID" alone, as a contact with no usable key still does; the trust picker is the way out, and `resend` once a key is trusted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it; since 1.5.0 an upload the user stopped with `file cancel` says `cancelled` instead), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 2.0: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), `cancelled` (the user stopped the file's direct transfer or, since 1.5.0, its upload: nothing retries it by itself, `retry_upload` runs it again), a direct transfer's other reasons (`expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again; since 1.5.0 a groupchat line and a private message to a room that is bookmarked with autojoin are not failed for a join that may pass, its service away or the room not answering: the row stays `pending` until this client is in the room, over a restart too, and fails so once the room refuses for good, once the user leaves it, or 30 minutes after the first connection that found the room out, `error` saying which; `delete`, `edit` and `resend` work meanwhile), `delivery` also, since 1.5.0, for a room without an archive that may have a line whose echo was lost and does not say so (a history at the join that begins before the line and lacks it says so, and the line goes; an empty one does not, since such a room may keep none); `room_unknown` (since 1.5.0-rc1: the room never said what it is on this device and did not say within 30 s of a live connection, so it is not known whether the message is to be encrypted: nothing was sent and no file went up; `error` has the words. Retry asks the room again; switching OMEMO off for the chat, omemo set_enabled 0, sends there in the clear, and a host offers that. OmemoChatState.reason `mode_pending`. Since 1.5.0-rc2 also a room whose switch the user has on and that never said what it is, OmemoChatState.reason `explicit`: such a row stayed `pending` without end; its `error` names the switch, and with the switch off again only `resend` with plaintext 1 sends that row in the clear); '' otherwise. */
+    /** On a `pending` row of a Delta Chat contact (since 1.5.0): `key`, the message waits for the contact's key, which an invite exchange under way is to bring. On a `failed` row, why: `encrypt` (it could not be encrypted; `error` says why. Since 1.4.0 a contact none of whose devices a send may write to for their trust says so: "no usable recipients for JID: 2 of its devices' keys await a trust decision (blind trust is off)" while a key awaits the user's decision, "no usable recipients for JID: none of its devices is trusted" when every one was distrusted, where before both read "no usable recipients for JID" alone, as a contact with no usable key still does; the trust picker is the way out, and `resend` once a key is trusted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it; since 1.5.0 an upload the user stopped with `file cancel` says `cancelled` instead), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 2.0: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), `cancelled` (the user stopped the file's direct transfer or, since 1.5.0, its upload: nothing retries it by itself, `retry_upload` runs it again), a direct transfer's other reasons (`expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again; since 1.5.0 a groupchat line and a private message to a room that is bookmarked with autojoin are not failed for a join that may pass, its service away or the room not answering: the row stays `pending` until this client is in the room, over a restart too, and fails so once the room refuses for good, once the user leaves it, or 30 minutes after the first connection that found the room out, `error` saying which; `delete`, `edit` and `resend` work meanwhile), `delivery` also, since 1.5.0, for a room without an archive that may have a line whose echo was lost and does not say so (a history at the join that begins before the line and lacks it says so, and the line goes; an empty one does not, since such a room may keep none); `room_unknown` (since 1.5.0-rc1: the room never said what it is on this device and did not say within 30 s of a live connection, so it is not known whether the message is to be encrypted: nothing was sent and no file went up; `error` has the words. Retry asks the room again; switching OMEMO off for the chat, omemo set_enabled 0, sends there in the clear, and a host offers that. OmemoChatState.reason `mode_pending`. Since 1.5.0-rc2 also a room whose switch the user has on and that never said what it is, OmemoChatState.reason `explicit`: such a row stayed `pending` without end; its `error` names the switch, and with the switch off again only `resend` with plaintext 1 sends that row in the clear), `matrix` (a chat encrypted with Megolm: it could not be sealed or sent; since 1.5.0 also a message written in the clear before the chat was known to be encrypted, with `olm_enabled` 0 or no Olm in the build, or whose chat's gateway did not say whether it is; it never left, `error` has the words); '' otherwise. */
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
@@ -2938,7 +2940,7 @@ export type OmemoChatState = {
     jid: Jid;
     /** Since 1.0.0-beta2. The recipients (the peer, or members of a room) with a usable device that speaks OMEMO 0.3 alone (on a 0.3 device list and not on their OMEMO 2 one), sorted; whatever the mode, so under `modern` these are the ones not reached. Empty when there are none. */
     legacy_jids: Jid[];
-    /** `yes`: the peer announces an OMEMO device, or has had one on record here (once seen with OMEMO a peer keeps the default on, so a withheld list cannot turn the chat to plaintext); `no`: every device list we speak is known and empty (no node, a server without PEP, a gateway's transport JID); `unknown`: a list is still to come (prepare_chat fetches them). For a room: `yes` when it is eligible (members-only, non-anonymous), `unknown` while it has not said, `no` otherwise. */
+    /** `yes`: the peer announces an OMEMO device, or has had one on record here (once seen with OMEMO a peer keeps the default on, so a withheld list cannot turn the chat to plaintext); `no`: every device list we speak is known and empty (no node, a server without PEP, a gateway's transport JID); `unknown`: a list is still to come (prepare_chat fetches them), or, since 1.5, the lists were read as empty, the first message of ours in the chat was written, and they are read once more before it goes in the clear: it waits up to 5 s, then goes encrypted if a device is listed by then and in the clear if none is; <ChatState> says which. For a room: `yes` when it is eligible (members-only, non-anonymous), `unknown` while it has not said, `no` otherwise. */
     peer_supports: string;
     /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
     profiles: string[];
@@ -4645,6 +4647,8 @@ export type AccountOauthBeginArgs = {
     redirect_uri?: string;
     /** Since 1.3.8, for an account not made yet: go through Tor, as `add`'s `tor` (the sign-in and the account it makes). */
     tor?: boolean | 0 | 1;
+    /** Since 1.5.0, for an account not made yet (an existing one dials its own): the RFC 7395 endpoint `add` would take. The discovery dial goes to it instead of looking the domain up, ejabberd's page is looked for on its origin first, and the account oauth_finish makes has it. */
+    websocket_url?: string;
 };
 
 export type AccountOauthFinishArgs = {
@@ -6330,6 +6334,8 @@ export type HttpUploadArgs = {
     method?: string;
     /** A file on the host running Tacky whose bytes are sent (streamed, never held in memory). */
     path?: string;
+    /** Since 1.5. True: the body, `data` or the file of `path`, is a secret (a sign-in code, a token). It is then not sent where the server's certificate is accepted only by the user's exception (`setting ignore_certificate_errors`): the upload fails before any of it goes out. Without it the same holds for `data` that carries `code`, `code_verifier`, `refresh_token` or `client_secret`, as a form's field or a JSON object's member at any depth, all of it looked at as UTF-8 text; the file of `path` is never read for one, so say it here. A redirect to another origin is refused for every upload. Where the host moves the transfers (backend -transfer host) its own HTTP decides. */
+    secret_body?: boolean | 0 | 1;
     /** The whole transfer's deadline in milliseconds; absent or 0, it runs while bytes move and ends after 60 s without progress. */
     timeout_ms?: number;
     /** The body's Content-Type. */
@@ -6609,6 +6615,8 @@ export type MatrixStateArgs = {
 export type MatrixTrustArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.5.0, with trust `verified` alone. The device's Ed25519 key as the user compared it with what the device itself shows (own_keys' `ed25519`), spaces ignored: the host says with it that a comparison took place, and of which key. When the device has another key by now nothing changes and no `<DeviceTrust>` comes (MATRIX KEY_MISMATCH). Never sent for a tap. */
+    compared_key?: string;
     /** The device id. */
     device: string;
     /** A Matrix user id, @user:server. */
@@ -10821,7 +10829,7 @@ export type CallsEndedEvent = {
     video?: boolean;
 };
 
-/** A call failed. Since 1.2.4 also when the media backend refuses the peer's session-accept (the call's first answer, before media connected): `reason` is `session-accept rejected: ` and the backend's words, and the peer gets a session-terminate `<failed-application/>` with the same text; before, that was a <Warning> and the call rang on. */
+/** A call failed. Since 1.2.4 also when the media backend refuses the peer's session-accept (the call's first answer, before media connected): `reason` is `session-accept rejected: ` and the backend's words, and the peer gets a session-terminate `<failed-application/>` with the same text; before, that was a <Warning> and the call rang on. `reason` is `session-initiate rejected: CONDITION` when the peer answers the offer with that stanza error (since 1.5 with the condition, and since then also, at once, for a call started without XEP-0353 that no other device of the contact may still take; before, that one rang on until <Ended>, `unanswered`). */
 export type CallsFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -11191,7 +11199,7 @@ export type CallsVideoEndedEvent = {
     sid?: string;
 };
 
-/** The local preview started. */
+/** The local preview started. Since 1.5.0 with a native media backend it ends with our video off or the call held (<VideoPreviewEnded>) and starts anew, under a new name, when the camera is on again. */
 export type CallsVideoPreviewEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -11203,6 +11211,14 @@ export type CallsVideoPreviewEvent = {
     sid?: string;
     /** Since 1.5.0. `screen`: the self-view of the screen shared beside the camera, which keeps its own. Absent for the camera's. */
     source?: string;
+};
+
+/** Our self-view is over while the call goes on: with a native media backend our video off (set_video, set_mute) or the call held lets the camera go, its device closed unless another call or a preview has it. Its frame stream is gone or no longer this call's; the next picture of ours comes with a <VideoPreview> of its own. The screen shared beside the camera keeps its self-view. */
+export type CallsVideoPreviewEndedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The call. */
+    sid: string;
 };
 
 /** The receiving side of the call's video is set up, with the stream the peer's frames will be on. No promise of a picture: on a call of ours it comes before the peer has accepted, and it comes too when the peer then sends no video. Whether the peer sends is CallRow's video_remote, and whether its camera is off peer_video_muted; the picture is there with the first frame. */
@@ -11374,7 +11390,7 @@ export type ChatsUpdatedEvent = {
 export type ConnAuthErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0-rc1: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; since 1.3.7 `SASL2_REQUIRED` when the server offers no XEP-0388 SASL2 to an account that requires it (account `sasl2` 1 set explicitly; nothing was sent) and `SASL2_ONLY` when an account with `sasl2` 0 meets a server offering SASL2 alone; since 1.3.8 `DOWNGRADE_REFUSED` when the server offers less than the account signed in with before (its pin, account `sasl2`: SASL2 gone, a weaker mechanism, a channel binding gone, XEP-0474's h= gone): nothing was sent, and this may be an attack on the connection, so a host says so and does not offer to lower anything; since 1.3.8 `CERT_PINNED_ONLY` when the server's certificate is accepted only by a pin and it offers nothing the pin allows (SCRAM, or PLAIN with account `sasl2` 0; never an OAuth token or HT-SHA-256-NONE): nothing was sent; since 1.5.0 `TOKEN_UNUSABLE` when the account's only credential is its FAST token (a device linked by QR code) and this server or connection cannot take it: the server offers no SASL2 (ejabberd over WebSocket offers none) or no FAST, or the account's `sasl2` is 0. Nothing was sent, the token is kept and there is no retry: it is no wrong password, so a host says that this server does not support signing in by link here and offers the password (`account set`); "" for every other refusal. */
+    /** Since 1.3.0-rc1: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; since 1.3.7 `SASL2_REQUIRED` when the server offers no XEP-0388 SASL2 to an account that requires it (account `sasl2` 1 set explicitly; nothing was sent) and `SASL2_ONLY` when an account with `sasl2` 0 meets a server offering SASL2 alone; since 1.3.8 `DOWNGRADE_REFUSED` when the server offers less than the account signed in with before (its pin, account `sasl2`: SASL2 gone, a weaker mechanism, a channel binding gone, XEP-0474's h= gone): nothing was sent, and this may be an attack on the connection, so a host says so and does not offer to lower anything; since 1.3.8 `CERT_PINNED_ONLY` when the server's certificate is accepted only by a pin and it offers nothing the pin allows (SCRAM, or PLAIN with account `sasl2` 0; never an OAuth token or HT-SHA-256-NONE): nothing was sent; since 1.5.0 `TOKEN_UNUSABLE` when the account's only credential is its FAST token (a device linked by QR code) and this server or connection cannot take it: the server offers no SASL2 (ejabberd over WebSocket offers none) or no FAST, or the account's `sasl2` is 0. Nothing was sent, the token is kept and there is no retry (where only the WebSocket the domain names could be reached, the XMPP ports being blocked, it is a `<ConnError>` with this code instead, and retried): it is no wrong password, so a host says that this server does not support signing in by link here and offers the password (`account set`); "" for every other refusal. */
     code?: string;
     message?: string;
     /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
@@ -11395,6 +11411,8 @@ export type ConnBoundEvent = {
 export type ConnConnErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.5.0, left out otherwise: `TOKEN_UNUSABLE` when the account's only credential is its FAST token (a device linked by QR code) and only the server's WebSocket could be reached, which cannot take it. Nothing was sent, the token is kept; the session goes on trying the XMPP ports. A host may offer the password (`account set`) meanwhile. */
+    code?: string;
     message?: string;
 };
 
@@ -11834,7 +11852,7 @@ export type GroupcallStreamWatchEvent = {
     watching: boolean;
 };
 
-/** Our self-view for the whole call is up (a backend with the `preview` capability): it runs while we are alone in the call and outlives every leg. Without the capability each leg's `calls <VideoPreview>` is the self-view. */
+/** Our self-view for the whole call is up (a backend with the `preview` capability): it runs while we are alone in the call and outlives every leg. With an in-process backend it ends while our camera is off (<State>'s `preview` is empty) and comes again, under a new name, with the camera (since 1.5.0). Without the capability each leg's `calls <VideoPreview>` is the self-view. */
 export type GroupcallVideoPreviewEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -13932,6 +13950,7 @@ export interface TackyEvents {
     'calls.Security': CallsSecurityEvent;
     'calls.VideoEnded': CallsVideoEndedEvent;
     'calls.VideoPreview': CallsVideoPreviewEvent;
+    'calls.VideoPreviewEnded': CallsVideoPreviewEndedEvent;
     'calls.VideoTrack': CallsVideoTrackEvent;
     'calls.Warning': CallsWarningEvent;
     'caps.ServerFeatures': CapsServerFeaturesEvent;
@@ -14246,7 +14265,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'list', args);
     }
 
-    /** Start an OAuth sign-in and answer the authorization URL for the host to open in a browser or a window of its own. On a server with XEP-0493 (Prosody's mod_http_oauth2): learn the authorization server from the XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), the code flow with a PKCE S256 challenge (RFC 7636) and a random state (`flow` code). On ejabberd, which offers its own X-OAUTH2 and no OAUTHBEARER (since 1.0.0-beta7): its page /oauth/authorization_token, the implicit grant with scope sasl_auth, a random state and the account's JID fixed on the page, so the user types only the password (`flow` implicit); the page is authorization_endpoint when given, else the first of the account's WebSocket origin, https://<domain> and https://<domain>:5443 that answers ejabberd's password form. The host brings the URL the browser came back to (or the code and state) to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers neither OAUTHBEARER nor X-OAUTH2, the metadata cannot be read or lacks an endpoint, ejabberd's page was not found, client registration refused, timeout. */
+    /** Start an OAuth sign-in and answer the authorization URL for the host to open in a browser or a window of its own. On a server with XEP-0493 (Prosody's mod_http_oauth2): learn the authorization server from the XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), the code flow with a PKCE S256 challenge (RFC 7636) and a random state (`flow` code). On ejabberd, which offers its own X-OAUTH2 and no OAUTHBEARER (since 1.0.0-beta7): its page /oauth/authorization_token, the implicit grant with scope sasl_auth, a random state and the account's JID fixed on the page, so the user types only the password (`flow` implicit); the page is authorization_endpoint when given, else the first of the account's (or websocket_url's) WebSocket origin, https://<domain> and https://<domain>:5443 that answers ejabberd's password form. The host brings the URL the browser came back to (or the code and state) to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers neither OAUTHBEARER nor X-OAUTH2, the metadata cannot be read or lacks an endpoint, ejabberd's page was not found, client registration refused, timeout. */
     oauth_begin<T = OAuthBegin>(args: AccountOauthBeginArgs): Promise<T> {
         return this.#backend.request<T>('account', 'oauth_begin', args);
     }
@@ -14698,12 +14717,12 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'set_devices', args);
     }
 
-    /** Put a call on hold or take it off (XEP-0167 session-info <hold/>, <unhold/>): held, we neither send nor listen, and the peer is told. Needs the Jingle session to exist (after the session-initiate); an error before that or for a call that is not live. The host and remote backends leave muting their own tracks to the host. */
+    /** Put a call on hold or take it off (XEP-0167 session-info <hold/>, <unhold/>): held, we neither send nor listen, and the peer is told; where the backend owns the camera it is let go until the call is taken off hold (see set_video, since 1.5.0). Needs the Jingle session to exist (after the session-initiate); an error before that or for a call that is not live. The host and remote backends leave muting their own tracks to the host. */
     set_hold<T = string>(args: CallsSetHoldArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_hold', args);
     }
 
-    /** Stop or resume sending audio, video or both on a call (XEP-0167 session-info <mute/>, <unmute/>, naming the contents of that medium, or unnamed for both), and tell the peer. The mic goes to zero gain and the camera stops where the backend owns them. Needs the Jingle session to exist; an error before that, for a call that is not live, or for a medium the call does not carry. */
+    /** Stop or resume sending audio, video or both on a call (XEP-0167 session-info <mute/>, <unmute/>, naming the contents of that medium, or unnamed for both), and tell the peer. The mic goes to zero gain and the camera is let go (see set_video) where the backend owns them. Needs the Jingle session to exist; an error before that, for a call that is not live, or for a medium the call does not carry. */
     set_mute<T = string>(args: CallsSetMuteArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_mute', args);
     }
@@ -14713,7 +14732,7 @@ export class CallsWire {
         return this.#backend.request<T>('calls', 'set_screen_share', args);
     }
 
-    /** Turn the local camera on or off on a live call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. On an audio call whose media backend is in-process and renegotiates (webrtc, since 1.2.0), on adds a video content: the camera is added and offered in a Jingle content-add, and <Renegotiated> says how it ended (rejected, the call goes on as audio). The page (remote backend) adds video by its own offer instead (local_description). While the screen is shared beside the camera (CallRow.screen_with_camera) this turns the camera alone (since 1.5.0). */
+    /** Turn the local camera on or off on a live call; off is set_mute's video half, so the peer is told <mute/> for the video content once the session exists. Since 1.5.0 off lets the camera go where the backend owns it: the device closes unless another call or a preview has it, and <VideoPreviewEnded> comes; on opens the camera last chosen, with a new <VideoPreview>, and one that does not open leaves our video off, with a <Warning>, the call going on. On an audio call whose media backend is in-process and renegotiates (webrtc, since 1.2.0), on adds a video content: the camera is added and offered in a Jingle content-add, and <Renegotiated> says how it ended (rejected, the call goes on as audio). The page (remote backend) adds video by its own offer instead (local_description). While the screen is shared beside the camera (CallRow.screen_with_camera) this turns the camera alone (since 1.5.0). */
     set_video<T = string>(args: CallsSetVideoArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'set_video', args);
     }
@@ -15382,7 +15401,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'set_screen_share', args);
     }
 
-    /** Turn our camera off or on in every leg of the call (the peers hear a <mute/>). Video is set up at join; this does not add it to a call joined without. Off while we share a screen that the media backend captures on the camera's video sender ends the share too (since 1.5.0): on a backend with one video sender; where the screen has a track of its own (`calls status` screen_with_camera) the camera alone goes off and the share goes on. */
+    /** Turn our camera off or on in every leg of the call (the peers hear a <mute/>). Since 1.5.0, where the backend is in-process, off closes the camera (unless another call or a preview has it) and empties <State>'s `preview`; on opens it again, and one that does not open leaves `camera` 0 with a <Warning>. Video is set up at join; this does not add it to a call joined without. Off while we share a screen that the media backend captures on the camera's video sender ends the share too (since 1.5.0): on a backend with one video sender; where the screen has a track of its own (`calls status` screen_with_camera) the camera alone goes off and the share goes on. */
     set_video<T = string>(args: GroupcallSetVideoArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'set_video', args);
     }
@@ -15704,7 +15723,7 @@ export class MatrixWire {
         return this.#backend.request<T>('matrix', 'sas_mismatch', args);
     }
 
-    /** Turn on encryption in the chat (m.room.encryption); a new DM is created encrypted. Errorcode {MATRIX FORBIDDEN} when our power level is below the room's. */
+    /** Turn on encryption in the chat (m.room.encryption); a new DM is created encrypted. Errorcode {MATRIX FORBIDDEN} when our power level is below the room's; {MATRIX NOT_READY} while `olm_enabled` is 0 (since 1.5.0 for a gateway's chat too). */
     set_encrypted<T = string>(args: MatrixSetEncryptedArgs): Promise<T> {
         return this.#backend.request<T>('matrix', 'set_encrypted', args);
     }
@@ -15714,7 +15733,7 @@ export class MatrixWire {
         return this.#backend.request<T>('matrix', 'state', args);
     }
 
-    /** Set a device's trust by hand: `verified` after comparing its Ed25519 key, `blocked` to withhold room keys from it (the sessions it had rotate), `unverified` to accept a changed key. */
+    /** Set a device's trust: `verified` by the user's word alone, or, with `compared_key`, because the user compared its key; `blocked` to withhold room keys from it (the sessions it had rotate); `unverified` to accept a changed key or to take a trust back. Since 1.5.0 a device of the account's own that is `verified` with no `compared_key` gets the keys of new messages alone: the keys of older ones go to, and are asked of, a device whose codes were compared (MatrixDevice's `compared`), whether by this, by `matrix verify_user` or by `verify start`. A device already compared stays so when it is only marked again. */
     trust(args: MatrixTrustArgs): void {
         this.#backend.notify('matrix', 'trust', args);
     }
@@ -17773,7 +17792,7 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'clear_pin', args);
     }
 
-    /** Close the main tier again and keep the call tier open: `unlocked` to `call` on a split store, for a host that drops the main tier's key when the device locks and asks the person for it at the next show (`unlock -mainKey` from `call`). Every client is committed, acked and closed, the main tier's key dropped, `<Locked> -reason main` emitted, and every enabled account built again in its call tier, where a call still rings and every other message is kept sealed in accounts.db to a key only the main tier holds, filed into the history by the account's next full client (`notify <Sealed>` says who wrote, never what). Not while a call is up, ringing ones included, or a file is on its way: the reply says which, and the close happens by itself once nothing is in the way, unless cancelled. Refused on a store that is not split or not unlocked; from `call` it answers closed. */
+    /** Close the main tier again and keep the call tier open: `unlocked` to `call` on a split store, for a host that drops the main tier's key when the device locks and asks the person for it at the next show (`unlock -mainKey` from `call`). Every client is committed, acked and closed, the main tier's key dropped, `<Locked> -reason main` emitted, and every enabled account built again in its call tier, where a call still rings and every other message is kept sealed in accounts.db to a key only the main tier holds, filed into the history by the account's next full client (`notify <Sealed>` says who wrote, never what). Not while a call is up, ringing ones and (since 1.5) group calls and voice channels included, or a file is on its way: the reply says which, and the close happens by itself once nothing is in the way, unless cancelled. Refused on a store that is not split or not unlocked; from `call` it answers closed. */
     close_main<T = StorageCloseMainReply>(args: StorageCloseMainArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'close_main', args);
     }
@@ -22399,7 +22418,7 @@ export const SETTINGS: readonly SettingMeta[] = [
     { key: "notify_grace_ms", type: 'int', default: "120000", min: 0, max: 86400000, scope: 'installation', doc: "How long notifications stay quiet after activity on another device, in ms." },
     { key: "offer_timeout", type: 'int', default: "60", min: 10, max: 600, scope: 'installation', since: '1.2.21', doc: "How long a call's ring or a direct file's offer waits, in seconds." },
     { key: "offline", type: 'bool', default: "0", scope: 'installation', since: '1.1.5', readonlyRaw: true, doc: "Removed in 1.2.0: kept and does nothing." },
-    { key: "olm_enabled", type: 'bool', default: "1", scope: 'installation', since: '1.2.0', doc: "Olm and Megolm: Matrix end-to-end encryption through a gateway. `matrix_e2e_enabled` until 1.5.0-rc2; that name is still taken." },
+    { key: "olm_enabled", type: 'bool', default: "1", scope: 'installation', since: '1.2.0', doc: "Olm and Megolm: Matrix end-to-end encryption through a gateway. At 0 nothing is written into an encrypted chat (MESSAGE CARRIER_OFF matrix); since 1.5.0 the gateway is asked which of its chats are encrypted at 0 too. `matrix_e2e_enabled` until 1.5.0-rc2; that name is still taken." },
     { key: "omemo.blind_trust", type: 'bool', default: "1", scope: 'account', doc: "Trust a contact's new OMEMO devices until one is verified." },
     { key: "omemo.device_label", type: 'string', default: "", scope: 'account', doc: "This device's OMEMO label; unset is the client's name." },
     { key: "openpgp_enabled", type: 'bool', default: "0", scope: 'account', since: '1.5.0', doc: "OpenPGP for XMPP (module `ox`): off, nothing of it is loaded, published or fetched, and a key this device published is taken off the server." },
