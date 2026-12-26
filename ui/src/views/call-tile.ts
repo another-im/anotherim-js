@@ -137,6 +137,16 @@ export class AimCallTile extends LitElement {
                 flex: none;
             }
 
+            /* Words, not an icon: they give way before the name goes. */
+            .mark[data-mark='down'] {
+                display: block;
+                flex: 0 1 auto;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
             .more {
                 position: absolute;
                 top: 6px;
@@ -165,7 +175,28 @@ export class AimCallTile extends LitElement {
             :host([compact]) .name {
                 left: 4px;
                 bottom: 4px;
+                max-width: calc(100% - 8px);
+                box-sizing: border-box;
                 padding: 1px 6px;
+            }
+
+            /* No room for both on one line of the strip: the words under the name and its marks, whole (#317). */
+            :host([compact]) .name.worded {
+                flex-wrap: wrap;
+                row-gap: 0;
+                border-radius: 10px;
+            }
+
+            :host([compact]) .worded .text {
+                flex: 1 1 0;
+            }
+
+            :host([compact]) .worded .mark[data-mark='down'] {
+                order: 1;
+                flex: 1 0 100%;
+                font-size: 10px;
+                white-space: normal;
+                overflow-wrap: anywhere;
             }
         `,
     ];
@@ -303,7 +334,7 @@ export class AimCallTile extends LitElement {
 
     /** The name and the marks over the picture's corner. */
     #name(size: number) {
-        return html`<div class="name">
+        return html`<div class="name ${this.down ? 'worded' : ''}">
                 ${this.encrypted ? this.#shieldMark(size) : nothing}
                 <span class="text" title=${this.name}>${this.name}</span>
                 ${this.down ? html`<span class="mark" data-mark="down">${this.down}</span>` : nothing}

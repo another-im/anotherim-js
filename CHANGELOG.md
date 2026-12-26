@@ -6,6 +6,13 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- push: an account whose server lists push.another.im but runs no mod_apush
+  registers through the public way (#316)
+- calls: a participant not connected keeps the name on a small tile of a group
+  call (#317)
+
 ## 1.5.0-beta1 — 2026-12-26
 
 Built on libtacky 1.5-rc3 (ba76ec59c). A beta, for testing; 0.10.6 is the release. The

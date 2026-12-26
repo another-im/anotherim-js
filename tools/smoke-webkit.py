@@ -14310,6 +14310,18 @@ for _theme, _suffix, _w in (('night', '', 1100), ('day', ' phone', 380)):
         ('Call anyway: the clock runs, no such words', f"!{OVERLAYS}.querySelector('.dialog') && /^\\d+:\\d\\d$/.test({MUJIGRID}.querySelector('.status').textContent) && !{MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]').shadowRoot.querySelector('[data-mark=down]')"),
     ], '', None, _theme))
 
+# The same words on a small tile of the strip (issue #317): under the name,
+# neither cut. On a phone and wide.
+for _theme, _suffix, _w in (('night', ' phone', 360), ('day', '', 1100)):
+    SCREENS.append((f'muji call strip not connected{_suffix}', _w, 760, [
+        "anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 3, unsealed: 1 })",
+        "",
+        f"(() => {{ const t = {MUJIGRID}.querySelector('aim-call-tile:not([data-tile=self])'); t?.click(); }})()",
+        "",
+        ('a strip tile with no media says so', f"[...{MUJIGRID}.querySelectorAll('.strip aim-call-tile')].some((t) => t.shadowRoot.querySelector('[data-mark=down]'))"),
+        ('its name and its words are whole, inside the chip, the chip inside the tile', f"[...{MUJIGRID}.querySelectorAll('.strip aim-call-tile')].filter((t) => t.shadowRoot.querySelector('[data-mark=down]')).every((t) => {{ const q = (s) => t.shadowRoot.querySelector(s); const r = t.getBoundingClientRect(), n = q('.name').getBoundingClientRect(), w = q('.text'), m = q('[data-mark=down]'), b = m.getBoundingClientRect(); return w.clientWidth >= 24 && w.scrollWidth <= w.clientWidth && m.scrollWidth <= m.clientWidth && b.top >= w.getBoundingClientRect().bottom - 1 && b.right <= n.right && n.right <= r.right && n.bottom <= r.bottom && n.top >= r.top; }})"),
+    ], '', None, _theme))
+
 # A MatrixRTC call's shared screen (libtacky 1.3.0-rc11): it comes only to
 # whoever watches it, as a voice channel's does. The grid says who shares
 # with Watch; a press asks for it by occupant id (user|device) and the button
