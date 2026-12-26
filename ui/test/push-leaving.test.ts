@@ -115,4 +115,24 @@ describe('a log out', () => {
             noDesktop();
         }
     });
+
+    it('leaves the shell what it has of one signed in again while its files went', async () => {
+        const did: string[] = [];
+        vi.stubGlobal('AndroidShell', fakeAndroidShell({ accountGone: (acc: string) => void did.push(acc) }));
+        const { store } = await begunStore('unlocked');
+        const settings = new Map<string, string>();
+        vi.spyOn(store.api, 'settingGet').mockImplementation(async (k) => settings.get(k) ?? '');
+        vi.spyOn(store.settings, 'read').mockImplementation(async (k) => settings.get(k) ?? '');
+        vi.spyOn(store.api, 'settingSet').mockImplementation((k, v) => void settings.set(k, v));
+        vi.spyOn(store.api.wire.message, 'media').mockImplementation((async () => []) as never);
+        let gone = false;
+        let asked = 0;
+        // Gone as the sweep begins, there again the next time it is asked for.
+        vi.spyOn(store.api, 'accountRemove').mockImplementation(() => void (gone = true));
+        vi.spyOn(store.api, 'accountList').mockImplementation(async () => (gone && asked++ === 0 ? [EVE] : [ANN, EVE]));
+        new AccountsState(store).logOut(ANN);
+        await until(() => asked > 1 || did.length > 0, 'the account asked for again');
+        await until(() => [...settings.values()].every((v) => !v.includes(ANN)), 'nothing of it left to delete');
+        expect(did).toEqual([]);
+    });
 });
