@@ -565,6 +565,19 @@ export function isTooLarge(m: Pick<Message, 'encryption'>): boolean {
     return m.encryption === 'unreadable:too-large';
 }
 
+/** libtacky's own words for a Delta Chat mail it keeps unopened. */
+const MAIL_NOTICE_BODY = 'Encrypted message (Delta Chat)';
+
+/**
+ * A mail in a contact's name that was not taken for a message of theirs
+ * (libtacky 1.5: neither their domain nor a key known as theirs signed it)
+ * or could not be opened for good: a notice that one came. There is nothing
+ * to answer, pass on or react to.
+ */
+export function isMailNotice(m: Pick<Message, 'encryption' | 'unreadable' | 'content'>): boolean {
+    return m.encryption === 'unreadable:urn:xmpp:openpgp:0' && !m.unreadable && m.content?.body === MAIL_NOTICE_BODY;
+}
+
 /** What a row, a notice and the chat list say in the place of such a message. */
 export function tooLargeWords(): string {
     return t('Message too large to show');
@@ -849,6 +862,7 @@ export function messageBody(m: Message): string {
     const c = m.content;
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
     if (isTooLarge(m)) return tooLargeWords();
+    if (isMailNotice(m)) return t('Not shown: this message could not be checked or opened');
     if (m.unreadable || offWords(m, c.body ?? '')) {
         const words = placeholderWords(m);
         if (words) return words;

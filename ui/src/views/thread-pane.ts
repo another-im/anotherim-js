@@ -9,7 +9,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
-import { sameChat, type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
+import { isMailNotice, sameChat, type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
 import { isClearRoom } from '../state/omemo-room.js';
 import { roomModeGate } from './room-mode.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
@@ -553,7 +553,7 @@ export class AimThreadPane extends LitElement {
                 @open-occupant=${this.#onOpenOccupant}
                 @swipe-reply=${(e: CustomEvent<{ key: MsgKey; caret?: boolean }>) => {
                     const m = this.#find(e.detail.key);
-                    if (!m || m.retracted) return;
+                    if (!m || m.retracted || isMailNotice(m)) return;
                     th.replyTo(m);
                     // The double click's reply, as chat-view.ts's #onSwipeReply: the caret to the field.
                     if (e.detail.caret) setTimeout(() => this.focusField(), 0);
@@ -749,7 +749,7 @@ export class AimThreadPane extends LitElement {
             y: e.detail.y,
             items,
             ...(head ? { head } : {}),
-            quick: failed || m.retracted || m.content?.type === 'call' || isMtproto(chat) || isSecret(chat) ? undefined : reactionBar(store, pane.acc, pane.jid, m),
+            quick: failed || m.retracted || m.content?.type === 'call' || isMailNotice(m) || isMtproto(chat) || isSecret(chat) ? undefined : reactionBar(store, pane.acc, pane.jid, m),
         });
         followMenu(store.ui, this.renderRoot, e.detail.key);
         if (!failed) viewsLater(store, pane.acc, this.#chatOf(pane), m);

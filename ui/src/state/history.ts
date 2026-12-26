@@ -237,6 +237,12 @@ export class ChatHistory {
         backend.on('omemo', 'TrustList', (args) => this.#onTrust(args, true));
         backend.on('omemo', 'TrustChanged', (args) => this.#onTrust(args, true));
         backend.on('omemo', 'BlindTrust', (args) => this.#onTrust(args, false));
+        // A contact's first key is known as theirs once they were written to, and a scanned or accepted one at once; no event says it of the rows (libtacky 1.5).
+        backend.on('chatmail', 'Verified', (args) => this.#onMailKnown(args));
+        backend.on('ox', 'TrustList', (args) => this.#onMailKnown(args));
+        const wrote = (args: Record<string, JsonValue>) => wireStr(args.chat ?? args.jid) === this.#state.chat && this.#onMailKnown(args);
+        backend.on('message', 'New', (args) => (args.message as { is_outgoing?: boolean } | undefined)?.is_outgoing && wrote(args));
+        backend.on('message', 'Status', wrote);
     }
 
     get state(): HistoryState {
@@ -1131,8 +1137,13 @@ export class ChatHistory {
         }, 0);
     }
 
+    /** The flags read again where a Delta Chat row here has one: an account's other chats, and one with nothing marked, ask nothing. */
+    #onMailKnown(args: Record<string, JsonValue>): void {
+        if (this.#state.messages.some((m) => m.encryption === 'openpgp' && !!m.sender_fp && m.untrusted_sender === true)) this.#onTrust(args, false);
+    }
+
     /**
-     * Read the window again from its oldest OMEMO row that names a sending
+     * Read the window again from its oldest OMEMO or OpenPGP row that names a sending
      * key, and take each row's `untrusted_sender` as it now is -- that flag
      * alone: the rest of a row has its own events. Nothing is asked for a
      * window with no such row; a read still out is cancelled for the newer
@@ -1140,7 +1151,7 @@ export class ChatHistory {
      */
     async #rereadTrust(): Promise<void> {
         const { acc, chat, messages } = this.#state;
-        const first = messages.findIndex((m) => m.encryption === 'omemo' && !!m.sender_fp);
+        const first = messages.findIndex((m) => (m.encryption === 'omemo' || m.encryption === 'openpgp') && !!m.sender_fp);
         if (!acc || !chat || first < 0) return;
         this.#cancel('trust');
         const gen = this.#start('trust');

@@ -1,7 +1,7 @@
 import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
-import { isCard, isNotice, isReply, isTooLarge, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { isCard, isMailNotice, isNotice, isReply, isTooLarge, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -434,7 +434,7 @@ contribute('message', 100, ({ message: m, acc, chat, thread }, store) => {
     if (call) return [{ label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(callText(call, m.timestamp)) }];
     // In the thread pane, a reply in the thread, whoever wrote the row.
     const reply = thread ? () => threads(store).replyTo(m) : () => drafts(store).replyTo(acc, chat.jid, m);
-    return [!m.retracted && { label: t('Reply'), icon: 'reply', run: reply }];
+    return [!m.retracted && !isMailNotice(m) && { label: t('Reply'), icon: 'reply', run: reply }];
 });
 
 /** The thread is beside the timeline (thread-pane.ts's 960px), the chat's field under both. */
@@ -549,7 +549,8 @@ contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, threa
         // nor a message too large to read, which is not here.
         !isMtproto(chat) &&
             !isSecret(chat) &&
-            !isTooLarge(m) && {
+            !isTooLarge(m) &&
+            !isMailNotice(m) && {
                 label: t('Forward…'),
                 icon: 'forwardTo',
                 // Announced and not here yet: there is nothing to pass on.
@@ -564,7 +565,7 @@ contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, threa
 
 contribute('message', 170, ({ message: m, thread }, store) => {
     // Picking is the timeline's: its bar acts on the timeline's rows.
-    if (m.retracted || messageCall(m) || thread) return [];
+    if (m.retracted || messageCall(m) || thread || isMailNotice(m)) return [];
     // Select text is the copies' (`copyItems`), in the first menu as in this one.
     return [
         !selection(store).has(keyOf(m)) && {
