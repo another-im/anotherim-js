@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { decryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { drafts } from '../src/state/drafts.js';
+import { drafts, holdsPicture } from '../src/state/drafts.js';
 import { readEntry, DRAFT_FILES } from '../src/state/draft-files.js';
 import { FILE_WORDS, fileWords } from '../src/state/file-words.js';
 import { messageAttachments } from '../src/protocol/model.js';
@@ -15,7 +15,7 @@ import { stickers } from '../src/state/stickers.js';
 import { syncStore } from '../src/state/sync.js';
 import { sha256Base64 } from '../src/state/uploads.js';
 import { threads } from '../src/state/threads.js';
-import { cat, heic, latin, phoneJpeg, picture } from './photo-files.js';
+import { cat, heic, latin, phoneHeic, phoneJpeg, picture, sequence } from './photo-files.js';
 import { mendPhoto } from '../src/protocol/photo-meta.js';
 import { waitUntil } from './timing.js';
 
@@ -240,7 +240,7 @@ describe('a photo goes without what is written in it', () => {
     it('with nothing in it to drop it is the very same file, and so is any other file', async () => {
         const plain = photo('a.jpg', picture('jpeg'));
         expect((await photoOut(plain, true)).file).toBe(plain);
-        const text = new File([PHONE as BlobPart], 'a.bin', { type: 'application/octet-stream' });
+        const text = new File([PHONE as BlobPart], 'a.txt', { type: 'text/plain' });
         const o = await open(REED);
         o.store.sendFile([text]);
         await waitUntil(() => o.sent.length === 1);
@@ -258,6 +258,82 @@ describe('a photo goes without what is written in it', () => {
         await waitUntil(() => o.sent.length === 1);
         expect(latin(await went(o))).toBe(latin(heic()));
         expect(toast.mock.calls.length).toBe(1);
+    });
+});
+
+describe('a photo the browser gave no type', () => {
+    const HEIC = phoneHeic();
+    const HEIC_CLEAN = latin(cat(...(mendPhoto(HEIC) as Uint8Array[])));
+    const untyped = (b: Uint8Array, name = 'IMG_1.heic', type = '') => new File([b as BlobPart], name, { type });
+
+    it('goes clean all the same, by its first bytes: from the tray, at Send, in an album; under any name', async () => {
+        for (const [name, type] of [
+            ['IMG_1.heic', ''],
+            ['photo', 'application/octet-stream'],
+        ] as const) {
+            for (const [chat, host] of [
+                [PAVEL, true],
+                [REED, true],
+                [REED, false],
+            ] as const) {
+                const o = await open(chat, host);
+                o.d.attach(o.acc, chat, [untyped(HEIC, name, type)]);
+                if (chat === PAVEL) await o.up();
+                o.d.send(o.acc, chat);
+                await waitUntil(() => o.sent.length === 1);
+                if (host) delete o.sent[0]!.hash;
+                expect(latin(await went(o)) === HEIC_CLEAN, `${name} ${chat} ${host}`).toBe(true);
+                await running!.stop();
+                puts.length = 0;
+            }
+        }
+        const o = await open(REED);
+        o.store.sendAlbum([untyped(HEIC), untyped(PHONE, 'photo')]);
+        await waitUntil(() => o.sent.length === 1);
+        const album = (o.sent[0]!.files as Array<Record<string, unknown>>).map((f) => latin(o.written.get(String(f.path))!));
+        expect([album[0] === HEIC_CLEAN, album[1] === latin(CLEAN)]).toEqual([true, true]);
+    });
+
+    it('goes as it is with a word where it cannot be cleaned: a raw, a sequence that tells when it was made', async () => {
+        for (const [name, b] of [
+            ['a.cr3', cat([0, 0, 0, 24], 'ftypcrx ', [0, 0, 0, 1], 'crx isom')],
+            ['b.x3f', cat('FOVb', [0, 0, 2, 0])],
+            ['c.avif', sequence(3_800_000_000)],
+        ] as const) {
+            const o = await open(REED);
+            const toast = vi.spyOn(o.store.ui, 'toast');
+            o.store.sendFile([untyped(b, name)]);
+            await waitUntil(() => o.sent.length === 1);
+            expect(latin(await went(o))).toBe(latin(b));
+            expect(toast.mock.calls.map((c) => c[0])).toEqual([`${name} may still hold its location and camera data.`]);
+            await running!.stop();
+        }
+    });
+
+    it('as a file it goes as it was picked, and the menu offers that', async () => {
+        for (const name of ['IMG_1.heic', 'photo']) {
+            const o = await open(PAVEL);
+            o.d.attach(o.acc, PAVEL, [untyped(HEIC, name)]);
+            await o.up();
+            expect(holdsPicture(o.d.get(o.acc, PAVEL).tray), name).toBe(true);
+            o.d.send(o.acc, PAVEL, [], { original: true });
+            await waitUntil(() => o.sent.length === 1);
+            expect(latin(await went(o)) === latin(HEIC), name).toBe(true);
+            await running!.stop();
+        }
+    });
+
+    it('anything else is looked at and no more: not read whole, not waiting for the photos before it, the very same file', async () => {
+        const zip = Object.assign(untyped(cat('PK\x03\x04', new Uint8Array(5000)), 'a.heic'), { arrayBuffer: () => Promise.reject(new Error('read whole')) });
+        let read = (_: ArrayBuffer): void => undefined;
+        const before = photoOut(Object.assign(photo(), { arrayBuffer: () => new Promise<ArrayBuffer>((go) => (read = go)) }), true);
+        expect(await photoOut(zip, true)).toEqual({ file: zip, unread: false });
+        read(PHONE.slice().buffer as ArrayBuffer);
+        await before;
+        const o = await open(PAVEL);
+        o.d.attach(o.acc, PAVEL, [untyped(cat('PK\x03\x04'), 'a.bin')]);
+        await o.up();
+        expect(holdsPicture(o.d.get(o.acc, PAVEL).tray)).toBe(false);
     });
 });
 
@@ -378,6 +454,36 @@ describe('a photo the shell holds by its path', () => {
         o.store.sendFile([o.file]);
         await waitUntil(() => o.sent.length === 2);
         expect(which(await went(o, o.sent[1]))).toBe('original');
+    });
+
+    it('of no told type: the shell looks, and says whether it was a picture', async () => {
+        for (const is of [true, false]) {
+            const o = await shell(PAVEL);
+            const ways: Array<[boolean, boolean | undefined]> = [];
+            const was = o.transport.files.adoptPhoto!;
+            o.transport.files.adoptPhoto = async (p, name, clean, unsure) => {
+                ways.push([clean, unsure]);
+                return is ? was(p, name, clean) : { path: await o.transport.files.keep!(name, bytesOf('moved')), size: 5, unread: false, moved: true };
+            };
+            const file = heldFile('photo', '', { path: '/cache/incoming/s1/2', share: 's1', size: PHONE.length, durationMs: 0 });
+            o.d.attach(o.acc, PAVEL, [file]);
+            await o.up();
+            expect(holdsPicture(o.d.get(o.acc, PAVEL).tray)).toBe(is);
+            expect(movedOut(heldOf(file)!)).toBe(!is);
+            // As a file: the picture anew from the shell, the other from where it was moved.
+            o.d.send(o.acc, PAVEL, [], { original: true });
+            await waitUntil(() => o.sent.length === 1);
+            expect(ways).toEqual(is ? [[true, true], [false, false]] : [[true, true]]);
+            expect(which(await went(o))).toBe(is ? 'original' : 'something else');
+            await running!.stop();
+        }
+        // Sent as a file before anyone looked: asked for once, as it is.
+        const o = await shell(REED);
+        const file = heldFile('photo', '', { path: '/cache/incoming/s1/3', share: 's1', size: PHONE.length, durationMs: 0 });
+        o.store.sendFile([asOriginal(file)]);
+        await waitUntil(() => o.sent.length === 1);
+        expect(o.asked).toEqual([false]);
+        expect(which(await went(o))).toBe('original');
     });
 
     it('a video is moved as ever', async () => {

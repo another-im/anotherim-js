@@ -919,6 +919,8 @@ fn files(cx: &Ctx) {
         ("a phone jpeg on its side", true, "out", false),
         ("a phone jpeg on its side", false, "in", false),
         ("a clean png", true, "in", false),
+        ("a phone heic", true, "out", false),
+        ("a scan with an exif and a gps directory", true, "out", false),
         ("a heic with exif", true, "in", true),
         ("a heic with exif", false, "in", false),
     ] {
@@ -931,6 +933,19 @@ fn files(cx: &Ctx) {
         assert!(std::fs::read(share.join("1")).unwrap() == case(name, "in"), "the picture stays");
         std::fs::remove_file(&path).unwrap();
     }
+    // Of no told type: by its first bytes. A picture is copied as above, anything else moved.
+    std::fs::write(share.join("1"), case("a phone heic", "in")).unwrap();
+    let got = ok(&main, "file_adopt_photo", json!({ "path": share.join("1"), "name": "photo", "clean": true, "unsure": true }));
+    assert!(std::fs::read(got["path"].as_str().unwrap()).unwrap() == case("a phone heic", "out"));
+    assert!(got["moved"].is_null() && share.join("1").exists());
+    std::fs::remove_file(got["path"].as_str().unwrap()).unwrap();
+    std::fs::write(share.join("1"), b"just words").unwrap();
+    let got = ok(&main, "file_adopt_photo", json!({ "path": share.join("1"), "name": "notes", "clean": true, "unsure": true }));
+    assert_eq!((&got["size"], &got["unread"], &got["moved"]), (&json!(10), &json!(false), &json!(true)));
+    assert_eq!(std::fs::read(got["path"].as_str().unwrap()).unwrap(), b"just words");
+    assert!(!share.join("1").exists());
+    std::fs::remove_file(got["path"].as_str().unwrap()).unwrap();
+    std::fs::write(share.join("1"), b"x").unwrap();
     assert_eq!(err(&main, "file_adopt_photo", json!({ "path": k1, "name": "x", "clean": true })), "not a shared file");
     std::fs::remove_file(share.join("1")).unwrap();
 

@@ -30,12 +30,19 @@ export interface HeldFile {
     animated?: boolean;
     /** Where `adopt` put it, once it has: a second send of the same stand-in sends from there. */
     adopted?: string | undefined;
-    /** Its type is a picture's. */
+    /** Its type is a picture's, or its first bytes are. */
     picture?: boolean;
+    /** It came with no type: the shell looks at its first bytes as it is sent (`file_adopt_photo`). */
+    unsure?: boolean;
     /** What was put there is a copy, of a picture: the file itself is with the shell still, to go the other way (`clean`). */
     left?: boolean | undefined;
     /** The copy is without what is written in the picture (state/photo-out.ts). */
     clean?: boolean;
+}
+
+/** Whether a type says nothing: none, or "some bytes". A browser gives a HEIC or a raw no other. */
+export function untyped(type: string): boolean {
+    return /^((application|binary)\/octet-stream)?$/i.test(type);
 }
 
 const held = new WeakMap<File, HeldFile>();
@@ -46,6 +53,7 @@ export function heldFile(name: string, type: string, h: HeldFile): File {
     // The tray, the pending row and the send all read `size`.
     Object.defineProperty(file, 'size', { value: h.size, enumerable: true });
     if (type.startsWith('image/')) h.picture = true;
+    else if (h.picture === undefined && untyped(type)) h.unsure = true;
     held.set(file, h);
     return file;
 }

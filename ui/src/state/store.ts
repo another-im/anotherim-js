@@ -1671,9 +1671,9 @@ export class Store {
         // Of a picture a copy went, the way it was to go then.
         if (h.adopted && (!h.left || h.clean === clean)) return h.adopted;
         const { adopt, adoptPhoto } = this.backend.files ?? {};
-        if (h.picture && adoptPhoto) {
-            const got = await adoptPhoto(h.path, name, clean);
-            Object.assign(h, { size: got.size, left: true, clean });
+        if ((h.picture || h.unsure) && adoptPhoto) {
+            const got = await adoptPhoto(h.path, name, clean, !h.picture);
+            Object.assign(h, { size: got.size, left: !got.moved, clean, picture: !got.moved, unsure: false });
             if (got.unread) this.#tellUnread(name);
             return (h.adopted = this.#moved(h, got.path));
         }
