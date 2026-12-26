@@ -230,6 +230,39 @@ describe('GroupCallGrid', () => {
         expect(store.ui.state.toast).toBe('Camera failed: Permission denied');
     });
 
+    it("the page's camera follows ours in the call, by libtacky's word where it changed, and one that did not open again is off at libtacky too", async () => {
+        const { transport, store } = await booted('remote');
+        const legs = vi.spyOn(store.callEngine, 'setLegsCamera').mockImplementation(() => undefined);
+        let fail: (acc: string, why: string) => void = () => undefined;
+        vi.spyOn(store.callEngine, 'onCameraFailed').mockImplementation((fn) => {
+            fail = fn;
+            return () => undefined;
+        });
+        const grid = new GroupCallGrid(store);
+        const key = gridKey(ACC, ROOM);
+        const say = async (o: Record<string, JsonValue> = {}) => {
+            transport.event('groupcall', 'State', state(o));
+            await flush();
+        };
+        await say({ kind: 'matrixrtc', video: false, camera: false, participants: [] });
+        await grid.toggleCamera(key);
+        // Its line on the way: libtacky's camera is off until then, which is no word to close it.
+        await say({ kind: 'matrixrtc', video: false, camera: false, participants: [] });
+        await say({ kind: 'matrixrtc', video: true, camera: true, participants: [] });
+        await say({ kind: 'matrixrtc', video: true, camera: false, participants: [] });
+        // Each change once: the store's own grid says the same beside this one.
+        expect(legs.mock.calls.map(([on]) => on).filter((on, n, all) => on !== all[n - 1])).toEqual([false, true, false]);
+        transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, reason: 'left' });
+        await flush();
+        await say();
+        expect(legs).toHaveBeenLastCalledWith(true);
+        transport.sent = [];
+        fail(ACC, 'busy');
+        await flush();
+        expect(grid.call(key)?.camera).toBe(false);
+        expect(transport.calls('groupcall', 'set_video').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, on: false }]);
+    });
+
     it('mute is groupcall set_mute, camera is groupcall set_video, Leave leaves', async () => {
         const { transport, store } = await booted('remote');
         const grid = groupCallGrid(store);

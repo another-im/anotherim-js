@@ -351,6 +351,10 @@ interface Peer {
     marked?: Set<string>;
     /** The line `<ScreenShare>` says is the peer's screen beside its camera, '' for none. */
     peerScreen?: string;
+    /** Opened with video while our camera was off: no camera was asked for, the line stands with no track on it. */
+    noCamera?: boolean;
+    /** Why the camera last did not open again, as the card says it until it does. */
+    cameraSaid?: string;
     /** The first offer/answer has been applied: a later `<MediaRemote> offer` is the peer's renegotiation. */
     negotiated: boolean;
     /** A group call's leg: its sound went to `legAudio`, not to a card. */
@@ -687,16 +691,159 @@ export class Calls {
 
     /**
      * Mute is local: a disabled track sends silence, the peer connection stays
-     * as negotiated, and nothing crosses to the backend. Same for the camera.
+     * as negotiated, and nothing crosses to the backend. The camera is `setCameraOff`.
      */
     setMuted(key: string, muted: boolean): void {
         this.#update(key, (c) => ({ ...c, muted }));
         this.#applyTracks(key);
     }
 
+    /** The camera off (its device let go) or on (opened anew) where the page holds it; what the peer is told is `toggleCamera`'s. */
     setCameraOff(key: string, off: boolean): void {
         this.#update(key, (c) => ({ ...c, cameraOff: off }));
         this.#applyTracks(key);
+        this.#cameraWished(key);
+    }
+
+    // -- the page's camera: off lets the device go --------------------------
+    //
+    // A disabled track sends black and keeps the device open, its light on.
+    // So the camera's track is there only while the camera is on: off, it is
+    // disabled at once (the peer's last picture is black, not a frozen one)
+    // and stopped CAMERA_LINGER_MS later, its sender keeping the line with
+    // no track; on, the device is opened again onto that sender, with no
+    // renegotiation. What is wanted is the card's `cameraOff`, for a group
+    // call's legs the grid's camera; everything here reads it again after
+    // each wait, so quick presses, a hang-up and a refusal leave no track open.
+
+    /** The grid's camera, for the legs. */
+    #legsCamera = true;
+    /** The camera last opened, and the pick it was opened for: turned on again it is the same one. */
+    #used: { picked: string; id: string; facing: string } | null = null;
+
+    #wantsCamera(key: string): boolean {
+        const c = this.#calls[key];
+        return c ? !c.cameraOff : this.#legsCamera;
+    }
+
+    #cameraTrack(peer: Peer): MediaStreamTrack | undefined {
+        return peer.local?.getVideoTracks().find((t) => t.readyState !== 'ended');
+    }
+
+    /** The wish changed: the camera opened again in its turn, or let go once its black picture went out. */
+    #cameraWished(key: string): void {
+        const peer = this.#peers.get(key);
+        if (!peer || peer.closed || peer.channel) return;
+        if (this.#wantsCamera(key)) {
+            this.#enqueue(key, () => this.#openCamera(key, peer));
+            return;
+        }
+        if (!this.#cameraTrack(peer)) return;
+        setTimeout(() => {
+            if (!peer.closed && !this.#wantsCamera(key)) this.#releaseCamera(key, peer);
+        }, CAMERA_LINGER_MS);
+    }
+
+    /** The camera's track stopped and out of the call, its line kept. Not on the queue: an exchange under way does not keep the device open. */
+    #releaseCamera(key: string, peer: Peer): void {
+        const gone = peer.local?.getVideoTracks() ?? [];
+        if (!gone.length) return;
+        for (const t of gone) {
+            t.stop();
+            peer.local?.removeTrack(t);
+        }
+        this.#update(key, (c) => (inPlace(c) ? c : { ...c, localStream: null }));
+        if (!this.#calls[key]) this.#legsChanged();
+        this.#enqueue(key, async () => {
+            if (peer.closed) return;
+            for (const sender of peer.pc.getSenders?.() ?? []) if (sender.track && gone.includes(sender.track)) await sender.replaceTrack(null);
+        });
+    }
+
+    /** The camera wanted and not there: opened, and put on its sender, or offered where the call has no video of ours yet. Runs on the queue. */
+    async #openCamera(key: string, peer: Peer): Promise<void> {
+        const wanted = () => !peer.closed && this.#wantsCamera(key);
+        if (!wanted() || !peer.local || this.#cameraTrack(peer)) return;
+        const c = this.#calls[key];
+        const covered = !!peer.screen && !peer.ownLine;
+        if (!covered && !videoSender(peer.pc, peer.screenSender) && !peer.waiting) {
+            // An SFU call asks for its line itself (<MediaAddVideo>), and a leg joined for sound has none.
+            if (!c) return;
+            if (peer.pending || c.state !== 'active') {
+                this.#update(key, (x) => ({ ...x, cameraOff: true }));
+                return;
+            }
+        }
+        const failed = (err: unknown) => {
+            // Gone for good, perhaps: the next press takes whichever there is.
+            this.#used = null;
+            if (!wanted()) return;
+            console.warn('anotherim: the camera did not open again', message(err));
+            if (this.#calls[key]) {
+                peer.cameraSaid = mediaErrorText(err, true);
+                this.#update(key, (x) => ({ ...x, cameraOff: true, warning: peer.cameraSaid ?? '' }));
+                return;
+            }
+            // The other legs' too: the grid turns the camera off and says why.
+            this.#legsCamera = false;
+            for (const fn of [...this.#cameraFailListeners]) fn(peer.acc ?? '', mediaErrorText(err, true));
+        };
+        let fresh: MediaStream;
+        try {
+            fresh = await bounded(this.#deps.userMedia(this.#constraints(true, 'camera', true)), stopStream);
+        } catch (err) {
+            failed(err);
+            return;
+        }
+        const track = this.#cameraOf(fresh);
+        const local = peer.local;
+        if (!wanted() || !track || !local) {
+            track?.stop();
+            return;
+        }
+        if (peer.screen && !peer.ownLine) {
+            // The screen is on the sender: the camera takes it back when the share ends.
+            local.addTrack(track);
+            this.#applyTracks(key);
+            return;
+        }
+        const sender = videoSender(peer.pc, peer.screenSender);
+        if (!sender && !peer.waiting) {
+            await this.#offerVideo(key, peer, track, 'camera');
+            return;
+        }
+        try {
+            if (sender && !(await putOn(peer, sender, track))) return;
+        } catch (err) {
+            failed(err);
+            return;
+        }
+        // An offer that gives way, or is refused, takes its track with it: this one now.
+        if (peer.waiting) peer.waiting = { track, purpose: 'camera' };
+        if (peer.pending?.purpose === 'camera') peer.pending = { track, purpose: 'camera' };
+        local.addTrack(track);
+        this.#applyFrames(peer);
+        this.#applyTracks(key);
+        if (!wanted()) {
+            this.#releaseCamera(key, peer);
+            return;
+        }
+        this.#update(key, (x) => ({ ...x, video: true, localStream: local, warning: x.warning === peer.cameraSaid ? '' : x.warning }));
+        if (sender) this.tellMuted(key, 'video', false);
+        if (!this.#calls[key]) this.#legsChanged();
+    }
+
+    /** The camera's track of a stream just opened, anything beside it stopped; remembered as the one in use. */
+    #cameraOf(fresh: MediaStream): MediaStreamTrack | undefined {
+        const track = fresh.getVideoTracks()[0];
+        for (const t of fresh.getTracks()) if (t !== track) t.stop();
+        if (track) this.#noteCamera(track);
+        return track;
+    }
+
+    #noteCamera(track: MediaStreamTrack): void {
+        const s = track.getSettings?.() ?? {};
+        this.#used = { picked: this.#inputs().camera, id: s.deviceId ?? '', facing: s.facingMode ?? '' };
     }
 
     /**
@@ -766,51 +913,12 @@ export class Calls {
             this.#nativeCamera(key, c);
             return;
         }
+        const off = !c.cameraOff;
         const peer = this.#peers.get(key);
-        if (!c.cameraOff) {
-            this.setCameraOff(key, true);
-            if (!inPlace(c)) this.tellMuted(key, 'video', true);
-            return;
-        }
-        if (!peer || peer.closed || peer.channel || (peer.local?.getVideoTracks().length ?? 0) > 0 || !peer.local) {
-            this.setCameraOff(key, false);
-            if (!inPlace(c)) this.tellMuted(key, 'video', false);
-            return;
-        }
-        if (peer.pending || c.state !== 'active') return;
-        this.#enqueue(key, async () => {
-            let fresh: MediaStream;
-            try {
-                fresh = await bounded(this.#deps.userMedia(this.#constraints(true, 'camera')), stopStream);
-            } catch (err) {
-                this.#update(key, (x) => ({ ...x, warning: mediaErrorText(err, true) }));
-                return;
-            }
-            const track = fresh.getVideoTracks()[0];
-            for (const t of fresh.getTracks()) if (t !== track) t.stop();
-            const local = peer.local;
-            if (peer.closed || !track || !local) {
-                track?.stop();
-                return;
-            }
-            if (peer.screen && !peer.ownLine) {
-                // The screen is on the sender: the camera takes it back when the share ends.
-                local.addTrack(track);
-                this.#update(key, (x) => ({ ...x, cameraOff: false }));
-                this.#applyTracks(key);
-                return;
-            }
-            const sender = videoSender(peer.pc, peer.screenSender);
-            if (sender) {
-                if (!(await putOn(peer, sender, track))) return;
-                local.addTrack(track);
-                this.#update(key, (x) => ({ ...x, video: true, cameraOff: false, localStream: local }));
-                this.#applyTracks(key);
-                this.tellMuted(key, 'video', false);
-                return;
-            }
-            await this.#offerVideo(key, peer, track, 'camera');
-        });
+        // Still there (off and on again quickly), the peer hears of it now; opened anew, once it is on its sender.
+        const there = !peer || peer.closed || !!peer.channel || !peer.local || !!this.#cameraTrack(peer);
+        this.setCameraOff(key, off);
+        if ((off || there) && !inPlace(c)) this.tellMuted(key, 'video', off);
     }
 
     /**
@@ -1267,6 +1375,7 @@ export class Calls {
         }
         if (!c || peer.closed || !local || c.state !== 'active' || peer.pending || !stable) {
             if (purpose === 'screen') track.onended = null;
+            else this.#update(key, (x) => ({ ...x, cameraOff: true }));
             track.stop();
             return;
         }
@@ -1475,9 +1584,12 @@ export class Calls {
     swapInput(kind: 'capture' | 'camera'): void {
         const trackKind = kind === 'capture' ? 'audio' : 'video';
         for (const [key, peer] of this.#peers) {
-            const old = peer.local?.getTracks().find((t) => t.kind === trackKind);
-            if (!old) continue;
+            // A camera that is off is let go: the new one is opened when it goes on.
+            const unwanted = () => kind === 'camera' && !this.#wantsCamera(key);
+            if (unwanted() || !peer.local?.getTracks().some((t) => t.kind === trackKind)) continue;
             this.#enqueue(key, async () => {
+                const old = peer.local?.getTracks().find((t) => t.kind === trackKind);
+                if (!old || unwanted()) return;
                 // While the screen is shared the camera is not on the sender:
                 // the new one waits in the stream for the share to end.
                 const sharing = trackKind === 'video' && peer.screen !== null && !peer.ownLine;
@@ -1494,7 +1606,7 @@ export class Calls {
                     return;
                 }
                 const track = fresh.getTracks().find((t) => t.kind === trackKind);
-                if (peer.closed || !track || !peer.local) {
+                if (peer.closed || !track || !peer.local || unwanted()) {
                     for (const t of fresh.getTracks()) t.stop();
                     return;
                 }
@@ -1502,7 +1614,10 @@ export class Calls {
                 peer.local.removeTrack(old);
                 old.stop();
                 peer.local.addTrack(track);
+                if (kind === 'camera') this.#noteCamera(track);
                 this.#applyTracks(key);
+                // Turned off meanwhile.
+                this.#cameraWished(key);
             });
         }
     }
@@ -1512,10 +1627,13 @@ export class Calls {
      * *ideal*, not `exact`: a remembered device that has been unplugged falls
      * back to the default instead of failing the call with an
      * `OverconstrainedError` -- the same fallback tacky makes for a stale
-     * `audio_input_device`.
+     * `audio_input_device`. A camera turned on `again` in a call is the one
+     * it was and no other, unless another was picked since.
      */
-    #constraints(video: boolean, only?: 'capture' | 'camera'): MediaStreamConstraints {
+    #constraints(video: boolean, only?: 'capture' | 'camera', again = false): MediaStreamConstraints {
         const { capture, camera } = this.#inputs();
+        const used = this.#used;
+        if (again && used?.id && used.picked === camera) return { audio: false, video: { deviceId: { exact: used.id }, ...(used.facing ? { facingMode: used.facing } : {}) } };
         const audio: MediaTrackConstraints | boolean = capture ? { deviceId: capture } : true;
         const cam: MediaTrackConstraints = camera ? { facingMode: 'user', deviceId: camera } : { facingMode: 'user' };
         if (only === 'capture') return { audio, video: false };
@@ -2119,9 +2237,11 @@ export class Calls {
                 this.api.callsLocalDescription(acc, sid, pc.localDescription?.sdp ?? description.sdp ?? '', 'offer');
                 return;
             }
+            // Off already (pressed while it rang, or a group call's new leg): the line alone, no device.
+            peer.noCamera = video && !sfu && !this.#wantsCamera(key);
             let local: MediaStream;
             try {
-                local = await bounded(this.#deps.userMedia(this.#constraints(video)), stopStream);
+                local = await bounded(this.#deps.userMedia(this.#constraints(video && !peer.noCamera)), stopStream);
             } catch (err) {
                 // The reason becomes the card's "Call failed" line, so it is
                 // said the way a person reads it rather than as the DOMException.
@@ -2139,9 +2259,15 @@ export class Calls {
             // An SFU call's publisher only sends: each track on a sendonly line.
             if (sfu === 'publisher') for (const t of local.getTracks()) pc.addTransceiver(t, { direction: 'sendonly', streams: [local] });
             else for (const t of local.getTracks()) pc.addTrack(t, local);
+            // Of an offer's, a line of ours; an answer's comes with the offer (`#remote`).
+            if (peer.noCamera && offer) pc.addTransceiver('video', { direction: 'sendrecv', streams: [local] });
+            const camera = local.getVideoTracks()[0];
+            if (camera) this.#noteCamera(camera);
             // No camera on an audio call: the button reads off, and turning it on adds video.
-            this.#update(key, (c) => ({ ...c, localStream: video ? local : null, cameraOff: c.cameraOff || !video }));
+            this.#update(key, (c) => ({ ...c, localStream: camera ? local : null, cameraOff: c.cameraOff || !video }));
             this.#applyTracks(key);
+            // Turned off while it opened, or on again after it was not asked for.
+            if (video) this.#cameraWished(key);
             this.#applyFrames(peer);
             if (!this.#calls[key]) this.#legsChanged();
             if (!offer) return;
@@ -2183,7 +2309,7 @@ export class Calls {
                 // camera still off until the button (a track then, no second round).
                 // Not on an SFU call's leg: the server's offers there are
                 // everyone else's tracks, taken recvonly as they come.
-                if (peer.negotiated && !peer.sfu) for (const tr of newVideoTransceivers(pc, peer.marked)) tr.direction = 'sendrecv';
+                if ((peer.negotiated || peer.noCamera) && !peer.sfu) for (const tr of newVideoTransceivers(pc, peer.marked)) tr.direction = 'sendrecv';
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
                 peer.negotiated = true;
@@ -2324,9 +2450,9 @@ export class Calls {
                 for (const fn of [...this.#cameraFailListeners]) fn(acc, message(err));
                 return;
             }
-            const track = fresh.getVideoTracks()[0];
+            const track = this.#cameraOf(fresh);
             if (peer.closed || !track) {
-                for (const t of fresh.getTracks()) t.stop();
+                track?.stop();
                 return;
             }
             if (!peer.local) peer.local = new MediaStream();
@@ -2340,8 +2466,11 @@ export class Calls {
                 for (const fn of [...this.#cameraFailListeners]) fn(acc, t('encryption failed'));
                 return;
             }
+            this.#applyTracks(key);
             this.#legsChanged();
             await this.#offerPublisher(peer, acc, sid);
+            // Turned off while it opened.
+            this.#cameraWished(key);
         });
     }
 
@@ -2787,7 +2916,12 @@ export class Calls {
 
     /** The grid's camera onto every leg's video track (the page's own capture). */
     setLegsCamera(on: boolean): void {
-        for (const peer of this.#legPeers()) for (const t of peer.local?.getVideoTracks() ?? []) t.enabled = on;
+        this.#legsCamera = on;
+        for (const [key, peer] of [...this.#peers]) {
+            if (this.#calls[key] || peer.channel || peer.closed) continue;
+            this.#applyTracks(key);
+            this.#cameraWished(key);
+        }
         this.#legsChanged();
     }
 
@@ -2797,9 +2931,8 @@ export class Calls {
         const local = peer?.local;
         if (!peer || !local) return;
         const c = this.#calls[key];
-        if (!c) return;
-        for (const t of local.getAudioTracks()) t.enabled = !c.muted;
-        for (const t of local.getVideoTracks()) t.enabled = !c.cameraOff;
+        for (const t of local.getAudioTracks()) t.enabled = !(c ? c.muted : this.#legsMuted);
+        for (const t of local.getVideoTracks()) t.enabled = this.#wantsCamera(key);
     }
 
     #enqueue(key: string, work: () => Promise<void>): void {
@@ -2893,12 +3026,17 @@ function seededState(state: string, incoming: boolean, peerRinging: boolean): Ca
 /**
  * `track` onto `sender`; false when the call was closed meanwhile, the
  * track then stopped here: the close stopped only those the call had.
+ * Stopped too where the sender refuses it.
  */
 async function putOn(peer: Peer, sender: RTCRtpSender, track: MediaStreamTrack): Promise<boolean> {
     try {
         await sender.replaceTrack(track);
     } catch (err) {
-        if (!peer.closed) throw err;
+        if (!peer.closed) {
+            track.onended = null;
+            track.stop();
+            throw err;
+        }
     }
     if (!peer.closed) return true;
     track.onended = null;
@@ -2911,6 +3049,9 @@ function sinceMs(v: unknown): number {
     const us = Number(v ?? 0);
     return us > 0 ? Math.floor(us / 1000) : 0;
 }
+
+/** How long a camera turned off is kept, sending black: a frame of it reaches the peer, and a second press changes nothing. */
+const CAMERA_LINGER_MS = 300;
 
 /** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */
 function over(c: Call): Partial<Call> {
