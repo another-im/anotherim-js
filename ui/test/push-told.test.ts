@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { toldRow, type ToldRow } from '../src/push/told.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
 import { PushTold, type ToldSource } from '../src/state/push-told.js';
-import { flush } from './fake-transport.js';
+import { Store } from '../src/state/store.js';
+import { fakeBackend, flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
 /*
@@ -99,6 +100,17 @@ describe('a message a push told of', () => {
             await flush();
             expect([...w.n.log].sort()).toEqual([...(up.length ? ['quiet one'] : []), 'ring two']);
         }
+    });
+
+    it('told by the archive before the page\u2019s store is open: the same', async () => {
+        const { transport, backend } = await fakeBackend();
+        const n = new Shown();
+        const told = new PushTold(new Store(backend), source([row(BOB, 'A1', 1000)]));
+        new Notifications(new Store(backend), n, () => false, { told });
+        for (const [id, body, at] of [['A1', 'one', 900], ['A2', 'two', 1100]] as const) transport.event('notify', 'Notify', { acc: ANN, jid: BOB, nick: 'x', body, unread: 1, timestamp: at * 1000, id: `o-${id}`, server_id: id });
+        await flush();
+        expect(n.log).toEqual(['ring two']);
+        expect(transport.calls('notify', 'told')).toEqual([]);
     });
 
     it('a new one beside it, another chat\u2019s and another account\u2019s of the same id ring once each', async () => {
