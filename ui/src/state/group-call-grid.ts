@@ -462,7 +462,7 @@ export class GroupCallGrid extends Observable {
         store.callEngine.onScreenEnded((acc, why) => void this.#screenEnded(acc, why));
         // The page's own legs (the remote engine): a track came or went.
         store.callEngine.onLegs(() => this.changed());
-        // The page's camera for a MatrixRTC call would not open after libtacky turned it on: off again, and said.
+        // The page's camera for a group call would not open after it was turned on: off again, and said.
         store.callEngine.onCameraFailed((acc, why) => void this.#cameraFailed(acc, why));
         // A track added in an encrypted call that could not be encrypted (libtacky's e2ee-track, the
         // page's screen sound): that track was never sent, the call goes on encrypted.
@@ -607,6 +607,10 @@ export class GroupCallGrid extends Observable {
         if (kind !== 'muji' && phase === 'live' && was?.phase !== 'live') this.#askBoth(k);
         // The page's microphone as this call shows it (a new call does not inherit the last one's mute).
         if ((!was || was.muted !== next.muted) && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(next.muted);
+        // And its camera: a leg that comes while it is off opens none. By what libtacky said before, not by the
+        // button: a camera just pressed on is off in every <State> until its line is there.
+        if (this.#saidCamera.get(k) !== next.camera && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsCamera(next.camera);
+        this.#saidCamera.set(k, next.camera);
         // Brought up once, by the window that holds the calls (not a call window mirroring them).
         if (!this.#opened.has(k) && !this.#store.callsMirrored) {
             this.#opened.add(k);
@@ -706,6 +710,7 @@ export class GroupCallGrid extends Observable {
         this.#elsewhere.delete(k);
         this.#mutedBeforeDeaf.delete(k);
         this.#awayCameras.delete(k);
+        this.#saidCamera.delete(k);
         this.#own.delete(k);
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
@@ -884,6 +889,9 @@ export class GroupCallGrid extends Observable {
         return ok;
     }
 
+    /** Per call: our camera as libtacky's last <State> had it. */
+    #saidCamera = new Map<string, boolean>();
+
     /** The calls whose camera `setAway` turned off. */
     #awayCameras = new Set<string>();
 
@@ -931,7 +939,7 @@ export class GroupCallGrid extends Observable {
     }
 
     async #cameraFailed(acc: string, why: string): Promise<void> {
-        const c = [...this.#calls.values()].find((x) => x.acc === acc && x.kind !== 'muji' && x.camera);
+        const c = [...this.#calls.values()].find((x) => x.acc === acc && x.camera);
         if (!c) return;
         this.#set({ ...c, camera: false });
         this.#store.ui.toast(t('Camera failed: {why}', { why }), 4000);

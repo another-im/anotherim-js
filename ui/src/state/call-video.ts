@@ -11,8 +11,9 @@
  * `<MediaRemote>` offer the page answers as it answered the first one.
  * `<Renegotiated>` closes each round with what the call now carries, and
  * says when the peer refused our video (a Telegram contact through the
- * gateway does: it bridges sound only). Turning the camera off stays the
- * cheap path, a disabled track and a Jingle <mute/>, as Conversations does.
+ * gateway does: it bridges sound only). Turning the camera off takes no
+ * renegotiation: a Jingle <mute/>, as Conversations does, the camera's track
+ * stopped and its sender left without one until it goes on again.
  *
  * Sharing the screen is the same video content with another picture on
  * it: `getDisplayMedia`'s track replaces the camera's on the sender (no
