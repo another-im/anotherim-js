@@ -73,6 +73,12 @@ export const PUBLIC_SERVICE = 'push.another.im';
 /** The domain whose own App Server PUBLIC_SERVICE is: its accounts never take the public path. */
 const PUBLIC_HOME = 'another.im';
 
+/** An account of another.im's own, or one with no domain to tell by. */
+function publicHome(acc: string): boolean {
+    const domain = (acc.split('@')[1] ?? '').split('/')[0]!.toLowerCase();
+    return !domain || domain === PUBLIC_HOME || domain.endsWith('.' + PUBLIC_HOME);
+}
+
 export type PushStatus =
     /** No PushManager, no service worker, or not a secure context. */
     | 'unsupported'
@@ -739,9 +745,31 @@ export class Push {
                     return;
                 }
             }
+            // push.another.im listed by another server as its own: `set_target`
+            // there needs a mod_apush, which keeps the envelope key and the
+            // apush fields from the App Server. Without one it is the public path.
+            const listed = service === PUBLIC_SERVICE && !publicHome(acc);
+            if (listed) {
+                const runs = await this.#ownModule(acc);
+                const own = runs ? undefined : await this.#env.keystore.get(acc).catch(() => undefined);
+                const declared = own?.node && own.service === PUBLIC_SERVICE && !own.public ? own : undefined;
+                if (runs === null && declared && this.#delivers(declared.node, fcm)) {
+                    // No answer: what was declared stands, and it is asked again.
+                    say('on', '', service, false);
+                    this.#retryLater(acc, epoch);
+                    return;
+                }
+                if (declared && !forgotten()) {
+                    // Declared by an older version that did not ask. Withdrawn
+                    // first: a refused register would leave its fields going out.
+                    this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node: declared.node });
+                    await this.#env.keystore.put({ ...declared, node: '', service: '' });
+                }
+                if (!runs) service = '';
+            }
             // None of ours on the account's server: another.im's public one,
             // where the server speaks XEP-0357 and lists no App Server of ours.
-            const pub = !service && (await this.#publicOffered(acc));
+            const pub = !service && (await this.#publicOffered(acc, listed));
             if (pub) service = PUBLIC_SERVICE;
             publicRun = pub;
             // The public registration this device made, while it holds: its
@@ -1011,15 +1039,15 @@ export class Push {
     /**
      * Whether the account takes the public path: not one of another.im's
      * own, its server not known to lack XEP-0357 (`unknown` is tried; the
-     * enable says), and none of our App Servers on it. An older libtacky
-     * has no `push support` (nor `set_public_target`): no public path.
+     * enable says), and none of our App Servers on it, or only `listed`, the
+     * public one without a mod_apush. An older libtacky has no `push support`
+     * (nor `set_public_target`): no public path.
      */
-    async #publicOffered(acc: string): Promise<boolean> {
-        const domain = (acc.split('@')[1] ?? '').split('/')[0]!.toLowerCase();
-        if (!domain || domain === PUBLIC_HOME || domain.endsWith('.' + PUBLIC_HOME)) return false;
+    async #publicOffered(acc: string, listed: boolean): Promise<boolean> {
+        if (publicHome(acc)) return false;
         try {
             const s = (await this.#store.backend.request('push', 'support', { acc })) as { standard?: string; tacky?: unknown[] } | null;
-            return !!s && typeof s.standard === 'string' && s.standard !== 'unsupported' && !(Array.isArray(s.tacky) && s.tacky.length);
+            return !!s && typeof s.standard === 'string' && s.standard !== 'unsupported' && (listed || !(Array.isArray(s.tacky) && s.tacky.length));
         } catch {
             return false;
         }

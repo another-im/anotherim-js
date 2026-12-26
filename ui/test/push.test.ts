@@ -77,10 +77,10 @@ async function setup(over: Partial<PushEnv> = {}, reg?: ServiceWorkerRegistratio
 }
 
 /** Answer the discovery a registration begins with. */
-function answerDiscovery(transport: Awaited<ReturnType<typeof fakeBackend>>['transport'], features = [WEBPUSH_NS]) {
+function answerDiscovery(transport: Awaited<ReturnType<typeof fakeBackend>>['transport'], features = [WEBPUSH_NS], jid = 'push.another.im') {
     transport.answer('search', 'services', [
         { jid: 'upload.another.im', features: ['urn:xmpp:http:upload:0'] },
-        { jid: 'push.another.im', category: 'pubsub', type: 'push', features },
+        { jid, category: 'pubsub', type: 'push', features },
     ]);
 }
 
@@ -654,7 +654,8 @@ describe('Push', () => {
                 const before = asked();
                 const done = registering ?? t.push.register(acc);
                 await settle();
-                answerDiscovery(t.transport, [WEBPUSH_NS, FCM_NS]);
+                // Each server's own App Server: push.another.im at another's is push-public.test.ts.
+                answerDiscovery(t.transport, [WEBPUSH_NS, FCM_NS], `push.${acc.split('@')[1]}`);
                 await settle();
                 t.transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
                 await settle();
