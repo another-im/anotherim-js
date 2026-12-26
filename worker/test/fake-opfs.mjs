@@ -13,8 +13,8 @@
  *
  * Plus the knobs the tests turn: `quotaBytes` (a write past it throws
  * QuotaExceededError), `asyncHandles` (Safari before 16.4, whose handle
- * methods returned promises), `failFlush` (every flush throws) and the
- * counters.
+ * methods returned promises), `failFlush` (every flush throws), `opening`
+ * (awaited before a file's handle is made) and the counters.
  */
 class DOMExceptionLike extends Error {
     constructor(message, name) {
@@ -96,6 +96,7 @@ class FakeFileHandle {
         this.file = file;
     }
     async createSyncAccessHandle() {
+        await this.file.fs.opening?.(this.name);
         if (this.file.handle) {
             throw new DOMExceptionLike('Access Handles cannot be created if there is another open Access Handle', 'NoModificationAllowedError');
         }
@@ -154,6 +155,7 @@ export class FakeOPFS {
         this.quotaBytes = null;
         this.asyncHandles = false;
         this.failFlush = false;
+        this.opening = null;
         this.reads = 0;
         this.writes = 0;
         this.bytesWritten = 0;
