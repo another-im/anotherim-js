@@ -5,6 +5,7 @@ import type { SignInServer } from '../state/store.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { ssoLogin, type SsoLogin } from '../state/sso.js';
 import { Registration } from '../state/registration.js';
+import { accountInvites, type KeptInvite } from '../state/account-invite.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import { normJid, sameJid } from '../protocol/jid.js';
 import { oauthSignIn, type OAuthSignIn } from '../state/oauth-signin.js';
@@ -27,7 +28,7 @@ import { certificates, type UntrustedCertificate } from '../state/certificates.j
 import { leadText, reasonText } from './certificate-prompt.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
-import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
+import { DIRECT, NO_ADDRESS, routeFields, routeKind, routeProblem, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
 import { confirmOlderSignIn } from '../state/sign-in-protocol.js';
 
 /**
@@ -78,7 +79,8 @@ export function certificateError(c: UntrustedCertificate): string {
  * arrow: the QR code and the restore (a fresh install's), the organisation's
  * broker (`state/sso.ts`), the provider with the connection by hand, and
  * *Create an account* (XEP-0077, `state/registration.ts`), which asks the
- * provider at once.
+ * provider at once, with the invitation kept for it (XEP-0445,
+ * `state/account-invite.ts`) or one pasted there.
  *
  * `intro`: the welcome screen's card, opened on Sign in, Create an account
  * or the restore; Back on the screen it was opened on is the welcome's.
@@ -548,6 +550,10 @@ export class AimSignInCard extends LitElement {
     @state() private advanced = false;
     /** The route the provider screen chose (state/route.ts); direct until changed. */
     @state() private route: Route = DIRECT;
+    /** The provider screen was submitted over a route that cannot be used: said under its field. */
+    @state() private routeTold = false;
+    /** The QR code screen's route settings are shown. */
+    @state() private qrRoute = false;
     /** The sign-in protocol (state/sign-in-protocol.ts): SASL2 until turned off under Advanced settings. */
     @state() private sasl2 = true;
     /** "Another broker…" once touched; until then it follows the stored setting. */
@@ -561,6 +567,8 @@ export class AimSignInCard extends LitElement {
     @state() private notice = '';
     @state() private error = '';
     @state() private formProblem = '';
+    /** "I have an invitation" was pressed: its field is up. */
+    @state() private inviteField = false;
     /** The server's form has every required field answered (`<aim-data-form>.complete`). */
     @state() private formComplete = false;
     @state() private rev = 0;
@@ -569,6 +577,7 @@ export class AimSignInCard extends LitElement {
     #serverPicked = false;
     #offSite: (() => void) | undefined;
     #offAccounts: (() => void) | undefined;
+    #offInvites: (() => void) | undefined;
     #offCerts: (() => void) | undefined;
     #offCeb: (() => void) | undefined;
     #offSso: (() => void) | undefined;
@@ -613,6 +622,13 @@ export class AimSignInCard extends LitElement {
         return routesByBrowser() ? DIRECT : this.route;
     }
 
+    /** Whether the route chosen cannot be used yet, said on the card then: nothing goes out by another. */
+    #routeRefused(): boolean {
+        const problem = routeProblem(this.chosenRoute);
+        if (problem) this.error = problem;
+        return !!problem;
+    }
+
     /** The account a sign-in is being watched for, for the host. */
     get pendingAccount(): string {
         return this.pending;
@@ -633,12 +649,14 @@ export class AimSignInCard extends LitElement {
         }
         // The sign-in window closed before the server sent it back: the menu again.
         if (this.stage === 'oauth' && o?.stage === 'idle' && !this.pending) this.open('menu');
-        if (changed.has('presetServer') && this.presetServer) {
-            const host = this.presetServer.trim().toLowerCase();
-            this.#serverPicked = true;
-            this.otherServer = !site.servers.includes(host);
-            if (this.otherServer) this.serverText = host;
-            else this.server = host;
+        if (changed.has('presetServer') && this.presetServer) this.#chooseServer(this.presetServer.trim().toLowerCase());
+        if (this.store && !this.#offInvites) {
+            const invites = accountInvites(this.store);
+            this.#offInvites = invites.subscribe(() => this.rev++);
+            // Opened on the sign-up: the invitation waiting for it says where.
+            const kept = this.stage === 'register' && !this.presetServer ? invites.current : null;
+            if (kept?.token) this.#chooseServer(kept.host);
+            this.#takeWay(invites.for(this.chosenServer));
         }
         this.#offSite ??= site.subscribe(() => this.#siteKnown());
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
@@ -671,6 +689,8 @@ export class AimSignInCard extends LitElement {
         this.#offSite = undefined;
         this.#offAccounts?.();
         this.#offAccounts = undefined;
+        this.#offInvites?.();
+        this.#offInvites = undefined;
         this.#offCerts?.();
         this.#offCerts = undefined;
         this.#offCeb?.();
@@ -729,11 +749,52 @@ export class AimSignInCard extends LitElement {
         return this.intro && this.stage === this.#entry;
     }
 
+    #chooseServer(host: string) {
+        this.#serverPicked = true;
+        this.otherServer = !site.servers.includes(host);
+        if (this.otherServer) this.serverText = host;
+        else this.server = host;
+    }
+
+    /**
+     * The sign-up goes on after a reload the way it went. Which way is all
+     * that was kept of it: an address left out is asked for, never made up
+     * for by a direct connection.
+     */
+    #takeWay(kept: KeptInvite | null) {
+        if (!kept || routesByBrowser() || routeKind(this.route) !== 'direct') return;
+        if (kept.way === 'tor' || kept.way === 'i2p') this.route = { proxy: '', tor: kept.way === 'tor', i2p: kept.way === 'i2p' };
+        else if (kept.way === 'proxy') this.route = { proxy: NO_ADDRESS, tor: false, i2p: false };
+    }
+
+    /** An invitation pasted or scanned here: its server's form, asked for with it. */
+    #onInvite = (e: CustomEvent<{ uri: string; token?: string }>) => {
+        e.stopPropagation();
+        if (!this.store) return;
+        const { uri, token } = e.detail;
+        const kept = accountInvites(this.store).take(uri || `xmpp:${this.chosenServer || site.server}?register;preauth=${token}`, true);
+        if (kept) this.useInvite(kept);
+    };
+
+    /** The sign-up on the invitation's server; the host's too, for a link followed while the card is up. */
+    useInvite(kept: KeptInvite): void {
+        // A WebSocket address typed for another server is not this one's.
+        if (kept.host !== this.chosenServer) this.websocketUrl = '';
+        this.#chooseServer(kept.host);
+        this.inviteField = false;
+        this.formProblem = '';
+        if (this.stage === 'register') this.#ask();
+        else this.open('register');
+    }
+
     /** Open a screen; the host hears of it. */
     open(stage: SignInStage): void {
         if (this.stage === stage) return;
         if (stage !== 'register') this.#dropRegistration();
         this.stage = stage;
+        // The invitation kept says where, unless a server was chosen here.
+        const kept = stage === 'register' && this.store && !this.otherServer ? accountInvites(this.store).current : null;
+        if (kept?.token) this.#chooseServer(kept.host);
         // The connection set by hand opens with its fields shown, else folded away.
         if (stage === 'provider') this.advanced = !!(this.serverHost.trim() || this.serverPort.trim() || this.directTls || this.websocketUrl.trim() || !this.sasl2);
         this.error = '';
@@ -749,7 +810,15 @@ export class AimSignInCard extends LitElement {
             case 'qr':
                 return this.#screen(
                     t('Sign in with a QR code'),
-                    html`<aim-signin-qr></aim-signin-qr>`,
+                    html`<aim-signin-qr
+                            @account-invite=${this.#onInvite}
+                            @qr-login=${(e: CustomEvent<{ route?: Route }>) => {
+                                if (this.#routeRefused()) return e.stopPropagation();
+                                this.error = '';
+                                if (routeKind(this.chosenRoute) !== 'direct') e.detail.route = this.chosenRoute;
+                            }}
+                        ></aim-signin-qr>
+                        ${routesByBrowser() ? nothing : this.#qrRoute()}`,
                 );
             case 'restore':
                 return this.#screen(
@@ -954,6 +1023,7 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.addressProblem = '';
+        if (this.#routeRefused()) return;
         // No way back from the server's page here: the password.
         if (!o.available) {
             this.passwordMode = true;
@@ -1050,7 +1120,8 @@ export class AimSignInCard extends LitElement {
             class="card provider"
             @submit=${(e: Event) => {
                 e.preventDefault();
-                if (!ok) return;
+                this.routeTold = !!routeProblem(this.chosenRoute);
+                if (!ok || this.routeTold) return;
                 this.open(this.#returnTo === 'provider' ? 'menu' : this.#returnTo);
             }}
         >
@@ -1108,6 +1179,7 @@ export class AimSignInCard extends LitElement {
             ${routesByBrowser()
                 ? nothing
                 : html`<aim-route-chooser
+                      ?told=${this.routeTold}
                       .proxy=${this.route.proxy}
                       .tor=${this.route.tor}
                       .i2p=${this.route.i2p}
@@ -1116,6 +1188,26 @@ export class AimSignInCard extends LitElement {
             <div class="grow"></div>
             <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${go}</button>
         </form>`;
+    }
+
+    /**
+     * How the scanned account is to connect, folded under its present value:
+     * who knows the account goes through Tor or a proxy can say it before the
+     * code, which may not say it.
+     */
+    #qrRoute() {
+        return html`<button type="button" class="disclosure qr-route" aria-expanded=${this.qrRoute ? 'true' : 'false'} aria-controls="qr-route" @click=${() => (this.qrRoute = !this.qrRoute)}>
+                ${t('Tor or proxy')} ${icon('keyboardArrowDown', 16)}
+            </button>
+            ${this.qrRoute || routeKind(this.route) !== 'direct'
+                ? html`<aim-route-chooser
+                      id="qr-route"
+                      .proxy=${this.route.proxy}
+                      .tor=${this.route.tor}
+                      .i2p=${this.route.i2p}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                  ></aim-route-chooser>`
+                : nothing}`;
     }
 
     /** The host, port and TLS mode by hand, and the WebSocket URL that outranks them. */
@@ -1257,7 +1349,7 @@ export class AimSignInCard extends LitElement {
             this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });
             return;
         }
-        if (!this.password) return;
+        if (!this.password || this.#routeRefused()) return;
         const detail: SignInServer = {
             host: this.serverHost.trim(),
             port: this.serverPort.trim() === '' ? 0 : Number(this.serverPort),
@@ -1462,8 +1554,10 @@ export class AimSignInCard extends LitElement {
             this.error = t('That broker address is not allowed: https, or plain http on this machine only.');
             return;
         }
+        if (this.#routeRefused()) return;
         this.error = '';
-        void sso.start();
+        // The code's way to the broker and the account's; the broker's page is the browser's.
+        void sso.start(this.chosenRoute);
         this.#emit('sso-started', { broker: url });
     }
 
@@ -1525,10 +1619,13 @@ export class AimSignInCard extends LitElement {
 
     #registered(reg: Registration) {
         this.rev++;
+        // Unknown, used or expired: no reload tries it again.
+        if (reg.invitation === 'refused' && this.store) accountInvites(this.store).refused();
         if (reg.state !== 'registered' || this.#signedUp) return;
         const acc = reg.registeredJid;
         if (!acc) return;
         this.#signedUp = true;
+        if (this.store) accountInvites(this.store).made(acc);
         // The password went in as an answer, so it is read back out of the
         // form rather than kept beside it; the new account signs in as any,
         // by the route the sign-up went (libtacky would dial it directly).
@@ -1541,22 +1638,26 @@ export class AimSignInCard extends LitElement {
         if (!reg) return html`<p class="hint">${t('Accounts cannot be created here.')}</p>`;
         const busy = reg.busy || !!this.pending;
         const server = this.chosenServer;
+        const invite = this.store ? accountInvites(this.store).for(server) : null;
+        const refused = reg.invitation === 'refused';
         return html`<div class="card register">
             ${this.#providerRow()}
+            ${invite && !refused ? html`<p class="status invited">${invite.inviter ? t('Invited by {jid}', { jid: invite.inviter }) : t('With an invitation')}</p>` : nothing}
             ${reg.form
                 ? nothing
-                : html`<p class="status">${this.#blurb(reg)}</p>
-                      ${reg.state === 'failed' || (reg.state === 'idle' && this.#asked === this.#askKey)
+                : html`${reg.invitation ? nothing : html`<p class="status">${this.#blurb(reg)}</p>`}
+                      ${(reg.state === 'failed' && !reg.invitation) || (reg.state === 'idle' && this.#asked === this.#askKey)
                           ? html`<button type="button" class="btn go continue" ?disabled=${busy || !validServer(server)} @click=${() => this.#ask()}>
                                 ${t('Try again')}
                             </button>`
                           : nothing}`}
-            ${reg.refusal ? html`<p class="banner register-error" role="alert">${reg.refusal}</p>` : nothing}
+            ${reg.refusal ? html`<p class="banner register-error" role="alert">${this.#refusal(reg)}</p>` : nothing}
             ${reg.form
                 ? html`${this.formProblem ? html`<p class="banner" role="alert">${this.formProblem}</p>` : nothing}
                       <aim-data-form
                           .form=${this.#formFor(reg)}
                           .media=${reg.media}
+                          .locked=${reg.invitedName ? ['username'] : []}
                           .problems=${reg.nameRefused
                               ? { username: reg.nameRefused === 'forbidden' ? t('This name is reserved or not allowed. Try another.') : t('The server did not accept this name. Try another.') }
                               : {}}
@@ -1587,8 +1688,34 @@ export class AimSignInCard extends LitElement {
                           ${t('Refresh form')}
                       </button>`
                 : nothing}
+            ${busy || (invite && !refused) || reg.state === 'registered' ? nothing : this.#inviteField(reg)}
         </div>`;
     }
+
+    /** Why the server refused, an invitation missing or not taken in our words. */
+    #refusal(reg: Registration): string {
+        if (reg.invitation === 'needed') return t('{server} makes accounts by invitation only.', { server: reg.host });
+        if (reg.invitation === 'refused') return t('The invitation could not be accepted: {error}', { error: reg.refusal });
+        return reg.refusal;
+    }
+
+    /** "I have an invitation": folded away unless the server wants one, or another than the one it refused. */
+    #inviteField(reg: Registration) {
+        const refused = reg.invitation === 'refused';
+        if (!this.inviteField && !reg.invitation) {
+            return html`<button type="button" class="disclosure have-invite" @click=${() => (this.inviteField = true)}>${t('I have an invitation')}</button>`;
+        }
+        return html`${refused ? html`<p class="hint">${t('An invitation works once, for a few days. Ask for a new one.')}</p>` : nothing}
+            <aim-signin-qr invitation @account-invite=${this.#onInvite}></aim-signin-qr>
+            ${refused
+                ? html`<button type="button" class="disclosure without-invite" @click=${this.#withoutInvite}>${t('Continue without an invitation')}</button>`
+                : nothing}`;
+    }
+
+    #withoutInvite = () => {
+        if (this.store) accountInvites(this.store).without();
+        this.#ask();
+    };
 
     /** The proof of work tacky answers, and the switch to the picture and back where the server offers both. */
     #challengeNote(reg: Registration) {
@@ -1678,9 +1805,12 @@ export class AimSignInCard extends LitElement {
             this.error = t('That is not a server name.');
             return;
         }
-        this.error = '';
         this.#asked = this.#askKey;
-        this.#registration?.start(server, this.websocketUrl.trim(), this.chosenRoute);
+        const invites = this.store ? accountInvites(this.store) : null;
+        invites?.goes(routeKind(this.chosenRoute));
+        if (this.#routeRefused()) return;
+        this.error = '';
+        this.#registration?.start(server, this.websocketUrl.trim(), this.chosenRoute, invites?.for(server) ?? null);
     }
 
     /** What the sign-up asked last: the server and the route, either of which changed asks again. */
@@ -1693,6 +1823,8 @@ export class AimSignInCard extends LitElement {
     #hadPassword = false;
 
     override updated() {
+        // Taken away with a redraw still due: a sign-up begun now would be nobody's.
+        if (!this.isConnected) return;
         const reg = this.stage === 'register' ? this.#registration : null;
         if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
         this.#focusPassword();

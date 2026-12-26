@@ -25,7 +25,7 @@ class CallTonesTest {
     override fun hideIncoming(key: String) {}
     override fun showOngoing(call: CallCoordinator.Ongoing) {}
     override fun hideOngoing() {}
-    override fun showMissed(acc: String, peer: String) {}
+    override fun showMissed(acc: String, peer: String, sid: String) {}
     override fun openCall(sid: String) {}
   }
 

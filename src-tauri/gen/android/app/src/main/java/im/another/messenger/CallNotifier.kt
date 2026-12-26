@@ -280,8 +280,10 @@ class CallNotifier(private val context: Context) : CallUi {
     CallsShell.get(context).audio.end()
   }
 
-  override fun showMissed(acc: String, peer: String) {
-    if (!ShellNotifications.allowed(context)) return
+  override fun showMissed(acc: String, peer: String, sid: String) = MissedCalls.rang(context, acc, peer, sid)
+
+  /** The missed calls' notice of one caller (MissedCalls): `name` who, `count` how many, `last` when the newest was missed. */
+  fun postMissed(acc: String, peer: String, name: String, count: Int, last: Long, silent: Boolean) {
     channels()
     // Tagged under one id, its tap told apart by its data (NoticeIds): no caller reaches another notice's id.
     val tag = NoticeIds.missedTag(acc, peer)
@@ -289,13 +291,17 @@ class CallNotifier(private val context: Context) : CallUi {
     val n = NotificationCompat.Builder(context, CHANNEL_MISSED)
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setAllowSystemGeneratedContextualActions(false)
-      .setContentTitle(context.getString(R.string.call_missed))
-      .setContentText(peer)
+      .setContentTitle(name)
+      .setContentText(if (count == 1) context.getString(R.string.call_missed) else context.resources.getQuantityString(R.plurals.calls_missed, count, count))
+      .setNumber(count)
+      .setWhen(last)
+      .setShowWhen(true)
+      .setSilent(silent)
       .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
       .setPriority(NotificationCompat.PRIORITY_DEFAULT)
       .setAutoCancel(true)
       .setContentIntent(open)
-      .addPerson(person(peer))
+      .addPerson(person(name))
       .build()
     NotificationManagerCompat.from(context).notify(tag, NoticeIds.MISSED_ID, n)
   }

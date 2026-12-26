@@ -148,6 +148,7 @@ describe('an account signed in with capitals', () => {
     it('signs in again as the listed account, and a new one normalised', async () => {
         const { transport, store } = await seeded({ [IVAN]: [] });
         store.signIn('ivan@ANOTHER.im', 'pw');
+        await flush();
         store.signIn(' New@Another.IM ', 'pw');
         expect(transport.calls('account', 'add').map(([a]) => a.acc)).toEqual([IVAN, 'new@another.im']);
         expect(transport.calls('account', 'enable').map(([a]) => a.acc)).toEqual([IVAN, 'new@another.im']);

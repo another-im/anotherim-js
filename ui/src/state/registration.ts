@@ -22,6 +22,12 @@ const NAME_FORBIDDEN = /^(?:forbidden|access denied by service policy)\.?$/i;
 /** The same by the condition `<Error>` names beside the text (1.5.0). */
 const NAME_CONDITIONS = new Set(['not-allowed', 'not-acceptable', 'jid-malformed', 'policy-violation']);
 
+/** A server's or libtacky's word that it wants an invitation; ours is said in its place. */
+const INVITE_ONLY = /invit|приглаш|запрош|kutse/i;
+
+/** Refusals that say nothing of the invitation: trying again may do. */
+const PASSING = new Set(['internal-server-error', 'resource-constraint', 'service-unavailable', 'remote-server-timeout', 'remote-server-not-found']);
+
 let tokenSeq = 0;
 
 /**
@@ -68,6 +74,11 @@ export class Registration extends Observable {
     #host = '';
     #url = '';
     #route: Route = DIRECT;
+    /** The invitation's token and the name it is for (XEP-0445), '' without. */
+    #preauth = '';
+    #user = '';
+    /** `<Form>` came on the present connection: a refusal before it, with a token, is the token's. */
+    #formCame = false;
     #form: DataForm | null = null;
     /** Pictures by field var, as `data:` URLs. */
     #media: Record<string, string> = {};
@@ -99,6 +110,7 @@ export class Registration extends Observable {
                     case 'Form':
                         this.#challenges = Array.isArray(args.challenges) ? args.challenges.map(String) : String(args.challenges ?? '').split(/\s+/).filter(Boolean);
                         this.#challenge = String(args.challenge ?? '');
+                        this.#formCame = true;
                         this.#askForm();
                         return;
 
@@ -140,6 +152,23 @@ export class Registration extends Observable {
         if (this.#condition === 'jid-malformed' || (!this.#said && NAME_CONDITIONS.has(this.#condition))) return 'refused';
         const said = this.#error.trim();
         return NAME_FORBIDDEN.test(said) ? 'forbidden' : NAME_REFUSED.test(said) ? 'refused' : '';
+    }
+
+    /**
+     * The refusal is about an invitation: `needed` where none was shown,
+     * `refused` where the server did not take the one shown (unknown, used,
+     * expired, or used meanwhile by somebody else).
+     */
+    get invitation(): '' | 'needed' | 'refused' {
+        if (this.#state !== 'failed') return '';
+        const said = INVITE_ONLY.test(this.#error);
+        if (!this.#preauth) return said ? 'needed' : '';
+        return said || (!!this.#condition && !PASSING.has(this.#condition) && !this.#formCame) ? 'refused' : '';
+    }
+
+    /** The name the invitation is for: the form's username, not to be changed. */
+    get invitedName(): string {
+        return this.#preauth ? this.#user : '';
     }
 
     /** The refusal's words for the banner: none where the name's field says it all, the server's own where it said more than its stock ones. */
@@ -192,13 +221,16 @@ export class Registration extends Observable {
      * to reach it by, which a browser cannot do without; left out, the
      * deployment's own for that server (`state/site.ts`). `route` is the way
      * there (state/route.ts): the sign-up goes the way the account then will.
+     * `invite`: the invitation's token for this server, and its name.
      */
-    start(host: string, url = '', route: Route = DIRECT): void {
+    start(host: string, url = '', route: Route = DIRECT, invite: { token: string; user: string } | null = null): void {
         if (!host) return;
         this.cancel();
         this.#host = host;
         this.#url = url.trim() || site.websocketFor(host);
         this.#route = { ...route, proxy: route.proxy.trim() };
+        this.#preauth = invite?.token ?? '';
+        this.#user = invite?.user ?? '';
         this.#connect();
     }
 
@@ -301,6 +333,7 @@ export class Registration extends Observable {
         this.#condition = '';
         this.#said = '';
         this.#formAsked++;
+        this.#formCame = false;
         this.#media = {};
         this.#spent = false;
         this.#resend = false;
@@ -312,6 +345,7 @@ export class Registration extends Observable {
         this.#store.api.registerConnect(this.token, this.#host, {
             ...(this.#url ? { url: this.#url } : {}),
             ...routeFields(this.#route),
+            ...(this.#preauth ? { preauth: this.#preauth } : {}),
         });
         this.#set('connecting');
     }
@@ -321,6 +355,7 @@ export class Registration extends Observable {
         this.#store.api.registerForm(this.token).then(
             (form) => {
                 if (asked !== this.#formAsked) return;
+                if (this.invitedName) this.#entered.username = [this.invitedName];
                 this.#form = visible(form, this.#entered);
                 this.#set('ready');
                 if (this.#resend) {

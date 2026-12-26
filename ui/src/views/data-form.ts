@@ -258,6 +258,9 @@ export class AimDataForm extends LitElement {
     /** What is wrong with an answer, by the field's `var`: said under its box. */
     @property({ attribute: false }) problems: Record<string, string> = {};
 
+    /** Fields whose answer is given and not to be changed, by `var`. */
+    @property({ attribute: false }) locked: readonly string[] = [];
+
     /** Answers, keyed by the field's `var`, always as a list as XEP-0004 has them. */
     @state() private values: Record<string, string[]> = {};
 
@@ -473,6 +476,7 @@ export class AimDataForm extends LitElement {
                         name=${fieldVar(f)}
                         autocomplete=${autocomplete(f)}
                         ?required=${f.required}
+                        ?readonly=${this.locked.includes(fieldVar(f))}
                         aria-invalid=${problem ? 'true' : nothing}
                         aria-describedby=${problem ? `${id(f)}-problem` : nothing}
                         .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value)[0] ?? ''}

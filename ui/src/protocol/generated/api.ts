@@ -279,7 +279,18 @@ export type BackupInfo = {
     version: number;
 };
 
-/** A backup written or restored. Other fields may arrive, as strings. */
+/** A backup restored (BackupSummary's fields, and `enabled`). Other fields may arrive, as strings. */
+export type BackupRestored = {
+    /** The account JIDs it carries. */
+    accounts: string[];
+    /** The size of the restored files. */
+    bytes: number;
+    /** Since 1.5.0. The accounts the backup had enabled, whatever `enable` made of them. Only this reply says it: with `enable` 0 every account is stored disabled. */
+    enabled: string[];
+    entries?: BackupEntry[];
+};
+
+/** A backup written. Other fields may arrive, as strings. */
 export type BackupSummary = {
     /** The account JIDs it carries. */
     accounts: string[];
@@ -934,6 +945,8 @@ export type DeviceLink = {
     token: string;
     ua: string;
     uri: string;
+    /** Since 1.5.0: how this account reaches its server: `tor`, `i2p` or `proxy`, "" for directly. The URI carries the word, never the proxy's address or login. The new device connects directly unless its host sets a route: tell the user. */
+    way: string;
     ws: string;
 };
 
@@ -4441,6 +4454,8 @@ export type XmppLink = {
     preauth: string;
     /** The local part of `jid`: for a registration link, the account the invitation is for, filled into the form's username. */
     username: string;
+    /** Since 1.5.0, of a `login` link: how the device that shows it reaches the server: `tor`, `i2p` or `proxy`, or a word of a later version, which means not directly all the same. "" when directly, when that device is older and does not say, and for every other link. `add_from_uri` sets no route by it: ask the user, and set `tor`, `i2p` or `proxy` with `account set` before `account enable`. */
+    way: string;
 };
 
 // -- arguments ------------------------------------------------------------
@@ -10045,7 +10060,9 @@ export type StorageExportArgs = {
 };
 
 export type StorageImportArgs = {
-    /** The backup's passphrase, which also encrypts the install. */
+    /** Since 1.5.0. Connect the accounts the backup had enabled; default 1. 0 restores every account disabled, and none connects before `account enable`; the reply's `enabled` names those the backup had enabled, and nothing else does, so keep it until they are enabled. */
+    enable?: boolean | 0 | 1;
+    /** The backup's passphrase, which also encrypts the install; for a plain file, the new install's own. */
     passphrase: string;
     /** The backup file. */
     path: string;
@@ -10777,9 +10794,13 @@ export type CallsEndedEvent = {
     duration_ms?: number;
     /** How the call ended: `ended` (connected, then hung up), `missed` (incoming, nobody here answered), `unanswered` (outgoing, the peer never answered), `declined` (turned down: by us, another device of ours, or the peer), `busy` (since 1.3.0-rc8, outgoing: the peer was in another call, its <reject/> or session-terminate named <busy/>; `declined` with reason `busy` before), `failed`, `other_device` (another device of ours took or ended it). */
     outcome?: string;
+    /** Since 1.5.0. The other side's bare JID. */
+    peer?: Jid;
     /** Since 1.5.0, only for a call dropped for the other of two that crossed, each side having called the other (XEP-0353): `tie-break`. The other call goes on, and the chat gets no row for this one. Absent otherwise. */
     reason?: string;
     sid?: string;
+    /** Since 1.5.0. When it ended, in microseconds since the epoch; the archive's time of it for a call the archive showed over. */
+    timestamp?: TimestampUs;
     video?: boolean;
 };
 
@@ -10792,8 +10813,12 @@ export type CallsFailedEvent = {
     duration_ms?: number;
     /** `failed`. */
     outcome?: string;
+    /** Since 1.5.0. The other side's bare JID. */
+    peer?: Jid;
     reason?: string;
     sid?: string;
+    /** Since 1.5.0. When it ended, in microseconds since the epoch; the archive's time of it for a call the archive showed over. */
+    timestamp?: TimestampUs;
     video?: boolean;
 };
 
@@ -12986,19 +13011,19 @@ export type NickChangedEvent = {
     jid?: Jid;
 };
 
-/** A call nobody here answered: the caller gave up, it rang out, or it was turned away because another call was up. By the chat's mute like a message (`notify get`), at once, with no read state to cancel it; a call declined here or taken by another device of ours is not missed. */
+/** A call nobody here answered: the caller gave up, it rang out, or it was turned away because another call was up. By the chat's mute like a message (`notify get`), at once, with no read state to cancel it; a call declined here or taken by another device of ours is not missed. Since 1.5.0 also while the main tier is closed (storage `call`), for every missed call told once over restarts and the unlock: one that rang here, and one its archive walk brings, however old, when the archive shows that the caller gave up and no device of ours answered or declined it. The mutes are in the closed tier then: the host applies them, as for `<Sealed>`. A caller the full client left no word of as the tier closed (neither a contact nor written to by then) is not told: the call is kept, and once the main tier opens it gets its row in the chat, with no event, if the caller is admitted by then. There is no age limit: after a long time locked they can come many at once, each with its own `timestamp`, for the host to group. With the main tier open, a call older than a ring that the archive brings still gets a row and no event. */
 export type NotifyMissedCallEvent = {
     /** The account the event is about. */
     acc: Jid;
     /** The caller's bare JID, the chat the call belongs to. */
     jid: Jid;
-    /** The caller's display name as `<Notify>` gives it; since 1.2.17 the JID's local part when they have none (before, the JID). */
+    /** The caller's display name as `<Notify>` gives it; since 1.2.17 the JID's local part when they have none (before, the JID). Since 1.5.0 "" from the call tier (storage `call`), whose names are sealed: name the caller by `jid`, as for `<Sealed>`. */
     nick?: string;
     /** `retracted` (the caller gave up), `timeout` (it rang out here) `busy` (turned away, another call was up; it never rang) or `proxy` (refused: the account's connections go through a proxy or Tor, which a call's media cannot take; it never rang). */
     reason: string;
     /** The call's session id, as `calls <Ended>` and the chat's call row carry it. */
     sid: string;
-    /** When it was missed, in microseconds since the epoch. */
+    /** When it was missed, in microseconds since the epoch. Since 1.5.0 the archive's time of it for a call the archive brought. */
     timestamp: TimestampUs;
     /** Whether the caller offered video. */
     video: boolean;
@@ -14113,7 +14138,7 @@ export class AccountWire {
         this.#backend.notify('account', 'add', args);
     }
 
-    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. Since 1.0.0-beta7 a login link may also carry the showing device's OMEMO device id, fingerprint and a one-time secret (`omemo`, `ofp`, `osec`, all three or none; a link with only some, or malformed ones, is refused): the account's client verifies that device once our server serves exactly that key for it, and proves its own key back to it (omemolink; omemo <LinkVerified>, or <LinkVerifyFailed> when the key differs). */
+    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. Since 1.0.0-beta7 a login link may also carry the showing device's OMEMO device id, fingerprint and a one-time secret (`omemo`, `ofp`, `osec`, all three or none; a link with only some, or malformed ones, is refused): the account's client verifies that device once our server serves exactly that key for it, and proves its own key back to it (omemolink; omemo <LinkVerified>, or <LinkVerifyFailed> when the key differs). The account added is not connected until `account enable`, and then directly: where `account parse_uri` answers a `way`, ask the user and set the route first (since 1.5.0); for an account already here and enabled, before this call, which reconnects it. */
     add_from_uri<T = string>(args: AccountAddFromUriArgs): Promise<T> {
         return this.#backend.request<T>('account', 'add_from_uri', args);
     }
@@ -14188,7 +14213,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (module `history`; since 1.4.0 with no further question), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws way uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (module `history`; since 1.4.0 with no further question), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -14982,7 +15007,7 @@ export class ConnWire {
         this.#backend.notify('conn', 'set_active', args);
     }
 
-    /** Whether the host has a network (LIVENESS.md §9); remembered for accounts built later. As set_active: fanned out without -acc and remembered. */
+    /** Whether the host has a network (LIVENESS.md §9). The word holds for every account, also one added, enabled, restored or unlocked later. It is a word about the network and holds back no connection the host asks for: an account that is added enabled, enabled, restored, resumed or unlocked connects at once whatever was said, and where that fails it waits as `offline`. While it waits it still tries by itself, since a system can say "no network" wrongly: after 5, 10, 20 and then every 60 seconds at first, later every minute, every ten while the app is inactive. An account that must not connect has to be disabled (`account disable`, `storage import` with `enable` 0). As set_active: fanned out without -acc and remembered. */
     set_online(args: ConnSetOnlineArgs): void {
         this.#backend.notify('conn', 'set_online', args);
     }
@@ -17740,13 +17765,13 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'encrypt', args);
     }
 
-    /** Write the install to a XEP-0227 backup file. */
+    /** Write the install to a XEP-0227 backup file. What belongs to this device alone is left out; `import` lists it. */
     export<T = BackupSummary>(args: StorageExportArgs): Promise<T> {
         return this.#backend.request<T>('storage', 'export', args);
     }
 
-    /** Restore a backup onto a fresh install. */
-    import<T = BackupSummary>(args: StorageImportArgs): Promise<T> {
+    /** Restore a backup onto a fresh install (no accounts, not encrypted). The restored store is encrypted under `passphrase`, whether the file was sealed or plain. A restored install is a new device: messages, roster, bookmarks, settings and the trust in contacts' keys are back; the user-agent id, the FAST and OAuth tokens, the account's own OMEMO, Matrix and OpenPGP keys and sessions, secret chats, push registrations (the host calls `push enable` again) and the caches are not. The enabled accounts connect at once, the way they did: through their `proxy`, `tor` or `i2p` and with their `sasl2` (since 1.5.0; a backup written before says nothing of them, and its accounts connect directly). To ask the user or set a route first, restore with `enable` 0. A proxy's password is only in a sealed backup with passwords. */
+    import<T = BackupRestored>(args: StorageImportArgs): Promise<T> {
         return this.#backend.request<T>('storage', 'import', args);
     }
 

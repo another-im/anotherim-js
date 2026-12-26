@@ -3,6 +3,9 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { CONVERSATIONS_ACCEPT, conversationsImport, type ConversationsImportControl } from '../state/conversations-import.js';
 import type { ConversationsImportOmemo } from '../protocol/generated/api.js';
+import { DIRECT, routeProblem, routesByBrowser, type Route } from '../state/route.js';
+import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
+import './route-chooser.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { formatLocale, t } from '../i18n/index.js';
@@ -99,6 +102,8 @@ export class AimSignInConversations extends LitElement {
     @state() private password = '';
     /** Over an OMEMO key here: keep it (the default) or take the backup's. */
     @state() private omemo: ConversationsImportOmemo = 'keep';
+    /** How an account not here yet is to connect; Conversations' file does not say how it did there. */
+    @state() private route: Route = DIRECT;
     @state() private problem = '';
     @state() private rev = 0;
 
@@ -174,6 +179,17 @@ export class AimSignInConversations extends LitElement {
                         }}
                     />
                 </div>
+                ${info && !info.exists && !routesByBrowser()
+                    ? html`<aim-route-chooser
+                          .proxy=${this.route.proxy}
+                          .tor=${this.route.tor}
+                          .i2p=${this.route.i2p}
+                          @route-change=${(e: CustomEvent<RouteChangeDetail>) => {
+                              this.route = e.detail;
+                              this.problem = '';
+                          }}
+                      ></aim-route-chooser>`
+                    : nothing}
                 ${ask
                     ? html`<fieldset class="omemo">
                               <label class="check">
@@ -250,7 +266,10 @@ export class AimSignInConversations extends LitElement {
             this.problem = !c.info ? t('Choose the backup file first.') : t('Enter the account’s password.');
             return;
         }
-        const result = await c.import(this.password, this.#asks(c) ? this.omemo : undefined);
+        const chooser = this.renderRoot.querySelector<AimRouteChooser>('aim-route-chooser');
+        this.problem = chooser ? routeProblem(chooser.value, chooser.route) : '';
+        if (this.problem) return;
+        const result = await c.import(this.password, this.#asks(c) ? this.omemo : undefined, chooser?.value);
         if (!result) return;
         this.password = '';
         if (result.omemo === 'kept') this.store?.ui.toast(t('Your encryption key here was kept.'), 5000);

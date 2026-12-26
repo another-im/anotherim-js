@@ -6,7 +6,9 @@ import { InviteCode, type InviteState } from '../state/invite.js';
 import { isKeyDiffers, joinWords, mailChats, mailRefusal, parseMailInvite, type MailJoin } from '../state/chatmail.js';
 import { openPgp } from '../state/openpgp.js';
 import { personNameOf } from '../state/person-name.js';
-import { invitationFromUri } from '../protocol/xmpp-uri.js';
+import { accountInvitationFromUri, invitationFromUri } from '../protocol/xmpp-uri.js';
+import { signUpHere } from '../state/account-invite.js';
+import { uriInText } from '../state/deep-link.js';
 import { icon } from './icon.js';
 import { QrScanner } from './qr-scanner.js';
 import { registerDialog } from './sheets/registry.js';
@@ -125,7 +127,7 @@ export class AimInviteSheet extends LitElement {
     #before: MailJoin | null = null;
     #scanner = new QrScanner(
         (text) => {
-            if (!parseMailInvite(text) && !invitationFromUri(text)) return;
+            if (!parseMailInvite(text) && !invitationFromUri(uriInText(text)) && !makesAccount(uriInText(text))) return;
             this.#stopCamera();
             // Said whose it is, and taken only with Accept, as a pasted one is.
             this.pasted = text;
@@ -291,8 +293,15 @@ export class AimInviteSheet extends LitElement {
 
     /** The invitation in the field, whichever kind it is. */
     #take(): void {
-        const text = this.pasted.trim();
+        // A Delta Chat invite is a web address with a fragment of its own.
+        const text = parseMailInvite(this.pasted) ? this.pasted.trim() : uriInText(this.pasted);
         if (!text) return;
+        // Not a contact's: an account to make, in the sign-up.
+        if (makesAccount(text)) {
+            this.dispatchEvent(new CustomEvent('add-account', { detail: { invite: text }, bubbles: true, composed: true }));
+            this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+            return;
+        }
         if (mailChats(this.store).on(this.acc) && parseMailInvite(text)) void this.#join(text, false);
         else this.#code?.accept(text);
     }
@@ -340,6 +349,12 @@ export class AimInviteSheet extends LitElement {
         this.#scanner.stop();
         this.camera = 'off';
     }
+}
+
+/** An invitation that is for an account alone (XEP-0445's `?register`), not from a contact. */
+function makesAccount(uri: string): boolean {
+    const inv = accountInvitationFromUri(uri);
+    return !!inv && !inv.inviter && signUpHere();
 }
 
 registerDialog('invite', { surfaces: ['modal'], width: '380px' }, (props, { store }) => {

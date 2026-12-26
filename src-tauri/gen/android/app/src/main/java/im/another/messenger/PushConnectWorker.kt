@@ -316,7 +316,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
      * with the app's own backend up: that one hears of a call itself.
      */
     fun fallback(context: Context, pending: List<PushConnect.Pending>, beside: Boolean = false, mayBeCall: Boolean = false) {
-      if (mayBeCall) for (p in pending) if (p.senderless) UnrungCalls.maybe(context, p.acc)
+      for (p in pending) if (p.senderless) {
+        if (mayBeCall) UnrungCalls.maybe(context, p.acc)
+        UnrungCalls.quieted(context, p.acc, p.first, p.at)
+      }
       for (p in PushConnect.unshown(pending)) {
         if (p.sealed) {
           if (p.any) MentionNotices.show(context, p.key, p.title, p.acc, p.jid, p.ids, p.t)

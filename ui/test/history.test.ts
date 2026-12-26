@@ -149,6 +149,25 @@ describe('ChatHistory paging', () => {
         expect(historyErrorText(history.state.loadError)).toBe(said);
     });
 
+    it('a page and a jump the device could not store say so (libtacky 1.5)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const told: string[] = [];
+        const history = new ChatHistory(backend, new TackyApi(backend), { onNotSaved: (x) => told.push(x) });
+        const done = history.open(ACC, CHAT, false, true);
+        transport.fail('message', 'history', 'The messages could not be saved on this device');
+        await done;
+        expect(historyErrorText(history.state.loadError)).toBe('The messages could not be saved on this device');
+        history.gotoTimestamp(100, 'remote');
+        transport.fail('message', 'goto', 'The messages could not be saved on this device');
+        await flush();
+        expect(told).toEqual(['The messages could not be saved on this device']);
+        // Another failure of a jump is not that one: it lands nowhere, as before.
+        history.gotoTimestamp(100, 'remote');
+        transport.fail('message', 'goto', 'nope');
+        await flush();
+        expect(told).toHaveLength(1);
+    });
+
     it('a person\u2019s chat whose archive refuses us still says so', async () => {
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));

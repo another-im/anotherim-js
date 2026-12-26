@@ -2,7 +2,7 @@ import { accountAppearance } from './state/account-appearance.js';
 import { workspaceAppearance } from './state/workspace-appearance.js';
 import { Backend, onNewerStore } from './protocol/backend.js';
 import { showNewerStore } from './state/boot-failure.js';
-import { routeHttpThroughBackend } from './protocol/http.js';
+import { gateHttp, routeHttpThroughBackend } from './protocol/http.js';
 import { serveWorkerHttp } from './protocol/worker-http.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
@@ -75,6 +75,7 @@ import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
 import { mailChats, parseMailInvite } from './state/chatmail.js';
 import { roomMirror } from './state/room-mirror.js';
+import { routeHold } from './state/route-hold.js';
 import { installOmemoModeReset } from './state/omemo-mode-reset.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
 import { tauriCallNotices, useCallNotices } from './state/call-notices.js';
@@ -300,6 +301,11 @@ export async function main(): Promise<void> {
     // Back from the provider's sign-in page in this same window (an
     // installed app, a blocked popup): the sign-in finishes on this load.
     if (!beside) void oauthSignIn(store).resume();
+    // Accounts of a restored backup that wait for their route (state/route-hold.ts).
+    // In every window: nothing goes out for them, whoever asks.
+    const hold = routeHold(store);
+    gateHttp((acc) => hold.waits(acc));
+    if (!beside) hold.install();
     // A stranger's dropped messages (state/blocked-strangers.ts), likewise.
     blockedStrangers(store);
     // A room's CAPTCHA on our join (state/captcha.ts), from the start too;

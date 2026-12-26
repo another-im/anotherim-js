@@ -43,6 +43,7 @@ import type {
     ConversationsBackupInfo,
     ConversationsImport,
     ConversationsImportOmemo,
+    BackupRestored,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -651,10 +652,12 @@ export class TackyApi {
      * no accounts). The install ends up encrypted under `passphrase`; `pin`
      * adds a second way to unlock it. Rejects with "incorrect passphrase",
      * "storage already has accounts", "storage is not plaintext" and the
-     * file's own faults ("not a backup", "truncated").
+     * file's own faults ("not a backup", "truncated"). Every account comes
+     * back disabled, and `enabled` names those the backup had enabled:
+     * nothing connects before the page has seen to its route.
      */
-    storageImport(path: string, passphrase: string, pin = ''): Promise<BackupSummary> {
-        return this.wire.storage.import<BackupSummary>(pin ? { path, passphrase, pin } : { path, passphrase });
+    storageImport(path: string, passphrase: string, pin = ''): Promise<BackupSummary & Pick<BackupRestored, 'enabled'>> {
+        return this.wire.storage.import<BackupSummary & Pick<BackupRestored, 'enabled'>>({ path, passphrase, ...(pin ? { pin } : {}), enable: 0 });
     }
 
     // -- muting, pins and blocking (NOTIFY.md §2-§4) ----------------------
@@ -1632,12 +1635,13 @@ export class TackyApi {
      * `host`, `port` and `tls` (`starttls` or `direct`) override the dial as
      * `account add`'s do; `url` is an RFC 7395 endpoint to dial instead (the
      * browser's only way in). Sending it again with the same token replaces
-     * the session, which is what a retry is.
+     * the session, which is what a retry is. `preauth` is an invitation's
+     * token (XEP-0445), presented before the form is asked for.
      */
     registerConnect(
         token: string,
         domain: string,
-        opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string; proxy?: string; tor?: boolean; i2p?: boolean } = {},
+        opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string; proxy?: string; tor?: boolean; i2p?: boolean; preauth?: string } = {},
     ): void {
         this.wire.register.connect({
             token,
@@ -1649,6 +1653,7 @@ export class TackyApi {
             // The route, only when there is one (state/route.ts routeFields).
             ...(opts.proxy ? { proxy: opts.proxy } : {}),
             ...(opts.tor ? { tor: true } : opts.i2p ? { i2p: true } : {}),
+            ...(opts.preauth ? { preauth: opts.preauth } : {}),
         });
     }
 

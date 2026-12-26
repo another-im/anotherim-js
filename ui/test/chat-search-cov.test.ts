@@ -84,6 +84,18 @@ describe('the chat search bar', () => {
         expect(search.hasNewer).toBe(true);
     });
 
+    it('says it when the device could not store what the server found (libtacky 1.5)', async () => {
+        const { search, store } = await searchWith([]);
+        const said = vi.spyOn(store.ui, 'toast');
+        vi.spyOn(store.api, 'messageSearch').mockRejectedValue(new Error('The messages could not be saved on this device'));
+        search.open();
+        search.setQuery('pond');
+        search.run();
+        await tick(5);
+        expect(search.state.failed).toBe(true);
+        expect(said).toHaveBeenCalledWith('The messages could not be saved on this device', 5000);
+    });
+
     it('drops the hits and their marks when the box is emptied', async () => {
         const { search, store } = await searchWith([{ messages: [hit(30)], complete: true, last: 30 }]);
         search.open();

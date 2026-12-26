@@ -851,7 +851,7 @@ so no shell sounds on its word alone:
   | no earlier locked run was killed at its work (`PushConnect.walksBegin`) | libtacky took a message for told before its notice was up; the messages open settle it |
   | the archive keeps everybody's messages (`mam prefs`: `always`, nobody on `never`) | ejabberd's own default is `never`; `roster` leaves out strangers; a server that will not say |
   | the push cannot be a room's (`RoomsHeld`) | see below |
-  | no call ended that never rang here and no other device took, and the walk began within a ring of the first push (`UnrungCalls`) | libtacky's `calls <Ended>` names no caller, and a call older than a ring is passed over without an event |
+  | no call ended that never rang here, that no other device took and that has no notice of its own (a missed call named, below), and the walk began within a ring of the first push, or a named call rang when the pushes came (`UnrungCalls`) | a caller the closed messages' hints do not know: of that call there is `calls <Ended>` alone, or nothing where it is older than a ring |
   | when the push came, and when the walk began | |
 
   With all of it known nothing is shown, a quiet notice that stood goes, and
@@ -863,6 +863,18 @@ so no shell sounds on its word alone:
   it is kept on disk for the account (one shown with no network, as in Doze,
   may be a call's). While the quiet notice shows it is not posted again within
   15 minutes; swiped away, the next open push puts it back.
+
+  A missed call is told by name where libtacky names it (`notify
+  <MissedCall>` of the call tier, since 1.5: one that rang here, and one the
+  walk finds, however old; `MissedCalls.kt`, and the page's `onMissed` where it
+  tells `<Sealed>`). One notice a caller, titled by the name the chat's notice
+  has, or had while this process lives, else the address's local part; how many
+  since that notice went, and when the last was. It sounds for a call of the
+  last five minutes only, and not where the chat is muted: a mute takes the
+  sound, not the call. A call is told once, by its
+  `sid`, kept on disk: the phone's own ring, a push's `callend` and the event
+  are one. A quiet notice whose every push came while such a call rang goes once
+  a run names the call and knows the rest of the table.
 
   Rooms are in no archive of the account's and the call tier is in none. The
   server pushes a room's message only to a session of the phone that is in

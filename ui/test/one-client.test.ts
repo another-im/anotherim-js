@@ -441,10 +441,10 @@ describe('a broker sign-in, end to end on the mock', () => {
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
         await vi.waitFor(() => expect(ssoLogin(store).stage).toBe('done'), WAIT);
         // An ordinary account from here: added and enabled, as AccountsModel::add does it.
-        expect(frames.filter(([m]) => m === 'account').map(([m, n, a]) => [m, n, a])).toEqual([
+        await vi.waitFor(() => expect(frames.filter(([m]) => m === 'account').map(([m, n, a]) => [m, n, a])).toEqual([
             ['account', 'add', { acc: MOCK_PERSON.jid, password: 'mock-secret-1' }],
             ['account', 'enable', { acc: MOCK_PERSON.jid }],
-        ]);
+        ]), WAIT);
         await vi.waitFor(() => expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['profile-setup', { acc: MOCK_PERSON.jid }]]), WAIT);
         // And the welcome screen has made way for the account.
         await vi.waitFor(async () => {

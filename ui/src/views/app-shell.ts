@@ -7,6 +7,7 @@ import { sharedStyles } from './shared-styles.js';
 import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
+import { accountInvites, signUpHere } from '../state/account-invite.js';
 import { watchLinkVerified } from '../state/device-link.js';
 import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
@@ -28,7 +29,7 @@ import { openPgp } from '../state/openpgp.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
-import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { accountInvitationFromUri, deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type AccountInvitation, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
@@ -75,6 +76,8 @@ import { siteLogin } from '../state/site.js';
 import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
 import './scrollbars.js';
+import './route-sheet.js';
+import type { Route } from '../state/route.js';
 import { openEncryptionInfo } from './encryption-info.js';
 
 /**
@@ -391,6 +394,7 @@ export class AimAppShell extends LitElement {
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
             // its `connected` is not heard again, so it is named here.
+            if (s.accountsKnown && !this.#inviteResumed) this.#resumeInvite();
             if (this.#deepLink && s.accountsKnown) {
                 this.#followDeepLink(s.connState[s.activeAccount] === 'connected' ? s.activeAccount : null);
             }
@@ -408,6 +412,7 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
+        if (this.#deepLink) accountInvites(this.store).take(this.#deepLink.uri, false);
         // A browser tab opens xmpp: links itself, invite links among them (state/xmpp-handler.ts).
         registerXmppHandler();
         // A new account in front, and one made by a sign-up that never met
@@ -653,7 +658,7 @@ export class AimAppShell extends LitElement {
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
-            <aim-overlays .store=${this.store} @add-account=${() => this.#openSheet()}></aim-overlays>
+            <aim-overlays .store=${this.store} @add-account=${(e: CustomEvent<{ invite?: string } | null>) => (e.detail?.invite ? this.#signUpWith(e.detail.invite) : this.#openSheet())}></aim-overlays>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-captcha-notice .store=${this.store}></aim-captcha-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
@@ -733,7 +738,7 @@ export class AimAppShell extends LitElement {
             @invite=${(e: CustomEvent<{ uri: string }>) => this.#keepInvite(e.detail.uri)}
             @restore-backup=${(e: CustomEvent<{ file: File; passphrase: string }>) =>
                 void this.#restore(e.detail.file, e.detail.passphrase)}
-            @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string }>) => void this.#signInFromCode(e.detail)}
+            @qr-login=${(e: CustomEvent<DeviceLoginUri & { uri?: string; route?: Route }>) => void this.#signInFromCode(e.detail)}
         ></aim-welcome>`;
     }
 
@@ -745,10 +750,10 @@ export class AimAppShell extends LitElement {
      * and the welcome screen goes with it; a refusal is a toast, since the
      * scan panel has folded by now and there is no account to show it on.
      */
-    async #signInFromCode(login: DeviceLoginUri & { uri?: string }) {
+    async #signInFromCode(login: DeviceLoginUri & { uri?: string; route?: Route }) {
         const uri = login.uri || deviceLoginUri(login);
         try {
-            await this.store.signInFromUri(uri);
+            await this.store.signInFromUri(uri, login.route);
         } catch (err) {
             this.store.ui.toast(t('Could not sign in with the code: {reason}', { reason: reason(err) }), 5000);
         }
@@ -772,6 +777,30 @@ export class AimAppShell extends LitElement {
         this.welcomeStage = { stage, server: stage === 'register' ? server : '' };
     }
 
+    #inviteResumed = false;
+
+    /** An invitation whose sign-up a reload, or the app closed, cut short: asked about if it was not yet, else its form again. */
+    #resumeInvite() {
+        this.#inviteResumed = true;
+        const invites = accountInvites(this.store);
+        const kept = invites.current;
+        if (!kept || this.#deepLink) return;
+        if (!kept.agreed) this.#deepLink = classify(kept.uri);
+        else if (kept.open && kept.token && !(kept.first && this.store.state.accounts.some((acc) => !isGuestAccount(acc)))) this.#openSheet('register', kept.host);
+    }
+
+    /** The sign-up with a link's invitation: asked about already, or the person's own act (pasted). */
+    #signUpWith(uri: string) {
+        const invites = accountInvites(this.store);
+        if (invites.current?.uri === uri && !invites.current.agreed) invites.agree();
+        else invites.take(uri, true);
+        const kept = invites.current;
+        if (!kept) return;
+        const card = this.renderRoot.querySelector('aim-add-account')?.renderRoot.querySelector('aim-signin-card');
+        if (card) card.useInvite(kept);
+        else this.#openSheet('register', kept.host);
+    }
+
     #keepInvite(uri: string) {
         this.#pendingInvite = uri;
         // The account it will be accepted with does not exist yet.
@@ -791,6 +820,7 @@ export class AimAppShell extends LitElement {
     followUri(uri: string, on = '') {
         this.#deepLink = classify(uri);
         this.#deepLinkOn = on;
+        accountInvites(this.store).take(uri, false);
         const s = this.store.state;
         const acc = on || s.activeAccount;
         this.#followDeepLink(s.connState[acc] === 'connected' ? acc : null);
@@ -839,12 +869,22 @@ export class AimAppShell extends LitElement {
             return;
         }
         // A sign-up needs no account: the form opens on the link's server.
-        if (link.kind === 'register') {
+        // Asked first: opening it asks that server for its form, which so
+        // learns where the person connects from. The one question there is:
+        // an invitation, and whose, is in its words. A contact's invitation
+        // that makes an account (`ibr=y`) is one for who has none here.
+        const accounts = s.accounts.some((acc) => !isGuestAccount(acc));
+        const signUp = link.kind === 'register' || (link.kind === 'invite' && !accounts && signUpHere()) ? accountInvitationFromUri(link.uri) : null;
+        if (link.kind === 'register' || signUp) {
             this.#deepLink = null;
-            this.#openSheet('register', link.host);
+            void this.#askSignUp(link.kind === 'register' ? link.host : signUp!.host, signUp).then((yes) => {
+                if (!yes) accountInvites(this.store).drop();
+                else if (signUp) this.#signUpWith(link.uri);
+                else if (link.kind === 'register') this.#openSheet('register', link.host);
+            });
             return;
         }
-        if (!s.accounts.some((acc) => !isGuestAccount(acc))) {
+        if (!accounts) {
             // A conference link in a browser tab: the guest's join page
             // (state/guest.ts), unless it handed the link back for a sign-in.
             if (link.kind === 'join' && link.password && guestsHere() && !this.#guestHandedBack) {
@@ -924,6 +964,8 @@ export class AimAppShell extends LitElement {
         // A link clicked in a chat waits for that chat's account.
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
+        // With an account it is a contact's invitation alone.
+        if (link.kind === 'invite' && accountInvites(this.store).current?.uri === link.uri) accountInvites(this.store).drop();
         // A join link with a token of a room on one of the server's MUX
         // services (XEP-0488's shape): once asked, Join room with the room's
         // card, joined from there. Nothing goes to the room before the answer, and
@@ -1112,8 +1154,18 @@ export class AimAppShell extends LitElement {
         return Promise.resolve(true);
     }
 
+    /** The question before a link's sign-up. */
+    #askSignUp(server: string, invite: AccountInvitation | null): Promise<boolean> {
+        const form = t('The app connects to {server} for its form.', { server });
+        return this.store.ui.confirm({
+            title: t('Create an account on {server}?', { server }),
+            text: invite?.inviter ? `${t('{jid} invites you and will be your contact.', { jid: invite.inviter })} ${form}` : invite ? `${t('You are invited.')} ${form}` : form,
+            confirm: t('Continue'),
+        });
+    }
+
     #acceptPendingInvite(acc: string) {
-        const uri = this.#pendingInvite;
+        const uri = this.#pendingInvite || accountInvites(this.store).contactFor(acc);
         if (!uri) return;
         this.#pendingInvite = '';
         const code = new InviteCode(this.store.backend, acc);
@@ -1145,6 +1197,7 @@ export class AimAppShell extends LitElement {
     }
 
     #closeSheet() {
+        accountInvites(this.store).shut();
         this.sheet = 'none';
         this.store.ui.shellModal = false;
     }

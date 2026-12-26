@@ -39,6 +39,12 @@ export interface DeviceLoginUri {
     ua: string;
     mech: string;
     ws?: string;
+    /**
+     * How the showing device reaches the server: tor, i2p, proxy, or a later
+     * version's word (libtacky 1.5). Absent for directly, and from an older
+     * app, which does not say.
+     */
+    way?: string;
 }
 
 /**
@@ -106,14 +112,40 @@ export function invitationFromUri(text: string): InvitationUri | null {
     return { jid: uri.jid, token };
 }
 
+/** An invitation to make an account: XEP-0445's `?register;preauth=`, or a contact's `?roster;preauth=;ibr=y`. */
+export interface AccountInvitation {
+    /** The server the token opens. */
+    host: string;
+    token: string;
+    /** The name the invitation is for (XEP-0401), when it is for one. */
+    user?: string;
+    /** Who invites, a contact after the sign-up (`ibr=y`). */
+    inviter?: string;
+}
+
+/** The invitation to make an account an `xmpp:` URI carries, or `null` when it is not one. */
+export function accountInvitationFromUri(text: string): AccountInvitation | null {
+    const uri = parseXmppUri(text);
+    const token = uri?.params.preauth ?? '';
+    // What libtacky takes for a token (account.tcl).
+    if (!uri || !token || token.length > 1024 || /[\s\p{Cc}]/u.test(token)) return null;
+    const bare = uri.jid.split('/')[0]!;
+    const at = bare.indexOf('@');
+    const host = bare.slice(at + 1);
+    if (uri.action === 'register') return at < 0 ? { host, token } : { host, token, user: bare.slice(0, at) };
+    if (uri.action === 'roster' && at > 0 && /^y$/i.test(uri.params.ibr ?? '')) return { host, token, inviter: bare };
+    return null;
+}
+
 /** The device sign-in an `xmpp:` URI carries, or `null` when it is not one. */
 export function deviceLoginFromUri(text: string): DeviceLoginUri | null {
     const uri = parseXmppUri(text);
     if (!uri || uri.action !== 'login') return null;
-    const { token = '', ua = '', mech = '', ws } = uri.params;
+    const { token = '', ua = '', mech = '', ws, way } = uri.params;
     if (!token || !ua || !mech || !uri.jid.includes('@')) return null;
     const out: DeviceLoginUri = { jid: uri.jid, token, ua, mech };
     if (ws) out.ws = ws;
+    if (way) out.way = way;
     return out;
 }
 
@@ -159,6 +191,7 @@ export function deviceLoginUri(login: DeviceLoginUri): string {
         ['ua', login.ua],
         ['mech', login.mech],
         ['ws', login.ws],
+        ['way', login.way],
     ];
     for (const [key, value] of pairs) {
         if (value) uri += `;${key}=${encodeURIComponent(value)}`;

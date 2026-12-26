@@ -231,11 +231,13 @@ object SealedNotices {
       return
     }
     val n = count(key)
+    val called = title(s, ShellNotifications.titleOf(context, s.key))
+    if (s.kind == "chat" && s.name.isNotEmpty()) MissedCalls.known(key, called)
     // A quiet one rings nothing and holds back no ring either: a message
     // that can be read, seconds later, is the chat's to ring for.
     val repeat = s.quiet || !PushNotices.alerts(key, now)
     ShellNotifications.showLocked(
-      context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.opens, n,
+      context, s.key, called, body(s, n), s.acc, s.opens, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
       ids = ids, ts = s.ts, another = s.quiet,
     )

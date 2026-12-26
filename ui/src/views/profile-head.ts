@@ -228,10 +228,13 @@ export const tileWordStyles = css`
     }
 `;
 
+/** The smallest a tile's word gets, in px. */
+const MIN_WORD_PX = 8;
+
 /**
  * Tiles of equal width and one size of words ("Шифрование" or
- * "Krüpteerimine" longer than "Encryption"): all a half pixel smaller at a
- * time, down to 8px, while one does not fit; and a word that still does not
+ * "Krüpteerimine" longer than "Encryption"): all as large as fits to half a
+ * pixel, down to 8px, where one does not fit; and a word that still does not
  * breaks onto a second line rather than losing its end. Again whenever the
  * page is drawn or the tiles get another width.
  */
@@ -278,10 +281,20 @@ export class TileWords implements ReactiveController {
             w.classList.remove('wrap');
         }
         const over = () => words.filter((w) => w.scrollWidth > w.clientWidth + 0.5);
-        let size = parseFloat(getComputedStyle(words[0]!).fontSize) || 12;
-        while (over().length && size > 8) {
-            size -= 0.5;
-            for (const w of words) w.style.fontSize = `${size}px`;
+        const drawn = parseFloat(getComputedStyle(words[0]!).fontSize) || 12;
+        if (over().length && drawn > MIN_WORD_PX) {
+            const set = (px: number) => words.forEach((w) => (w.style.fontSize = `${px}px`));
+            // Halved each time, never step by step: every look lays the page out, and the size drawn has no
+            // bound (a screen with no numbers of its own gave 9000000px, and the page stood still for good).
+            let fits = MIN_WORD_PX;
+            let not = drawn;
+            while (not - fits > 0.5) {
+                const mid = Math.round((fits + not) * 2) / 4;
+                set(mid);
+                if (over().length) not = mid;
+                else fits = mid;
+            }
+            set(fits);
         }
         for (const w of over()) w.classList.add('wrap');
     }

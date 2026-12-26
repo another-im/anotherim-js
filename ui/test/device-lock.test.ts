@@ -225,6 +225,36 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         return { transport, n };
     }
 
+    it('tells a missed call by name, one notice a caller, once each, and sounds for one of now alone', async () => {
+        const { transport, n } = await wired();
+        const now = Date.now();
+        const missed = (sid: string, at: number, jid = MIRA, nick = '') =>
+            transport.event('notify', 'MissedCall', { acc: ANN, jid, nick, sid, reason: 'retracted', video: false, timestamp: at * 1000 } as never);
+        const key = `${ANN}\u001f${MIRA}\u001fcall`;
+        missed('old', now - 26 * 3_600_000);
+        expect(n.shown[0]![0]).toBe(key);
+        expect(n.shown[0]![1]).toMatchObject({ title: 'Mira', silent: true, sealed: true, jid: MIRA });
+        expect(n.shown[0]![1].body).toMatch(/^Missed call · .*\d/);
+        missed('new', now - 1000);
+        missed('new', now - 1000);
+        expect(n.shown).toHaveLength(2);
+        expect(n.shown[1]![1].body).toBe('2 missed calls');
+        expect(n.shown[1]![1].silent).toBeUndefined();
+        // A muted chat's is told without a sound, a caller of no kept name by the address, and one of the open messages (it is named) is not this notice's.
+        missed('m', now, 'muted@example.net');
+        missed('u', now, 'zoe@example.net');
+        missed('o', now, 'zoe@example.net', 'Zoe');
+        expect(n.shown.slice(2).map(([, a]) => [a.title, a.body])).toEqual([['Muted', 'Missed call'], ['zoe@example.net', 'Missed call']]);
+        expect(n.shown.slice(2).map(([, a]) => !!a.silent)).toEqual([true, false]);
+    });
+
+    it('leaves a missed call to Android’s shell', async () => {
+        const { transport, n } = await wired();
+        (n as { sealedOutOfSight?: boolean }).sealedOutOfSight = true;
+        transport.event('notify', 'MissedCall', { acc: ANN, jid: MIRA, nick: '', sid: 's', reason: 'timeout', video: false, timestamp: Date.now() * 1000 } as never);
+        expect(n.shown).toEqual([]);
+    });
+
     it('says who and how many, under the chat’s key, whatever the focus', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat' });

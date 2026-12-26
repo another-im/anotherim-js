@@ -37,12 +37,13 @@ function session(ctx: MockContext, token: string): SignUp {
  * them) once the server has sent its questions, then a `<MediaReady>` for a
  * CAPTCHA. Which challenges a host asks, by name: `closed.example` hands out
  * no accounts, `legacy.example` the pre-XEP-0004 fields alone,
+ * `invited.example` registers by invitation alone (a token beginning `good`),
  * `plain.example` no challenge, `captcha.example` a picture, `pow.example`
  * a proof of work, every other both (ejabberd's captcha_pow with
  * captcha_cmd, another.im's).
  */
 function offered(host: string): string[] {
-    if (host === 'legacy.example' || host === 'plain.example') return [];
+    if (host === 'legacy.example' || host === 'plain.example' || host === 'invited.example') return [];
     if (host === 'captcha.example') return ['captcha'];
     if (host === 'pow.example') return ['pow'];
     return ['pow', 'captcha'];
@@ -67,6 +68,12 @@ mockHandler('register.connect', (args, ctx) => {
         if (!signUps(ctx).has(token)) return;
         if (s.host === 'closed.example') {
             ctx.emit('register', 'Error', { token, message: 'Server does not support in-band registration' });
+            return;
+        }
+        const preauth = String(args.preauth ?? '');
+        if (s.host === 'invited.example' && !preauth.startsWith('good')) {
+            const [condition, text] = preauth ? ['item-not-found', 'The token provided is either invalid or expired.'] : ['not-allowed', 'Registration on this server is by invitation only'];
+            ctx.emit('register', 'Error', { token, message: text!, condition: condition!, type: 'cancel', text: text! });
             return;
         }
         sendForm(ctx, token, s);

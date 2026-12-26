@@ -4,12 +4,13 @@ import { mutes } from './mute.js';
 import { useSharedPinNotices } from './pin-lines.js';
 import { isNotice, keyChangedWords, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
-import { noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
+import { callTag, noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
+import { whoIs } from '../push/who.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
 import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
-import { t, tn } from '../i18n/index.js';
+import { formatLocale, t, tn } from '../i18n/index.js';
 import { addressText, chatTitle, plainName, withAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf, mtprotoPeerOfJid } from './secret-chat.js';
@@ -230,6 +231,16 @@ export const READ_SKEW_MS = 10_000;
 /** How many sealed messages' ids the page remembers as told (`notify <Sealed>` named twice). */
 export const SEALED_IDS_MAX = 512;
 
+/** A missed call this lately is news: it sounds, and its notice says no time. */
+const MISSED_FRESH_MS = 5 * 60_000;
+
+/** When a missed call was: the time, with the day where it was not today. */
+function whenText(ms: number): string {
+    const at = new Date(ms);
+    const today = at.toDateString() === new Date().toDateString();
+    return at.toLocaleString(formatLocale(), { hour: '2-digit', minute: '2-digit', ...(today ? {} : { day: 'numeric', month: 'short' }) });
+}
+
 export interface Alert {
     acc: string;
     jid: string;
@@ -384,6 +395,10 @@ export class Notifications {
     #sealed = new Map<string, number>();
     /** The sealed messages told of, by chat key and id (`#sealedAgain`); kept past a read, a message stays the same one. */
     #sealedIds = new Set<string>();
+    /** Per caller's notice, the missed calls it counts and when the last was (`onMissed`). */
+    #missed = new Map<string, { n: number; last: number }>();
+    /** The missed calls told of, by notice key and call id. */
+    #missedSids = new Set<string>();
     /** Per chat, the newest message a notice told of, by its stamp (ms; the arrival where none): what a read must reach (`onRead`). */
     #told = new Map<string, number>();
     /**
@@ -724,6 +739,45 @@ export class Notifications {
                 ...stampOf(args),
             });
         };
+        // A call nobody answered while the messages are locked with the
+        // device (`notify <MissedCall>` of the call tier, libtacky 1.5; it
+        // names nobody: `nick` ""), one that rang here or one its walk of the
+        // archive found, however old. One notice a caller, under the name the
+        // page kept and the tag of a push's own for the call: how many, and
+        // when the last was where that is not now. No sound where the
+        // chat was muted, or for a call older than the last minutes. Not where the call's
+        // card says it on the screen in front. Android's shell tells every one.
+        const onMissed = (args: Record<string, unknown>) => {
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
+            const sid = wireStr(args.sid);
+            if (!acc || !jid || wireStr(args.nick) || !this.#notifier.ready() || this.#notifier.sealedOutOfSight) return;
+            const key = callTag(acc, jid);
+            const id = `${key}\u001f${sid}`;
+            if (sid && this.#missedSids.has(id)) return;
+            this.#missedSids.add(id);
+            const known = noticeContext()[keyFor(acc, jid)];
+            if (focused() && Object.values(this.#store.state.calls).some((c) => c.acc === acc && c.sid === sid)) return;
+            const at = Number(args.timestamp) / 1000 || this.#clock.now();
+            const was = this.#missed.get(key);
+            const n = (was?.n ?? 0) + 1;
+            const last = Math.max(was?.last ?? 0, at);
+            this.#missed.set(key, { n, last });
+            const words = n === 1 ? t('Missed call') : tn('{n} missed call', '{n} missed calls', n);
+            const fresh = this.#clock.now() - last < MISSED_FRESH_MS;
+            this.#deliver(key, {
+                acc,
+                jid,
+                // Nobody the person named: the address, which says whose server it is.
+                title: known?.name || whoIs('', jid),
+                body: fresh ? words : `${words} · ${whenText(last)}`,
+                unread: 0,
+                mention: false,
+                sealed: true,
+                // A mute takes the sound, never the call: that is no message.
+                ...(this.#clock.now() - at < MISSED_FRESH_MS && !known?.quiet ? {} : { silent: true }),
+            }, false);
+        };
         // A Telegram secret chat's message waiting at the gateway for the
         // device that owns it (`mtproto <Nudge>`, the gateway's offline
         // nudge): no text, ever -- the message is sealed to that device --
@@ -781,6 +835,7 @@ export class Notifications {
             (acc, jid) => focused() && this.#onScreen(acc, jid) && this.#screen(acc, jid),
         );
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
+        for (const name of ['MissedCall', '<MissedCall>']) store.backend.on('notify', name, onMissed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
         // The call tier's word that the chat was read or written on another
         // device while the messages are locked (`notify <SealedRead>`): what
@@ -854,12 +909,12 @@ export class Notifications {
         return roomOf(jid) === roomOf(st.openChat);
     }
 
-    /** A notice that passed every rule: shown, or held back by the throttle. */
-    #deliver(key: string, alert: Alert): void {
+    /** A notice that passed every rule: shown, or held back by the throttle. `pushed`: a push may have told of it, as of a message. */
+    #deliver(key: string, alert: Alert, pushed = true): void {
         this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
         // Told of by a push already: its words over that notice, quietly, and
         // nothing where the person swiped it away.
-        if (!alert.edited && this.#pushTold?.knows(alert.acc, alert.jid, alert.ids ?? [], alert.at ?? 0)) {
+        if (pushed && !alert.edited && this.#pushTold?.knows(alert.acc, alert.jid, alert.ids ?? [], alert.at ?? 0)) {
             void this.#pushTold.showing(key).then((up) => {
                 // Read meanwhile: `#told` went with it.
                 if (up && this.#told.has(key)) this.#show(key, { ...alert, silent: true });

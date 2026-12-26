@@ -65,6 +65,10 @@
     <string name="notice_not_sent">Saatmata: %1$s</string>
     <string name="notice_reply_not_sent">Vastust ei saadetud</string>
     <string name="notice_sending">Saatmisel: %1$s</string>
+    <plurals name="calls_missed">
+        <item quantity="one">%d vastamata kõne</item>
+        <item quantity="other">%d vastamata kõnet</item>
+    </plurals>
     <plurals name="notice_new_messages">
         <item quantity="one">%d uus sõnum</item>
         <item quantity="other">%d uut sõnumit</item>

@@ -3,6 +3,7 @@ import { keyOf } from '../protocol/message-key.js';
 import type { Store } from './store.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Stateful } from './observable.js';
+import { notSaved, reason } from './reason.js';
 
 /**
  * Finding a message in the open chat, one hit at a time in the feed itself:
@@ -227,8 +228,10 @@ export class ChatSearch extends Stateful<SearchState> {
                 (page) => {
                     if (gen === this.#gen) this.#landed(page, append);
                 },
-                () => {
-                    if (gen === this.#gen) this.#failed(append);
+                (err: unknown) => {
+                    if (gen !== this.#gen) return;
+                    this.#failed(append);
+                    if (notSaved(err)) this.#store.ui.toast(reason(err), 5000);
                 },
             );
     }

@@ -55,6 +55,11 @@ export class BackendError extends Error {
  */
 export class BackendTimeout extends BackendError {}
 
+/** What goes out by itself, asked for an account that waits for its route (`Backend.OUTWARD`): nothing was sent. */
+export class RouteWaits extends BackendError {
+    static readonly TEXT = 'the account waits for its route';
+}
+
 interface Pending {
     module: string;
     method: string;
@@ -118,7 +123,46 @@ export class Backend {
         // of history being minutes: libtacky runs it as a job and tells
         // its progress meanwhile (`account <ConversationsImportProgress>`).
         'account.import_conversations_backup',
+        // A whole installation written or read: the bigger it is, the longer.
+        'storage.export',
+        'storage.import',
     ]);
+
+    /**
+     * What goes out for an account without its session: the transfers, a
+     * second sign-in on a stream of its own, and the enable that opens the
+     * first. For an account that waits for its route (state/route-hold.ts)
+     * none of them leaves the page. The rest needs the session, which such an
+     * account has not, or reads the store.
+     */
+    static readonly OUTWARD: ReadonlySet<string> = new Set([
+        'account.enable',
+        'account.connect',
+        'account.link_device',
+        'account.check_password',
+        'account.oauth_begin',
+        'http.download',
+        'http.upload',
+        'http.request',
+        'file.download',
+        'file.upload',
+        'message.upload_file',
+        'linkmeta.preview',
+        'stickers.add',
+        'stickers.fetch_pack',
+        'stickers.import_pack',
+        'stickers.catalogue',
+    ]);
+
+    /** Whether an account waits for its route: RouteHold's word (`waits`), a promise until it was read. None before there is one. */
+    routeGate: ((acc: string) => boolean | Promise<boolean>) | null = null;
+
+    /** The gate's answer for this call: false to go on. */
+    #gated(module: string, method: string, args: Args): boolean | Promise<boolean> {
+        const acc = args.acc;
+        if (!this.routeGate || typeof acc !== 'string' || !acc || !Backend.OUTWARD.has(`${module}.${method}`)) return false;
+        return this.routeGate(this.#spell(acc));
+    }
 
     /**
      * How long the store's open may take: libtacky opens every account's
@@ -433,6 +477,18 @@ export class Backend {
         if (this.#closed !== null) {
             return Promise.reject(new BackendError(module, method, `the backend stopped: ${this.#closed}`));
         }
+        const waits = this.#gated(module, method, args);
+        if (waits === true) return Promise.reject(new RouteWaits(module, method, RouteWaits.TEXT));
+        if (waits !== false) {
+            return waits.then((w) => {
+                if (w) throw new RouteWaits(module, method, RouteWaits.TEXT);
+                return this.#send<T>(module, method, args, opts);
+            });
+        }
+        return this.#send<T>(module, method, args, opts);
+    }
+
+    #send<T>(module: string, method: string, args: Args, opts: { opening?: boolean }): Promise<T> {
         const gated = this.#tier !== 'open' && Backend.needsMain(module, args);
         if (gated && this.#tier === 'closed') {
             return Promise.reject(new BackendError(module, method, Backend.TIER_CLOSED));
@@ -500,6 +556,18 @@ export class Backend {
      */
     notify(module: string, method: string, args: Args = {}): void {
         if (this.#stopped) throw new BackendError(module, method, 'backend not started');
+        const waits = this.#gated(module, method, args);
+        if (waits !== false) {
+            void Promise.resolve(waits).then((w) => {
+                if (w) console.warn(`anotherim: ${module}.${method} not sent: ${RouteWaits.TEXT}`);
+                else if (!this.#stopped) this.#tell(module, method, args);
+            });
+            return;
+        }
+        this.#tell(module, method, args);
+    }
+
+    #tell(module: string, method: string, args: Args): void {
         const frame: OutboundFrame = [module, method, this.#spellArgs(args)];
         if (this.#tier !== 'open' && Backend.needsMain(module, args)) {
             this.#hold(frame);

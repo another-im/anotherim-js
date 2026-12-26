@@ -1,10 +1,13 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, query, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { accountInvitationFromUri, deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type InvitationUri } from '../protocol/xmpp-uri.js';
 import { siteLogin } from '../state/site.js';
-import { deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type InvitationUri } from '../protocol/xmpp-uri.js';
+import { signUpHere } from '../state/account-invite.js';
+import { uriInText } from '../state/deep-link.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { QrScanner } from './qr-scanner.js';
+import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -21,8 +24,12 @@ import { t } from '../i18n/index.js';
  *   carries reaches libtacky untouched.
  * - `invite` `{ jid, token, uri }` -- a XEP-0379 invitation before there is
  *   an account to accept it with.
+ * - `account-invite` `{ uri, token? }` -- an invitation to make an account
+ *   (state/account-invite.ts); a token alone, without its link, as `token`.
  *
- * The camera starts when the screen is shown and stops when it goes.
+ * The camera starts when the screen is shown and stops when it goes. With
+ * `invitation`, the sign-up's own field, only such an invitation is taken,
+ * and the camera waits for its button.
  */
 @customElement('aim-signin-qr')
 export class AimSignInQr extends LitElement {
@@ -91,6 +98,9 @@ export class AimSignInQr extends LitElement {
         `,
     ];
 
+    /** The sign-up's "I have an invitation": takes nothing else. */
+    @property({ type: Boolean }) invitation = false;
+
     /** What the screen has to say about the last code or camera, '' when nothing. */
     @state() private scanError = '';
     /** Off until the screen opens it, on while it shows, failed when the engine would not give it. */
@@ -111,7 +121,7 @@ export class AimSignInQr extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        void this.#startCamera();
+        if (!this.invitation) void this.#startCamera();
     }
 
     override disconnectedCallback() {
@@ -135,16 +145,21 @@ export class AimSignInQr extends LitElement {
     }
 
     override render() {
-        return html`<p class="caption how">
-                ${t('On a signed-in device, choose Link a device, then scan the code it shows or paste its link.')}
-            </p>
-            ${this.canScan
-                ? this.cameraState === 'failed'
-                    ? nothing
-                    : html`<div class="preview"><video autoplay muted playsinline></video></div>`
-                : html`<p class="caption no-scanner">${t('This browser cannot scan codes. Paste the link instead.')}</p>`}
+        const preview = html`<div class="preview"><video autoplay muted playsinline></video></div>`;
+        return html`${this.invitation
+                ? this.cameraState === 'on'
+                    ? preview
+                    : nothing
+                : html`<p class="caption how">
+                          ${t('On a signed-in device, choose Link a device, then scan the code it shows or paste its link.')}
+                      </p>
+                      ${this.canScan
+                          ? this.cameraState === 'failed'
+                              ? nothing
+                              : preview
+                          : html`<p class="caption no-scanner">${t('This browser cannot scan codes. Paste the link instead.')}</p>`}`}
             <form class="field paste" @submit=${this.#onPaste}>
-                <label class="top" for="scan-paste">${t('Or paste the link')}</label>
+                <label class="top" for="scan-paste">${this.invitation ? t('Invitation link') : t('Or paste the link')}</label>
                 <span class="row-inline">
                     <input
                         id="scan-paste"
@@ -156,6 +171,11 @@ export class AimSignInQr extends LitElement {
                         .value=${this.pasted}
                         @input=${(e: Event) => (this.pasted = (e.target as HTMLInputElement).value)}
                     />
+                    ${this.invitation && this.canScan
+                        ? html`<button type="button" class="tool scan" title=${t('Scan a code')} aria-pressed=${this.cameraState === 'on' ? 'true' : 'false'} @click=${this.#toggleCamera}>
+                              ${icon('qrScan', 20)}<span class="sr-only">${t('Scan a code')}</span>
+                          </button>`
+                        : nothing}
                     <button class="btn use" type="submit" ?disabled=${!this.pasted.trim()}>${t('Use')}</button>
                 </span>
             </form>
@@ -170,24 +190,38 @@ export class AimSignInQr extends LitElement {
     };
 
     /** A decoded or pasted text becomes an event, or an error line. True when it went out. */
-    #accept(text: string): boolean {
+    #accept(given: string): boolean {
+        const text = uriInText(given);
+        if (signUpHere() && accountInvitationFromUri(text)) return this.#took('account-invite', { uri: text });
+        if (this.invitation) {
+            // The token alone, copied out of its link.
+            if (/^[\w.~-]{8,1024}$/.test(text)) return this.#took('account-invite', { uri: '', token: text });
+            this.scanError = t('That is not an invitation to make an account.');
+            return false;
+        }
         const login: DeviceLoginUri | null = deviceLoginFromUri(text);
         if (login) {
-            this.scanError = '';
-            this.#stopCamera();
-            this.#emit('qr-login', siteLogin(login, text));
-            return true;
+            return this.#took('qr-login', siteLogin(login, text));
         }
         const invite: InvitationUri | null = invitationFromUri(text);
         if (invite) {
-            this.scanError = '';
-            this.#stopCamera();
-            this.#emit('invite', { ...invite, uri: text });
-            return true;
+            return this.#took('invite', { ...invite, uri: text });
         }
         this.scanError = t('That is not a sign-in code or an invitation link.');
         return false;
     }
+
+    #took(name: string, detail: unknown): true {
+        this.scanError = '';
+        this.#stopCamera();
+        this.#emit(name, detail);
+        return true;
+    }
+
+    #toggleCamera = () => {
+        if (this.cameraState === 'on') this.#stopCamera();
+        else void this.#startCamera();
+    };
 
     async #startCamera() {
         if (!this.canScan) return;

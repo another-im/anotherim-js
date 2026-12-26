@@ -5,6 +5,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { isOneEmoji } from '../src/protocol/mock/chat.js';
 import { messageBody } from '../src/protocol/model.js';
 import { TackyApi } from '../src/protocol/api.js';
+import { routeHold } from '../src/state/route-hold.js';
 import { Store } from '../src/state/store.js';
 
 async function boot() {
@@ -296,6 +297,8 @@ describe('Store against the mock', () => {
         const store = new Store(backend);
         store.api.accountAdd = (fields) => void sent.push(['add', fields]);
         store.api.accountEnable = (acc) => void sent.push(['enable', acc]);
+        // Which accounts wait for a route, read as the app's start reads it.
+        await routeHold(store).load();
         store.signIn('me@another.im', 'pw', '  ');
         store.signIn('me@another.im', 'pw', ' wss://another.im/ws ');
         expect(sent).toEqual([

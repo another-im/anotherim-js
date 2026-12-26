@@ -140,7 +140,7 @@ class HeadlessSession(
   private fun sealedRun(now: Long): List<PushConnect.Pending> {
     val again = ArrayList<PushConnect.Pending>()
     for (p in PushConnect.pending(ctx).filter { it.senderless && it.at < now }) {
-      val seen = run.seen(p.acc, PushNotices.noticeJid(p.acc) in cut, !RoomsHeld.doubt(ctx, p.acc, now), UnrungCalls.answered(ctx, p.acc, run.start, p.first, run.walkFrom(p.acc)))
+      val seen = run.seen(p.acc, PushNotices.noticeJid(p.acc) in cut, !RoomsHeld.doubt(ctx, p.acc, now), UnrungCalls.answered(ctx, p.acc, run.start, p.first, run.walkFrom(p.acc), p.at))
       val v = PushSilence.of(seen, p.at, run.walkFrom(p.acc))
       PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: a push that named no chat: ${v.name.lowercase()} (${PushLog.chat(p.acc, "")}) $seen")
       if (v == PushSilence.Verdict.AGAIN) {
@@ -154,6 +154,15 @@ class HeadlessSession(
       }
       // One a late run showed was taken down by the chat's notice this run put up: again, beside it.
       PushConnectWorker.fallback(ctx, listOf(if (SealedNotices.posted(p.acc) >= run.start) p.copy(shown = false) else p), beside = true, mayBeCall = seen.callsAnswered != true)
+    }
+    // A quiet notice of an earlier run whose pushes were for calls this one named: theirs stand instead, if the rest is known too.
+    for (acc in UnrungCalls.kept(ctx)) {
+      val last = UnrungCalls.allNamed(ctx, acc) ?: continue
+      val seen = run.seen(acc, acc in cut, !RoomsHeld.doubt(ctx, acc, now), !UnrungCalls.since(acc, run.start))
+      if (PushSilence.of(seen, last, run.walkFrom(acc)) != PushSilence.Verdict.NOTHING) continue
+      PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: the quiet notice was for a call told by name now, withdrawn (${PushLog.chat(acc, "")})")
+      UnrungCalls.forgetAccount(ctx, acc)
+      ShellNotifications.withdraw(ctx, acc + "\u001f")
     }
     if (again.isNotEmpty()) {
       PushConnectWorker.enqueue(ctx)

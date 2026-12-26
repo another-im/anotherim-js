@@ -55,20 +55,23 @@ object PushSilence {
 }
 
 /**
- * Incoming calls that were over before anything here rang for them: a locked
- * run finds them in the archive, and libtacky says `calls <Ended>` with no
- * caller's name, or says nothing where the call is older than a ring. The
- * quiet notice is all that tells of one, so what is known is kept on disk for
- * each account until the messages were open ([forgetAccount]), where the call
- * stands in its chat.
+ * Incoming calls that were over before anything here rang for them. A locked
+ * run finds them in the archive, and libtacky names the missed ones
+ * (`notify <MissedCall>`, MissedCalls), but for a caller the closed messages'
+ * hints do not know: of that call it says `calls <Ended>` alone, or nothing.
+ * There the quiet notice is all that tells of it, so what is known is kept on
+ * disk for each account until the messages were open ([forgetAccount]), where
+ * the call stands in its chat.
  *
- * All that is known of calls goes through here. An event that names such a
- * call (`notify <MissedCall>` in the locked tier) needs only its own notice
- * and [rang] for its `sid`.
+ * All that is known of calls goes through here. A call named ([named]) has its
+ * own notice, and answers for the pushes that came while it rang.
  */
 object UnrungCalls {
   private val told = LinkedHashSet<String>()
   private val at = HashMap<String, Long>()
+
+  /** When the calls named in this process were missed, by account. */
+  private val namedAt = HashMap<String, ArrayList<Long>>()
 
   /** What is kept of an account: a call that never rang, or a push that may have been one. */
   private const val MAYBE = 1
@@ -88,6 +91,43 @@ object UnrungCalls {
     if (sid.isEmpty()) return
     told.add(sid)
     if (told.size > KEPT) told.remove(told.first())
+  }
+
+  /** The pushes each account's quiet notice stands for, `[first, last]` each: apart from [prefs], whose keys are the accounts a call may be missed of. */
+  private fun pushes(context: Context) = context.getSharedPreferences("unrung_pushes", Context.MODE_PRIVATE)
+
+  /** One `notify <MissedCall>` of the locked tier, before the `<Ended>` of the same call: it has, or needs, no quiet notice. */
+  @Synchronized
+  fun named(acc: String, sid: String, at: Long) {
+    rang(sid)
+    if (at > 0) namedAt.getOrPut(PushNotices.noticeJid(acc)) { ArrayList() }.add(at)
+  }
+
+  /** Whether the pushes of `acc` from `first` to `last` came while one call named here rang, or as it ended. */
+  @Synchronized
+  fun explained(acc: String, first: Long, last: Long): Boolean =
+    first > 0 && namedAt[PushNotices.noticeJid(acc)].orEmpty().any { first >= it - RING_MS - MARGIN_MS && last <= it + MARGIN_MS }
+
+  /** `acc`'s quiet notice went up for the pushes from `first` to `last`. */
+  @Synchronized
+  fun quieted(context: Context, acc: String, first: Long, last: Long) {
+    val k = PushNotices.noticeJid(acc)
+    val all = pushes(context).getString(k, null).orEmpty().split(' ').filter { it.isNotEmpty() } + "$first-$last"
+    pushes(context).edit().putString(k, all.takeLast(KEPT).joinToString(" ")).commit()
+  }
+
+  /**
+   * The newest push `acc`'s quiet notice stands for, where every one of them
+   * was for a call named since and nothing else is known to be missed; null
+   * else. What the run read may then take the notice down.
+   */
+  @Synchronized
+  fun allNamed(context: Context, acc: String): Long? {
+    val k = PushNotices.noticeJid(acc)
+    if (prefs(context).getInt(k, 0) != MAYBE) return null
+    val all = pushes(context).getString(k, null).orEmpty().split(' ').filter { it.isNotEmpty() }
+      .map { it.substringBefore('-').toLong() to it.substringAfter('-').toLong() }
+    return if (all.isNotEmpty() && all.size < KEPT && all.all { explained(acc, it.first, it.second) }) all.maxOf { it.second } else null
   }
 
   /** One `calls <name>` event with its arguments, on the backend's own thread, before a run can end over it. */
@@ -121,11 +161,13 @@ object UnrungCalls {
   /**
    * Whether no call of `acc` went unheard: false where one did, null where a
    * walk that began at `walkFrom` can not say so of a push that came at
-   * `pushAt`, longer ago than a ring.
+   * `pushAt`, longer ago than a ring, and no call named here was it (`last`:
+   * the newest of the pushes since).
    */
-  fun answered(context: Context, acc: String, from: Long, pushAt: Long, walkFrom: Long?): Boolean? = when {
+  fun answered(context: Context, acc: String, from: Long, pushAt: Long, walkFrom: Long?, last: Long = pushAt): Boolean? = when {
     since(acc, from) || prefs(context).getInt(PushNotices.noticeJid(acc), 0) == HEARD -> false
     walkFrom != null && pushAt > 0 && walkFrom - pushAt <= RING_MS - MARGIN_MS -> true
+    explained(acc, pushAt, last) -> true
     else -> null
   }
 
@@ -136,13 +178,16 @@ object UnrungCalls {
   fun kept(context: Context): Set<String> = prefs(context).all.keys.toSet()
 
   /** The messages were open, `acc`'s session up over them: a missed call is in its chat. */
-  fun forgetAccount(context: Context, acc: String): Boolean = prefs(context).edit().remove(PushNotices.noticeJid(acc)).commit()
+  fun forgetAccount(context: Context, acc: String): Boolean =
+    pushes(context).edit().remove(PushNotices.noticeJid(acc)).commit() and prefs(context).edit().remove(PushNotices.noticeJid(acc)).commit()
 
   /** For the tests: as a new install has it. */
   @Synchronized
   fun forget(context: Context) {
     told.clear()
     at.clear()
+    namedAt.clear()
+    pushes(context).edit().clear().commit()
     prefs(context).edit().clear().commit()
   }
 

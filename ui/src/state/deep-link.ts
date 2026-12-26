@@ -29,7 +29,9 @@ import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './
  * - `contact`: `?roster` or `?subscribe` without a token, a contact to add,
  *   with the `name` the link suggests;
  * - `room-invite`: `?invite;jid=`, someone to invite into the room;
- * - `register`: `?register`, an account to create on the link's server;
+ * - `register`: `?register`, an account to create on the link's server, with
+ *   the invitation's token where the link has one (state/account-invite.ts
+ *   keeps it);
  * - `verify`: OMEMO keys as Conversations and Dino put them in a code
  *   (`?omemo-sid-<device>=<fingerprint>`), to verify against the contact's;
  * - `mail-invite`: no `xmpp:` URI but a Delta Chat invite (`OPENPGP4FPR:…` or
@@ -67,6 +69,16 @@ export function uriFromHash(hash: string): string | null {
         }
     }
     return /^xmpp:/i.test(text) ? text : null;
+}
+
+/**
+ * The link in a pasted or scanned text: an `xmpp:` URI as it is, or the one
+ * in the fragment of a web address (`https://web.example/i/#xmpp%3A…`).
+ */
+export function uriInText(text: string): string {
+    const typed = text.trim();
+    const hash = /^https?:/i.test(typed) ? typed.indexOf('#') : -1;
+    return (hash < 0 ? null : uriFromHash(typed.slice(hash))) ?? typed;
 }
 
 /** What to do with the URI, by XEP-0147 query type. */

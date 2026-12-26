@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { BackendError } from '../protocol/backend.js';
+import { BackendError, RouteWaits } from '../protocol/backend.js';
 
 /**
  * The text of a failed request as it came, without what is put in front of
@@ -121,9 +121,23 @@ export function roomSilentLine(): string {
 /** libtacky's own words for it (tacky/core/build.tcl), as a failed row keeps them. */
 const NOT_BUILT = /: this build has no .+ \(libtacky built with WITH_\w+=0\)/;
 
+/** What is said where something was asked of an account that waits for its route (protocol/backend.ts RouteWaits). */
+export function waitsForRoute(): string {
+    return t('Choose how this account connects first.');
+}
+
+/** libtacky's words where the archive answered and the device's store kept none of it (`ArchiveErrorText` of `store-failed`, 1.5). */
+const NOT_SAVED = 'The messages could not be saved on this device';
+
+/** Whether a page, a search or a jump failed so: not the server's doing, and nobody else says it. */
+export function notSaved(err: unknown): boolean {
+    return rawReason(err).trim() === NOT_SAVED;
+}
+
 /** The words for a failure the app itself, or a libtacky without codes, put in its own text; '' for any other. */
 function ownWords(s: string): string {
     if (NOT_BUILT.test(s)) return notHere();
+    if (s === NOT_SAVED) return t('The messages could not be saved on this device');
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
     // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
@@ -180,6 +194,7 @@ export function reason(err: unknown): string {
     const code = errorCode(err);
     if (/^TACKY TIER call\b/.test(code)) return t('Your messages are locked');
     if (code === 'MESSAGE ROOM_UNKNOWN') return roomSilentLine();
+    if (err instanceof RouteWaits) return waitsForRoute();
     if (notBuilt(err)) return notHere();
     return reasonWords(rawReason(err), errorCondition(err), detailed(err));
 }

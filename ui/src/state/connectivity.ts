@@ -1,3 +1,4 @@
+import { routeHold } from './route-hold.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { accountsState, type AccountsState } from './accounts.js';
@@ -235,7 +236,7 @@ export class Connectivity extends Observable {
      * the attempt's first state.
      */
     reconnect(acc: string): void {
-        this.#store.api.accountEnable(acc);
+        void routeHold(this.#store).enable(acc);
     }
 
     /** Whether the account's last refusal said it can only be linked again. */
@@ -249,16 +250,18 @@ export class Connectivity extends Observable {
      * account's JID again and replaces its token, and `signInFromUri`'s
      * `account enable` connects with it. The refusal is forgotten at once;
      * the connect's own states say what happens next. Rejects with the
-     * backend's words, and when the code is for another account.
+     * backend's words, and when the code is for another account; false when
+     * the question about its route (`Store.signInFromUri`) was put away.
      */
-    async relink(acc: string, uri: string, linkJid: string): Promise<void> {
+    async relink(acc: string, uri: string, linkJid: string): Promise<boolean> {
         if (bare(linkJid) !== bare(acc)) {
             throw new Error(t('That code is for {jid}, not {account}.', { jid: bare(linkJid), account: acc }));
         }
-        await this.#store.signInFromUri(uri);
+        if (!(await this.#store.signInFromUri(uri))) return false;
         this.#refused.delete(acc);
         this.#relink.delete(acc);
         this.changed();
+        return true;
     }
 }
 

@@ -32,7 +32,7 @@ class CallAccountsTest {
       log.add("hide-ongoing")
       ongoing = null
     }
-    override fun showMissed(acc: String, peer: String) {
+    override fun showMissed(acc: String, peer: String, sid: String) {
       log.add("missed $acc $peer")
     }
     override fun openCall(sid: String) {

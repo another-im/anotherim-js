@@ -185,8 +185,12 @@ export class AimRelinkSheet extends LitElement {
         this.error = '';
         this.#stopCamera();
         try {
-            await connectivity(this.store).relink(this.acc, text, login.jid);
+            const linked = await connectivity(this.store).relink(this.acc, text, login.jid);
             this.busy = false;
+            if (!linked) {
+                void this.#startCamera();
+                return false;
+            }
             this.store.ui.toast(t('This device is linked again; connecting…'), 3000);
             this.done();
             return true;

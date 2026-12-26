@@ -5,6 +5,7 @@ import { androidShell } from './android-shell.js';
 import { validJid } from './signin-methods.js';
 import { buildConfig } from '../build-config.js';
 import { t } from '../i18n/index.js';
+import { DIRECT, routeKind, routeProxy, type Route } from './route.js';
 
 /**
  * Signing in via the organisation's SSO broker: `backend/SsoLogin.{h,cpp}`.
@@ -88,8 +89,8 @@ export interface SsoHost {
     show?(url: string): Promise<void>;
     /** Stop listening; a sign-in abandoned leaves no port open. */
     cancel(): void;
-    /** POST a JSON body, answering the status and the body as text. */
-    post(url: string, body: string): Promise<{ status: number; text: string }>;
+    /** POST a JSON body by `route` and never past it, answering the status and the body as text. */
+    post(url: string, body: string, route?: Route): Promise<{ status: number; text: string }>;
 }
 
 // -- the pieces the contract fixes --------------------------------------------
@@ -287,7 +288,8 @@ export function loopbackHost(
                 .then((i) => i('sso_cancel'))
                 .catch(() => undefined);
         },
-        async post(url, body) {
+        async post(url, body, route = DIRECT) {
+            const proxy = routeProxy(route);
             // `SsoLogin::exchange` gives the broker 30 s.
             const r = await http.httpRequest({
                 method: 'POST',
@@ -296,6 +298,8 @@ export function loopbackHost(
                 type: 'application/json',
                 headers: { Accept: 'application/json' },
                 timeout_ms: 30_000,
+                // libtacky refuses one it cannot keep to and never sends directly instead.
+                ...(proxy ? { proxy } : {}),
             });
             return { status: r.status, text: r.body };
         },
@@ -328,7 +332,9 @@ export function redirectHost(win: Pick<Window, 'location' | 'sessionStorage'> = 
         cancel() {
             win.sessionStorage.removeItem(PENDING_KEY);
         },
-        async post(url, body) {
+        async post(url, body, route = DIRECT) {
+            // The browser goes its own way: a route it cannot keep to sends nothing.
+            if (routeKind(route) !== 'direct') throw new Error(t('This browser connects directly.'));
             try {
                 const r = await fetch(url, {
                     method: 'POST',
@@ -373,6 +379,8 @@ export class SsoLogin extends Observable {
     #signedIn = new Set<SignedIn>();
     /** Bumped by every start and cancel, so an answer to an old one is dropped. */
     #run = 0;
+    /** The way of this sign-in, what the sign-in card chose: the code goes to the broker by it, and the account made connects by it. A browser tab has none. */
+    #route: Route = DIRECT;
 
     constructor(store: Store, host: SsoHost) {
         super();
@@ -382,6 +390,10 @@ export class SsoLogin extends Observable {
             if (key === SETTING) this.#applyBroker(value);
             else if (key === WS_SETTING) this.#wsUrl = value.trim();
         });
+    }
+
+    get route(): Route {
+        return this.#route;
     }
 
     get stage(): SsoStage {
@@ -477,8 +489,9 @@ export class SsoLogin extends Observable {
     }
 
     /** Open the broker's authorize page and wait for the way back. */
-    async start(): Promise<void> {
+    async start(route: Route = DIRECT): Promise<void> {
         if (this.busy) return;
+        this.#route = route;
         const run = ++this.#run;
         this.#setError('');
         // WebCrypto exists only in a secure context; over plain http there is
@@ -616,6 +629,7 @@ export class SsoLogin extends Observable {
             answer = await this.#host.post(
                 `${pending.broker}/v1/token`,
                 tokenBody({ clientId: pending.clientId, code, verifier: pending.verifier, redirectUri: pending.redirectUri }),
+                this.#route,
             );
         } catch (err) {
             if (run === this.#run) this.#fail(err instanceof Error ? err.message : String(err));

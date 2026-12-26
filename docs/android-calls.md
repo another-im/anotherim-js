@@ -154,7 +154,8 @@ with Answer and Decline. Answer opens the app on the call (the page's
 `call` sheet, through `__anotherCallOpen`; the dock opens it for a new call
 as well, and `ui.open` dedups); Decline sends `calls reject`
 without opening anything. A call that rang out shows "Missed call"
-(`<Ended>` with outcome `missed`); one answered on another device shows
+under the caller's name (`<Ended>` with outcome `missed`), one notice a caller
+with the count (`MissedCalls.kt`); one answered on another device shows
 nothing. If a ringing call is on the page when the app goes to the
 background, the notification comes up then, and goes again when the app
 comes back.

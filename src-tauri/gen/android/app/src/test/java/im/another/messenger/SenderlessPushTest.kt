@@ -724,6 +724,84 @@ class SenderlessPushTest {
     assertTrue(posted().isEmpty())
   }
 
+  /** `events` ("name" to its arguments) reach Kotlin as the backend's frames do, once the accounts are listed. */
+  private fun heardOnce(vararg events: Pair<String, JSONObject>) {
+    var said = false
+    NativeFake.onPoll = {
+      if (!said && NativeFake.sent.any { "chatlist" in it }) {
+        said = true
+        for ((name, args) in events) NativeCalls.onCallEvent(name, args.toString())
+        shadowOf(Looper.getMainLooper()).idle()
+      }
+    }
+  }
+
+  private fun missed(sid: String, at: Long, acc: String = "ann@x", jid: String = "bob@x") =
+    NativeCalls.MISSED to JSONObject().put("acc", acc).put("jid", jid).put("nick", "").put("sid", sid).put("reason", "retracted").put("video", false).put("timestamp", at * 1000)
+
+  private fun ended(sid: String, acc: String = "ann@x") = "Ended" to JSONObject().put("acc", acc).put("sid", sid).put("outcome", "missed").put("direction", "in")
+
+  private fun missedNotice() = posted().single { it.channelId == CallNotifier.CHANNEL_MISSED }
+
+  @Test fun aMissedCallNamedInALockedRunIsTheNoticeAndNoQuietOneStandsBeside() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    val at = System.currentTimeMillis()
+    heardOnce(missed("s1", at), ended("s1"))
+    run()
+    assertEquals(1, posted().size)
+    assertEquals("Missed call", missedNotice().extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertFalse(UnrungCalls.stands(app, "ann@x"))
+  }
+
+  @Test fun aCallNobodyNamesKeepsTheQuietNoticeBesideANamedOne() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    heardOnce(missed("s1", System.currentTimeMillis()), ended("s1"), ended("s2"))
+    run()
+    assertEquals(setOf(CallNotifier.CHANNEL_MISSED, PushNotices.QUIET_CHANNEL), posted().map { it.channelId }.toSet())
+    assertTrue(UnrungCalls.stands(app, "ann@x"))
+  }
+
+  @Test fun theQuietNoticeKeptForACallGoesOnceALaterRunNamesItAndStaysForAnother() {
+    closedWell("ann@x")
+    CallsShell.get(app)
+    online(false)
+    senderless()
+    run()
+    assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
+    online(true)
+    val at = System.currentTimeMillis()
+    // Another call, of an hour before: the push was not its.
+    Thread.sleep(20)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    heardOnce(missed("s0", at - 3_600_000))
+    run()
+    assertEquals(2, posted().size)
+    // The one the push came for.
+    Thread.sleep(20)
+    senderless()
+    callTier(listOf("ann@x"), walk("ann@x", ""))
+    heardOnce(missed("s1", at))
+    run()
+    assertEquals(CallNotifier.CHANNEL_MISSED, posted().single().channelId)
+    assertFalse(UnrungCalls.stands(app, "ann@x"))
+  }
+
+  @Test fun aPushLongBeforeTheWalkIsAnsweredByTheCallThatRangThen() {
+    val now = System.currentTimeMillis()
+    assertNull(UnrungCalls.answered(app, "ann@x", now, now - 300_000, now))
+    UnrungCalls.named("Ann@x", "s1", now - 270_000)
+    assertEquals(true, UnrungCalls.answered(app, "ann@x", now, now - 300_000, now))
+    assertNull("a push after it", UnrungCalls.answered(app, "ann@x", now, now - 300_000, now, now - 200_000))
+    assertNull("another account's", UnrungCalls.answered(app, "cid@x", now, now - 300_000, now))
+  }
+
   @Test fun whatIsKeptOfACallGoesAsTheMessagesOpenAndABurstCountsFromItsFirstPush() {
     val now = System.currentTimeMillis()
     // One that rang by a push, and is then missed, was told by name.

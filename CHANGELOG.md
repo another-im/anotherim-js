@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 1.5.0-beta1 — unreleased
 
+- an invitation link that makes an account is used: open it, paste or scan it,
+  and the sign-up form of its server comes, the name filled in where it names
+  one; a contact's invitation makes the account and adds them. A reload in
+  between loses nothing
+- a server that takes new accounts by invitation only says so in the sign-up,
+  with a field for one; "I have an invitation" is there on every server
+- a link to make an account asks before the app connects to its server
 - the cross on a file of an unsent message takes it off all your devices and
   deletes it from the server at once, where the server offers that; a file
   you sent stays
@@ -42,6 +49,17 @@ new words: the end-to-end tests find controls by their English labels.
 - files refused because they could not be encrypted keep their caption and
   reply for Retry
 - Start over also forgets what the notices kept of your chats
+- signing in with a code, restoring a backup, importing from Conversations: an
+  account that goes through Tor, I2P or a proxy asks how to connect before it
+  does; a restored one keeps its way
+- a SOCKS5 proxy without its address, or an address that is none, is not
+  taken: the field says what is missing.
+- a sign-in through an organisation goes to its sign-in server through the Tor,
+  I2P or proxy chosen for it, or not at all. The sign-in page itself opens in
+  the browser, which goes its own way
+- Android, and other apps locked with the device: a missed call is told by the
+  caller's name while your messages are locked, one notice a caller with the
+  count and the last time
 
 ## 0.11-rc2 — 2026-12-25
 

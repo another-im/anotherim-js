@@ -60,6 +60,16 @@ pub fn sealed_event(frame: &str) -> Option<&str> {
     module_event(frame, "notify").filter(|(name, _)| *name == "Sealed").map(|(_, object)| object)
 }
 
+/// The name Kotlin hears a `notify <MissedCall>` by.
+pub const MISSED: &str = "notify.MissedCall";
+
+/// libtacky's `notify <MissedCall>`, the argument object's JSON: a call
+/// nobody answered, told while the messages are locked too since 1.5.0, of
+/// the archive as well as one that rang here (`MissedCalls.kt`).
+pub fn missed_event(frame: &str) -> Option<&str> {
+    module_event(frame, "notify").filter(|(name, _)| *name == "MissedCall").map(|(_, object)| object)
+}
+
 /// The name Kotlin hears a full session's `notify <Notify>` by.
 pub const NOTIFY: &str = "notify.Notify";
 
@@ -179,6 +189,9 @@ mod tests {
         );
         assert_eq!(sealed_event(r#"["event","notify","Notify",{"acc":"a@x"}]"#), None);
         assert_eq!(sealed_event(r#"["event","calls","Sealed",{}]"#), None);
+        assert_eq!(missed_event(r#"["event","notify","MissedCall",{"acc":"a@x","jid":"b@x","nick":""}]"#), Some(r#"{"acc":"a@x","jid":"b@x","nick":""}"#));
+        assert_eq!(missed_event(r#"["event","notify","Sealed",{}]"#), None);
+        assert_eq!(missed_event(r#"["event","calls","Missed",{}]"#), None);
         assert_eq!(sealed_event(r#"["event","notifyx","Sealed",{}]"#), None);
         assert_eq!(sealed_event(r#"["result","t",{}]"#), None);
         assert_eq!(call_event(r#"["event","notify","Incoming",{}]"#), None);

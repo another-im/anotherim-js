@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import { site } from '../state/site.js';
 import { ssoLogin, type SsoAccount } from '../state/sso.js';
+import { routeFields } from '../state/route.js';
 import { profileSetup } from '../state/profile-setup.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 
@@ -48,7 +49,7 @@ function signedIn(store: Store, account: SsoAccount): void {
     }
     // A browser account has no TCP to dial, so it is given the WebSocket
     // this deployment names; the desktop connects to the domain as Qt does.
-    store.signIn(account.jid, account.secret, TauriTransport.available() ? '' : sso.websocketUrl);
+    store.signIn(account.jid, account.secret, TauriTransport.available() ? '' : sso.websocketUrl, routeFields(sso.route));
     frontOnceConnected(store, account.jid);
     void profileSetup(store).begin(account.jid, account.profile);
 }

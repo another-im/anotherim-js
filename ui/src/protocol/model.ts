@@ -2328,13 +2328,16 @@ export interface AccountInfo {
      * See state/sign-in-protocol.ts.
      */
     sasl2?: boolean;
+    /** The sign-in pin: SASL2 was used before, and the weakest mechanism class taken since. */
+    sasl2_used?: boolean;
+    sasl_floor?: string;
 }
 
 /**
  * What `account link_device` answers: a FAST token (XEP-0484) the server
  * issued for a device that does not exist yet, bound to a user agent id made
  * for it and to `mech`; `ws` is the account's WebSocket endpoint, '' on TCP.
- * `uri` is the same five as an `xmpp:` link (`protocol/xmpp-uri.ts`,
+ * `uri` is the same six as an `xmpp:` link (`protocol/xmpp-uri.ts`,
  * `DeviceLoginUri`), which is what the QR code shows.
  */
 export interface DeviceLink {
@@ -2343,6 +2346,8 @@ export interface DeviceLink {
     ua: string;
     mech: string;
     ws: string;
+    /** How this account reaches its server: tor, i2p or proxy, '' for directly (libtacky 1.5). */
+    way?: string;
     uri: string;
 }
 

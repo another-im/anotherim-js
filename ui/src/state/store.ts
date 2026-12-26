@@ -30,7 +30,9 @@ import { fitMentions } from './mentions.js';
 import { site } from './site.js';
 import { language, t } from '../i18n/index.js';
 import { Attachments, localUrl, tickSchedule } from './attachments.js';
-import { routeFields, routeOf } from './route.js';
+import { routeFields, routeKind, routeOf, routesByBrowser, sameRoute, type Route } from './route.js';
+import { deviceLoginFromUri } from '../protocol/xmpp-uri.js';
+import { askRoutes, routeHold } from './route-hold.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, byPath, openBytes, saveToDownloads, shareBytes } from './android-files.js';
 import { shellStatus } from './android-shell.js';
@@ -480,6 +482,7 @@ export class Store {
         });
         this.history = new ChatHistory(backend, this.api, {
             readPoint: true,
+            onNotSaved: (text) => this.ui.toast(text, 5000),
             onMessages: (messages) => {
                 this.#patch({ messages });
                 this.#checkLocalFiles(messages);
@@ -522,6 +525,7 @@ export class Store {
     sideHistoryHooks(rows: () => Message[]): HistoryHooks {
         this.#sideRows.add(rows);
         return {
+            onNotSaved: (text) => this.ui.toast(text, 5000),
             onMessages: (messages) => {
                 this.#checkLocalFiles(messages);
                 this.#fetchOwnLanded(messages);
@@ -1027,7 +1031,10 @@ export class Store {
         // Only the older protocol is a choice to send; on is the default.
         if (server.sasl2 === false) fields.sasl2 = false;
         this.api.accountAdd(fields);
-        this.api.accountEnable(acc);
+        const hold = routeHold(this);
+        // A route given with the password is the person's answer. One that waits is asked about.
+        if (routeKind(routeOf(server)) !== 'direct') hold.answered(acc);
+        else void hold.enable(acc);
     }
 
     /**
@@ -1036,10 +1043,48 @@ export class Store {
      * FAST token in place of a password and enabled, and its JID answered.
      * Rejects with the backend's words when the text is not such a link, so
      * the caller can say so; the account itself arrives as `account <Added>`.
+     *
+     * `route` is one chosen here beforehand. Without it, a link whose device
+     * does not connect directly (`way`) is asked about first, unless the
+     * account has a route here already: nothing is added and nothing connects
+     * before the answer, and '' is answered for a no. A new account is made
+     * disabled and gets its route before the enable; an account that is here
+     * may be enabled, and gets it before the link does.
      */
-    async signInFromUri(uri: string): Promise<string> {
-        const acc = await this.api.accountAddFromUri(uri);
-        this.api.accountEnable(acc);
+    async signInFromUri(uri: string, route?: Route): Promise<string> {
+        const login = deviceLoginFromUri(uri);
+        const jid = (login?.jid ?? '').split('/')[0]!;
+        const here = this.#state.accounts.find((a) => a.toLowerCase() === jid.toLowerCase());
+        const chosen = route && routeKind(route) !== 'direct';
+        const hold = routeHold(this);
+        // One that waits here is asked about whatever the link says, and nothing said counts as waiting.
+        const held = here ? await hold.waits(here) : hold.held(jid);
+        const was = routeOf(here && (login?.way || chosen || held) ? await this.api.accountGet(here) : null);
+        let to = chosen ? route : was;
+        if ((login?.way || held) && (held ? !chosen : routeKind(to) === 'direct' || routesByBrowser())) {
+            const ask = login?.way ? { why: 'link' as const, way: login.way } : hold.asks(here ?? jid);
+            const answer = await askRoutes(this, ask.why, [{ acc: jid, way: ask.way, route: was }]);
+            if (!answer || answer === 'later') return '';
+            to = answer.get(jid) ?? to;
+        }
+        const set = !routesByBrowser() && !sameRoute(to, was);
+        if (here && set) await this.api.accountSetRoute(here, to);
+        // Cut off before its route is set, it waits for one.
+        if (!here && set) await hold.hold(jid, 'link', routeKind(to));
+        const acc = await this.api.accountAddFromUri(uri).catch((err: unknown) => {
+            if (!here) hold.release(jid);
+            throw err;
+        });
+        if (!here && set) {
+            try {
+                await this.api.accountSetRoute(acc, to);
+            } catch (err) {
+                // Never left behind on the direct way.
+                this.api.accountRemove(acc);
+                throw err;
+            }
+        }
+        hold.answered(acc);
         return acc;
     }
 

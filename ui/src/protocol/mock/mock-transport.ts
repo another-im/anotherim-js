@@ -768,6 +768,7 @@ export class MockTransport implements Transport {
             ua: `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`,
             mech: 'HT-SHA-256-NONE',
             ws: this.#websocketUrls.get(acc) ?? '',
+            way: wayOf(this.#routes.get(acc)),
         };
         return { ...link, uri: deviceLoginUri(link) };
     }
@@ -1332,6 +1333,14 @@ export class MockTransport implements Transport {
                     passphrase: format === 'sealed' ? passphrase : '',
                     passwords: args.passwords !== false,
                     accounts,
+                    ways: Object.fromEntries(
+                        accounts.map((a) => {
+                            const r = this.#routes.get(a) ?? { proxy: '', tor: false, i2p: false };
+                            const login = format === 'sealed' && args.passwords !== false;
+                            const proxy = login ? r.proxy : r.proxy.replace(/^(socks5:\/\/[^:]*):.*(@[^@]*)$/, '$1$2');
+                            return [a, { ...r, proxy, pin: this.#sasl2Used.has(a), enabled: this.#enabled.has(a) }];
+                        }),
+                    ),
                     entries,
                 };
                 const bytes = new TextEncoder().encode(
@@ -1360,14 +1369,20 @@ export class MockTransport implements Transport {
                 if ('pin' in args && !String(args.pin ?? '')) throw new Error('pin must not be empty');
                 const file = this.#backupAt(String(args.path ?? ''));
                 if (file.aimbak !== 0 && file.passphrase !== passphrase) throw new Error('incorrect passphrase');
+                // `enable` 0: every account comes back disabled, `enabled` naming those that were not.
+                const enabled = file.accounts.filter((a) => file.ways?.[a]?.enabled ?? true);
+                const connect = args.enable !== false && args.enable !== 0;
                 for (const a of file.accounts) {
                     this.#accounts.add(a);
-                    this.#enabled.add(a);
+                    const way = file.ways?.[a];
+                    if (way && (way.proxy || way.tor || way.i2p)) this.#routes.set(a, { proxy: way.proxy, tor: way.tor, i2p: way.i2p });
+                    if (way?.pin) this.#sasl2Used.add(a);
+                    if (connect && enabled.includes(a)) this.#enabled.add(a);
                 }
                 this.#storageStatus = 'unlocked';
                 const bytes = this.#xfer.get(String(args.path))?.byteLength ?? 0;
                 this.#emit('storage', 'Imported', { accounts: file.accounts });
-                return { bytes, accounts: file.accounts, entries: file.entries } as unknown as JsonValue;
+                return { bytes, accounts: file.accounts, entries: file.entries, enabled } as unknown as JsonValue;
             }
 
             /*
@@ -2866,6 +2881,11 @@ mockHandler('message.p2p_target', (args, ctx) => String(ctx.state.get(`p2p:${Str
  * `aimbak` is the crate's version: 2 sealed, 0 a plain document (1 is the
  * 0.3.x file, which the mock never writes but would inspect).
  */
+/** account.tcl's WayOf: the route's kind for a device link, '' for none. */
+function wayOf(r: { proxy: string; tor: boolean; i2p: boolean } | undefined): string {
+    return r?.tor ? 'tor' : r?.i2p ? 'i2p' : r?.proxy ? 'proxy' : '';
+}
+
 interface MockBackup {
     aimbak: 0 | 1 | 2;
     format: 'aimbak1' | 'pie-sealed' | 'pie';
@@ -2873,6 +2893,8 @@ interface MockBackup {
     passphrase: string;
     passwords: boolean;
     accounts: string[];
+    /** Since libtacky 1.5: each account's way (its proxy's password in a sealed file with passwords alone), pin and whether it was enabled. */
+    ways?: Record<string, { proxy: string; tor: boolean; i2p: boolean; pin: boolean; enabled: boolean }>;
     entries: Array<{ name: string; size: number }>;
 }
 

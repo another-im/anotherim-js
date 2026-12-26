@@ -7,7 +7,7 @@ import { Store } from '../src/state/store.js';
 import { Registration } from '../src/state/registration.js';
 import { AccountSettings, accountSettings } from '../src/state/account-settings.js';
 import { AccountsState, accountsState, stateText } from '../src/state/accounts.js';
-import { DIRECT, routeAddress, routeFields, routeKind, routeOf, routesByBrowser, webSocketOnly } from '../src/state/route.js';
+import { DIRECT, NO_ADDRESS, routeAddress, routeFields, routeKind, routeOf, routesByBrowser, webSocketOnly } from '../src/state/route.js';
 import { liveRouteText, type AimAccountFields } from '../src/views/account-fields.js';
 import type { AimRouteChooser } from '../src/views/route-chooser.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
@@ -72,6 +72,28 @@ describe('the route on the wire', () => {
         expect(routeFields({ proxy: '', tor: true, i2p: false })).toEqual({ tor: true });
         expect(routeFields({ proxy: 'socks5://h:4447', tor: false, i2p: true })).toEqual({ proxy: 'socks5://h:4447', i2p: true });
         expect(routeFields({ proxy: 'socks5://h:1', tor: false, i2p: false })).toEqual({ proxy: 'socks5://h:1' });
+    });
+});
+
+describe('a broker’s account', () => {
+    it('is added by the route the card chose', async () => {
+        const { ssoLogin, SsoLogin } = await import('../src/state/sso.js');
+        let back: ((a: unknown) => void) | undefined;
+        vi.spyOn(SsoLogin.prototype, 'onSignedIn').mockImplementation((fn) => ((back = fn as never), () => undefined));
+        await import('../src/views/sso-signin.js');
+        const transport = new MockTransport({ autoScript: false, accounts: [] });
+        const backend = new Backend(transport);
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const signIn = vi.spyOn(store, 'signIn').mockImplementation(() => undefined);
+        ssoLogin(store);
+        vi.spyOn(SsoLogin.prototype, 'route', 'get').mockReturnValue({ proxy: '', tor: true, i2p: false });
+        back!({ jid: 'owl@another.im', secret: 's', type: 'password', profile: {} });
+        expect(signIn.mock.calls[0]!.slice(0, 2)).toEqual(['owl@another.im', 's']);
+        expect(signIn.mock.calls[0]![3]).toEqual({ tor: true });
+        vi.restoreAllMocks();
+        await backend.stop();
     });
 });
 
@@ -142,6 +164,33 @@ describe('<aim-route-chooser>', () => {
         expect(el.value).toEqual(DIRECT);
         expect(changes.at(-1)).toEqual(DIRECT);
         expect(changes).toHaveLength(7);
+    });
+
+    it('a proxy with no address is never the direct route, and says what is missing once told', async () => {
+        const { el, changes, pick, type } = await chooser();
+        await pick('proxy');
+        expect(el.value).toEqual({ proxy: NO_ADDRESS, tor: false, i2p: false });
+        expect(changes.at(-1)).toEqual({ proxy: NO_ADDRESS, tor: false, i2p: false });
+        expect(routeKind(el.value)).toBe('proxy');
+        // Handed back by the host, the field stays empty.
+        el.proxy = NO_ADDRESS;
+        await el.updateComplete;
+        expect(el.querySelector<HTMLInputElement>('#route-proxy')!.value).toBe('');
+        expect(el.querySelector('.route-problem')).toBeNull();
+        el.told = true;
+        await el.updateComplete;
+        expect(el.querySelector('.route-problem')!.textContent).toBe('Enter the address, as socks5://host:port.');
+        await type('#route-proxy', '10.0.0.1');
+        expect(el.querySelector('.route-problem')!.textContent).toBe('Write the address as socks5://host:port.');
+        await type('#route-proxy', 'socks5://10.0.0.1:1080');
+        expect(el.querySelector('.route-problem')).toBeNull();
+        // Tor's and I2P's own address: empty is theirs by default, a wrong one is wrong there too.
+        for (const kind of ['tor', 'i2p']) {
+            await pick(kind);
+            expect(el.querySelector('.route-problem')).toBeNull();
+            await type(`#route-${kind}`, '9150');
+            expect(el.querySelector('.route-problem')!.textContent).toBe('Write the address as socks5://host:port.');
+        }
     });
 
     it('takes a route back: tor, then i2p, then a proxy of its own, else direct', async () => {
@@ -271,12 +320,12 @@ describe('AccountSettings and the route', () => {
         const { transport, s } = await loaded();
         let saved = 0;
         s.onSaved(() => saved++);
-        s.save('pw', 'Me', undefined, undefined, undefined, undefined, { proxy: 'http://h:1', tor: false, i2p: false });
-        transport.fail('account', 'set', 'Invalid proxy: it must start with socks5://');
+        s.save('pw', 'Me', undefined, undefined, undefined, undefined, { proxy: 'socks5://h:1', tor: false, i2p: false });
+        transport.fail('account', 'set', 'Invalid proxy: the username and the password are 255 bytes at most');
         transport.answer('account', 'get', '');
         await flush();
         expect([s.saving, s.status, s.statusError]).toEqual([false, 'Not saved', true]);
-        expect(s.routeError).toBe('Invalid proxy: it must start with socks5://');
+        expect(s.routeError).toBe('Invalid proxy: the username and the password are 255 bytes at most');
         expect(s.route).toEqual(DIRECT);
         expect(saved).toBe(0);
     });
@@ -407,7 +456,7 @@ describe('the account page and the route', () => {
         await save();
         expect(root.querySelector('.status')!.textContent).toBe('Not saved');
         expect(root.querySelector('.status')!.classList.contains('error')).toBe(true);
-        expect(root.querySelector('.route-error')!.textContent).toBe('Invalid proxy: it must start with socks5://');
+        expect(root.querySelector('.route-error')!.textContent).toBe('Write the address as socks5://host:port.');
         // The edit stands, to be corrected.
         expect(route().value.proxy).toBe('http://127.0.0.1:1080');
         await type('socks5://user:pw@127.0.0.1:1080');
@@ -418,6 +467,22 @@ describe('the account page and the route', () => {
         expect(route().route).toBe('proxy');
         // The live route: the login and the scheme left out.
         expect(root.querySelector('.route-live')!.textContent).toMatch(/^(Connected|Connecting) through 127\.0\.0\.1:1080/);
+        await backend.stop();
+    });
+
+    it('saves no proxy without an address, nor what was changed beside it, and says what is missing', async () => {
+        const { backend, store, root, pick, save } = await page();
+        const set = vi.spyOn(store.api, 'accountSetRoute');
+        const other = vi.spyOn(store.api, 'accountSet');
+        await pick('proxy');
+        const host = root.querySelector<HTMLInputElement>('#host')!;
+        host.value = 'xmpp.example.org';
+        host.dispatchEvent(new Event('input'));
+        await save();
+        expect(root.querySelector('.route-error')!.textContent).toContain('Enter the address, as socks5://host:port.');
+        expect(root.querySelector('.save-row .status')!.textContent).toBe('Not saved');
+        expect([set.mock.calls.length, other.mock.calls.length]).toEqual([0, 0]);
+        expect(accountSettings(store, ACCOUNT).route).toEqual(DIRECT);
         await backend.stop();
     });
 
@@ -534,6 +599,59 @@ describe('<aim-signin-card> and the route', () => {
         root.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await el.updateComplete;
         expect(signIn).toHaveBeenCalledWith('owl@another.im', 'hoot', '', { host: '', port: 0, directTls: false, i2p: true });
+        await backend.stop();
+    });
+
+    it.each([
+        ['proxy', '', 'Enter the address, as socks5://host:port.'],
+        ['tor', '9150', 'Write the address as socks5://host:port.'],
+        ['i2p', 'http://h:1', 'Write the address as socks5://host:port.'],
+    ])('a half made route (%s, "%s") signs nobody in: the provider screen keeps it, and so does the card', async (kind, text, said) => {
+        const { backend, store } = await mockStore([]);
+        const signIn = vi.spyOn(store, 'signIn');
+        const start = vi.spyOn(oauthSignIn(store), 'start').mockResolvedValue();
+        const el = await mount(store);
+        const root = el.shadowRoot!;
+        await chooseRoute(el, kind, text);
+        expect(el.stage).toBe('provider');
+        const c = root.querySelector<AimRouteChooser>('aim-route-chooser')!;
+        await c.updateComplete;
+        expect(c.querySelector('.route-problem')!.textContent).toBe(said);
+        // Back by the arrow, the choice still there: every way in refuses it.
+        el.back();
+        await el.updateComplete;
+        const type = async (sel: string, v: string) => {
+            const input = root.querySelector<HTMLInputElement>(sel)!;
+            input.value = v;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        };
+        const send = async () => {
+            root.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await el.updateComplete;
+        };
+        await type('#address', 'owl');
+        await send();
+        expect(root.querySelector('.banner')!.textContent).toBe(said);
+        root.querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
+        await type('#address', 'owl');
+        await type('#pw', 'hoot');
+        await send();
+        expect(root.querySelector('.banner')!.textContent).toBe(said);
+        const asked = vi.spyOn(store.api.wire.register, 'connect');
+        el.open('register');
+        await el.updateComplete;
+        await el.updateComplete;
+        expect(root.querySelector('.banner')!.textContent).toBe(said);
+        el.open('qr');
+        await el.updateComplete;
+        const got: unknown[] = [];
+        el.addEventListener('qr-login', (e) => got.push(e));
+        root.querySelector('aim-signin-qr')!.dispatchEvent(new CustomEvent('qr-login', { detail: {}, bubbles: true, composed: true }));
+        await el.updateComplete;
+        expect(root.querySelector('.banner')!.textContent).toBe(said);
+        expect([signIn.mock.calls.length, start.mock.calls.length, asked.mock.calls.length, got.length]).toEqual([0, 0, 0, 0]);
         await backend.stop();
     });
 

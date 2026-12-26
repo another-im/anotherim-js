@@ -67,6 +67,11 @@
     <string name="notice_not_sent">No enviado: %1$s</string>
     <string name="notice_reply_not_sent">Respuesta no enviada</string>
     <string name="notice_sending">Enviando: %1$s</string>
+    <plurals name="calls_missed">
+        <item quantity="one">%d llamada perdida</item>
+        <item quantity="many">%d llamadas perdidas</item>
+        <item quantity="other">%d llamadas perdidas</item>
+    </plurals>
     <plurals name="notice_new_messages">
         <item quantity="one">%d mensaje nuevo</item>
         <item quantity="many">%d mensajes nuevos</item>
