@@ -36,6 +36,14 @@ new words: the end-to-end tests find controls by their English labels.
   again when turned on
 - topics: "General" no longer shows old messages as unread on the first join; a
   mention in a topic made while the app was off is told under the topic's name
+- matrix: a chat that is encrypted there says so while Megolm encryption is off,
+  with the way to the switch
+- matrix: a device of yours only marked as trusted can be compared by emoji, for
+  the older messages
+- matrix: Retry works for a forwarded file or a sticker whose upload failed
+- accounts: a linked device on a network that blocks it is offered the password
+  while it goes on trying
+- android: a secret chat is told in your language while the app is closed
 - web: a tab that leaves the page and comes back at once opens, instead of
   "already open in another tab"; a link in the address is kept when a start
   fails
