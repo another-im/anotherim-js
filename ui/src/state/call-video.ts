@@ -183,6 +183,78 @@ export function withOurLines(offer: string, local: string): string {
     return same ? offer : joined(parts);
 }
 
+/**
+ * An answer without the header extensions `offer`, ours, does not have on
+ * that line. Such an answer is made of the peer's own offer, which may name
+ * more than we then offer; Firefox refuses all of it for one (RFC 8285 6),
+ * Chromium does not mind.
+ */
+export function withinOffer(answer: string, offer: string): string {
+    const ours = new Map(split(offer).slice(1).map((x) => [midOf(x), x]));
+    const uri = /^a=extmap:\d+(?:\/\w+)? (\S+)/;
+    let same = true;
+    const parts = split(answer).map((section, i) => {
+        const mine = i ? ours.get(midOf(section)) : undefined;
+        if (mine === undefined) return section;
+        const known = new Set(mine.split('\n').map((l) => uri.exec(l)?.[1]));
+        const kept = section.split('\n').filter((l) => !uri.test(l) || known.has(uri.exec(l)![1]));
+        const out = kept.join('\n');
+        if (out !== section) same = false;
+        return out;
+    });
+    return same ? answer : joined(parts);
+}
+
+/**
+ * The peer's offer over one of ours that gave way (`lost`), without the
+ * header extensions Chromium would refuse it for. It holds an id to what our
+ * offer used it for, given up or not; Firefox names again on a line that
+ * stands what we had left out there, under such an id. So a line that stands
+ * (`local`) has those we took, and no line one whose id is another's.
+ */
+export function knownExtensions(offer: string, local: string, lost: string | undefined): string {
+    if (!lost) return offer;
+    const ext = /^a=extmap:(\d+)(?:\/\w+)? (\S+)/;
+    const all = (section: string) => section.split('\n').flatMap((l) => (ext.test(l) ? [ext.exec(l)!] : []));
+    const held = new Map(split(lost).slice(1).flatMap((x) => all(x).map((m) => [m[1]!, m[2]!])));
+    const ours = new Map(split(local).slice(1).filter(isLive).map((x) => [midOf(x), new Set(all(x).map((m) => m[2]))]));
+    return joined(
+        split(offer).map((section, i) => {
+            if (!i) return section;
+            const taken = ours.get(midOf(section));
+            const keeps = (m: RegExpExecArray) => (held.get(m[1]!) ?? m[2]) === m[2] && (!taken || taken.has(m[2]));
+            return section.split('\n').filter((l) => !ext.test(l) || keeps(ext.exec(l)!)).join('\n');
+        }),
+    );
+}
+
+const CODEC = /^a=(?:rtpmap|fmtp|rtcp-fb):/;
+
+/**
+ * Our next offer with the lines that stand numbering their codecs as they do
+ * in force (`local`). Chromium gives a codec one number in all of an offer,
+ * so a line the peer made with its own (Firefox's VP8 is 120) says another
+ * then. In Jingle only what is new goes to the peer: it would send on by the
+ * old number, and its picture stand still.
+ */
+export function sameNumbers(offer: string, local: string): string {
+    const inForce = new Map(split(local).slice(1).filter(isLive).map((x) => [midOf(x), x]));
+    const maps = (section: string) => section.split('\n').filter((l) => l.startsWith('a=rtpmap:'));
+    let same = true;
+    const parts = split(offer).map((section, i) => {
+        const old = i && isLive(section) ? inForce.get(midOf(section)) : undefined;
+        if (!old) return section;
+        const now = new Set(maps(section));
+        if (maps(old).every((l) => now.has(l))) return section;
+        same = false;
+        const numbers = old.split('\n')[0]!.split(' ').slice(3);
+        const lines = section.split('\n').filter((l) => !CODEC.test(l));
+        lines[0] = [...lines[0]!.split(' ').slice(0, 3), ...numbers].join(' ');
+        return [...lines, ...old.split('\n').filter((l) => CODEC.test(l))].join('\n');
+    });
+    return same ? offer : joined(parts);
+}
+
 /** A call's own pictures, as the self-view and the feeds read them. */
 type OwnVideo = Partial<Pick<Call, 'screen' | 'beside' | 'video' | 'cameraOff' | 'localStream' | 'selfVideoName' | 'screenStream' | 'selfScreenName'>>;
 

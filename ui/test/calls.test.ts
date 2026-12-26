@@ -1201,6 +1201,10 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         expect(screenMsid(sdp, '')).toBe(sdp);
         const both = 'v=0\r\na=msid:S mic1\r\na=msid:S scr9\r\na=msid:S snd4\r\na=ssrc:2 msid:S snd4\r\n';
         expect(screenMsid(both, 'scr9', 'snd4')).toBe('v=0\r\na=msid:S mic1\r\na=msid:S screen\r\na=msid:S screen_audio\r\na=ssrc:2 msid:S screen_audio\r\n');
+        // Firefox: the ids in its lines are no track's.
+        const fox = 'v=0\r\na=msid-semantic:WMS *\r\nm=video 9 X 96\r\na=mid:1\r\na=msid:{S} {c1}\r\nm=video 9 X 96\r\na=msid:{T} {x2}\r\na=mid:12\r\na=ssrc:7 msid:{T} {x2}\r\nm=audio 9 X 111\r\na=mid:3\r\na=msid:- {x3}\r\n';
+        expect(screenMsid(fox, '{scr}', '{snd}', { screen: '12', sound: '3' })).toBe(fox.replaceAll('{T} {x2}', '{T} screen').replace('- {x3}', '- screen_audio'));
+        expect(screenMsid(fox, '{scr}', '', { screen: undefined, sound: undefined })).toBe(fox);
     });
 
     it('the subscriber asks for no device, adds no media, and answers the server\'s offers as they come', async () => {

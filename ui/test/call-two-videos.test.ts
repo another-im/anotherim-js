@@ -5,7 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { MediaEngine } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withOurLines } from '../src/state/call-video.js';
+import { knownExtensions, markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, sameNumbers, withinOffer, withOurLines } from '../src/state/call-video.js';
 import { snapshotOf } from '../src/state/call-window.js';
 
 /*
@@ -73,6 +73,8 @@ interface FakeTransceiver {
 
 class FakePeerConnection {
     static made: FakePeerConnection[] = [];
+    /** Firefox: the ids in its description are its own. */
+    static ownIds = false;
     localDescription: RTCSessionDescriptionInit | null = null;
     currentLocalDescription: RTCSessionDescriptionInit | null = null;
     currentRemoteDescription: RTCSessionDescriptionInit | null = null;
@@ -146,7 +148,7 @@ class FakePeerConnection {
                 l.mid = `m${this.#mids++}`;
                 this.#offered.push(l);
             }
-            sdp += `m=${l.receiver.track.kind} 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:${l.mid}\r\na=${l.direction}\r\n${l.sender.track ? `a=msid:- ${l.sender.track.id}\r\n` : ''}`;
+            sdp += `m=${l.receiver.track.kind} 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:${l.mid}\r\na=${l.direction}\r\n${l.sender.track ? `a=msid:- ${FakePeerConnection.ownIds ? `{${l.mid}-x}` : l.sender.track.id}\r\n` : ''}`;
         }
         return { type: 'offer' as const, sdp };
     }
@@ -304,6 +306,7 @@ async function rig(opts: { engine?: MediaEngine; video?: boolean; both?: boolean
 
 beforeEach(() => {
     FakePeerConnection.made = [];
+    FakePeerConnection.ownIds = false;
     screens = [];
     cameras = [];
     display = async () => {
@@ -334,6 +337,24 @@ describe('our screen beside the camera, on the page', () => {
         expect(screens[0]!.contentHint).toBe('detail');
         // Nothing was said of the camera.
         expect(r.transport.to('set_mute')).toEqual([]);
+    });
+
+    it("a browser that writes ids of its own (Firefox) has the screen's line named all the same", async () => {
+        FakePeerConnection.ownIds = true;
+        const r = await rig();
+        await r.share();
+        const sdp = String(r.transport.to('local_description').at(-1)!.sdp);
+        expect(sdp.match(/a=msid:.*/g)!.map((x) => x.trim()).at(-1)).toBe('a=msid:- screen');
+        expect(sdp.match(/ screen\r/g)).toHaveLength(1);
+    });
+
+    it("the peer's answer reaches the pc within our offer", async () => {
+        const r = await rig();
+        await r.share();
+        const set = vi.spyOn(r.pc, 'setRemoteDescription');
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\nm=audio 9 X 111\r\na=mid:m0\r\na=extmap:2 http://x/abs-send-time\r\na=sendrecv\r\n' });
+        await settle();
+        expect(set.mock.calls.at(-1)![0].sdp).not.toContain('extmap');
     });
 
     it('stopped from the browser\'s own bar: the screen ends alone, its line off in the next offer', async () => {
@@ -566,6 +587,88 @@ describe('the peer\'s change comes over ours, on the page', () => {
         expect(r.pc.frozen).toBe(false);
     });
 
+    /** An answer that refuses the line `mid`, as libtacky gives an offer it did not take. */
+    const no = (mid: string) => `v=0\r\nm=audio 9 X 111\r\na=mid:m0\r\na=sendrecv\r\nm=video 0 X 96\r\na=mid:${mid}\r\na=inactive\r\n`;
+
+    it.each(['an ICE restart is under way', "the peer's own change came first"])('refused by libtacky itself (%s): the screen, stopped and taken again at once, is offered once more', async (reason) => {
+        const r = await rig();
+        await r.share();
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+        await r.over(true, true);
+        r.eng.shareScreen(SID, false);
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('MediaRemoveScreen');
+        r.ev('ScreenShare', { jid: ACC, enabled: 0 });
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        r.ev('MediaAddScreen');
+        await settle();
+        const line = () => r.pc.lines.find((l) => l.sender.track === screens[1] && l.direction !== 'stopped');
+        // The removal's exchange first, then the new screen's offer.
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+        await r.over(true, true);
+        vi.useFakeTimers();
+        try {
+            const first = line()!;
+            r.ev('MediaRemote', { type: 'answer', sdp: no(first.mid!) });
+            await vi.advanceTimersByTimeAsync(0);
+            const said = r.transport.to('local_description').length;
+            r.ev('Renegotiated', { video_local: true, video_remote: true, rejected: true, reason });
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.transport.to('local_description')).toHaveLength(said + 1);
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(line()).toMatchObject({ direction: 'sendonly' });
+        expect(String(r.transport.to('local_description').at(-1)!.sdp)).toContain('a=msid:- screen');
+        expect(screens.map((t) => t.stopped)).toEqual([true, false]);
+        expect(r.call()).toMatchObject({ screen: true, beside: true });
+    });
+
+    it("a camera so refused is offered again too, but one the peer turned away is not", async () => {
+        for (const [reason, offers] of [['an ICE restart is under way', 2], ['the peer rejected the content (decline)', 1]] as const) {
+            const r = await rig({ video: false });
+            r.eng.toggleCamera(SID);
+            await settle();
+            vi.useFakeTimers();
+            r.ev('MediaRemote', { type: 'answer', sdp: no('m1') });
+            r.ev('Renegotiated', { video_local: false, video_remote: false, rejected: true, reason });
+            await vi.advanceTimersByTimeAsync(2000);
+            vi.useRealTimers();
+            expect([reason, r.transport.to('local_description').length, r.call().cameraOff, r.refused.length]).toEqual([reason, offers, offers === 1, 2 - offers]);
+        }
+    });
+
+    it('no line is made while the path is gone; what was pressed comes when it is back, unless taken back', async () => {
+        const path = (r: Awaited<ReturnType<typeof rig>>, state: RTCPeerConnectionState) => {
+            r.pc.connectionState = state;
+            (r.pc.onconnectionstatechange as () => void)();
+        };
+        for (const both of [true, false]) {
+            const r = await rig({ video: false, both });
+            path(r, 'disconnected');
+            r.eng.toggleCamera(SID);
+            await settle();
+            expect([cameras.length, r.transport.to('local_description').length]).toEqual([both ? 0 : 1, 0]);
+            path(r, 'connected');
+            await settle();
+            expect([cameras.length, r.transport.to('local_description').length, r.call().cameraOff]).toEqual([both ? 1 : 2, 1, false]);
+        }
+        const r = await rig({ video: false });
+        path(r, 'disconnected');
+        r.eng.toggleCamera(SID);
+        await r.share();
+        r.eng.toggleCamera(SID);
+        expect(r.transport.to('local_description')).toEqual([]);
+        path(r, 'connected');
+        await settle();
+        const offers = r.transport.to('local_description');
+        expect(offers).toHaveLength(1);
+        expect(String(offers[0]!.sdp).match(/m=video/g)).toHaveLength(1);
+        expect(String(offers[0]!.sdp)).toContain('a=msid:- screen');
+        expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
+    });
+
     it('two new lines of ours lost at once: the peer\'s offer has fewer lines than the pc, and is taken all the same', async () => {
         // A voice call: camera and screen went into one offer, the peer adds one of the two at the same moment.
         for (const theirs of ['camera', 'screen']) {
@@ -787,6 +890,40 @@ describe('the peer\'s screen beside its camera, on the page', () => {
         expect(at(withOurLines(offerOf(camera('1'), slides('4')), offerOf(slides('4'), camera('1'))))).toEqual(['9 m0', '9 1', '9 4']);
     });
 
+    it("an answer names no header extension our offer has not on that line, which Firefox refuses whole", () => {
+        const [mid, twcc, time] = ['a=extmap:4 urn:mid', 'a=extmap:3/recvonly http://x/twcc', 'a=extmap:2 http://x/abs-send-time'];
+        const sdp = (audio: string[], video: string[]) => ['v=0', 'a=extmap-allow-mixed', 'm=audio 9 X 111', 'a=mid:0', ...audio, 'm=video 9 X 96', 'a=mid:1', ...video, 'a=sendrecv', ''].join('\r\n');
+        const offer = sdp([mid!], [mid!, twcc!]);
+        expect(withinOffer(sdp([mid!, time!], [time!, twcc!, mid!]), offer)).toBe(sdp([mid!], [twcc!, mid!]));
+        expect(withinOffer(offer, offer)).toBe(offer);
+        // The first answer of a call, and one with no offer known, are left alone.
+        expect(withinOffer(offer, '')).toBe(offer);
+    });
+
+    it("the peer's offer over ours names no header extension under an id ours had for another, which Chromium refuses", () => {
+        const sdp = (audio: string[], video: string[]) => ['v=0', 'm=audio 9 X 111', 'a=mid:0', ...audio, 'm=video 9 X 96', 'a=mid:1', ...video, ''].join('\r\n');
+        const [level, csrc, mid, time, toffset] = ['a=extmap:1 urn:level', 'a=extmap:2/recvonly urn:csrc', 'a=extmap:3 urn:mid', 'a=extmap:2 http://x/time', 'a=extmap:4 urn:toffset'];
+        const local = sdp([level!, mid!], []).replace(/m=video[^]*/, '');
+        const lost = sdp([level!, mid!], [time!, mid!]);
+        // Firefox: its audio line as at first, its video line with ids of its own.
+        const theirs = sdp([level!, csrc!, mid!], [mid!, toffset!, 'a=extmap:2 http://x/twcc']);
+        expect(knownExtensions(theirs, local, lost)).toBe(sdp([level!, mid!], [mid!, toffset!]));
+        expect(knownExtensions(theirs, local, undefined)).toBe(theirs);
+    });
+
+    it('a line that stands keeps the numbers of its codecs in our next offer', () => {
+        const line = (mid: string, dir: string, n: number, port = 9) => `m=video ${port} UDP/TLS/RTP/SAVPF ${n} ${n + 1}\r\na=mid:${mid}\r\na=${dir}\r\na=rtpmap:${n} VP8/90000\r\na=rtcp-fb:${n} nack pli\r\na=rtpmap:${n + 1} rtx/90000\r\na=fmtp:${n + 1} apt=${n}\r\n`;
+        const sdp = (...x: string[]) => `v=0\r\n${x.join('')}`;
+        // Firefox's screen (6) came with VP8 as 120; Chromium's next offer says 96, as on its camera's line.
+        const local = sdp(line('1', 'sendrecv', 96), line('5', 'sendonly', 96), line('6', 'recvonly', 120));
+        const offer = sdp(line('1', 'sendrecv', 96), line('7', 'sendonly', 96), line('6', 'recvonly', 96));
+        expect(sameNumbers(offer, local)).toBe(sdp(line('1', 'sendrecv', 96), line('7', 'sendonly', 96), line('6', 'recvonly', 120)));
+        expect(sameNumbers(local, local)).toBe(local);
+        // A line over is no line in force.
+        const over = sdp(line('1', 'sendrecv', 96), line('6', 'inactive', 120, 0));
+        expect(sameNumbers(offer, over)).toBe(offer);
+    });
+
     it('reads the mark by line', () => {
         expect(markedScreens(offerOf(camera('c1'), slides('s1')))).toEqual(['s1']);
         // One video for both ways is the camera's, whatever it shows.
@@ -826,9 +963,34 @@ describe('the native engine', () => {
         const r = await rig({ engine: 'native' });
         r.eng.shareScreen(SID, true);
         await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
         r.ev('Warning', { reason: 'screen sharing ended: the screen share was stopped' });
         r.ev('ScreenShare', { jid: ACC, enabled: 0 });
         expect(r.call()).toMatchObject({ screen: false, beside: false, cameraOff: false, warning: '' });
+    });
+
+    it.each(['native', 'remote'] as const)('stopped and shared again at once (%s): the end of the first, heard late, does not end the second', async (engine) => {
+        const r = await rig({ engine });
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        if (engine === 'remote') r.ev('MediaAddScreen');
+        await settle();
+        r.eng.shareScreen(SID, false);
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 0 });
+        expect(r.call()).toMatchObject({ screen: true, beside: true });
+        if (engine === 'remote') r.ev('MediaRemoveScreen');
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        if (engine === 'remote') {
+            r.ev('MediaAddScreen');
+            await settle();
+            expect(screens.map((t) => t.stopped)).toEqual([true, false]);
+        }
+        // The second's own end is one.
+        r.ev('ScreenShare', { jid: ACC, enabled: 0 });
+        expect(r.call().screen).toBe(engine === 'remote');
     });
 
     it('refused by the backend: the button back off, with a word', async () => {
@@ -854,6 +1016,37 @@ describe('the native engine', () => {
         // The peer takes its yes back: the camera goes, the screen stays.
         await r.over(false, false);
         expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
+    });
+
+    it('a camera pressed again before the peer answered is as the last press said', async () => {
+        for (const presses of [2, 3]) {
+            const r = await rig({ engine: 'native', video: false, both: false });
+            for (let i = 0; i < presses; i++) {
+                r.eng.toggleCamera(SID);
+                await settle();
+            }
+            r.ev('VideoPreview', { direction: 'preview', name: '/c/self.sock' });
+            await r.over(true, true);
+            expect(r.call()).toMatchObject({ video: true, cameraOff: presses === 2 });
+        }
+    });
+
+    it("the camera on while the peer's share is taken stays on, though its self-view is not back yet", async () => {
+        const r = await rig({ engine: 'native' });
+        r.eng.toggleCamera(SID);
+        r.ev('VideoPreviewEnded');
+        expect(r.call()).toMatchObject({ cameraOff: true, selfVideoName: '' });
+        r.eng.toggleCamera(SID);
+        await settle();
+        await r.over(true, true);
+        expect(r.call()).toMatchObject({ cameraOff: false, video: true });
+        r.ev('VideoPreview', { direction: 'preview', name: '/c/self2.sock' });
+        expect(ownFrames(r.call())).toBe('/c/self2.sock');
+        // The peer's camera come into a voice call is no yes for ours.
+        const v = await rig({ engine: 'native', video: false });
+        v.ev('VideoTrack', { mid: 'video', name: '/c/peer.sock' });
+        await v.over(true, true);
+        expect(v.call()).toMatchObject({ cameraOff: true, video: true });
     });
 
     it.each([
