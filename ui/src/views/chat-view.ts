@@ -5923,6 +5923,8 @@ export class AimChatView extends LitElement {
         const via = encryptionGateway(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
+        // Being asked once more, for some seconds: the card stays in its place and claims nothing.
+        if (s.again) return t('Encryption not known yet');
         return s.known && !s.enabled ? t('Messages in this chat are not end-to-end encrypted') : '';
     }
 
@@ -5939,7 +5941,7 @@ export class AimChatView extends LitElement {
         if (!chat || !text) return nothing;
         return html`<div class="plain-card">
             <div class="bar" role="status">
-                ${icon('lockOpen', 16)}
+                ${icon(this.#looking() ? 'key' : 'lockOpen', 16)}
                 <span class="text">${text}</span>
                 <button
                     type="button"

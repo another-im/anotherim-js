@@ -270,7 +270,7 @@ export function failureText(reason: string): string {
     // Our own invitation, or our answer, came back as an error (libtacky 1.5), its condition in brackets.
     if (/^the call could not be placed\b/.test(reason)) return t('The call did not reach them.');
     if (/^the caller could not be answered\b/.test(reason)) return t('The caller is no longer there.');
-    if (/^(media setup failed|remote offer rejected|malformed|session-initiate|the peer reported|the server did not answer for our own|peer connection unavailable)/i.test(reason)) return t('The call could not be set up.');
+    if (/^(media setup failed|remote offer rejected|malformed|session-(initiate|accept)|the peer reported|the server did not answer for our own|peer connection unavailable)/i.test(reason)) return t('The call could not be set up.');
     // A script's error is no reason a person can read (issue #250): WebKit's and Chromium's words for one.
     if (/Can't find variable|is not defined|undefined is not|null is not|is not a function|Cannot read properties of|^(TypeError|ReferenceError)\b/.test(reason)) return t('The call could not be set up.');
     return reason;
