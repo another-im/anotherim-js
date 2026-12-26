@@ -42,6 +42,8 @@
     <string name="checking_messages">Checking for new messages</string>
     <string name="notice_you">You</string>
     <string name="notice_new_message">New message</string>
+    <string name="notice_secret_chat">Secret chat</string>
+    <string name="notice_secret_message">Secret message</string>
     <string name="notice_unreadable">Encrypted message you can\'t read on this device</string>
     <string name="notice_picture">Picture</string>
     <string name="notice_video">Video</string>

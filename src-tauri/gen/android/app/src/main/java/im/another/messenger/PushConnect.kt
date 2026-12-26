@@ -373,6 +373,9 @@ object PushConnect {
     val contact: Boolean = false,
   )
 
+  /** A Telegram secret chat's address (the page's `isMtprotoJid`, state/secret-chat.ts). */
+  private val TELEGRAM_SECRET = Regex("[^@/]*\\+e2e-[-\\d]+@[^/]+")
+
   /** The `name_source`s of a name its person chose. */
   private val OWN_WORD = setOf("carried", "pep")
 
@@ -412,7 +415,8 @@ object PushConnect {
    * "Secret message" under "Secret chat", as the page's; so is a chat with
    * no row in `chats` (not listed yet, or the list refused) whose JID has
    * a device and no room listed at its bare part ([unknownDevice]): never
-   * a device's full JID and words on a lock screen. A Telegram secret
+   * a device's full JID and words on a lock screen, and a Telegram one
+   * not listed, by its address. A Telegram secret
    * chat's (`mtproto`) says only that a message came, under the chat's name.
    */
   fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long, words: String? = null): Notice? {
@@ -427,7 +431,7 @@ object PushConnect {
     // `quiet`: a quiet chat's alert (libtacky 1.3), shown as a message sent quietly is.
     val silent = flag(args.opt("silent")) || flag(args.opt("quiet"))
     val message = args.optString("message_id")
-    if (if (row != null) row.kind == "secret" else unknownDevice(jid, chats)) {
+    if (if (row != null) row.kind == "secret" else unknownDevice(jid, chats) || TELEGRAM_SECRET.matches(jid)) {
       val secret = SealedNotices.SECRET_BODY
       return Notice(PushNotices.keyOf(acc, jid), SealedNotices.SECRET_TITLE, secret, acc, jid, "", secret, unread, silent)
     }

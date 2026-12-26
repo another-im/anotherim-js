@@ -37,6 +37,8 @@
     <string name="checking_messages">Uute sõnumite kontrollimine</string>
     <string name="notice_you">Sina</string>
     <string name="notice_new_message">Uus sõnum</string>
+    <string name="notice_secret_chat">Salavestlus</string>
+    <string name="notice_secret_message">Salajane sõnum</string>
     <string name="notice_unreadable">Krüpteeritud sõnum, mida selles seadmes ei saa lugeda</string>
     <string name="notice_picture">Pilt</string>
     <string name="notice_video">Video</string>

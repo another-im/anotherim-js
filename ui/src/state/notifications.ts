@@ -14,7 +14,7 @@ import { formatLocale, t, tn } from '../i18n/index.js';
 import { onAccountRemoved } from './per-account.js';
 import { addressText, chatTitle, plainName, titleWithAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
-import { bareJid as bareOf, mtprotoPeerOfJid } from './secret-chat.js';
+import { bareJid as bareOf, isMtprotoJid, mtprotoPeerOfJid } from './secret-chat.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
 import { orAfter } from './or-after.js';
@@ -489,8 +489,9 @@ export class Notifications {
             // quiet and its ids go with it, as on the ordinary path. A 1:1
             // whose row has not come yet (rows arrive batched) is one too
             // when its JID has a device and no room in the list is its
-            // bare part: never a device's full JID on a lock screen.
-            if (row ? row.kind === 'secret' : this.#unknownDevice(acc, jid)) {
+            // bare part: never a device's full JID on a lock screen. So is a
+            // Telegram one not listed yet, by its address.
+            if (row ? row.kind === 'secret' : this.#unknownDevice(acc, jid) || (!jid.includes('/') && isMtprotoJid(jid))) {
                 this.#deliver(keyFor(acc, jid), {
                     acc,
                     jid,

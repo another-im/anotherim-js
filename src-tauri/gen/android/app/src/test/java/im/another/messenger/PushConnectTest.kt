@@ -489,6 +489,9 @@ class PushConnectTest {
     val unknown = PushConnect.notice(notify("""{"acc":"a","jid":"dan@example.org/laptop","nick":"dan","body":"psst"}"""), emptyMap(), emptyMap(), t0)!!
     assertEquals(SealedNotices.SECRET_TITLE, unknown.title)
     assertEquals(SealedNotices.SECRET_BODY, unknown.text)
+    // a Telegram one not listed, known by its address
+    val tgNew = PushConnect.notice(notify("""{"acc":"a","jid":"bob+e2e-9@tg.example.org","nick":"bob","body":"Secret message","spoiler":false}"""), emptyMap(), emptyMap(), t0)!!
+    assertEquals(SealedNotices.SECRET_TITLE to SealedNotices.SECRET_BODY, tgNew.title to tgNew.body)
     // but a room's private message, its room listed, is told as any message
     val pm = PushConnect.notice(notify("""{"acc":"a","jid":"team@rooms.example.org/mira","nick":"mira","body":"psst"}"""), secret, emptyMap(), t0)!!
     assertEquals("psst", pm.text)

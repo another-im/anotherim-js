@@ -37,6 +37,8 @@
     <string name="checking_messages">Проверка новых сообщений</string>
     <string name="notice_you">Вы</string>
     <string name="notice_new_message">Новое сообщение</string>
+    <string name="notice_secret_chat">Секретный чат</string>
+    <string name="notice_secret_message">Секретное сообщение</string>
     <string name="notice_unreadable">Зашифрованное сообщение, которое нельзя прочесть на этом устройстве</string>
     <string name="notice_picture">Картинка</string>
     <string name="notice_video">Видео</string>
