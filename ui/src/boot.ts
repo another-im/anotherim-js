@@ -607,10 +607,11 @@ export async function main(): Promise<void> {
     });
     // Which accounts are linked to Telegram, and this app among those the
     // system offers for its links while one is (state/telegram-handler.ts).
-    // `?tglinks` (mock): a system that can be told, what it was told on `window`.
+    // The mock has no system to tell, but with `?tglinks` one that keeps what it was told on `window`.
     const told: boolean[] = [];
     if (mockBuild && mockPage && params.has('tglinks')) (window as unknown as { __tgLinks: boolean[] }).__tgLinks = told;
-    useLinkSystem(mockBuild && mockPage && params.has('tglinks') ? { available: async () => true, set: async (on) => void told.push(on) } : linkSystem(inTauri && !android, android));
+    const mockLinks = params.has('tglinks') ? { available: async () => true, set: async (on: boolean) => void told.push(on) } : null;
+    useLinkSystem(mockBuild && mockPage ? mockLinks : linkSystem(inTauri && !android, android));
     telegramHandler(store);
     if (!beside) {
         telegramLinked(store).watch();
