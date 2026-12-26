@@ -4133,7 +4133,7 @@ export type Tune = {
     title: string;
     /** The track number or other identifier in the source, '' for none. */
     track: string;
-    /** A URI about the track or artist, '' for none. */
+    /** A web page about the track or artist, '' for none; since 1.5.0 an http or https one alone. */
     uri: string;
 };
 
@@ -8848,7 +8848,7 @@ export type OmemoPullArgs = {
     acc: Jid;
     /** An event name, without the angle brackets. */
     event: string;
-    /** The JID the call is about (a contact, a room or a service, as the method says); needed by every event but <BlindTrust> and <NewDevice>. */
+    /** The JID the call is about (a contact, a room or a service, as the method says); needed by every event but <BlindTrust>, <Listed> and <NewDevice>. */
     jid?: Jid;
 };
 
@@ -13027,7 +13027,7 @@ export type MuxSubscriptionsChangedEvent = {
     subscriptions: MuxSubscription[];
 };
 
-/** The component moved us out of the voice channel of our call (a moderator's move): groupcall <Left> for it, and, when `to` is a channel of the same room, a join of that channel follows (groupcall <Joined>, or <Warning> and <Left>). */
+/** The component moved us out of the voice channel of our call (a moderator's move): groupcall <Left> for it, and, when `to` is a channel of the same room, a join of that channel follows (groupcall <Joined>, or <Warning> and <Left>). Since 1.5.0 that call begins as the old one stood: microphone, deafening and camera that were off stay off (<State>), a shared screen ends. */
 export type MuxvoiceMovedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -13090,7 +13090,7 @@ export type NotifyNotifyEvent = {
     server_id?: string;
     /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/hints-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
     silent?: boolean;
-    /** Since 1.3.10. The message is a XEP-0382 spoiler: `body` is its hint, else `Spoiler`, never its words. */
+    /** Since 1.3.10. The message is a XEP-0382 spoiler: `body` is its hint, else `Spoiler`, never its words. False for a line of a secret chat, whose `body` is `Secret message`. */
     spoiler?: boolean;
     timestamp?: number;
     /** Since 1.5-rc3. `name` when the host said it had shown this message without its words while the main tier was shut (`notify told` with `shown` `name`): put the words into that notice (matched by `server_id`, else `id`; in a room by `server_id`, the room's stanza-id), make no sound (`quiet` is true), and do not put back one the person swiped away. Absent otherwise. */
@@ -13100,7 +13100,7 @@ export type NotifyNotifyEvent = {
     unreadable?: string;
 };
 
-/** A message came while the main tier was closed (storage `call`), and the call tier kept it sealed for the main tier without reading it: who wrote, never what. Emitted for a message with a body or an encrypted payload from someone else (a 1:1, a room's private message, a room's message); never for our own sends' copies, receipts, markers, chat states or pubsub events. Names, mutes and the roster live in the shut main tier, so names and mutes are the host's to apply from what it keeps itself. Since 1.5.0 a full client leaves its call tier a few hints as the main tier closes (in accounts.db, under the device key; addresses, nicks and occupant ids as keyed hashes, but our own nicks as written while `muc_legacy_mentions` is on): with them, nothing is emitted for a stranger's 1:1, direct invitation or secret chat while `messages_from_strangers` is off, nor for a private or groupchat message of a room not ours or its relayed invitation when the inviter is a stranger too (a roster item at to, from or both or asked to subscribe to, a transport's user (not a mail gateway's), a room joined, bookmarked or subscribed to, and anyone we wrote to are no strangers, nor is a bare domain that is our own or under it, one our server's disco#items lists, one in the roster at any subscription or the service of a room of ours, and any bare domain while the server's list was never kept, as the full tier's rule has it; the call tier adds whom it sees us write to from another device and whom a roster push on its stream admits, while `messages_from_strangers` turned on elsewhere counts from the next unlock), for a room's or a room's private OMEMO message carrying no key for this device (the full tier files it unreadable and alerts for none), or for our own message's echo in a room; a room's message that comes wrapped (a XEP-0452 mention notification, or a MUC/Sub event; the call tier is in no room) is told as that room's message, only from a room joined, bookmarked or subscribed to as the main tier closed, or bookmarked on another device since (from any while the bookmarks were never read); and `mention` says whether a room's message names us. A 1:1 OMEMO message carrying no key for this device is told when it came live, as the full tier alerts for it (`<Notify>` `unreadable`), with `unreadable` set, one event a message, so that counting a chat's events gives its new messages, the second and later ones with `quiet` 1 until the chat is read elsewhere (`<SealedRead>`, the count then starts over) or the main tier opens (ChatEntry.unread counts the same messages from there); never one the server had held or one of the archive walk. Without them (no full client has closed the main tier since the update), and while the roster could not be read or was never fetched, it is emitted for strangers too, and a host should check the sender against its own copy of the roster. Since 1.5.0 it is also emitted for each message the call tier's archive walk seals (what the server archived while no call-tier client was on the stream), in the archive's order, with its ids, its archive id as `server_id`, and its archive stamp as `timestamp`, the stamp the unlock's `<Notify>` for the same message names; a chat such a page shows read or written on another device is told as `<SealedRead>`, and its messages up to there are not told (one read point can be on a later page than messages already told: the `<SealedRead>` then withdraws them). A message told once, live or by a walk, or filed by the full client before the lock, is not told again by a later walk; an encrypted one that came with no archive id is known by its own id, should a resumed stream hand it over again; only a room's message told with `mention` 0 comes a second time, with 1, when its mention notification follows. That record holds the newest 300 and is written after the event, so a process killed in between tells a message again; a host still does well to know a message by its ids. The message reaches the history, with its own notifications as a full client decides them, once the main tier opens again. */
+/** A message came while the main tier was closed (storage `call`), and the call tier kept it sealed for the main tier without reading it: who wrote, never what. Emitted for a message with a body or an encrypted payload from someone else (a 1:1, a room's private message, a room's message); never for our own sends' copies, receipts, markers, chat states or pubsub events. Names, mutes and the roster live in the shut main tier, so names and mutes are the host's to apply from what it keeps itself. Since 1.5.0 a full client leaves its call tier a few hints as the main tier closes (in accounts.db, under the device key; addresses, nicks and occupant ids as keyed hashes, but our own nicks as written while `muc_legacy_mentions` is on): with them, nothing is emitted for a stranger's 1:1, direct invitation or secret chat while `messages_from_strangers` is off, nor for a private or groupchat message of a room not ours or its relayed invitation when the inviter is a stranger too (a roster item at to, from or both or asked to subscribe to, a transport's user (not a mail gateway's), a room joined, bookmarked or subscribed to, and anyone we wrote to are no strangers, nor is a bare domain that is our own or under it, one our server's disco#items lists, one in the roster at any subscription or the service of a room of ours, and any bare domain while the server's list was never kept, as the full tier's rule has it; the call tier adds whom it sees us write to from another device and whom a roster push on its stream admits, while `messages_from_strangers` turned on elsewhere counts from the next unlock), for a room's or a room's private OMEMO message carrying no key for this device (the full tier files it unreadable and alerts for none), or for our own message's echo in a room; a room's message that comes wrapped (a XEP-0452 mention notification, or a MUC/Sub event; the call tier is in no room) is told as that room's message, only from a room joined, bookmarked or subscribed to as the main tier closed, or bookmarked on another device since (from any while the bookmarks were never read); and `mention` says whether a room's message names us. A 1:1 OMEMO message carrying no key for this device is told when it came live, as the full tier alerts for it (`<Notify>` `unreadable`), with `unreadable` set, one event a message, so that counting a chat's events gives its new messages, the second and later ones with `quiet` 1 until the chat is read elsewhere (`<SealedRead>`, the count then starts over) or the main tier opens (ChatEntry.unread counts the same messages from there); never one the server had held or one of the archive walk. Without them (no full client has closed the main tier since the update), and while the roster could not be read or was never fetched, it is emitted for strangers too, and a host should check the sender against its own copy of the roster. Since 1.5.0 it is also emitted for each message the call tier's archive walk seals (what the server archived while no call-tier client was on the stream), in the archive's order, with its ids, its archive id as `server_id`, and its archive stamp as `timestamp`, the stamp the unlock's `<Notify>` for the same message names; a chat such a page shows read or written on another device is told as `<SealedRead>`, and its messages up to there are not told (one read point can be on a later page than messages already told: the `<SealedRead>` then withdraws them). A message told once, live or by a walk, or filed by the full client before the lock, is not told again by a later walk; an encrypted one that came with no archive id is known by its own id, should a resumed stream hand it over again; only a room's message told with `mention` 0 comes a second time, with 1, when its mention notification follows. That record holds the newest 300 and is written after the event, so a process killed in between tells a message again; a host still does well to know a message by its ids. Since 1.5.0 a message the inbox does not keep is told all the same: past 50,000 messages or 64 MiB, or past the share of senders the hints do not know (200 messages or 1 MiB of one, 10,000 or 16 MiB of all); that one comes from the server's archive after the unlock. The message reaches the history, with its own notifications as a full client decides them, once the main tier opens again. */
 export type NotifySealedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -13210,7 +13210,7 @@ export type OmemoFingerprintChangedEvent = {
     jid?: Jid;
 };
 
-/** A new OMEMO identity was made for the account: device_id and own_fingerprint answer it from now on. Sent once, when a new account (or one restored from a backup, which makes a new device) has read both of our own device lists; an identity kept in the store is there from the start and sends none. */
+/** A new OMEMO identity was made for the account: device_id and own_fingerprint answer it from now on. Sent once, when a new account (or one restored from a backup, which makes a new device) has read both of our own device lists; an identity kept in the store is there from the start and sends none. Nobody can write to the device yet: <Listed> says when. */
 export type OmemoIdentityReadyEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -13242,6 +13242,16 @@ export type OmemoLinkVerifyFailedEvent = {
     reason?: string;
     /** `shown` or `scanned`, as in <LinkVerified>. */
     role?: string;
+};
+
+/** Under which OMEMO versions others can write to this device now: our device list on the server names it and its bundle is there, both by the server's word. A message sent to this account before that cannot be read here. Sent once per connection when the first version is so, again when the versions change: one more, one gone (another device of ours wrote a list without this one: it puts itself back, and is told again), or a new identity (`profiles` empty until it is listed). Before the first on a connection nothing is known; a version whose list or bundle could not be read or published stays out. Pullable. */
+export type OmemoListedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Our device id, as device_id; 0 (by a pull) while there is no identity. */
+    device: number;
+    /** The versions, newest first: `v2` (OMEMO 2) and `legacy` (OMEMO 0.3). A contact that speaks one version alone reaches this device only under that one. */
+    profiles: string[];
 };
 
 /** A message to a room left out these members, none of whose devices it could be encrypted to. Since 1.1.19 it went to every other member (`sent` true) and its row names them (Message `omemo_left_out`); only when no member but us could be reached was it not sent (`sent` false: the row is failed with reason `encrypt`, and can be resent once they are reachable, or in the clear with OMEMO switched off for the room). Before 1.1.19 every such send failed. */
@@ -14106,6 +14116,7 @@ export interface TackyEvents {
     'omemo.IdentityReady': OmemoIdentityReadyEvent;
     'omemo.LinkVerified': OmemoLinkVerifiedEvent;
     'omemo.LinkVerifyFailed': OmemoLinkVerifyFailedEvent;
+    'omemo.Listed': OmemoListedEvent;
     'omemo.MembersUnreachable': OmemoMembersUnreachableEvent;
     'omemo.NewDevice': OmemoNewDeviceEvent;
     'omemo.RoomStatus': OmemoRoomStatusEvent;
@@ -14285,7 +14296,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'parse_uri', args);
     }
 
-    /** Remove the account and its local data. An anonymous account (since 1.3.0-rc1) is forgotten whole: its session closed, its temporary store deleted, and the downloaded files of the attachments in its history that no other account holds deleted before the call returns; this is a guest's logout. */
+    /** Remove the account and its local data: its store with the history, the keys and the settings. The files downloaded for its messages stay in `attachments` of the data directory, as another account may show the same ones: those of encrypted chats encrypted, with a key that is gone with the account, unless `keep_attachments_decrypted` is on; the others as they came. A host that wants them gone calls `file uncache` before for each that no other account shows. An anonymous account (since 1.3.0-rc1) is forgotten whole: its session closed, its temporary store deleted, and the downloaded files of the attachments in its history that no other account holds deleted before the call returns; this is a guest's logout. */
     remove(args: AccountRemoveArgs): void {
         this.#backend.notify('account', 'remove', args);
     }
@@ -15391,7 +15402,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'set_listen', args);
     }
 
-    /** Our microphone off or on in the call (since 1.3.0). In a Muji call every leg tells its participant with XEP-0167's <mute/> or <unmute/> for its audio (calls set_mute), a leg that comes up later starting muted; in a MatrixRTC call the call's server is told (LiveKit's mute of our microphone's track, which stays published), so the others' clients show us muted. A media backend that owns the microphone stops sending it; a host or page that owns its own track follows <State>'s `muted`. Nothing outside a call we are in. */
+    /** Our microphone off or on in the call (since 1.3.0). In a Muji call every leg tells its participant with XEP-0167's <mute/> or <unmute/> for its audio (calls set_mute), a leg that comes up later starting muted; in a MatrixRTC call the call's server is told (LiveKit's mute of our microphone's track, which stays published), so the others' clients show us muted. A media backend that owns the microphone stops sending it; a host or page that owns its own track follows <State>'s `muted`. Nothing outside a call we are in; set while a voice channel's join is asked, the call begins so (since 1.5.0). */
     set_mute<T = string>(args: GroupcallSetMuteArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'set_mute', args);
     }
@@ -16910,7 +16921,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'find_key', args);
     }
 
-    /** Delete the keys, sessions and trust rows of every device of a JID that no device list names any more ("Clear inactive devices"); answers how many. Nothing is sent to the server, and this device is never one. */
+    /** Delete the keys, sessions and trust rows of every device of a JID that no device list names any more ("Clear inactive devices"); answers how many. Nothing is sent to the server, and this device is never one. Since 1.5.0 a contact's chat stays encrypted when his last known device goes this way: OMEMO is switched on for it as by set_enabled (`<Enabled>`), and only the user switches it off. */
     forget_inactive<T = number>(args: OmemoForgetInactiveArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'forget_inactive', args);
     }
@@ -16940,7 +16951,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0, a pull while the session's read of the account's trust decisions (since 1.4.0 the sync store's verified tier, and on a device that has not moved them yet the old node https://ns.another.im/omemo-trust/0 after it; before, that node) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <Listed>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0, a pull while the session's read of the account's trust decisions (since 1.4.0 the sync store's verified tier, and on a device that has not moved them yet the old node https://ns.another.im/omemo-trust/0 after it; before, that node) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }
