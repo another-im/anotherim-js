@@ -296,10 +296,13 @@ describe("notices: a room's message before its row", () => {
     // room's <Notify> can come first, named by its chat, `room?join`.
     it.each([ANN, WORK])('%s: told as the room, led by the nick, titled by its address', async (acc) => {
         const seeded = await seededStore({ [ANN]: [chatRow({ jid: OPEN_1 })], [WORK]: [] });
+        // It has said no name of its own.
+        seeded.transport.auto.set('muc.room_info', () => ({ fetched: false }));
         const n = new Recorder();
         new Notifications(seeded.store, n, () => true);
         void seeded.store.openChat(OPEN_1, ANN);
         seeded.transport.event('notify', 'Notify', { acc, jid: 'lobby@rooms.example.net?join', nick: 'boss', body: 'standup', unread: 1, mention: 1 });
+        await vi.waitFor(() => expect(n.shown).toHaveLength(1));
         expect(n.shown.map(([, a]) => [a.title, a.body, a.sender])).toEqual([['lobby@rooms.example.net', 'boss: standup', 'boss']]);
     });
 });

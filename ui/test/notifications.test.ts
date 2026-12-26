@@ -129,6 +129,21 @@ describe('Notifications: as Gajim and Dino show them', () => {
             else delete (document as { visibilityState?: unknown }).visibilityState;
         });
 
+    it("titles a room's notice whose row is not here yet by the name libtacky has of it, and drops it when read meanwhile", async () => {
+        const { transport, n } = await wired({ [ANN]: [], [WORK]: [] });
+        transport.auto.set('muc.room_info', (a) => (a.jid === '-100.14@tg.example' ? { fetched: true, name: 'Forum \u00b7 Birds' } : { fetched: false, name: '' }));
+        const alert = { acc: ANN, jid: '-100.14@tg.example?join', nick: 'Bob', body: 'look', unread: 1, mention: true, timestamp: 1764900000999999 };
+        transport.event('notify', 'Notify', alert);
+        await vi.waitFor(() => expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([['Forum \u00b7 Birds', 'Bob: look']]), WAIT);
+        transport.event('notify', 'Notify', { ...alert, jid: 'x@tg.example?join' });
+        await vi.waitFor(() => expect(n.shown.map(([, a]) => a.title)).toEqual(['Forum \u00b7 Birds', 'x@tg.example']), WAIT);
+        transport.event('notify', 'Notify', { ...alert, jid: 'y@tg.example?join' });
+        transport.event('message', 'OwnRead', { acc: ANN, jid: 'y@tg.example?join', timestamp: 1764900000999999 });
+        await flush();
+        await flush();
+        expect(n.shown).toHaveLength(2);
+    });
+
     // Issue #271: libtacky's alert for a message not encrypted for this device (`unreadable`).
     it('words a message this device cannot read itself, and keeps it quiet in a muted chat', async () => {
         const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' }), chatRow({ jid: 'pavel@example.net', muted: true })], [WORK]: [] });
