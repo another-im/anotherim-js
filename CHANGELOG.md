@@ -120,6 +120,8 @@ Chats and calls:
 - a video the phone's decoder gives up on is started again, then offered to
   another player
 - a refused file keeps its caption and reply for Retry
+- pictures of an account that is turned off wait for it and are not shown as
+  failed; a tap says to turn it on
 - a call that rang as the connection changed rings on
 - chat list: a contacts' group's tab goes with its last contact (#253)
 

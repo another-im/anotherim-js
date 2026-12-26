@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { TackyApi } from '../protocol/api.js';
 import { HttpError, HttpWaits, httpGet, type HttpOptions, type ResponseInfo } from '../protocol/http.js';
+import { accountIsOff } from './reason.js';
 import {
     decryptMedia,
     isAescbcUrl,
@@ -1911,7 +1912,7 @@ export class Attachments {
             // backend answers "too large" before the first byte), and that
             // is the same cap, so the same end; so is the backend's domain
             // rule refusing a redirect (or the URL) of an automatic fetch.
-            // The account waits for its route: what a row draws by itself waits with it, a tap is told.
+            // The account waits for its route, or is off: what a row draws by itself waits with it, a tap is told.
             const aborted =
                 (err instanceof Error && err.name === 'AbortError') ||
                 (draw && err instanceof HttpWaits) ||
@@ -2180,6 +2181,11 @@ export class Attachments {
             trace('media', 'mtproto: got bytes', { url: loggable(url), bytes: bytes.byteLength });
             await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(mime) }), mime);
         } catch (err) {
+            // Off: what came by itself waits for the account, a tap is told.
+            if (auto !== null && accountIsOff(err)) {
+                this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+                return;
+            }
             trace('media', 'mtproto: failed', { url: loggable(url), error: err });
             this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) });
         }

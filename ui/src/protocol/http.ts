@@ -34,7 +34,7 @@ import type { TackyApi } from './api.js';
 import { t } from '../i18n/index.js';
 import { trace } from '../trace.js';
 import { RouteWaits } from './backend.js';
-import { reason, waitsForRoute } from '../state/reason.js';
+import { accountIsOff, reason, waitsForRoute } from '../state/reason.js';
 import { writeFile, type TransportFiles } from './transport.js';
 
 export interface Progress {
@@ -330,7 +330,7 @@ async function viaBackend(
     } catch (err) {
         if (err instanceof HttpError) throw err;
         if (signal?.aborted) throw abortError();
-        if (err instanceof RouteWaits) throw new HttpWaits(reason(err));
+        if (err instanceof RouteWaits || accountIsOff(err)) throw new HttpWaits(reason(err));
         // The backend's reason, without `BackendError`'s `http.download: `.
         const text = (err instanceof Error ? err.message : String(err)).replace(/^http\.\w+: /, '');
         trace('http', `${method}: failed (backend)`, { url, error: text });

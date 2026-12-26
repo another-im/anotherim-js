@@ -1764,11 +1764,12 @@ export class Store {
     /**
      * The open chat's pictures that waited for a tap, judged again: someone
      * just went on the "Always download from" list (`trusted-senders.ts`).
-     * What is here or on its way already is left as it is (`want`).
+     * What is here or on its way already is left as it is (`want`). `own`:
+     * our own too, which wait only while the account is off.
      */
-    rejudgeAttachments(): void {
+    rejudgeAttachments(own = false): void {
         const rows = [...this.history.state.messages, ...[...this.#sideRows].flatMap((r) => r())];
-        for (const m of rows) if (!m.is_outgoing) this.#fetchInline(m);
+        for (const m of rows) if (own || !m.is_outgoing) this.#fetchInline(m);
     }
 
     /**
@@ -3443,6 +3444,10 @@ export class Store {
             const { accounts, accountsKnown } = this.#state;
             if (acc && accountsKnown && accounts.includes(acc)) return;
             detach(this.#loadAccounts(), 'account.list');
+        });
+        // The open chat's pictures that waited for it.
+        this.#backend.on('account', 'Enabled', (args) => {
+            if (wireStr(args.acc) === this.#state.activeAccount) this.rejudgeAttachments(true);
         });
         this.#backend.on('account', 'Removed', (args) => {
             this.dropUploadsOf(wireStr(args.acc));
