@@ -581,3 +581,26 @@ mockHandler('mock.omemoSession', (args, ctx) => {
     ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
     return null;
 });
+
+/*
+ * The first line for a contact read as having no OMEMO (libtacky 1.5
+ * AskBeforeClear): his lists are read once more, `ms` long, on by default and
+ * `unknown` meanwhile, then what they say (`device`: he has one by now). The
+ * events in libtacky's order.
+ *
+ *     anotherim.backend.notify('mock', 'omemoAskedAgain', { jid: 'reed@example.net', ms: 2000, device: false })
+ */
+mockHandler('mock.omemoAskedAgain', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    const tell = (enabled: boolean, peer: string, was: boolean) => {
+        ctx.emit('omemo', 'ChatState', {
+            acc: ctx.acc,
+            jid,
+            state: { jid, enabled, explicit: false, peer_supports: peer, reason: enabled ? 'default' : 'peer_unsupported', profiles: peer === 'yes' ? ['v2'] : [], legacy_jids: [] },
+        });
+        if (was !== enabled) ctx.emit('omemo', 'Enabled', { acc: ctx.acc, jid, value: enabled });
+    };
+    tell(true, 'unknown', false);
+    ctx.later(() => tell(!!args.device, args.device ? 'yes' : 'no', true), Number(args.ms ?? 2000));
+    return null;
+});

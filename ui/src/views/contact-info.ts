@@ -6,6 +6,7 @@ import { STATUS_DOTS, showStatusDots } from '../state/preferences.js';
 import { botCommands } from '../state/bot-commands.js';
 import './sheets/share-contact.js';
 import { formatLocale, t, tc } from '../i18n/index.js';
+import { buildProtocols, goneLine, shutWords } from '../state/build-protocols.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Occupant, roomOf } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
@@ -765,6 +766,8 @@ export class AimContactInfo extends LitElement {
         const sinfo = secret ? mtproto(this.store).info(this.acc, secret.jid) : null;
         // A Matrix chat with Matrix's own encryption on: the closed padlock, "Via Matrix, end-to-end encrypted".
         const mxOn = matrixChats(this.store).entry(this.acc, this.jid)?.encrypted === true;
+        // The same with Megolm off here, or not in the build: never "Not encrypted".
+        const shut = buildProtocols(this.store).goneAt(this.acc, this.jid) === 'olm';
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
@@ -775,6 +778,8 @@ export class AimContactInfo extends LitElement {
                       disabled: sinfo?.state !== 'ready',
                       long: true,
                   })
+                : shut
+                ? this.#tile('encryption gateway shut', 'lock', shutWords(this.store, 'olm'), () => this.#encryption(this.jid), { off: true, title: goneLine(this.store, 'olm'), long: true })
                 : through
                 ? this.#tile('encryption gateway', mxOn ? 'lock' : 'lockOpen', mxOn ? matrixLine(through, true) : gatewayLine(), () => this.#encryption(this.jid), {
                       off: !mxOn,

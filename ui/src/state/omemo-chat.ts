@@ -39,6 +39,10 @@ import { buildProtocols } from './build-protocols.js';
  * What was known once in this session stays drawn while it is asked for
  * anew (a connect): `#before`.
  *
+ * So too for the seconds libtacky (1.5) reads the lists of a contact without
+ * OMEMO once more, as the chat's first line is written: he may have signed in
+ * for the first time just now. The line waits meanwhile (`again`).
+ *
  * Nor is it one to write under before it is known which gateways there are
  * (our server's list, the ones the account is linked to): at a gateway the
  * chat turns out to be off, and what libtacky had parked under OMEMO
@@ -66,6 +70,8 @@ export interface OmemoChatState {
     profiles: string[];
     /** Who has a device that speaks OMEMO 0.3 alone, by bare JID. */
     legacyJids: string[];
+    /** With `looking`: the lists had named no device and are read once more, before the first line goes. */
+    again?: true;
 }
 
 const UNKNOWN: OmemoChatState = {
@@ -80,6 +86,9 @@ const UNKNOWN: OmemoChatState = {
 
 /** On by default alone, the peer's devices still being looked for: `looking`, a reason of the page's. */
 const LOOKING: OmemoChatState = { ...UNKNOWN, reason: 'looking' };
+
+/** The same, asked once more of a contact known to have none. */
+const LOOKING_AGAIN: OmemoChatState = { ...LOOKING, again: true };
 
 /** The same, but the chat's newest messages went in the clear (`lastClear`): drawn as that, which promises nothing the answer could take back. */
 const LAST_CLEAR: OmemoChatState = { ...UNKNOWN, known: true, reason: 'last_clear' };
@@ -179,6 +188,8 @@ export class OmemoChats extends Observable {
     #state = new Map<string, OmemoChatState>();
     /** What each chat was before the connection was made anew: drawn, and only drawn, until libtacky has answered again. */
     #before = new Map<string, OmemoChatState>();
+    /** Chats off for want of the peer's devices till a moment ago, whose lists are read once more. */
+    #again = new Set<string>();
     /** Reads out, by chat, and the generation each belongs to. */
     #reading = new Map<string, number>();
     #gen = 0;
@@ -218,7 +229,7 @@ export class OmemoChats extends Observable {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#state, this.#before, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff, this.#overdue, this.#held)) this.changed();
+            if (dropAccount(acc, this.#state, this.#before, this.#again, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff, this.#overdue, this.#held)) this.changed();
         });
         // Chosen for OpenPGP, or found to be Delta Chat's (which tells of OpenPGP's changes too).
         mailChats(store).subscribe(() => this.changed());
@@ -258,14 +269,16 @@ export class OmemoChats extends Observable {
             // The why follows in <ChatState>; until then it is kept where it still fits.
             const reason =
                 was.known && was.enabled === on ? was.reason : on ? (was.explicit ? 'explicit' : 'default') : was.explicit ? 'off_by_user' : 'peer_unsupported';
-            this.#set(acc, jid, { ...was, known: true, enabled: on, reason });
+            // On by itself where there was no device: what was known of the peer no longer holds, and nothing says yet that he has one.
+            const peerSupports = on && !was.explicit && was.peerSupports === 'no' ? 'unknown' : was.peerSupports;
+            this.#set(acc, jid, { ...was, known: true, enabled: on, peerSupports, reason });
             this.#decide();
         });
         // The per-account store the switch lives in opens with the session, so
         // anything asked before then was answered from nothing; the keys have
         // to be fetched again anyway.
         store.onConnected((acc) => {
-            dropAccount(acc, this.#overdue);
+            dropAccount(acc, this.#overdue, this.#again);
             // Their bound runs from here.
             this.#decide();
             for (const k of [...this.#state.keys(), ...this.#reading.keys()]) {
@@ -316,6 +329,7 @@ export class OmemoChats extends Observable {
         const read = this.#read(acc, jid);
         const s = read.known ? read : (this.#before.get(k) ?? read);
         if (!unproven(s) || this.#rooms.has(k)) return s;
+        if (this.#again.has(k)) return LOOKING_AGAIN;
         if (lastClear(this.#store, acc, jid)) return LAST_CLEAR;
         // Its messages are still being read: they may tell in a moment.
         const st = this.#store.state;
@@ -569,6 +583,9 @@ export class OmemoChats extends Observable {
 
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = accChatKey(acc, jid);
+        const was = this.#state.get(k);
+        if (!unproven(s)) this.#again.delete(k);
+        else if (was?.known && !was.enabled && !was.explicit) this.#again.add(k);
         this.#state.set(k, s);
         this.#before.delete(k);
         if (s.known && !this.#rooms.has(k)) gatewayChats(this.#store).holdsOmemo(acc, jid, s.peerSupports === 'yes' || (s.explicit && s.enabled));

@@ -599,6 +599,21 @@ describe('a room page with voice channels (the mock)', () => {
         expect(toast).toHaveBeenCalledWith('A moderator moved you to Stage', 5000);
         expect(muxVoice(store).inCall(ACC, STAGE)).toBe(true);
         expect(muxVoice(store).inCall(ACC, VOICE)).toBe(false);
+        // Deafened there, moved back: deafened and muted here from the first word on, and the microphone back with the undeafen.
+        const grid = groupCallGrid(store);
+        await grid.toggleDeafen(gridKey(ACC, STAGE));
+        await waitUntil(() => !!grid.call(gridKey(ACC, STAGE))?.voice?.self_deaf);
+        const seen: unknown[] = [];
+        grid.subscribe(() => {
+            const c = grid.call(gridKey(ACC, VOICE));
+            if (c) seen.push([c.muted, c.voice?.self_deaf, c.camera]);
+        });
+        backend.notify('mock', 'voiceMoved', { jid: STAGE, to: VOICE });
+        await waitUntil(() => grid.call(gridKey(ACC, VOICE))?.phase === 'live');
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.every((x) => JSON.stringify(x) === '[true,true,false]')).toBe(true);
+        await grid.toggleDeafen(gridKey(ACC, VOICE));
+        await waitUntil(() => grid.call(gridKey(ACC, VOICE))?.muted === false);
     });
 });
 
@@ -694,20 +709,135 @@ describe('a voice call against a transport the test answers', () => {
         await flush();
         const grid = groupCallGrid(store);
         const k = gridKey(ACC, VOICE);
-        const mutes = () => transport.calls('groupcall', 'set_mute').map(([a]) => a.enabled);
+        const deafens = () => transport.calls('muxvoice', 'set_deafen').map(([a]) => a.enabled);
+        const said = (self_deaf: boolean, muted: boolean) => live({ muted, voice: { occupant_id: 'me', self_deaf, self_mute: muted } });
+        const asking = grid.toggleDeafen(k);
+        // At once, before libtacky answers.
+        expect(grid.call(k)).toMatchObject({ muted: true, voice: { self_deaf: true } });
+        await asking;
+        transport.event('groupcall', 'State', said(true, true));
         await grid.toggleDeafen(k);
-        expect(transport.calls('muxvoice', 'set_deafen').at(-1)![0]).toMatchObject({ enabled: true });
-        expect(grid.call(k)!.muted).toBe(true);
-        expect(mutes()).toEqual([true]);
-        await grid.toggleDeafen(k);
+        // What it was before is libtacky's to say, after a moderator's move too.
+        expect(grid.call(k)).toMatchObject({ muted: true, voice: { self_deaf: false } });
+        transport.event('groupcall', 'State', said(false, false));
         expect(grid.call(k)!.muted).toBe(false);
-        expect(mutes()).toEqual([true, false]);
-        // Muted before: Deafen sends no mute, Undeafen leaves it off.
-        grid.toggleMute(k);
+        expect(deafens()).toEqual([true, false]);
+        expect(transport.calls('groupcall', 'set_mute')).toEqual([]);
+        // Refused: as it was.
+        transport.answers['muxvoice.set_deafen'] = new Error('no');
         await grid.toggleDeafen(k);
-        await grid.toggleDeafen(k);
-        expect(grid.call(k)!.muted).toBe(true);
-        expect(mutes()).toEqual([true, false, true]);
+        expect(grid.call(k)).toMatchObject({ muted: false, voice: { self_deaf: false } });
+    });
+
+    describe('a moderator moves us in the browser, whose page holds the microphone (libtacky 1.5)', () => {
+        /** Every track the page ever opened, with each time its `enabled` changed and what it was as it went onto a connection. */
+        async function moved(stood: { muted?: boolean; deaf?: boolean }) {
+            const log: string[] = [];
+            const mics: { enabled: boolean }[] = [];
+            const asked: MediaStreamConstraints[] = [];
+            class Track {
+                #on = true;
+                readyState = 'live';
+                constructor(readonly kind: string) {}
+                get enabled() {
+                    return this.#on;
+                }
+                set enabled(v: boolean) {
+                    this.#on = v;
+                    log.push(`${this.kind} ${v ? 'on' : 'off'}`);
+                }
+                stop() {}
+                getSettings = () => ({});
+                addEventListener() {}
+            }
+            vi.stubGlobal('RTCPeerConnection', class {
+                localDescription = null;
+                signalingState = 'stable';
+                addTransceiver(x: Track | string) {
+                    if (typeof x !== 'string') log.push(`sent ${x.kind} ${x.enabled ? 'on' : 'off'}`);
+                    return { sender: {} };
+                }
+                addTrack(x: Track) {
+                    log.push(`sent ${x.kind} ${x.enabled ? 'on' : 'off'}`);
+                }
+                getSenders = () => [];
+                getTransceivers = () => [];
+                addEventListener() {}
+                async createOffer() {
+                    return { type: 'offer', sdp: '' };
+                }
+                async setLocalDescription() {}
+                close() {}
+            });
+            const Base = MediaStream as unknown as new () => object;
+            const getUserMedia = async (c: MediaStreamConstraints) => {
+                asked.push(c);
+                const mic = new Track('audio');
+                mics.push(mic);
+                const tracks = [mic, ...(c.video ? [new Track('video')] : [])];
+                return Object.assign(new Base(), { getTracks: () => tracks, getAudioTracks: () => tracks.filter((x) => x.kind === 'audio'), getVideoTracks: () => tracks.filter((x) => x.kind === 'video') });
+            };
+            Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia, enumerateDevices: async () => [], addEventListener() {}, removeEventListener() {} } });
+            const { transport, store } = await answered({ 'audio.engine': 'remote' });
+            await waitUntil(() => store.state.mediaEngine === 'remote');
+            const grid = groupCallGrid(store);
+            const open = (jid: string) => transport.event('calls', 'MediaOpen', { acc: ACC, sid: `${jid}#pub`, role: 'offer', video: false, sfu: 'publisher', ice_servers: [] });
+            transport.event('groupcall', 'State', live());
+            open(VOICE);
+            await waitUntil(() => log.includes('sent audio on'));
+            const from = gridKey(ACC, VOICE);
+            if (stood.deaf) await grid.toggleDeafen(from);
+            else if (stood.muted) grid.toggleMute(from);
+            log.length = 0;
+            // As libtacky tells a move: out of the one, <Moved>, the first <State> of the other, its connections.
+            const muted = !!stood.muted || !!stood.deaf;
+            transport.event('calls', 'MediaClose', { acc: ACC, sid: `${VOICE}#pub` });
+            transport.event('groupcall', 'State', live({ phase: 'idle' }));
+            transport.event('groupcall', 'Left', { acc: ACC, jid: VOICE, kind: 'muxvoice', reason: '' });
+            transport.event('muxvoice', 'Moved', { acc: ACC, jid: VOICE, to: STAGE, by: 'op' });
+            transport.event('groupcall', 'State', live({ jid: STAGE, chat: STAGE, phase: 'joining', muted, voice: { occupant_id: 'me', self_mute: muted, self_deaf: !!stood.deaf } }));
+            const first = grid.call(gridKey(ACC, STAGE))!;
+            open(STAGE);
+            await waitUntil(() => log.some((x) => x.startsWith('sent audio')));
+            return { transport, store, grid, log, mics, asked, first, k: gridKey(ACC, STAGE) };
+        }
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+        });
+
+        it.each([
+            ['muted', { muted: true }],
+            ['deafened', { deaf: true }],
+        ])('%s: the new channel\u2019s microphone is off before it goes on a connection, and stays off; the buttons say so; no camera is asked for', async (_what, stood) => {
+            const w = await moved(stood);
+            expect(w.first).toMatchObject({ phase: 'joining', muted: true, camera: false, voice: { self_deaf: 'deaf' in stood } });
+            expect(w.log.slice(0, 2)).toEqual(['audio off', 'sent audio off']);
+            expect(w.log.filter((x) => x.endsWith(' on'))).toEqual([]);
+            expect(w.asked.map((c) => !!c.video)).toEqual([false, false]);
+            // In the call: nothing opens it.
+            const now = (over: Record<string, JsonValue>) => w.transport.event('groupcall', 'State', live({ jid: STAGE, chat: STAGE, voice: { occupant_id: 'me' }, ...over }));
+            now({ muted: true });
+            await flush();
+            expect(w.log.filter((x) => x.endsWith(' on'))).toEqual([]);
+            expect(w.mics.at(-1)!.enabled).toBe(false);
+            // Until the person does, or the undeafen, which libtacky's <State> says.
+            if ('deaf' in stood) {
+                now({ muted: true, voice: { occupant_id: 'me', self_deaf: true } });
+                await w.grid.toggleDeafen(w.k);
+                expect(w.mics.at(-1)!.enabled).toBe(false);
+                now({ muted: false });
+            } else w.grid.toggleMute(w.k);
+            expect(w.mics.at(-1)!.enabled).toBe(true);
+            expect(w.grid.call(w.k)!.muted).toBe(false);
+        });
+
+        it('live before: live in the new one', async () => {
+            const w = await moved({});
+            expect(w.first.muted).toBe(false);
+            expect(w.mics.at(-1)!.enabled).toBe(true);
+        });
     });
 
     it('asks before a channel whose encryption was weakened is joined (<Warning> e2ee-downgrade): no means no join, Join anyway joins with allow_downgrade', async () => {

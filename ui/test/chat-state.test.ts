@@ -323,6 +323,18 @@ describe('OmemoChats', () => {
             expect(g.now()).toMatchObject({ reason: 'gateway' });
         });
 
+        it('claims nothing while he is asked once more as the first line is written, though his own came in the clear (libtacky 1.5)', async () => {
+            const { transport, now } = await reed(row(), [row()], { ...UNKNOWN, enabled: false, peer_supports: 'no', reason: 'peer_unsupported' });
+            expect(now()).toMatchObject({ known: true, enabled: false });
+            transport.event('omemo', 'Enabled', { acc: ACC, jid: REED, value: true });
+            expect(now()).toMatchObject({ ...KEY, again: true });
+            transport.event('omemo', 'ChatState', { acc: ACC, jid: REED, state: UNKNOWN });
+            expect(now()).toMatchObject({ ...KEY, again: true });
+            transport.event('omemo', 'ChatState', { acc: ACC, jid: REED, state: { ...UNKNOWN, enabled: false, peer_supports: 'no', reason: 'peer_unsupported' } });
+            expect(now()).toMatchObject({ known: true, enabled: false });
+            expect(now().again).toBeUndefined();
+        });
+
         it('draws what the answer says, closed where they have OMEMO by now', async () => {
             const { transport, now } = await reed(row());
             transport.event('omemo', 'ChatState', { acc: ACC, jid: REED, state: { ...UNKNOWN, peer_supports: 'yes' } });

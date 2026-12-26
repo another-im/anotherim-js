@@ -1119,6 +1119,17 @@ export class Calls {
         this.#withCamera(key, () => this.#nativeSetVideo(key, true, 'camera'));
     }
 
+    /** A native call's <Warning> with our camera on: when libtacky has our video off since, it was that no camera opened, and the button says so. */
+    async #cameraLost(key: string, why: string): Promise<void> {
+        const on = (c: Call | undefined) => !!c && c.video && !c.cameraOff && !c.screen && this.#isNative(key);
+        const c = this.#calls[key];
+        if (!c || !on(c)) return;
+        const rows = await this.api.callsList(c.acc).catch(() => []);
+        const row = Array.isArray(rows) ? rows.find((r) => r.sid === c.sid) : undefined;
+        if (!row || !wireBool(row.video_muted) || !on(this.#calls[key])) return;
+        this.#update(key, (x) => ({ ...x, cameraOff: true, warning: x.warning === why ? t('Camera failed: {why}', { why }) : x.warning }));
+    }
+
     /** The calls whose camera `setAway` turned off, to turn back on when the app is in sight again. */
     #awayCameras = new Set<string>();
 
@@ -1849,6 +1860,7 @@ export class Calls {
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, warning: wireStr(args.reason) }));
+                void this.#cameraLost(key, wireStr(args.reason));
                 return;
             case 'PeerState':
                 this.#update(key, (c) => ({
@@ -1893,6 +1905,10 @@ export class Calls {
                 // Our screen beside the camera has a self-view of its own, and may have been shared from another window.
                 if (args.source === 'screen') this.#learn(key, { screen: true, beside: true, selfScreenName: wireStr(args.name) });
                 else this.#learn(key, { video: true, selfVideoName: wireStr(args.name) });
+                return;
+            case 'VideoPreviewEnded':
+                // The native engine let our camera go while the call goes on (off, or on hold): the next <VideoPreview> brings it back.
+                this.#update(key, (c) => (c.selfVideoName ? { ...c, selfVideoName: '' } : c));
                 return;
             case 'VideoEnded':
                 this.#early.delete(key);
@@ -2223,9 +2239,11 @@ export class Calls {
             }
             // Off already (pressed while it rang, or a group call's new leg): the line alone, no device.
             peer.noCamera = video && !sfu && !this.#wantsCamera(key);
+            // An SFU call we come back to so: its first offer has to name a track, so a blank one stands in for the camera.
+            const blank = video && sfu === 'publisher' && !this.#wantsCamera(key) ? blankVideo() : null;
             let local: MediaStream;
             try {
-                local = await bounded(this.#deps.userMedia(this.#constraints(video && !peer.noCamera)), stopStream);
+                local = await bounded(this.#deps.userMedia(this.#constraints(video && !peer.noCamera && !blank)), stopStream);
             } catch (err) {
                 // The reason becomes the card's "Call failed" line, so it is
                 // said the way a person reads it rather than as the DOMException.
@@ -2235,6 +2253,7 @@ export class Calls {
             if (peer.closed) {
                 // Hung up while the permission prompt was showing.
                 for (const t of local.getTracks()) t.stop();
+                blank?.stop();
                 return;
             }
             peer.local = local;
@@ -2243,6 +2262,7 @@ export class Calls {
             // An SFU call's publisher only sends: each track on a sendonly line.
             if (sfu === 'publisher') for (const t of local.getTracks()) pc.addTransceiver(t, { direction: 'sendonly', streams: [local] });
             else for (const t of local.getTracks()) pc.addTrack(t, local);
+            const stand = blank && (pc.addTransceiver(blank, { direction: 'sendonly', streams: [local] }) as RTCRtpTransceiver | undefined);
             // Of an offer's, a line of ours; an answer's comes with the offer (`#remote`).
             if (peer.noCamera && offer) pc.addTransceiver('video', { direction: 'sendrecv', streams: [local] });
             const camera = local.getVideoTracks()[0];
@@ -2258,6 +2278,11 @@ export class Calls {
             const description = await pc.createOffer();
             await pc.setLocalDescription(description);
             this.api.callsLocalDescription(acc, sid, pc.localDescription?.sdp ?? description.sdp ?? '', 'offer');
+            // The line keeps its name; the camera goes on it when it is turned on, which waits its turn behind this.
+            if (blank) {
+                blank.stop();
+                await stand?.sender?.replaceTrack(null);
+            }
         });
     }
 
@@ -3012,6 +3037,22 @@ function seededState(state: string, incoming: boolean, peerRinging: boolean): Ca
  * track then stopped here: the close stopped only those the call had.
  * Stopped too where the sender refuses it.
  */
+/** A video track of no device, which shows nothing; null where the browser makes none. */
+function blankVideo(): MediaStreamTrack | null {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 2;
+    try {
+        // Some browsers capture a canvas only once it was drawn on.
+        canvas.getContext('2d')?.fillRect(0, 0, 2, 2);
+        const track = canvas.captureStream?.(0).getVideoTracks()[0] ?? null;
+        if (track) track.enabled = false;
+        return track;
+    } catch {
+        return null;
+    }
+}
+
 async function putOn(peer: Peer, sender: RTCRtpSender, track: MediaStreamTrack): Promise<boolean> {
     try {
         await sender.replaceTrack(track);

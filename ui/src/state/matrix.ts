@@ -147,6 +147,7 @@ export function deviceFrom(raw: unknown, mxid = ''): MatrixDevice {
         omemo_device: wireNum(r.omemo_device),
         bound: wireBool(r.bound),
         gone: wireBool(r.gone),
+        compared: wireBool(r.compared),
     };
 }
 
@@ -402,7 +403,8 @@ export class MatrixChats extends Observable {
             if (v) this.#views.set(k, { ...v, encrypted, attention: wireNum((a as unknown as MatrixStateEvent).attention) });
             // A chat that just became a Megolm one (turned on here, or its
             // first Megolm event came) is read as one has to be.
-            if (v || encrypted) this.#read(acc, jid);
+            // Switched off, libtacky names no members (a gateway's chat, 1.5): read once it is on.
+            if (this.enabled && (v || encrypted)) this.#read(acc, jid);
             this.changed();
         });
         on('Members', (acc, a) => {
@@ -789,7 +791,12 @@ export class MatrixChats extends Observable {
         return this.#switching.has(key(acc, jid));
     }
 
-    /** A device's trust picked: drawn at once, told to libtacky, and the devices read again. */
+    /**
+     * A device's trust picked: drawn at once, told to libtacky, and the
+     * devices read again. A tap, so never with `compared_key`, which says
+     * that the keys were compared: the app compares Megolm keys by emoji
+     * alone (`verify`), which libtacky sees for itself.
+     */
     setTrust(acc: string, mxid: string, device: string, trust: MatrixTrust): void {
         this.#trustChanged(acc, mxid, device, trust, true);
         this.#store.api.matrixTrust(acc, mxid, device, trust);

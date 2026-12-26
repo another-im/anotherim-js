@@ -22,11 +22,19 @@ function bare(jid: string): string {
  * here either: the dot and its word say it, and
  * the network's return ends it (LIVENESS.md §9).
  *
- * What is left is a sign-in that was refused. A disabled account has nothing to say: Disconnect in the
- * account menu (accounts.ts `disconnect`) is the user's own offline mode,
- * and that menu's Reconnect ends it.
+ * What is left is a sign-in that was refused, and one a linked device cannot
+ * make on this network (`token-waits`), though it goes on trying. A disabled
+ * account has nothing to say: Disconnect in the account menu (accounts.ts
+ * `disconnect`) is the user's own offline mode, and that menu's Reconnect
+ * ends it.
  */
-export type TroubleKind = 'auth-error';
+/**
+ * `auth-error`: refused, and over until something changes. `token-waits`
+ * (`conn <ConnError>` code TOKEN_UNUSABLE, libtacky 1.5): a device linked by a
+ * code reached only the server's WebSocket, which cannot take its token; the
+ * session goes on trying the XMPP ports, and the password would do meanwhile.
+ */
+export type TroubleKind = 'auth-error' | 'token-waits';
 
 export interface Trouble {
     kind: TroubleKind;
@@ -102,6 +110,8 @@ export class Connectivity extends Observable {
     #relink = new Set<string>();
     /** Those of them where libtacky stopped over sessions replacing this one. */
     #replaced = new Set<string>();
+    /** Accounts whose last failure was `token-waits`, through the tries that follow, until one ends another way. */
+    #tokenWaits = new Set<string>();
     /** The sign-in protocol's refusal code (SASL2_REQUIRED, SASL2_ONLY, DOWNGRADE_REFUSED, CERT_PINNED_ONLY, TOKEN_UNUSABLE) of an account's last refusal. */
     #code = new Map<string, string>();
     /**
@@ -132,6 +142,7 @@ export class Connectivity extends Observable {
             if (state === 'connected') {
                 this.#error.delete(acc);
                 this.#code.delete(acc);
+                this.#tokenWaits.delete(acc);
                 this.#dismissed.delete(acc);
             }
             this.changed();
@@ -142,6 +153,10 @@ export class Connectivity extends Observable {
                 // The sign-in protocol's refusal says where its switch is.
                 const why = (name === 'AuthError' && signInProtocolError(a)) || String(a.message ?? a.reason ?? a.condition ?? '');
                 if (why) this.#error.set(acc, why);
+                if (name === 'ConnError' && a.code === 'TOKEN_UNUSABLE') {
+                    this.#tokenWaits.add(acc);
+                    this.#seen.add(acc);
+                } else this.#tokenWaits.delete(acc);
                 if (name === 'AuthError') {
                     if (signInProtocolError(a)) this.#code.set(acc, String(a.code));
                     else this.#code.delete(acc);
@@ -164,6 +179,7 @@ export class Connectivity extends Observable {
             this.#refused.delete(acc);
             this.#relink.delete(acc);
             this.#replaced.delete(acc);
+            this.#tokenWaits.delete(acc);
             this.#code.delete(acc);
             this.#dismissed.delete(acc);
             this.changed();
@@ -187,6 +203,7 @@ export class Connectivity extends Observable {
 
     #pick(dismissed: boolean): Trouble | null {
         let refused: string | null = null;
+        let waits: string | null = null;
         let count = 0;
         for (const acc of this.#seen) {
             if (!this.#accounts.enabled(acc)) continue;
@@ -198,12 +215,16 @@ export class Connectivity extends Observable {
                 if (this.#isDismissed(acc) !== dismissed) continue;
                 refused ??= acc;
                 count++;
+            } else if (this.#tokenWaits.has(acc) && this.#isDismissed(acc) === dismissed) {
+                waits ??= acc;
+                count++;
             }
         }
-        if (!refused) return null;
-        const acc = refused;
+        // A refusal is the louder of the two.
+        const acc = refused ?? waits;
+        if (!acc) return null;
         return {
-            kind: 'auth-error',
+            kind: refused ? 'auth-error' : 'token-waits',
             acc,
             count,
             error: this.#error.get(acc) ?? '',

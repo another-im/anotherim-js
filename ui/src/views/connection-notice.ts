@@ -172,6 +172,8 @@ export class AimConnectionNotice extends LitElement {
                 if (trouble.code === 'CERT_PINNED_ONLY') return t('Weaker sign-in refused');
                 if (trouble.code === 'TOKEN_UNUSABLE') return t('Password needed');
                 return t('Sign-in failed');
+            case 'token-waits':
+                return t('Password needed');
         }
     }
 
@@ -182,6 +184,7 @@ export class AimConnectionNotice extends LitElement {
      * and nothing is offered to lower.
      */
     static why(trouble: Trouble): string {
+        if (trouble.kind === 'token-waits') return t('This network does not let a linked device sign in. Still trying.');
         if (trouble.code === 'DOWNGRADE_REFUSED') return t('The server offers less than before. This may be an attack.');
         if (trouble.code === 'SASL2_REQUIRED') return t('Nothing was sent.');
         if (trouble.code === 'TOKEN_UNUSABLE') return t('This server does not accept a sign-in by link here. Use your password.');

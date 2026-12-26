@@ -2579,6 +2579,7 @@ export class AimChatView extends LitElement {
             if (this.store && this.chat?.groupchat) mentionRooms(this.store).opened(this.acc, this.chat.jid);
             // The padlock's Megolm offer is read again for the chat opened anew.
             if (this.store && this.chat) matrixChats(this.store).opened(this.acc, roomOf(this.chat.jid));
+            if (this.store && this.chat) buildProtocols(this.store).look(this.acc, this.chat.jid);
             this.#sweep.cancel();
             // The rows unread again are counted in `unread` and are no part
             // of the tail the divider stands over.
@@ -4208,7 +4209,7 @@ export class AimChatView extends LitElement {
             // A Matrix message whose room key has not come yet: a pill that
             // waits for it, and turns into the message itself when the key
             // arrives (libtacky decrypts the row in place, an <Edited>).
-            if (m.unreadable === 'matrix_key' && matrixOn) {
+            if (m.unreadable === 'matrix_key') {
                 put(
                     `m:${m.timestamp}`,
                     html`<aim-matrix-utd-row
@@ -5890,7 +5891,7 @@ export class AimChatView extends LitElement {
         return nothing;
     }
 
-    /** A Matrix gateway's chat while Megolm is switched off here: whether Matrix encrypts it cannot be told, so what is sent goes in the clear. */
+    /** A Matrix gateway's chat while Megolm is switched off here, not known to be encrypted: what is sent goes in the clear. */
     #matrixOff(): boolean {
         const store = this.store;
         const chat = this.chat;
@@ -5923,6 +5924,8 @@ export class AimChatView extends LitElement {
         const via = encryptionGateway(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
+        // Being asked once more, for some seconds: the card stays in its place and claims nothing.
+        if (s.again) return t('Encryption not known yet');
         return s.known && !s.enabled ? t('Messages in this chat are not end-to-end encrypted') : '';
     }
 
@@ -5939,7 +5942,7 @@ export class AimChatView extends LitElement {
         if (!chat || !text) return nothing;
         return html`<div class="plain-card">
             <div class="bar" role="status">
-                ${icon('lockOpen', 16)}
+                ${icon(this.#looking() ? 'key' : 'lockOpen', 16)}
                 <span class="text">${text}</span>
                 <button
                     type="button"
@@ -6568,6 +6571,8 @@ export class AimChatView extends LitElement {
         // A Matrix chat is Matrix's encryption, never OMEMO's.
         const mx = this.#matrix();
         if (mx) return mx.encrypted;
+        // Encrypted there, and Megolm off here: OMEMO has no word in it, and no row of it is "Not encrypted".
+        if (buildProtocols(store).gone(this.acc, chat.jid) === 'olm') return null;
         // A Megolm channel on a device with Megolm off: no OMEMO padlock (its composer says "Needs Megolm.").
         if (chat.mux_room && megolmMode(chat)) return null;
         // Not said yet, or a way we do not know: the composer's line says it (views/room-mode.ts).

@@ -2001,6 +2001,56 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    // libtacky 1.5 reads the lists of a contact without OMEMO once more as the first line is written (<Enabled> ahead of <ChatState>, the order before: chat-state.test.ts).
+    it.each([
+        [false, ['open', 'key', 'open']],
+        [true, ['open', 'key', 'closed']],
+    ])('a first line to a contact who had no OMEMO: neither open nor closed while asked once more, the card in its place (has it by then: %s)', async (device, steps) => {
+        const { store, view, backend, event, done } = await page();
+        const own = store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!;
+        const waiting = { ...own, encryption: 'omemo', server_status: 'pending' } as Message;
+        Object.assign(store.state, { messages: [] });
+        view.messages = [];
+        store.state.chats.find((c) => c.jid === PAVEL)!.last_message = waiting;
+        event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { jid: PAVEL, enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported', profiles: [], legacy_jids: [] } });
+        await settle();
+        await view.updateComplete;
+        const seen: string[] = [];
+        const cards: string[] = [];
+        const note = () => {
+            const b = view.shadowRoot!.querySelector('header .tools .lock, header .tools .looking');
+            const now = !b ? 'none' : b.classList.contains('looking') ? 'key' : b.classList.contains('lock--off') ? 'open' : 'closed';
+            if (seen.at(-1) !== now) seen.push(now);
+            const card = view.shadowRoot!.querySelector('.plain-card .text')?.textContent ?? '';
+            if (cards.at(-1) !== card) cards.push(card);
+        };
+        const { updated } = view as unknown as { updated(...a: unknown[]): void };
+        (view as unknown as { updated(...a: unknown[]): void }).updated = function (this: AimChatView, ...a: unknown[]) {
+            updated.apply(this, a);
+            note();
+        };
+        note();
+        const asked = vi.spyOn(store.ui, 'confirm');
+        // Each event drawn by itself, as the wire brings them.
+        const emit = backend.on('omemo', 'Enabled', () => (view as unknown as { performUpdate(): void }).performUpdate());
+        Object.assign(store.state, { messages: [waiting] });
+        view.messages = [waiting];
+        await backend.request('mock', 'omemoAskedAgain', { jid: PAVEL, ms: 200, device });
+        await settle();
+        await view.updateComplete;
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.meta .omemo')).toBeNull();
+        expect(row.exposed).toBe(false);
+        await vi.waitFor(() => expect(seen).toHaveLength(3), { timeout: 3000 });
+        expect(seen).toEqual(steps);
+        const plain = 'Messages in this chat are not end-to-end encrypted';
+        expect(cards).toEqual([plain, 'Encryption not known yet', device ? '' : plain]);
+        expect(asked).not.toHaveBeenCalled();
+        emit();
+        await done();
+    });
+
     it('draws a chat last written in the clear as "Not encrypted" while the contact\'s devices are looked for, and lets that be chosen', async () => {
         const { store, view, frames, event, done } = await page();
         const clear = store.state.messages.filter((m) => m.content?.type === 'text').slice(-2).map((m) => ({ ...m, encryption: '', server_status: m.is_outgoing ? 'sent' : m.server_status }) as Message);

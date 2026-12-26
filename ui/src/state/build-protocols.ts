@@ -4,7 +4,8 @@ import { t } from '../i18n/index.js';
 import { localJson, localSetJson } from './local.js';
 import { PLAIN_CHATS_KEY } from './local-keys.js';
 import { Observable } from './observable.js';
-import { accChatKey, onAccountRemoved } from './per-account.js';
+import { wireBool } from '../protocol/coerce.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 import { OLM_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { notHere, refusedAs } from './reason.js';
 import { isMtprotoJid } from './secret-chat.js';
@@ -51,6 +52,8 @@ export class BuildProtocols extends Observable {
     #store: Store;
     #carries: ReadonlySet<string> | null = null;
     #asked = false;
+    /** Chats a Matrix gateway said are encrypted (`look`, `matrix <State>`): such a chat stays so. */
+    #sealed = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -67,9 +70,18 @@ export class BuildProtocols extends Observable {
             if (k === OTR_ENABLED || k === MTPROTO_ENABLED) this.changed();
         });
         store.settings.subscribe((k) => {
-            if (k === OLM_ENABLED) this.changed();
+            if (k !== OLM_ENABLED) return;
+            this.changed();
+            this.#lookOpen();
+        });
+        store.onConnected((acc) => {
+            if (acc === store.state.activeAccount) this.#lookOpen();
+        });
+        store.backend.on('matrix', 'State', (a) => {
+            if (wireBool(a.encrypted)) this.#seal(String(a.acc ?? '') || store.state.activeAccount, String(a.jid ?? ''));
         });
         onAccountRemoved(store.backend, (acc) => {
+            dropAccount(acc, this.#sealed);
             const kept = this.#plain().filter((k) => !k.startsWith(`${acc}\n`));
             if (kept.length !== this.#plain().length) localSetJson(PLAIN_CHATS_KEY, kept);
         });
@@ -132,11 +144,43 @@ export class BuildProtocols extends Observable {
     }
 
     /**
+     * A chat opened with Megolm switched off: libtacky asks the gateway
+     * whether it is encrypted (`matrix state`, once a connection; 1.5), so the
+     * composer goes before anything is written rather than after.
+     */
+    look(acc: string, jid: string): void {
+        if (!this.shut('olm') || !acc || !this.#maybeMatrix(acc, jid)) return;
+        this.#store.api.matrixState(acc, roomOf(jid)).then(
+            (st) => {
+                if (wireBool(st?.encrypted)) this.#seal(acc, jid);
+            },
+            () => undefined,
+        );
+    }
+
+    #lookOpen(): void {
+        const { activeAccount, openChat } = this.#store.state;
+        if (openChat) this.look(activeAccount, openChat);
+    }
+
+    #seal(acc: string, jid: string): void {
+        const k = accChatKey(acc, roomOf(jid));
+        if (!jid || this.#sealed.has(k)) return;
+        this.#sealed.add(k);
+        this.changed();
+    }
+
+    /** A chat of a Matrix gateway's, by its row or, where that says nothing of it, its address. */
+    #maybeMatrix(acc: string, jid: string): boolean {
+        return !!this.#store.state.chats.find((c) => sameChat(c, acc, jid))?.matrix || MATRIX_ADDRESS.test(roomOf(jid));
+    }
+
+    /**
      * The protocol a chat is sealed with that is `shut` here, '' for none:
      * it can be read, and nothing is sent into it, least of all in the clear.
-     * libtacky says no more of a Matrix or an OMEMO chat then, so its messages
-     * do: any Megolm one (such a chat stays so), the newest for OMEMO. Nor does it
-     * say that a chat is a Matrix one while Megolm is off: its address does.
+     * Of a gateway's Matrix chat libtacky says so itself (its row's `matrix`,
+     * `look`). Of any other Megolm or OMEMO chat it says no more then, so the
+     * messages do: any Megolm one (such a chat stays so), the newest for OMEMO.
      */
     gone(acc: string, jid: string): BuildProtocol | '' {
         const noMegolm = this.shut('olm');
@@ -149,10 +193,16 @@ export class BuildProtocols extends Observable {
         const open = s.openChat === jid && s.activeAccount === acc ? s.messages : [];
         const last = open.findLast((m) => m.from_jid || m.is_outgoing) ?? row?.last_message;
         // An unreadable row is named by whoever sent it: it counts in a Matrix chat alone.
-        const matrix = !!row?.matrix || MATRIX_ADDRESS.test(roomOf(jid));
+        const matrix = this.#maybeMatrix(acc, jid);
         const megolm = [last, ...open].some((m) => (matrix ? sealOf(m) === 'olm' : m?.encryption === 'matrix'));
-        if (noMegolm && (row?.matrix?.encrypted || megolm)) return 'olm';
+        if (noMegolm && (row?.matrix?.encrypted || this.#sealed.has(accChatKey(acc, roomOf(jid))) || megolm)) return 'olm';
         return this.lacks('omemo') && sealOf(last) === 'omemo' && !this.#plain().includes(accChatKey(acc, jid)) ? 'omemo' : '';
+    }
+
+    /** `gone` of a room or a contact by the bare address its page has. */
+    goneAt(acc: string, jid: string): BuildProtocol | '' {
+        const row = this.#store.state.chats.find((c) => roomOf(c.jid) === roomOf(jid) && (!c.acc || c.acc === acc));
+        return this.gone(acc, row?.jid ?? jid);
     }
 
     #plain(): string[] {

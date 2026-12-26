@@ -148,7 +148,7 @@ export class AimMatrixSas extends LitElement {
             case 'mac':
                 return this.#waiting(s, t('Waiting for {name} to confirm…', { name }), device);
             case 'done':
-                return html`${sasLead('done', t("{name}'s device is verified. Their messages show the verified shield from now on.", { name }))}
+                return html`${sasLead('done', s.mxid === chats.ownMxid(s.acc) ? t('Device verified') : t("{name}'s device is verified. Their messages show the verified shield from now on.", { name }))}
                     <button slot="actions" type="button" class="btn finish" @click=${() => chats.dismiss(s.txn)}>${t('Done')}</button>`;
             case 'cancelled':
             default:

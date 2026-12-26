@@ -30,7 +30,7 @@ import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { site } from './site.js';
 import { language, t } from '../i18n/index.js';
-import { Attachments, localUrl, tickSchedule } from './attachments.js';
+import { Attachments, isMatrixUrl, localUrl, tickSchedule } from './attachments.js';
 import { routeFields, routeKind, routeOf, routesByBrowser, sameRoute, type Route } from './route.js';
 import { deviceLoginFromUri } from '../protocol/xmpp-uri.js';
 import { askRoutes, routeHold } from './route-hold.js';
@@ -3291,7 +3291,12 @@ export class Store {
         for (const m of messages) {
             if (!m.is_outgoing) continue;
             for (const a of messageAttachments(m)) {
-                if (!a.url || !a.path) continue;
+                if (!a.url) continue;
+                // One with no path (forwarded into an encrypted Matrix chat, 1.5): shown by its url, as on our other devices.
+                if (!a.path) {
+                    if (isMatrixUrl(a.url) && !drawnAsCard(a, m) && a.type === 'image' && !this.#attachments.get(a.url)) this.#attachments.want(a.url, { draw: true, mime: a.mime, size: a.size });
+                    continue;
+                }
                 // Every file of ours, not only what is drawn in place: a
                 // video or a file opens from its path as well.
                 this.#attachments.notePath(a.url, a.path);

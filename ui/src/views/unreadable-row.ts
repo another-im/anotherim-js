@@ -181,8 +181,8 @@ export class AimMatrixUtdRow extends LitElement {
     override render() {
         const m = this.message;
         if (!m || m.unreadable !== 'matrix_key') return nothing;
-        // Without Olm no key ever comes: nothing to wait or to ask for.
-        if (this.store && buildProtocols(this.store).lacks('olm')) return html`<span class="pill matrix-key">${icon('lock', 14)}<span class="what">${unreadableWords()}</span></span>`;
+        // Without Olm, or with it switched off, no key comes: nothing to wait or to ask for.
+        if (this.store && buildProtocols(this.store).shut('olm')) return html`<span class="pill matrix-key">${icon('lock', 14)}<span class="what">${unreadableWords()}</span></span>`;
         const why = matrixWithheldText(this.store ? matrixChats(this.store).failure(this.acc, this.chat) : null);
         return html`<button
             class="pill matrix-key"

@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tc } from '../i18n/index.js';
 import { buildProtocols, goneLine } from '../state/build-protocols.js';
 import { personNameOf } from '../state/person-name.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
@@ -19,7 +19,7 @@ registerComposerGate(({ store, acc, chat }) => {
 // A chat sealed with what this build has not (state/build-protocols.ts `gone`): read, not written.
 registerComposerGate(({ store, acc, chat }) => (buildProtocols(store).gone(acc, chat.jid) ? html`<aim-gone-gate .store=${store} .acc=${acc} .jid=${chat.jid}></aim-gone-gate>` : null));
 
-/** The line, and for an OMEMO chat the way on, which is the user's alone: unencrypted from now on, asked first. */
+/** The line, with the way to Megolm's switch where that is off; for an OMEMO chat the way on, which is the user's alone: unencrypted from now on, asked first. */
 @customElement('aim-gone-gate')
 export class AimGoneGate extends LitElement {
     static override styles = [
@@ -42,7 +42,7 @@ export class AimGoneGate extends LitElement {
     override render() {
         const p = buildProtocols(this.store).gone(this.acc, this.jid);
         if (!p) return nothing;
-        return html`<span class="why" role="status">${goneLine(this.store, p)}</span>${p === 'omemo' ? html`<button type="button" class="btn btn--quiet plain" @click=${this.#plain}>${t('No encryption')}</button>` : nothing}`;
+        return html`<span class="why" role="status">${goneLine(this.store, p)}</span>${p === 'olm' && buildProtocols(this.store).off(p) ? html`<button type="button" class="btn btn--quiet switch" @click=${() => this.store.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>` : nothing}${p === 'omemo' ? html`<button type="button" class="btn btn--quiet plain" @click=${this.#plain}>${t('No encryption')}</button>` : nothing}`;
     }
 
     #plain = async () => {

@@ -37,6 +37,8 @@
     <string name="checking_messages">Buscando mensajes nuevos</string>
     <string name="notice_you">Tú</string>
     <string name="notice_new_message">Mensaje nuevo</string>
+    <string name="notice_secret_chat">Chat secreto</string>
+    <string name="notice_secret_message">Mensaje secreto</string>
     <string name="notice_unreadable">Mensaje cifrado que no puedes leer en este dispositivo</string>
     <string name="notice_picture">Imagen</string>
     <string name="notice_video">Vídeo</string>

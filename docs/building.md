@@ -165,8 +165,8 @@ the apps never ask.
   it goes before host-meta. The account keeps it: when the file goes or
   changes, accounts already made stay at the old address, which can be
   changed in the account's settings. So keep an old address answering.
-- The server's own sign-in page (OAuth) is looked for at the domain itself.
-  Where that cannot be reached, the password is asked for instead.
+- The server's own sign-in page (OAuth) is looked for through that address
+  too, and the account it makes keeps it.
 - `GUEST_SERVER` goes before the first domain on the guest page.
 - 20 entries at most, `wss://` addresses only. `ws://localhost` is taken too,
   but the image's Content-Security-Policy stops it on any port but the

@@ -326,6 +326,7 @@ export class OAuthSignIn extends Observable {
     #run = 0;
     /** The route the last start went by, for a retry. */
     #route: Route = DIRECT;
+    #websocketUrl = '';
     #signedIn = new Set<(jid: string) => void>();
 
     /** `host` null: no way back from the browser here. */
@@ -345,11 +346,6 @@ export class OAuthSignIn extends Observable {
 
     get account(): string {
         return this.#acc;
-    }
-
-    /** Whether it failed before the server had named its page. */
-    get pageless(): boolean {
-        return this.#stage === 'error' && !this.#url && !this.#resumed;
     }
 
     /** Whether this sign-in is one a redirect back brought to this load (`resume`). */
@@ -376,10 +372,13 @@ export class OAuthSignIn extends Observable {
      * add` for this account, which libtacky 1.3.8's oauth_begin takes for an
      * account not made yet (the discovery, the sign-in's HTTPS and the
      * account oauth_finish makes); left out, the last one given (a retry).
+     * `websocketUrl` likewise (libtacky 1.5): the server's WebSocket, '' where
+     * nobody named one.
      */
-    async start(acc: string, route: Route = this.#route): Promise<void> {
+    async start(acc: string, route: Route = this.#route, websocketUrl = this.#websocketUrl): Promise<void> {
         const run = ++this.#run;
         this.#route = route;
+        this.#websocketUrl = websocketUrl;
         const host = this.#host;
         this.#acc = acc;
         this.#url = '';
@@ -404,6 +403,7 @@ export class OAuthSignIn extends Observable {
                 redirect_uri: redirect,
                 ...page,
                 ...routeFields(route),
+                ...(websocketUrl ? { websocket_url: websocketUrl } : {}),
             });
             if (run !== this.#run) return;
             await host.expect?.(begun.state, begun.flow, acc, begun.oauth_pending);

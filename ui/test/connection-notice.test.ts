@@ -211,6 +211,43 @@ describe('<aim-connection-notice>', () => {
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['account', { acc: ACC, card: 'account' }]]);
     });
 
+    it('offers the password while a linked device waits for a network that takes its token, through every try, and goes with the connection (libtacky 1.5)', async () => {
+        const { transport, store, conn } = await setup();
+        const waits = { acc: ACC, message: 'authentication failed: the FAST token needs SASL2; nothing was sent', code: 'TOKEN_UNUSABLE' };
+        transport.event('conn', 'ConnError', waits);
+        transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        const el = await mount(store);
+        const said = 'Password needed This network does not let a linked device sign in. Still trying.';
+        expect(words(el)).toBe(said);
+        expect(conn.trouble).toMatchObject({ kind: 'token-waits', relink: false });
+        expect(el.shadowRoot!.querySelector('.refused, button.relink, button.reconnect')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['account', { acc: ACC, card: 'account' }]]);
+        // It goes on trying: the notice stands still meanwhile, and its x holds over the next failure.
+        for (const state of ['connecting', 'authenticating']) {
+            transport.event('conn', 'State', { acc: ACC, state });
+            await el.updateComplete;
+            expect([el.hidden, words(el)]).toEqual([false, said]);
+        }
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+        transport.event('conn', 'ConnError', waits);
+        await el.updateComplete;
+        expect(el.hidden).toBe(true);
+        expect(conn.dismissedTrouble).toMatchObject({ kind: 'token-waits' });
+        conn.show(ACC);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await el.updateComplete;
+        expect([el.hidden, conn.trouble, conn.dismissedTrouble]).toEqual([true, null, null]);
+        // Another failure to connect says nothing, and ends this one.
+        transport.event('conn', 'ConnError', waits);
+        transport.event('conn', 'ConnError', { acc: ACC, message: 'connection refused' });
+        expect(conn.trouble).toBeNull();
+        // A refusal is a refusal.
+        transport.event('conn', 'ConnError', waits);
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', code: '' });
+    });
+
     it('links the device again with a new code: the token replaced, the account enabled, the notice gone', async () => {
         const { transport, store, conn } = await setup();
         transport.event('conn', 'AuthError', { acc: ACC, relink: 1 });

@@ -390,6 +390,25 @@ describe('GroupCallGrid', () => {
         }
     });
 
+    it('native: the self-view goes with <VideoPreviewEnded> or an empty preview and comes back with the next; a camera that did not open is said (libtacky 1.5)', async () => {
+        const { transport, store } = await booted();
+        const grid = groupCallGrid(store);
+        const k = gridKey(ACC, ROOM);
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('groupcall', 'State', state({ preview: {} }));
+        transport.event('groupcall', 'PeerJoined', { acc: ACC, jid: ROOM, nick: 'Mira', sid: 'leg-9' });
+        transport.event('calls', 'VideoPreview', { acc: ACC, sid: 'leg-9', name: '/c/a.sock' });
+        expect(grid.previewOf(grid.call(k)!)).toBe('/c/a.sock');
+        transport.event('calls', 'VideoPreviewEnded', { acc: ACC, sid: 'leg-9' });
+        expect(grid.previewOf(grid.call(k)!)).toBe('');
+        transport.event('groupcall', 'State', state({ preview: { name: '/c/b.sock' }, camera: true }));
+        expect(grid.previewOf(grid.call(k)!)).toBe('/c/b.sock');
+        transport.event('groupcall', 'State', state({ preview: {}, camera: false }));
+        expect(grid.previewOf(grid.call(k)!)).toBe('');
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind: 'muji', reason: 'camera: no such device' });
+        expect(toast.mock.calls).toEqual([['Camera failed: no such device', 4000]]);
+    });
+
     it("asks before a participant's unencrypted leg (<Warning> unsealed): no means no join, Call anyway joins the call with allow_clear; one question at a time", async () => {
         const { transport, store } = await booted();
         const grid = groupCallGrid(store);

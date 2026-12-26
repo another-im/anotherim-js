@@ -2,7 +2,7 @@ import type { Args, JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import type { MatrixDevice, MatrixMember, MatrixTrust } from '../generated/api.js';
 import { nowUs, share } from './fixtures.js';
-import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { findMockHandler, MockRefusal, mockHandler, mockStartup, type MockContext } from './handlers.js';
 import './omemo.js';
 import { MEGOLM_NS } from '../megolm.js';
 import { CLEAR_NS } from '../requires.js';
@@ -102,6 +102,8 @@ function device(mxid: string, id: string, name: string, trust: MatrixTrust, ssk 
         signed_by_ssk: ssk,
         first_seen: Date.UTC(2026, 9, 20),
         last_used: Date.UTC(2026, 9, 25),
+        // Of our own devices alone; false for any other's.
+        compared: mxid === MATRIX_OWN,
     };
 }
 
@@ -174,6 +176,11 @@ function chatTrust(w: MatrixWorld, jid: string): 'verified' | 'unverified' | 'mi
 /** Whether a chat is the gateway's (a Matrix user or room) rather than one between XMPP accounts. */
 function atGateway(jid: string): boolean {
     return bare(jid).endsWith(`@${MATRIX_GATEWAY}`);
+}
+
+/** Megolm switched off: libtacky says of the gateway's chats alone whether they are encrypted, and nothing goes into one that is. */
+function isOff(ctx: Pick<MockContext, 'settings'>): boolean {
+    return ctx.settings.get('olm_enabled') === '0';
 }
 
 function row(w: MatrixWorld, jid: string): ChatEntry['matrix'] {
@@ -298,6 +305,7 @@ mockHandler('matrix.state', (args, ctx) => {
             reason: 'no_devices',
         } as unknown as JsonValue;
     }
+    const off = isOff(ctx);
     const devices = room.members.filter((m) => m !== MATRIX_OWN).every((m) => (w.devices.get(m) ?? []).length > 0);
     return {
         jid,
@@ -305,8 +313,8 @@ mockHandler('matrix.state', (args, ctx) => {
         encrypted: room.encrypted,
         algorithm: room.encrypted ? 'm.megolm.v1.aes-sha2' : '',
         direct: room.direct,
-        members: members(w, jid),
-        own_device: 'ANNDESKTOP',
+        members: off ? [] : members(w, jid),
+        own_device: off ? '' : 'ANNDESKTOP',
         own_verified: true,
         attention: 0,
         gateway: atGateway(jid),
@@ -320,15 +328,18 @@ mockHandler('matrix.state', (args, ctx) => {
  * on another device): the world takes it and libtacky says <DeviceTrust>.
  *
  *     anotherim.backend.notify('mock', 'deviceTrust', { mxid, device, trust })
+ *     anotherim.backend.notify('mock', 'deviceTrust', { mxid: '@ann:another.im', device: 'ANNPHONE00', trust: 'verified', compared: 0 })
  */
 mockHandler('mock.deviceTrust', (args, ctx) => {
+    // `compared` 0: one of ours the user only marked (libtacky 1.5).
+    const compared = args.compared === undefined ? {} : { compared: !!Number(args.compared) };
     const w = matrixWorld(ctx);
     const mxid = String(args.mxid ?? '');
     const id = String(args.device ?? '');
     const trust = String(args.trust ?? 'unverified') as MatrixTrust;
     w.devices.set(
         mxid,
-        (w.devices.get(mxid) ?? []).map((d) => (d.device_id === id ? { ...d, trust } : d)),
+        (w.devices.get(mxid) ?? []).map((d) => (d.device_id === id ? { ...d, trust, ...compared } : d)),
     );
     ctx.emit('matrix', 'DeviceTrust', { acc: ctx.acc, mxid, device: id, trust });
     return null;
@@ -425,6 +436,7 @@ mockHandler('message.send:before', (_args, ctx) => {
     const jid = bare(ctx.jid);
     const room = w.rooms.get(jid);
     if (!room?.encrypted) return;
+    if (isOff(ctx)) throw new MockRefusal('MESSAGE CARRIER_OFF matrix', 'this chat is encrypted with Megolm, which is off here (olm_enabled): nothing is sent in the clear');
     for (const mxid of room.members) {
         if (!w.verifiedUsers.has(mxid) && mxid !== MATRIX_OWN) continue;
         const devices = (w.devices.get(mxid) ?? []).filter((d) => d.trust !== 'verified' && !d.gone && !w.withheld.has(`${jid} ${d.device_id}`)).map((d) => d.device_id);
@@ -514,7 +526,8 @@ mockHandler('matrix.trust', (args: Args, ctx) => {
     const list = w.devices.get(mxid) ?? [];
     w.devices.set(
         mxid,
-        list.map((d) => (d.device_id === id ? { ...d, trust } : d)),
+        // Marked again, one whose codes were compared stays so; any other word ends it.
+        list.map((d) => (d.device_id === id ? { ...d, trust, compared: trust === 'verified' && (!!args.compared_key || !!d.compared) && mxid === MATRIX_OWN } : d)),
     );
     ctx.later(() => {
         for (const jid of chatsOf(w, mxid)) changed(ctx, jid);
@@ -575,7 +588,7 @@ mockHandler('matrix.sas_match', (args, ctx) => {
         w.verifiedUsers.add(s.mxid);
         w.devices.set(
             s.mxid,
-            (w.devices.get(s.mxid) ?? []).map((d) => ({ ...d, trust: 'verified' as MatrixTrust })),
+            (w.devices.get(s.mxid) ?? []).map((d) => ({ ...d, trust: 'verified' as MatrixTrust, compared: s.mxid === MATRIX_OWN })),
         );
         sasEmit(ctx, txn, 'done');
         for (const jid of chatsOf(w, s.mxid)) changed(ctx, jid);

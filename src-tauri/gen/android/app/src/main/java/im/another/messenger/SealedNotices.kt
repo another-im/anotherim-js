@@ -137,9 +137,9 @@ object SealedNotices {
   fun withAddress(name: String, address: String): String =
     NoticeWho.title(name, address)
 
-  /** The page's words for a secret chat's notice (state/notifications.ts). */
-  const val SECRET_TITLE = "Secret chat"
-  const val SECRET_BODY = "Secret message"
+  /** The page's words for a secret chat's notice (state/notifications.ts), in the app's language. */
+  val SECRET_TITLE get() = NoticeWords.current.secretChat()
+  val SECRET_BODY get() = NoticeWords.current.secretMessage()
 
   /**
    * The notice's text: how many, or for a secret chat only that there is

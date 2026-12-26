@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { setLanguage } from '../src/i18n/index.js';
 import { summaryOf } from '../src/push/envelope.js';
 import { notice } from '../src/push/notice.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -77,6 +78,21 @@ describe('a Telegram secret chat live notice', () => {
         expect(n.shown[1]![1]).toMatchObject({ jid: PEER, body: 'hi' });
         transport.event('message', 'OwnRead', { acc: ANN, jid: SECRET });
         expect(n.withdrawn).toEqual([keyFor(ANN, SECRET)]);
+    });
+});
+
+describe('a Telegram secret chat not listed yet', () => {
+    it("is told as a secret chat by its address, in the reader's language, once, a spoiler in it too", async () => {
+        const { n, transport } = await wired();
+        await setLanguage('ru');
+        try {
+            transport.event('notify', 'Notify', { acc: ANN, jid: 'carol+e2e-77@tg.example.org', nick: 'Carol', body: 'Secret message', spoiler: false, unread: 1 });
+            await flush();
+            expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([['Секретный чат', 'Секретное сообщение']]);
+            expect(JSON.stringify(n.shown)).not.toContain('Carol');
+        } finally {
+            await setLanguage('en');
+        }
     });
 });
 

@@ -43,6 +43,8 @@ class NoticeWordsTest {
     assertEquals(en.you(), res.you())
     assertEquals(en.newMessage(), res.newMessage())
     assertEquals(en.unreadable(), res.unreadable())
+    assertEquals(en.secretChat(), res.secretChat())
+    assertEquals(en.secretMessage(), res.secretMessage())
     val files = listOf(NoticeWords::picture, NoticeWords::video, NoticeWords::videoMessage, NoticeWords::voiceMessage, NoticeWords::audio, NoticeWords::file, NoticeWords::sticker)
     for (f in files) assertEquals(f(en), f(res))
     for (c in listOf(1, 2, 5)) assertEquals(en.attachments(c), res.attachments(c))
@@ -63,6 +65,7 @@ class NoticeWordsTest {
     assertEquals("3 новых сообщения от bob", ChatNotices.line(ChatNotices.Notice("k", "a", "j", "bob", emptyList(), 0, 3, "", 0L)))
     // A push's words: the count, and a senderless push's generic English replaced.
     assertEquals("2 новых сообщения", PushNotices.fromOpen(JSONObject().put("acc", "a@x").put("jid", "b@x").put("count", 2)).body)
+    assertEquals("Секретный чат" to "Секретное сообщение", SealedNotices.SECRET_TITLE to SealedNotices.SECRET_BODY)
     assertEquals("Новое сообщение (a@x)", PushNotices.fromOpen(JSONObject().put("acc", "a@x").put("body", "New message (a@x)")).body)
   }
 

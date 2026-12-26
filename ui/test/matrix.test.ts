@@ -534,6 +534,39 @@ describe('Encryption information for a Matrix chat', () => {
         expect(root.querySelector('.matrix-own .mx-device .text strong')!.textContent).toBe('This device');
     });
 
+    it('offers to compare the codes of our own device that was only marked as trusted, and no other (libtacky 1.5)', async () => {
+        const { root, transport, el, store, backend } = await info(MATRIX_BOB);
+        const own = (id: string) => root.querySelector<HTMLElement>(`.matrix-own .mx-device[data-device=${id}]`)!;
+        expect(root.querySelector('.compare')).toBeNull();
+        backend.notify('mock', 'deviceTrust', { mxid: '@ann:another.im', device: 'ANNPHONE00', trust: 'verified', compared: 0 });
+        await until(() => !!own('ANNPHONE00').querySelector('.compare'));
+        expect(root.querySelectorAll('.compare')).toHaveLength(1);
+        expect(own('ANNPHONE00').querySelector('.not-compared')!.textContent).toBe('For older messages, compare codes.');
+        own('ANNPHONE00').querySelector<HTMLButtonElement>('.compare')!.click();
+        await until(() => transport.calls('matrix', 'verify_user').length === 1);
+        expect(transport.calls('matrix', 'verify_user')).toEqual([{ acc: store.state.activeAccount, mxid: '@ann:another.im', device: 'ANNPHONE00' }]);
+        const sheet = document.createElement('aim-matrix-sas') as AimMatrixSas;
+        sheet.store = store;
+        document.body.append(sheet);
+        await until(() => !!sheet.shadowRoot!.querySelector('.match'));
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.match')!.click();
+        await until(() => !!sheet.shadowRoot!.querySelector('.finish'));
+        expect(sheet.shadowRoot!.textContent).toContain('Device verified');
+        await until(() => !root.querySelector('.compare'));
+        await el.updateComplete;
+        // Nothing of it goes as a trust the user tapped, nor a tap as a comparison.
+        expect(transport.calls('matrix', 'trust')).toEqual([]);
+    });
+
+    it.each([{ trust: 'unverified' }, { trust: 'blocked' }])('offers no comparison of our own device that is $trust', async ({ trust }) => {
+        const { root, backend, transport } = await info(MATRIX_BOB);
+        const n = transport.calls('matrix', 'state').length;
+        backend.notify('mock', 'deviceTrust', { mxid: '@ann:another.im', device: 'ANNPHONE00', trust, compared: 0 });
+        await until(() => transport.calls('matrix', 'state').length > n);
+        await settle();
+        expect(root.querySelector('.compare')).toBeNull();
+    });
+
     it('lists every member of a room, a verified one without the emoji button', async () => {
         const { root } = await info(MATRIX_ROOM, true);
         expect(root.querySelector('.status.matrix .title')!.textContent).toBe('This room is encrypted on Matrix');
@@ -769,17 +802,24 @@ describe('switched off (olm_enabled 0)', () => {
         const lock = () => root.querySelector<HTMLButtonElement>('.tool.lock');
         expect(lock()?.querySelector('.matrix-shield') ?? null).toBeNull();
         expect(lock()?.getAttribute('title') ?? '').not.toContain('Matrix');
-        expect(root.querySelector('aim-matrix-utd-row')).toBeNull();
+        // The one whose key never came asks for nothing.
+        const utd = () => root.querySelector('aim-matrix-utd-row')!.shadowRoot!;
+        expect(utd().querySelector('button')).toBeNull();
+        expect(utd().textContent!.trim()).toBe("Encrypted message you can't read on this device");
         const rows = [...root.querySelectorAll<AimMessageRow>('aim-message-row')];
         for (const r of rows) await r.updateComplete;
         expect(rows.some((r) => !!r.shadowRoot!.querySelector('.omemo.matrix'))).toBe(false);
-        // No `matrix state` asked while off.
-        expect(transport.calls('matrix', 'state')).toHaveLength(0);
+        expect(rows.some((r) => r.exposed)).toBe(false);
+        // Known as encrypted all the same (libtacky 1.5): nothing can be written.
+        expect(root.querySelector('aim-composer')).toBeNull();
+        await expect(store.api.wire.message.send({ acc: store.state.activeAccount, chat: MATRIX_BOB, body: 'x' })).rejects.toThrow('Off in Advanced settings');
+        // Only the open chat is asked about.
+        expect(transport.calls('matrix', 'state').every((a) => a.jid === MATRIX_BOB)).toBe(true);
         store.settings.set(OLM_ENABLED, '1');
         await redraw();
         await until(() => !!lock()?.querySelector('.matrix-shield'));
         expect(lock()!.getAttribute('title')).toContain('Via Matrix, end-to-end encrypted');
-        expect(root.querySelector('aim-matrix-utd-row')).not.toBeNull();
+        await until(() => !!utd().querySelector('button'));
     });
 
     it('opens no Matrix keys window, takes in no verification request, and keeps Location', async () => {

@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
+import { buildProtocols, goneLine } from '../state/build-protocols.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { mailAddress, mailChats } from '../state/chatmail.js';
@@ -610,6 +611,7 @@ export class AimEncryptionInfo extends LitElement {
     override render() {
         void this.rev;
         if (this.acc && this.jid && matrixChats(this.store).isMatrix(this.acc, this.jid)) return this.#renderMatrix();
+        if (this.acc && this.jid && buildProtocols(this.store).goneAt(this.acc, this.jid) === 'olm') return this.#renderShut();
         if (this.room) return this.#renderRoom();
         if (this.acc && this.jid === this.acc) return this.#renderOwn();
         const st = omemoChats(this.store).get(this.acc, this.jid);
@@ -934,6 +936,8 @@ export class AimEncryptionInfo extends LitElement {
 
     #matrixOwnDevice(d: MatrixDevice, v: MatrixView) {
         const here = d.device_id === v.ownDevice;
+        // Trusted, its codes never compared: it gets the new messages alone (libtacky 1.5).
+        const compare = !here && !d.gone && d.trust === 'verified' && !d.compared;
         return html`<div class="mx-device own" data-device=${d.device_id}>
             <span class="mx-shield">${shield(d.signed_by_ssk ? 'verified' : 'unchecked', d.signed_by_ssk ? 'solid' : 'outline', 18)}</span>
             <span class="text">
@@ -941,7 +945,13 @@ export class AimEncryptionInfo extends LitElement {
                 <span class="sub">${d.device_id} · ${d.signed_by_ssk ? t('cross-signed') : t('not cross-signed yet')}</span>
             </span>
             <span></span>
-            <div class="key"><p class="b64">${matrixKeyGroups(d.ed25519)}</p></div>
+            <div class="key">
+                <p class="b64">${matrixKeyGroups(d.ed25519)}</p>
+                ${compare
+                    ? html`<p class="caption not-compared">${t('For older messages, compare codes.')}</p>
+                          <button type="button" class="btn btn--quiet compare" @click=${() => this.#matrixVerify(d.mxid, d.device_id)}>${t('Verify with emoji')}</button>`
+                    : nothing}
+            </div>
         </div>`;
     }
 
@@ -951,9 +961,9 @@ export class AimEncryptionInfo extends LitElement {
             .catch((err: unknown) => this.store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000));
     }
 
-    #matrixVerify(mxid: string) {
+    #matrixVerify(mxid: string, device = '') {
         matrixChats(this.store)
-            .verify(this.acc, mxid)
+            .verify(this.acc, mxid, device)
             .catch((err: unknown) => this.store.ui.toast(t('Could not start the verification: {reason}', { reason: reason(err) }), 5000));
     }
 
@@ -969,6 +979,20 @@ export class AimEncryptionInfo extends LitElement {
                 <div>
                     <h3 class="title">${gatewayLine()}</h3>
                     <p class="why">${gatewayExplanation(via)}</p>
+                </div>
+            </section>
+        </aim-sheet>`;
+    }
+
+    /** A chat encrypted with Megolm, which is switched off here or not in this build: that, and the way to the switch. */
+    #renderShut() {
+        const off = buildProtocols(this.store).off('olm');
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption')} ?inline=${this.inline} ?take-focus=${this.inline}>
+            <section class="card status shut" data-reason="olm">
+                <span class="glyph">${icon('lock', 22)}</span>
+                <div>
+                    <p class="why">${goneLine(this.store, 'olm')}</p>
+                    ${off ? html`<button type="button" class="btn switch" @click=${() => this.store.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>` : nothing}
                 </div>
             </section>
         </aim-sheet>`;
