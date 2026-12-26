@@ -9,7 +9,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
-import { isNotice, isService, isTooLarge, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { isMailNotice, isNotice, isService, isTooLarge, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview, forwardedFrom } from '../state/forward.js';
 import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
@@ -5237,7 +5237,7 @@ export class AimChatView extends LitElement {
             items,
             ...(head ? { head } : {}),
             // A Telegram secret chat has no reactions (mtproto refuses them).
-            quick: failed || m.retracted || call || isMtproto(chat) || isSecret(chat)
+            quick: failed || m.retracted || call || isMailNotice(m) || isMtproto(chat) || isSecret(chat)
                 ? undefined
                 : reactionBar(store, this.acc, chat.jid, m),
         });
@@ -5277,7 +5277,7 @@ export class AimChatView extends LitElement {
      */
     #onSwipeReply(e: CustomEvent<{ key: MsgKey; caret?: boolean }>) {
         const m = this.#find(e.detail.key);
-        if (!this.store || !this.chat || !m || m.retracted) return;
+        if (!this.store || !this.chat || !m || m.retracted || isMailNotice(m)) return;
         if (e.detail.caret) {
             const d = drafts(this.store).get(this.acc, this.chat.jid);
             if (d.editing || d.forward || !this.composer) return;

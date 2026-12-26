@@ -3929,5 +3929,6 @@
   "Don't use database encryption": "Ära kasuta andmebaasi krüptimist",
   "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "See vähendab turvalisust: kes pääseb ligi seadme failisüsteemile, saab lugeda sinu sõnumeid ja faile.",
   "You will be asked to create a PIN again at the next start.": "Järgmisel käivitusel palutakse PIN uuesti luua.",
-  "Your fingerprint, face or screen lock is needed once to set the PIN.": "PIN-i määramiseks on korra vaja sõrmejälge, nägu või ekraanilukku."
+  "Your fingerprint, face or screen lock is needed once to set the PIN.": "PIN-i määramiseks on korra vaja sõrmejälge, nägu või ekraanilukku.",
+  "Not shown: this message could not be checked or opened": "Ei näidata: seda sõnumit ei õnnestunud kontrollida ega avada"
 }

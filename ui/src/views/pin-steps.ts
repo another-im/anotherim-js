@@ -67,6 +67,16 @@ export class AimPinSteps extends LitElement {
                 display: none;
             }
 
+            /* Two long names: under each other where they do not fit in a row, never broken. */
+            .buttons.release {
+                flex-wrap: wrap;
+            }
+
+            .buttons.release .btn {
+                padding-inline: 12px;
+                white-space: nowrap;
+            }
+
             .unrecoverable,
             .reason {
                 text-align: center;
@@ -259,7 +269,7 @@ export class AimPinSteps extends LitElement {
         return html`<p class=${c.pinError ? 'why' : 'blurb'} role=${c.pinError ? 'alert' : nothing}>
                 ${c.pinError || t('Your fingerprint, face or screen lock is needed once to set the PIN.')}
             </p>
-            <div class="buttons">
+            <div class="buttons release">
                 <button type="button" class="btn btn--quiet credential" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted, true)}>${t('Use screen lock')}</button>
                 <button type="button" class="btn again" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted)}>${t('Try again')}</button>
             </div>`;

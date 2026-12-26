@@ -104,7 +104,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
 - A PIN of the app's own on Android, 6 to 12 digits, the fingerprint beside it, growing waits after wrong ones, asked for after an update too ([android-pin.md](android-pin.md)); its speed is not measured on a phone
-- On Android the PIN or the fingerprint before Privacy and security, passwords, one's own keys, a backup and a new device's code
+- On Android the PIN or the fingerprint before Privacy and security, passwords, one's own keys, a backup, a new device's code, logging out and deleting an account
 - Screenshot protection (Android, macOS)
 
 ## Files and media
@@ -138,7 +138,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Link and unlink Telegram and other networks
 - Network mark on a gateway contact's picture
 - Bot commands from a gateway contact
-- A Telegram group with topics as a room with channels (gateway 0.7): the topics lately active are joined by themselves and ring for mentions and replies, one made while the app was off too; the unread of the others is counted, and what was written before the first join is as Telegram has it, read or unread; "@" finds any member by name (tried against a scripted Telegram only)
+- A Telegram group with topics as a room with channels (gateway 0.7): the topics lately active are joined by themselves and ring for mentions and replies, one made while the app was off too; the unread of the others is counted, and what was written before this device first came into the group is no news: a topic shows Telegram's own number for it, General none; "@" finds any member by name (tried against a scripted Telegram only)
 
 ## Notifications
 

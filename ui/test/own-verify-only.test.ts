@@ -193,6 +193,35 @@ describe('the trust list of our own devices', () => {
         expect(labels(specs.at(-1)!.items)).toEqual(['Verify']);
     });
 
+    it('offers the comparison of a verified device whose codes were never compared, once, and no other (libtacky 1.5)', async () => {
+        const { transport, store } = await setup();
+        const rows = ownRows().map((r) => ({ ...r, compared: r.device !== 771003 }));
+        await list(transport, store, rows);
+        const el = await mountList(store);
+        const offers = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.not-compared')];
+        expect(offers()).toHaveLength(1);
+        expect(deviceRow(el, 771003).contains(offers()[0]!)).toBe(true);
+        expect(offers()[0]!.querySelector('.caption')!.textContent).toBe('For older messages, compare codes.');
+        const specs = menus(store);
+        deviceRow(el, 771003).querySelector<HTMLButtonElement>('button.trust')!.click();
+        expect(labels(specs.at(-1)!.items)).toEqual(['Decline']);
+        const go = offers()[0]!.querySelector<HTMLButtonElement>('button')!;
+        expect(go.textContent!.trim()).toBe('Verify with emoji');
+        go.click();
+        expect(transport.calls('verify', 'start').map(([a]) => a)).toEqual([{ acc: ACC, device: 771003 }]);
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: ACC, trustList: rows.map((r) => ({ ...r, compared: true })) as never });
+        await el.updateComplete;
+        expect(offers()).toEqual([]);
+    });
+
+    it('offers none where libtacky does not say, nor of a contact’s', async () => {
+        const { transport, store } = await setup();
+        await list(transport, store, ownRows());
+        expect((await mountList(store)).shadowRoot!.querySelector('.not-compared')).toBeNull();
+        await list(transport, store, [{ device: 11, active: true, trust: 'trusted', verified: true, fingerprint: FP, compared: false }], PEER);
+        expect((await mountList(store, PEER)).shadowRoot!.querySelector('.not-compared')).toBeNull();
+    });
+
     it('keeps a contact’s menu: Verified, Accepted and Not trusted', async () => {
         const { transport, store } = await setup();
         await list(transport, store, [{ device: 11, active: true, trust: 'undecided', fingerprint: FP }], PEER);

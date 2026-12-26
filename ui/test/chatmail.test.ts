@@ -24,6 +24,8 @@ import type { AimAppShell } from '../src/views/app-shell.js';
 import '../src/views/app-shell.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { menuItems } from '../src/views/menus.js';
+import { isMailNotice, messageBody } from '../src/protocol/model.js';
+import { selectable } from '../src/state/selection.js';
 import { pollsAllowed } from '../src/views/sheets/poll-sheet.js';
 import { padlockStarters } from '../src/views/secret-chats.js';
 import { ANN, mount, page, settle, until, world } from './sealed-rig.js';
@@ -770,5 +772,29 @@ describe('groups', () => {
         (sheet.props.onPicked as (jids: string[]) => void)([MAIL_BOB]);
         await until(() => transport.calls('chatmail', 'add_member').length);
         expect(transport.calls('chatmail', 'add_member')).toEqual([{ acc: ANN, room: MAIL_GROUP, jid: MAIL_BOB }]);
+    });
+});
+
+describe('a mail in a contact’s name that nobody vouches for (libtacky 1.5)', () => {
+    it('is a notice in our words, with nothing to answer, pass on or react to; one still to come is not', async () => {
+        const { store, backend } = await mail();
+        const p = await page(store, MAIL_BOB);
+        backend.notify('mock', 'mailUnsigned', {});
+        await until(() => store.state.messages.some((m) => isMailNotice(m)));
+        const m = store.state.messages.findLast((x) => isMailNotice(x))!;
+        const chat = rowOf(store, MAIL_BOB);
+        const words = 'Not shown: this message could not be checked or opened';
+        expect(messageBody(m)).toBe(words);
+        await until(() => [...p.root.querySelectorAll('aim-message-row')].some((r) => r.shadowRoot!.textContent!.includes(words)));
+        const labels = menuItems('message', { acc: ANN, chat, message: m } as never, store).map((i) => i.label);
+        for (const no of ['Reply', 'Reply in thread', 'Forward…', 'Edit', 'Select', 'Pin…', 'Pin for me']) expect(labels).not.toContain(no);
+        expect(labels).toEqual(expect.arrayContaining(['View XML', 'Delete locally']));
+        expect(selectable(m)).toBe(false);
+        // Nor by the swipe or the double click.
+        const { drafts } = await import('../src/state/drafts.js');
+        p.root.querySelector('aim-message-row')!.dispatchEvent(new CustomEvent('swipe-reply', { bubbles: true, composed: true, detail: { key: keyOf(m) } }));
+        expect(drafts(store).get(ANN, MAIL_BOB).reply).toBeFalsy();
+        const later = store.state.messages.find((x) => x.unreadable === 'waiting')!;
+        expect(isMailNotice(later)).toBe(false);
     });
 });

@@ -814,6 +814,30 @@ describe('ChatHistory and untrusted_sender', () => {
         expect(transport.calls('message', 'history')).toHaveLength(4);
     });
 
+    it('reads a Delta Chat window again once its contact was written to, verified or had a key taken, while a signed row is marked (libtacky 1.5)', async () => {
+        const mail = (ts: number, over: Partial<Message> = {}) => row(ts, { encryption: 'openpgp', sender_fp: 'pgp:AA', ...over });
+        const { transport, history } = await opened(false, [mail(100, { untrusted_sender: true }), mail(200, { sender_fp: '', untrusted_sender: true })]);
+        const reads = () => transport.calls('message', 'history').length;
+        // Another chat's line, and theirs here, change nothing.
+        transport.event('message', 'Status', { acc: ACC, jid: 'mira@example.org', timestamp: 5, server_status: '' });
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, message: mail(300) as unknown as JsonValue });
+        await flush();
+        expect(reads()).toBe(1);
+        const mine = mail(400, { is_outgoing: true, server_status: 'pending' });
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, message: mine as unknown as JsonValue });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 400, server_status: '' });
+        await flush();
+        expect(reads()).toBe(2);
+        transport.answer('message', 'history', json([mail(100), mail(200, { sender_fp: '', untrusted_sender: true }), mail(300), mine]));
+        await flush();
+        expect(history.state.messages.map((m) => m.untrusted_sender === true)).toEqual([false, true, false, false]);
+        // Only an unsigned one is marked now, and stays so: nothing more is asked.
+        transport.event('chatmail', 'Verified', { acc: ACC, jid: CHAT, fpr: 'AA' });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 400, server_status: '' });
+        await flush();
+        expect(reads()).toBe(2);
+    });
+
     it('asks nothing for a window without a sealed row', async () => {
         const { transport } = await opened();
         transport.event('omemo', 'TrustChanged', { acc: ACC, jid: CHAT, device: 7, state: 'untrusted' });

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import type { ChatEntry, Message } from '../protocol/model.js';
+import { isMailNotice, type ChatEntry, type Message } from '../protocol/model.js';
 import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
@@ -350,7 +350,7 @@ export function unpinChoice(store: Store, acc: string, chat: ChatEntry, m: Messa
 }
 
 contribute('message', 160, ({ acc, chat, message: m }, store) => {
-    if (m.retracted || !keyOf(m) || m.content?.type === 'call') return [];
+    if (m.retracted || !keyOf(m) || m.content?.type === 'call' || isMailNotice(m)) return [];
     const unpin = unpinChoice(store, acc, chat, m);
     if (unpin) return [unpin];
     const choices = pinChoices(store, acc, chat, m);

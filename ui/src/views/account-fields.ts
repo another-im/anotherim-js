@@ -890,14 +890,36 @@ export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: stri
     }
 }
 
-/** Removing drops the account's whole store here, its keys with it, so it is asked about first. */
+/**
+ * A question behind the app's PIN on Android (state/settings-gate.ts): the
+ * gate first, then `question`, which goes with a No if the gate closes over
+ * it. Put at once where there is no PIN or the gate is passed.
+ */
+async function askedBehindGate(store: Store, question: () => Promise<boolean>): Promise<boolean> {
+    const gate = settingsGate(store);
+    const release = gate.hold();
+    try {
+        if (gate.locked && !(await gate.ask())) return false;
+        return await question();
+    } finally {
+        release();
+    }
+}
+
+/**
+ * Removing drops the account's whole store here, its keys with it, so it is
+ * asked about first, behind the app's PIN where there is one. Whatever the
+ * account's state: a refused sign-in and a sign-up given up go the same way.
+ */
 export function confirmRemove(store: Store, acc: string): Promise<boolean> {
-    return store.ui.confirm({
-        title: t('Log out'),
-        text: t('Log out of {acc}? Its messages and keys are deleted here. Encrypted chats may not open again.', { acc }),
-        confirm: t('Log out'),
-        danger: true,
-    });
+    return askedBehindGate(store, () =>
+        store.ui.confirm({
+            title: t('Log out'),
+            text: t('Log out of {acc}? Its messages and keys are deleted here. Encrypted chats may not open again.', { acc }),
+            confirm: t('Log out'),
+            danger: true,
+        }),
+    );
 }
 
 declare global {
@@ -961,7 +983,8 @@ function historyLine(store: Store, acc: string, line: HistoryLine): TemplateResu
 /**
  * Delete account…: the account removed at its server (libtacky's `account
  * unregister`, XEP-0077's <remove/>), then here as Log out removes it.
- * Only while it is connected, since the request goes over its stream; asked
+ * Only while it is connected, since the request goes over its stream; behind
+ * the app's PIN where there is one (`askedBehindGate`), then asked
  * first, the yes waiting for a phrase to be typed, as nothing brings the
  * account back. libtacky disables the account before the server answers;
  * a refusal leaves it on the device, enabled again as it was, with the
@@ -973,15 +996,17 @@ export async function deleteAccount(store: Store, acc: string): Promise<boolean>
         store.ui.toast(t('Connect the account to delete it.'));
         return false;
     }
-    const ok = await store.ui.confirm({
-        title: t('Delete account?'),
-        text: t('{acc} is deleted on the server, and then from this device.', { acc }),
-        list: [t('Your contacts, groups and messages kept on the server go with it.'), t('The address may be given to someone else later.')],
-        note: t('This cannot be undone.'),
-        typePhrase: t('Yes, I want this. Yes, despite everything.'),
-        confirm: t('Delete account'),
-        danger: true,
-    });
+    const ok = await askedBehindGate(store, () =>
+        store.ui.confirm({
+            title: t('Delete account?'),
+            text: t('{acc} is deleted on the server, and then from this device.', { acc }),
+            list: [t('Your contacts, groups and messages kept on the server go with it.'), t('The address may be given to someone else later.')],
+            note: t('This cannot be undone.'),
+            typePhrase: t('Yes, I want this. Yes, despite everything.'),
+            confirm: t('Delete account'),
+            danger: true,
+        }),
+    );
     if (!ok) return false;
     const enabled = accounts.enabled(acc);
     store.ui.toast(t('Deleting {acc}…', { acc }));

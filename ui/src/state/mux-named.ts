@@ -1,7 +1,6 @@
 import { BackendError } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
-import { keyArgs, keyOf } from '../protocol/message-key.js';
-import { chatAcc, isClosedChat, roomOf, type ChatEntry, type Message } from '../protocol/model.js';
+import { chatAcc, isClosedChat, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { MuxJoined } from '../protocol/mux.js';
 import { t } from '../i18n/index.js';
 import { chatActions } from './chat-actions.js';
@@ -28,10 +27,10 @@ export const STREAM_MAX = 100;
 export const CATCHUP_MAX_MS = 120_000;
 export const NO_CATCHUP_MS = 15_000;
 const BEAT_MS = 5_000;
+/** How long after a first join its catch-up is waited for. */
+export const FIRST_MAX_MS = 30_000;
 /** How long after the link is back a room that still stands is taken for one of a resumed stream. */
 export const RESUMED_MS = 1_000;
-/** The page a channel starts with: what its archive holds before we came, read. */
-const FIRST_PAGE = 50;
 
 const low = (jid: string) => roomOf(jid).toLowerCase();
 const domainOf = (jid: string) => jid.slice(jid.indexOf('@') + 1);
@@ -56,10 +55,10 @@ interface Job {
  * gateway's liveliest) of every room before the rest; and whatever was
  * opened here without a bookmark, named or not.
  *
- * One that has nothing on this device starts read (`startRead`): the
- * number it shows is the room's (`mux.ts` `begin`), and nothing written
- * before the join alerts. So does the lobby of a gateway's room, which
- * libtacky joins, once its first page is filed (`lobbyRead`).
+ * What is news in one is libtacky's to say: what was written before this
+ * device first came into it is read as its page comes, and all since then
+ * is not, though we were away. Where it was read so, the number shown is
+ * the room's (`mux.ts` `begin`).
  *
  * Left to itself: a channel with a bookmark (libtacky joins it, or it was
  * left: `bookmarks leave` keeps the bookmark with autojoin off), one whose
@@ -96,7 +95,7 @@ export function watchNamedChannels(store: Store): void {
     const rowOf = (acc: string, ch: string): ChatEntry | undefined =>
         store.state.chats.find((c) => c.groupchat && !c.pm && low(c.jid) === ch && chatAcc(c, store.state.activeAccount) === acc);
 
-    /** `acc channel` whose first page is out: it is not being joined yet. */
+    /** `acc channel` looked up in the store: it is not being joined yet. */
     const paging = new Set<string>();
     /** `acc room` whose run a drop of the link cut off -> the room. */
     const cut = new Map<string, string>();
@@ -123,6 +122,7 @@ export function watchNamedChannels(store: Store): void {
             paging.delete(x);
             within.delete(x);
         }
+        forgetFirst((x) => x.startsWith(`${acc} `));
         lines.delete(acc);
     };
 
@@ -243,92 +243,33 @@ export function watchNamedChannels(store: Store): void {
         return Number(read?.timestamp) > 0 || Number(read?.unread) > 0;
     };
 
-    /** `acc channel` whose first page is out -> the oldest line that came by itself meanwhile. */
-    const came = new Map<string, { at: number }>();
-
     /**
-     * What was written before we came is read: the newest page of a channel
-     * with nothing on this device is fetched and passed by our read point
-     * before the join, whose catch-up then has only what follows. The read
-     * point moves here alone (`mark_own_read`: no marker, nothing to our
-     * other devices). False when the page did not come: no join, or its
-     * messages would all count as new.
+     * `acc channel` joined with nothing of it here, its catch-up not over: a
+     * read point by then is of what was written before we came.
      */
-    const startRead = async (acc: string, ch: string, meanwhile: { at: number }, stands: () => boolean): Promise<boolean> => {
-        const chat = `${ch}?join`;
-        if (await knownHere(acc, ch)) return true;
-        let page: Message[];
-        m.starting(acc, ch, true);
-        try {
-            page = await store.backend.request<Message[]>('message', 'history', { acc, chat, limit: FIRST_PAGE });
-        } catch (err) {
-            if (isWait(err)) throw err;
-            // Refused by the room, which keeps no archive for us then: nothing of it comes at the join either.
-            return err instanceof BackendError && !!err.condition;
-        }
-        return passed(acc, ch, page, meanwhile, stands);
+    const first = new Set<string>();
+    const caughtUp = async (acc: string, room: string, ch: string) => {
+        const read = await store.backend.request<{ timestamp?: number }>('message', 'own_read', { acc, chat: `${ch}?join` }).catch(() => null);
+        if (!first.delete(key(acc, ch))) return;
+        const at = Number(read?.timestamp) || 0;
+        if (at > 0) m.begin(acc, room, ch, at);
+        else m.alone(acc, ch);
+        m.starting(acc, ch, false);
     };
-    /** PAGE of a channel passed by our read point; false when the stream it came in is gone. */
-    const passed = async (acc: string, ch: string, page: Message[], meanwhile: { at: number }, stands: () => boolean, lobby = false): Promise<boolean> => {
-        const chat = `${ch}?join`;
-        // Not past a line that came meanwhile, which is new, nor behind a read point that came (another device's).
-        const read = await store.backend.request<{ timestamp?: number }>('message', 'own_read', { acc, chat });
-        // The stream it was fetched in is gone: what follows is the next run's, if there is one.
-        if (!stands()) return false;
-        const old = (Array.isArray(page) ? page : []).filter((p) => p.timestamp < meanwhile.at && p.timestamp > (Number(read?.timestamp) || 0));
-        const newest = old.reduce<Message | null>((a, p) => (!a || p.timestamp > a.timestamp ? p : a), null);
-        if (newest || !lobby) m.begin(acc, ch, newest?.timestamp ?? (Number(read?.timestamp) || 0));
-        if (newest) await store.backend.request('message', 'mark_own_read', { acc, chat, ...keyArgs(keyOf(newest)) });
-        return true;
-    };
-    const readFrom = (acc: string, ch: string, stands: () => boolean): Promise<boolean> => {
-        const x = key(acc, ch);
-        const meanwhile = { at: Infinity };
-        came.set(x, meanwhile);
-        return startRead(acc, ch, meanwhile, stands).finally(() => {
-            // Another run may have begun on it.
-            if (came.get(x) !== meanwhile) return;
-            came.delete(x);
-            m.starting(acc, ch, false);
-        });
-    };
-
-    /** `acc room` -> a room got into with no message of it on this device: whether its first page is filed, and the oldest line that came by itself. */
-    const fresh = new Map<string, { known: Promise<boolean>; filed: boolean; busy: boolean; at: number }>();
-
-    /**
-     * A gateway's forum has its lobby (General) joined by libtacky, and the
-     * whole first page would count as new: it starts read as the others
-     * do, its number the room's.
-     */
-    const lobbyRead = async (acc: string, room: string): Promise<void> => {
-        const k = key(acc, room);
-        const f = fresh.get(k);
-        if (!f || f.busy) return;
-        const stands = () => fresh.get(k) === f && within.get(k) === room && store.state.connState[acc] === 'connected';
-        f.busy = true;
-        try {
-            if (await f.known) return void fresh.delete(k);
-            m.starting(acc, room, true);
-            await until(() => !stands() || f.filed, CATCHUP_MAX_MS);
-            if (!stands() || !f.filed) return;
-            const page = await store.backend.request<Message[]>('message', 'history', { acc, chat: `${room}?join`, limit: FIRST_PAGE });
-            if (!(await passed(acc, room, page, f, stands, true))) return;
-            fresh.delete(k);
-            await m.refreshUnread(acc, room);
-        } catch {
-            // Not read: the row's own count stands.
-        } finally {
-            f.busy = false;
-            m.starting(acc, room, false);
+    /** Not told by a catch-up any more: their rows count alone. */
+    const forgetFirst = (of: (x: string) => boolean) => {
+        for (const x of [...first]) {
+            if (!of(x)) continue;
+            first.delete(x);
+            m.starting(x.slice(0, x.lastIndexOf(' ')), x.slice(x.lastIndexOf(' ') + 1), false);
         }
     };
 
     const enter = (acc: string, room: string, ch: string) =>
         store.backend.request('muc', 'join', { acc, jid: ch, nick: nicks.get(key(acc, room)) || acc.split('@')[0]!, history: { maxstanzas: 0 } });
 
-    /** The channels JOINED names joined: those known on this device, or (FIRST) the others too, which start read. */
-    const enterAll = async (acc: string, room: string, joined: MuxJoined, hosted: boolean, at: number, stands: () => boolean, first: boolean) => {
+    /** The channels JOINED names joined: those known on this device, or (LATE) the others too. */
+    const enterAll = async (acc: string, room: string, joined: MuxJoined, hosted: boolean, at: number, stands: () => boolean, late: boolean) => {
         const k = key(acc, room);
         const said = (joined.subscriptions ?? []).filter((s) => hosted || s.level !== 'none').map((s) => low(s.channel));
         const mine = [...opened].filter(([x, r]) => r === room && x.startsWith(`${acc} `)).map(([x]) => x.slice(acc.length + 1));
@@ -343,11 +284,10 @@ export function watchNamedChannels(store: Store): void {
         if (!stands()) return;
         const queue = all.filter((ch) => wanted(acc, room, ch)).slice(0, Math.max(0, ROOM_MAX - standing(acc, room)));
         for (const ch of queue) named.add(key(acc, ch));
-        let began = false;
         await Promise.all(
             queue.map(async (ch, rank) => {
                 const x = key(acc, ch);
-                if (!first && !(await knownHere(acc, ch))) return;
+                if (!late && !(await knownHere(acc, ch))) return;
                 await patiently(
                     acc,
                     rank,
@@ -358,17 +298,21 @@ export function watchNamedChannels(store: Store): void {
                         paging.add(x);
                         let entering = false;
                         try {
-                            const was = m.begun(acc, ch);
-                            const read = await readFrom(acc, ch, stands);
+                            const known = await knownHere(acc, ch);
                             // Cut off meanwhile: no longer this run's.
                             if (!stands()) return;
                             paging.delete(x);
                             entering = true;
-                            if (read) await enter(acc, room, ch);
-                            else within.delete(x);
-                            if (!was && m.begun(acc, ch)) began = true;
+                            if (!known) {
+                                first.add(x);
+                                m.starting(acc, ch, true);
+                            }
+                            await enter(acc, room, ch);
+                            // With no word of a catch-up the row's own count is not held back.
+                            if (!known) setTimeout(() => first.has(x) && within.get(x) === room && void caughtUp(acc, room, ch), FIRST_MAX_MS);
                         } catch (err) {
-                            // A page that failed with the link was given up as it dropped; a join that did is not in.
+                            // What failed with the link was given up as it dropped; a join that did is not in.
+                            forgetFirst((y) => y === x);
                             if (entering || stands()) {
                                 paging.delete(x);
                                 within.delete(x);
@@ -382,8 +326,6 @@ export function watchNamedChannels(store: Store): void {
                 ).catch(() => undefined);
             }),
         );
-        // A line that came between the room's count and a first join is read with the rest: counted by asking once more.
-        if (began && hosted && stands()) await m.refreshUnread(acc, room);
     };
 
     const join = async (acc: string, room: string) => {
@@ -409,12 +351,9 @@ export function watchNamedChannels(store: Store): void {
                 );
             if (!stands() || !joined) return;
             if (joined.nick) nicks.set(k, joined.nick);
-            // What is on this device already goes in at once; the rest starts read, which waits for two things.
+            // What is on this device already goes in at once; the rest waits for two things.
             const sure = !!(await gatewayOf(store, acc, room));
-            if (sure) {
-                roomFollow(store).recheck(acc, room);
-                void lobbyRead(acc, room);
-            }
+            if (sure) roomFollow(store).recheck(acc, room);
             await enterAll(acc, room, joined, sure, at, stands, false);
             // The lobby alone was named, and nothing else was opened: nothing to wait for.
             const others = (joined.subscriptions ?? []).some((s) => low(s.channel) !== room) || [...opened].some(([x, r]) => r === room && x.startsWith(`${acc} `));
@@ -425,18 +364,13 @@ export function watchNamedChannels(store: Store): void {
             const hosted = sure || !!(await gatewayOf(store, acc, room));
             if (hosted && !sure) {
                 roomFollow(store).recheck(acc, room);
-                void lobbyRead(acc, room);
                 void m.refreshUnread(acc, room);
             }
             await enterAll(acc, room, joined, hosted, at, stands, true);
         } catch {
             // The room refused, or the stream went: the next time in its lobby asks again.
         } finally {
-            if (runs.get(k) === run) {
-                runs.delete(k);
-                // Of one channel, or no gateway's: the row's own count stands.
-                if (!fresh.get(k)?.busy) fresh.delete(k);
-            }
+            if (runs.get(k) === run) runs.delete(k);
             look();
         }
     };
@@ -480,14 +414,11 @@ export function watchNamedChannels(store: Store): void {
         const acc = String(a.acc ?? '');
         const room = low(String(a.jid ?? ''));
         if (!acc || !room || isGuestAccount(acc) || (within.get(key(acc, room)) ?? room) !== room || runs.has(key(acc, room))) return;
-        const row = rowOf(acc, room);
-        const of = row?.mux_room;
+        const of = rowOf(acc, room)?.mux_room;
         if (of && low(of) !== room) return;
-        const k = key(acc, room);
-        if (!row?.last_message && !fresh.has(k)) fresh.set(k, { known: knownHere(acc, room).catch(() => true), filed: false, busy: false, at: Infinity });
         void (async () => {
-            if (!of && !(await m.knownRoom(acc, room))) return void fresh.delete(k);
-            within.set(k, room);
+            if (!of && !(await m.knownRoom(acc, room))) return;
+            within.set(key(acc, room), room);
             // In the lobby anew without a word of its end: what the list says we are out of does not stand.
             for (const [x, r] of [...within]) {
                 const ch = x.slice(acc.length + 1);
@@ -504,13 +435,13 @@ export function watchNamedChannels(store: Store): void {
         const acc = String(a.acc ?? '');
         const room = low(String(a.jid ?? ''));
         within.delete(key(acc, room));
+        forgetFirst((x) => x === key(acc, room));
         over(acc, room);
     });
     store.backend.on('mux', 'Left', (a: Record<string, JsonValue>) => {
         const acc = String(a.acc ?? '');
         const room = low(String(a.room ?? ''));
         over(acc, room);
-        fresh.delete(key(acc, room));
         for (const [x, r] of [...opened]) if (r === room && x.startsWith(`${acc} `)) opened.delete(x);
         if (a.reason === 'left') return putAway(acc, room);
         // Not our leave as far as is known here. A service that had no such room once has its bookmark kept, and the row says
@@ -524,11 +455,6 @@ export function watchNamedChannels(store: Store): void {
     store.backend.on('mux', 'ChannelsChanged', (a: Record<string, JsonValue>) => {
         if (Array.isArray(a.removed) && a.removed.length) putAway(String(a.acc ?? ''), low(String(a.room ?? '')), a.removed.map((j) => low(String(j))));
     });
-    store.backend.on('message', 'New', (a: Record<string, JsonValue>) => {
-        const x = key(String(a.acc ?? ''), String(a.jid ?? ''));
-        const at = Number((a.message as { timestamp?: number } | undefined)?.timestamp) || 0;
-        for (const c of [came.get(x), fresh.get(x)]) if (c) c.at = Math.min(c.at, at);
-    });
     store.backend.on('message', 'CatchupStarted', (a: Record<string, JsonValue>) => {
         if (a.jid) return;
         reading.add(String(a.acc ?? ''));
@@ -536,12 +462,12 @@ export function watchNamedChannels(store: Store): void {
     });
     // However it ended: what it did not bring now does not come in this stream.
     store.backend.on('message', 'CatchupDone', (a: Record<string, JsonValue>) => {
-        const f = fresh.get(key(String(a.acc ?? ''), String(a.jid ?? '')));
-        if (f) {
-            f.filed = true;
-            poke();
+        if (a.jid) {
+            const x = key(String(a.acc ?? ''), String(a.jid));
+            const room = within.get(x);
+            if (room && first.has(x)) void caughtUp(String(a.acc ?? ''), room, low(String(a.jid)));
+            return;
         }
-        if (a.jid) return;
         reading.delete(String(a.acc ?? ''));
         caught.add(String(a.acc ?? ''));
         poke();

@@ -749,9 +749,13 @@ describe('<aim-room-sheet> Join Follow (MUC/Sub)', () => {
         el.addEventListener('close', () => closed++);
         follow.click();
         expect(closed).toBe(1);
+        // Bookmarked first, for our other devices (libtacky 1.5), and nothing joined.
+        await vi.waitFor(() => expect(transport.calls('bookmarks', 'get')).toHaveLength(1), WAIT);
+        transport.answer('bookmarks', 'get', []);
+        await vi.waitFor(() => expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'pond@conference.another.im', nick: 'ann', autojoin: 0 }]), WAIT);
+        expect(transport.calls('mucsub', 'subscribe')).toEqual([]);
+        transport.answer('bookmarks', 'item', '');
         await vi.waitFor(() => expect(transport.calls('mucsub', 'subscribe').at(-1)?.[0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im', nick: 'ann' }), WAIT);
-        // Nothing joined.
-        expect(transport.calls('bookmarks', 'item')).toEqual([]);
         transport.answer('mucsub', 'subscribe', '');
         await vi.waitFor(() => expect(opened).toEqual(['pond@conference.another.im?join']), WAIT);
         el.remove();

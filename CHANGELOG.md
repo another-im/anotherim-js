@@ -12,8 +12,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 - android: after an update the app asks you to create a PIN; the fingerprint
   goes only together with a PIN
-- android: privacy and security settings, passwords, your keys, a backup and
-  linking a device ask for the PIN or the fingerprint
+- android: privacy and security settings, passwords, your keys, a backup, linking
+  a device, logging out and deleting an account ask for the PIN or the
+  fingerprint
 - android: at the first start "Don't encrypt the database" is now "Don't use
   database encryption", with one question
 - android: a group call or a voice channel keeps its microphone when you leave
@@ -36,10 +37,18 @@ new words: the end-to-end tests find controls by their English labels.
   again when turned on
 - topics: "General" no longer shows old messages as unread on the first join; a
   mention in a topic made while the app was off is told under the topic's name
+- topics: what was written while you were away in a topic that had been empty
+  counts as unread, and its mention rings
 - matrix: a chat that is encrypted there says so while Megolm encryption is off,
   with the way to the switch
 - matrix: a device of yours only marked as trusted can be compared by emoji, for
   the older messages
+- encryption: a device of yours that was trusted without comparing codes is
+  offered the comparison in My keys
+- rooms: one that somebody else signed you up for comes as an invitation; one you
+  follow without joining is bookmarked, so your other devices know it
+- delta chat: a contact's messages lose the "not trusted" mark once you wrote to
+  them; a mail that could not be checked says so
 - matrix: Retry works for a forwarded file or a sticker whose upload failed
 - accounts: a linked device on a network that blocks it is offered the password
   while it goes on trying

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { localJson } from '../src/state/local.js';
+import { BEGUN_KEY } from '../src/state/local-keys.js';
 import { mux } from '../src/state/mux.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatScreen, VIEW_EVERY_MS, chatScreen } from '../src/state/chat-screen.js';
@@ -88,7 +90,7 @@ describe('the chat on screen', () => {
         const DEV = 'team.dev@mux.example?join';
         const s = await seededStore({ [ACC]: [chatRow({ jid: DEV, groupchat: true, mux_room: 'team@mux.example' })] });
         let scope: { thread: string } | null = { thread: 't1' };
-        mux(s.store).begin(ACC, 'team.dev@mux.example', 5);
+        mux(s.store).begin(ACC, 'team@mux.example', 'team.dev@mux.example', 5);
         const screen = chatScreen(s.store);
         void s.store.openChat(DEV, ACC);
         await flush();
@@ -97,7 +99,7 @@ describe('the chat on screen', () => {
         screen.attach();
         screen.view(ACC, DEV, row(7));
         expect(s.transport.calls('message', 'mark_displayed')).toEqual([]);
-        expect(mux(s.store).begun(ACC, DEV)).toBe(true);
+        expect(Object.values(localJson(BEGUN_KEY) as object)).toEqual([5]);
         scope = null;
         screen.view(ACC, DEV, row(9));
         expect(s.transport.calls('message', 'mark_displayed').map(([a]) => [a.chat, a.id])).toEqual([[DEV, 'r9']]);

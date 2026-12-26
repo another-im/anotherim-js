@@ -7677,12 +7677,16 @@ SCREENS = [
 ]
 
 # The app's PIN on Android (docs/android-pin.md; the stand-in shell's
-# `?pin=`, mock/app-pin.ts): made at the first start or refused behind two
-# questions, asked for over the closed messages with the fingerprint's prompt
-# failing over it, offered to an older install, and Settings' rows. The checks
+# `?pin=`, mock/app-pin.ts): made at the first start or refused behind one
+# question, asked for over the closed messages with the fingerprint's prompt
+# failing over it, made by an older install before its chats show (no Later),
+# and asked for again before Settings' private parts. The checks
 # read no words, so they hold in every language (the pictures in Russian too).
 PIN_STEPS = f"{GATE}.querySelector('aim-pin-steps').shadowRoot"
 PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-steps').shadowRoot"
+PIN_ASK = f"{OVERLAYS}.querySelector('form.dialog')"
+PIN_LOCK = f"{OVERLAYS}.querySelector('aim-settings-lock')?.shadowRoot"
+PIN_GATE = f"{PREFS}.querySelector('aim-settings-lock').shadowRoot"
 
 
 def pin_keys(root, pin, ok=True):
@@ -7704,6 +7708,22 @@ def pin_line(root, cls):
 
 PIN_NEW = '&fresh&keyring=android&pin=none&quiet'
 PIN_LOCKED = '&storage=call&keyonly&keyring=android&quiet'
+# An install updated from before the PIN: its messages open, and one is asked for before the chats.
+PIN_UPDATED = PIN_LOCKED + '&pin=none'
+# The PIN typed twice and the fingerprint declined.
+PIN_TWICE = [pin_keys(PIN_STEPS, '849205'), "", pin_keys(PIN_STEPS, '849205'), "", f"{PIN_STEPS}.querySelector('.not-now').click()", ""]
+PIN_BUTTONS = ('each button\'s name on one line, inside the card', f"(() => {{ const c = {PIN_STEPS}.querySelector('.card').getBoundingClientRect(); return [...{PIN_STEPS}.querySelectorAll('.buttons button')].every((x) => {{ const b = x.getBoundingClientRect(); return b.height < 50 && x.scrollWidth <= x.clientWidth + 1 && b.left >= c.left + 12 && b.right <= c.right - 12; }}); }})()")
+PIN_HELD = "anotherim.store.state.storageStatus === 'unlocked' && anotherim.store.state.storageBlocked"
+# Settings, Privacy and security, over messages the PIN opened.
+PIN_SETTINGS = ["", pin_keys(GATE, '123456'), "", "anotherim.store.ui.open('preferences', { section: 'privacy' })", ""]
+
+
+def pin_gate_fits():
+    """The gate's keypad inside the window, each key a finger's size, and nothing of the page behind it drawn."""
+    return (f"(() => {{ const l = {PIN_GATE}; const p = l.querySelector('aim-pin-pad').shadowRoot; "
+            f"return !{PREFS}.querySelector('.card, .see-also') && [...p.querySelectorAll('.key'), ...l.querySelectorAll('.more button')].every((k) => {{ const b = k.getBoundingClientRect(); return b.height >= 36 && b.width >= 48 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }}); }})()")
+
+
 SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme == 'day' else ''] for screen in [
     *[(f'app pin create{size}{suffix}', w, h, [
         "",
@@ -7733,7 +7753,7 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         "",
         pin_keys(PIN_STEPS, '849205'),
         "",
-        ('a question and two buttons', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.buttons button').length === 2"),
+        ('a question, No and Yes', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.buttons button').length === 2"),
         ('nothing encrypted before the answer', "anotherim.store.state.storageStatus === 'plaintext'"),
     ], PIN_NEW, None, theme),
     (f'app pin made{suffix}', 360, 760, [
@@ -7749,29 +7769,29 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
     (f'app pin not encrypted sure{suffix}', 360, 760, [
         "",
         f"{PIN_STEPS}.querySelector('.no-encrypt').click()",
-        ('Cancel and Yes', f"{PIN_STEPS}.querySelectorAll('.buttons button').length === 2 && {PIN_STEPS}.querySelector('.card').getAttribute('role') === 'alertdialog'"),
+        "",
+        ('one question, its words, No and Yes, no tick', f"(() => {{ const d = {PIN_ASK}; return !!d.querySelector('p')?.textContent.trim() && d.querySelectorAll('.buttons button').length === 2 && !d.querySelector('input'); }})()"),
+        ('inside the window', f"(() => {{ const r = {PIN_ASK}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+        ('nothing chosen yet', "anotherim.store.state.storageBlocked && anotherim.store.settings.get('store_plain') !== '1'"),
     ], PIN_NEW, None, theme),
-    (f'app pin not encrypted warning{suffix}', 360, 760, [
+    (f'app pin not encrypted no{suffix}', 360, 760, [
         "",
         f"{PIN_STEPS}.querySelector('.no-encrypt').click()",
         "",
-        f"{PIN_STEPS}.querySelector('.yes').click()",
-        ('OK waits for the tick', f"{PIN_STEPS}.querySelector('.ok').disabled && !{PIN_STEPS}.querySelector('input').checked"),
-        f"{PIN_STEPS}.querySelector('input').click()",
-        ('ticked, OK works', f"!{PIN_STEPS}.querySelector('.ok').disabled"),
-        ('nothing chosen yet', "anotherim.store.state.storageBlocked && anotherim.store.settings.get('store_plain') !== '1'"),
+        ('No is the answer in focus', f"{OVERLAYS}.activeElement === {PIN_ASK}.querySelector('.cancel')"),
+        f"{PIN_ASK}.querySelector('.cancel').click()",
+        "",
+        ('No: the PIN is asked for as before', f"!{PIN_ASK} && !!{PIN_STEPS}.querySelector('aim-pin-pad') && anotherim.store.state.storageBlocked"),
     ], PIN_NEW, None, theme),
     (f'app pin not encrypted{suffix}', 360, 760, [
         "",
         f"{PIN_STEPS}.querySelector('.no-encrypt').click()",
         "",
-        f"{PIN_STEPS}.querySelector('.yes').click()",
+        f"{PIN_ASK}.querySelector('button[type=submit]').click()",
         "",
-        f"{PIN_STEPS}.querySelector('input').click()",
-        "",
-        f"{PIN_STEPS}.querySelector('.ok').click()",
         "",
         ('in, over a plaintext store, by choice', "!anotherim.store.state.storageBlocked && anotherim.store.state.storageStatus === 'plaintext' && anotherim.store.settings.get('store_plain') === '1'"),
+        ('received files are kept decrypted', "anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
     ], PIN_NEW, None, theme),
     *[(f'app pin unlock{size}{suffix}', w, h, [
         "",
@@ -7804,11 +7824,31 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         f"{GATE}.querySelector('.forgot').click()",
         ('one line, Back, and Start over a link under it', f"{GATE}.querySelectorAll('.forgot-pin > p').length === 1 && !!{GATE}.querySelector('.forgot-pin .back') && !!{GATE}.querySelector('.more .start-over')"),
     ], PIN_LOCKED + '&pin=set', None, theme),
-    (f'app pin offer{suffix}', 360, 760, [
+    *[(f'app pin required{size}{suffix}', w, h, [
         "",
         "",
-        ('offered over the opened messages', "!anotherim.store.state.storageBlocked && anotherim.store.ui.state.dialog?.type === 'confirm'"),
-    ], PIN_LOCKED + '&pin=none', None, theme),
+        ('asked for before the chats show', PIN_HELD),
+        ('the keypad fits', pin_fits(PIN_STEPS)),
+        ('why, and no way past it', f"!!{PIN_STEPS}.querySelector('.reason') && !{PIN_STEPS}.querySelector('.more button')"),
+    ], PIN_UPDATED, None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568))],
+    (f'app pin release{suffix}', 360, 760, [
+        "",
+        "",
+        *PIN_TWICE,
+        ('the prompt closed: one line, the screen lock or again', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.card > p').length === 1 && {PIN_STEPS}.querySelectorAll('.buttons button').length === 2"),
+        f"{PIN_STEPS}.querySelector('.credential').click()",
+        "",
+        ('that closed too: both buttons still, no chats', f"!!{PIN_STEPS}.querySelector('.credential') && !!{PIN_STEPS}.querySelector('.again') && {PIN_HELD}"),
+        PIN_BUTTONS,
+    ], PIN_UPDATED + '&pinfail=cancelled', None, theme),
+    (f'app pin not made{suffix}', 360, 760, [
+        "",
+        "",
+        *PIN_TWICE,
+        f"{PIN_STEPS}.querySelector('.credential').click()",
+        "",
+        ('the screen lock fails too: in, and it is said', "!anotherim.store.state.storageBlocked && anotherim.store.ui.state.toast !== ''"),
+    ], PIN_UPDATED + '&pinfail=unlock:stuck', None, theme),
     (f'app pin change{suffix}', 360, 760, [
         "",
         pin_keys(GATE, '123456'),
@@ -7818,20 +7858,61 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         ('the old PIN first, in a sheet', f"!!{PIN_SHEET}.querySelector('aim-sheet aim-pin-pad')"),
     ], PIN_LOCKED + '&pin=set', None, theme),
     (f'app pin settings{suffix}', 360, 760, [
+        *PIN_SETTINGS,
+        pin_keys(PIN_GATE, '123456'),
+        "",
+        f"{PREFS}.querySelector('.app-pin').scrollIntoView({{ block: 'center' }})",
+        ('past the gate: Change PIN and the fingerprint switch, off', f"!!{PREFS}.querySelector('.row.app-pin') && {PREFS}.querySelector('.pin-biometrics').getAttribute('aria-checked') === 'false'"),
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    *[(f'app pin gate{size}{suffix}', w, h, [
+        "",
+        # The fingerprint's prompt is cancelled at the unlock and here, so the keypad stays.
+        *PIN_SETTINGS[1:],
+        ('the keypad in the place of the page', pin_gate_fits()),
+        ('the fingerprint again, and Forgot PIN', f"!!{PIN_GATE}.querySelector('.bio') && !!{PIN_GATE}.querySelector('.forgot')"),
+    ], PIN_LOCKED + '&pin=bio&biofail=cancelled', None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568))],
+    (f'app pin gate wait{suffix}', 360, 760, [
+        *PIN_SETTINGS,
+        *[x for _ in range(5) for x in (pin_keys(PIN_GATE, '849205'), "")],
+        ('wrong, and the wait counts down over a keypad that is off', f"{pin_line(PIN_GATE, 'error')} !== '' && /0:[0-3]\\d/.test({pin_line(PIN_GATE, 'hint')}) && {PIN_GATE}.querySelector('aim-pin-pad').disabled"),
+        ('nothing of the page drawn', f"!{PREFS}.querySelector('.db-encryption')"),
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    (f'app pin account locked{suffix}', 360, 760, [
         "",
         pin_keys(GATE, '123456'),
         "",
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'accounts', acc: 'ann@another.im' })",
         "",
-        f"{PREFS}.querySelector('.app-pin').scrollIntoView({{ block: 'center' }})",
-        ('Change PIN and the fingerprint switch, off', f"!!{PREFS}.querySelector('.row.app-pin') && {PREFS}.querySelector('.pin-biometrics').getAttribute('aria-checked') === 'false'"),
+        "",
+        ('its password and server, and its privacy, each one row with a lock', f"(() => {{ const f = {PREFS}.querySelector('aim-account-fields').shadowRoot; return !!f.querySelector('.account.locked .gate-open svg[data-icon=lock]') && !!{PREFS}.querySelector('.account-privacy.locked .gate-open svg[data-icon=lock]') && !f.querySelector('#password, #change-password') && !{PREFS}.querySelector('.strangers, .seen, .privacy-sync'); }})()"),
+        f"{PREFS}.querySelector('aim-account-fields').shadowRoot.querySelector('.account.locked').scrollIntoView({{ block: 'center' }})",
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    (f'app pin log out{suffix}', 360, 760, [
+        "",
+        pin_keys(GATE, '123456'),
+        "",
+        "anotherim.store.ui.open('preferences', { section: 'accounts', acc: 'ann@another.im' })",
+        "",
+        "",
+        f"{PREFS}.querySelector('aim-account-fields').shadowRoot.querySelector('.remove-account').click()",
+        "",
+        ('the gate first, in a sheet, no question yet', f"!!{PIN_LOCK} && !{PIN_ASK}"),
+        ('its keypad inside the window', f"[...{PIN_LOCK}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('.key')].every((k) => {{ const b = k.getBoundingClientRect(); return b.width >= 48 && b.height >= 48 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }})"),
+        pin_keys(PIN_LOCK, '123456'),
+        "",
+        "",
+        ('then the question, nothing done yet', f"!{OVERLAYS}.querySelector('aim-settings-lock') && !!{PIN_ASK}.querySelector('.cancel') && anotherim.store.state.accounts.includes('ann@another.im')"),
     ], PIN_LOCKED + '&pin=set', None, theme),
 ]]
+# "Confirm it's you" in Spanish, whose two buttons are the longest.
+for _size, _root in (('', None), (' large text', '125')):
+    PRE_BOOT[f'app pin release es{_size}'] = "try { localStorage.setItem('anotherim.language', 'es') } catch (e) {}"
+    SCREENS.append((f'app pin release es{_size}', 360, 760, ["", "", *PIN_TWICE, PIN_BUTTONS], PIN_UPDATED + '&pinfail=cancelled', _root, 'night'))
 # The same with large text (the interface scale at 125 %), the pages a long
 # Russian line is most likely to break.
 SCREENS += [(sc[0] + ' large text', sc[1], sc[2], sc[3], sc[4], '125', sc[6]) for sc in list(SCREENS)
-            if len(sc) == 7 and sc[0] in ('app pin create', 'app pin not encrypted warning', 'app pin unlock', 'app pin wait', 'app pin forgot', 'app pin fingerprint question', 'app pin offer',
-                        'app pin create day', 'app pin not encrypted warning day', 'app pin unlock day')]
+            if len(sc) == 7 and sc[0] in ('app pin create', 'app pin not encrypted sure', 'app pin unlock', 'app pin wait', 'app pin forgot', 'app pin fingerprint question', 'app pin required', 'app pin release', 'app pin gate', 'app pin account locked',
+                        'app pin create day', 'app pin not encrypted sure day', 'app pin unlock day', 'app pin required day')]
 
 # The settings for a picture of them (SHOTS=...): the desktop dialog on four
 # of its pages, and the phone's list and one page of it, in Day and in Night.
@@ -11783,7 +11864,7 @@ def matrix_screens(theme):
             ('no Matrix shield on the padlock', f"!{LOCK}?.querySelector('.matrix-shield')"),
             ('the padlock says nothing of Matrix', f"!({LOCK}?.textContent ?? '').includes('Matrix')"),
             ("Bob's rows wear no Matrix shield", f"!{ROWS}.some((r) => r.shadowRoot.querySelector('.meta .omemo.matrix'))"),
-            ('no Matrix key pill', f"!{MX_UTD}"),
+            ("the message no key came for is a pill that says so, nothing to press", f"(() => {{ const r = {MX_UTD}?.shadowRoot; if (!r?.querySelector('.pill') || r.querySelector('button')) return false; const said = r.querySelector('.pill').textContent.trim(); if (said !== \"Encrypted message you can't read on this device\") throw new Error(said); return true; }})()"),
         ], '', None, theme),
         (f'matrix off keys {theme}', 1100, 720, [
             MX_OFF,
@@ -11803,6 +11884,17 @@ def matrix_screens(theme):
 
 
 SCREENS += matrix_screens('night') + matrix_screens('day')
+
+# The window of a chat whose encryption is off here, on a phone in every language: the button under the words is whole.
+for _lang in ('en', 'ru', 'uk', 'et', 'es'):
+    PRE_BOOT[f'matrix off keys phone {_lang}'] = f"try {{ localStorage.setItem('anotherim.language', '{_lang}') }} catch (e) {{}}"
+    SCREENS.append((f'matrix off keys phone {_lang}', 360, 760, [
+        MX_OFF,
+        MX_ADD,
+        f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
+        '', '',
+        ('the button is whole, inside the window, under the words', f"(() => {{ const b = {MX_EI}.querySelector('.shut .to-settings'); const r = b.getBoundingClientRect(); const w = {MX_EI}.querySelector('.shut .why').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && r.height >= 28 && r.right <= innerWidth - 8 && r.top >= w.bottom; }})()"),
+    ], '', None, 'night'))
 
 # The desktop app's windows (state/windows.ts), over the mock's stand-in (`?windows`, boot.ts), which lists the windows asked
 # for and makes none: the aux account menu has Open new window opening its last group, Settings last, Ctrl+N, and an
