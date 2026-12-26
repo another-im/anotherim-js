@@ -27,6 +27,7 @@ new words: the end-to-end tests find controls by their English labels.
   @username or phone number", and "Telegram secret chats" is not in Advanced
   settings
 - Threads: "Cancel" is "Close"
+- "Preferences" is "Settings", as the menu calls it
 - Russian and Ukrainian: a person's About is no longer called the app's
 - a video the phone's decoder gives up on is started again, then offered to
   another player

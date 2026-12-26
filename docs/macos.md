@@ -342,7 +342,7 @@ used. That is not checked yet: Apple documents the data-protection keychain
 on macOS as needing a keychain-access-groups or application-identifier
 entitlement, and a Developer ID app gets one only through an embedded
 provisioning profile. If a signed build still lands on the fallbacks,
-Preferences says so, and a Developer ID provisioning profile for
+Settings says so, and a Developer ID provisioning profile for
 `im.another.messenger` is what to add. A self-signed identity (above) can
 never have one. The ad-hoc bundle `make bundle-macos` makes has no application
 identifier, and the keychain refuses it with errSecMissingEntitlement
@@ -350,18 +350,18 @@ identifier, and the keychain refuses it with errSecMissingEntitlement
 data-protection keychain item with the same "user presence" access control,
 and to the plain keychain entry handed out after the system's
 LocalAuthentication prompt. Both are reported as not hardware-protected:
-Preferences, Lock and encryption, names where the key is kept and says so.
+Settings, Lock and encryption, names where the key is kept and says so.
 
 Since 2026-10-25 the store is encrypted by default: the first start (or
 the first start after the update, for a plain install) makes both keys
 itself, the first key as the store's only slot and the presence key after
-Touch ID, with no passphrase and no recovery key. Preferences, Lock and
+Touch ID, with no passphrase and no recovery key. Settings, Lock and
 encryption then reads "Encrypted. The key is held by this Mac's Secure
 Enclave and released with Touch ID or your password." for the enclave, and
 names the keychain for the fallbacks.
 
 Not tried yet: no signed build has run this code. The first notarised
 build after 0.6.4 must be checked by hand on a Mac with Touch ID:
-Preferences should name the Secure Enclave, a restart should ask for Touch
+Settings should name the Secure Enclave, a restart should ask for Touch
 ID once before the chats show, and cancelling it should leave the app on
 "Your messages are locked" with calls still ringing.

@@ -319,7 +319,7 @@ export class AimDiscoBrowser extends LitElement {
             }
 
             .row.gateway .look {
-                flex: 1 1 11em;
+                flex: 1 1 9em;
                 min-width: 0;
                 display: flex;
                 align-items: center;

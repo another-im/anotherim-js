@@ -10,7 +10,7 @@ Three situations, three mechanisms, one UI:
 
 Whether a message reaches a device at all while the app is closed -- push,
 a background mode, or neither -- is assessed on the first run and in
-Preferences: [docs/delivery.md](delivery.md).
+Settings: [docs/delivery.md](delivery.md).
 
 Whatever shows a notice, it is one per chat, replaced as messages arrive,
 withdrawn on `message <OwnRead>` (read here, in another tab, or on another
@@ -414,7 +414,7 @@ the pushes:
   the field keeps and ignores; a desktop or a browser does not ask, since
   they would show it as a message, and the server sends none without it.
 - **Unlocked by this device.** An encrypted store may also be opened by
-  keys this phone keeps: Preferences, Lock and encryption, "Unlock with
+  keys this phone keeps: Settings, Lock and encryption, "Unlock with
   this device" (Android only, on an encrypted store). Since the split
   vault (the split-vault design, 2026-10-20) the store has two tiers and
   the phone two keys. The **call tier** is `accounts.db` (the accounts and

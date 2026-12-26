@@ -347,7 +347,7 @@ export class AimTrustList extends LitElement {
             .name {
                 display: flex;
                 flex-wrap: wrap;
-                column-gap: 4px;
+                column-gap: 6px;
                 align-items: baseline;
                 min-width: 0;
             }
@@ -832,8 +832,8 @@ export class AimTrustList extends LitElement {
                 <span class="name">
                     <span class="label ${named.name ? '' : 'unnamed'} ${d.sealed ? 'whole' : ''}" title=${named.raw || nothing}>${named.name || t('Unnamed device')}</span>
                     <span class="id">#${row.keyId ?? row.device}</span>
-                    ${mode ? html`<span class="mode">· ${mode}</span>` : nothing}
-                    ${row.megolmDevice ? html`<span class="mode megolm" data-megolm=${row.megolmDevice}>· ${t('Megolm {device}', { device: row.megolmDevice })}</span>` : nothing}
+                    ${mode ? html`<span class="mode">${mode}</span>` : nothing}
+                    ${row.megolmDevice ? html`<span class="mode megolm" data-megolm=${row.megolmDevice}>${t('Megolm {device}', { device: row.megolmDevice })}</span>` : nothing}
                 </span>
                 ${d.sealed ? nothing : html`<span class="seen">${this.own ? deviceActivity(row.lastActive) : lastSeen(row.lastActive)}</span>`}
             </button>

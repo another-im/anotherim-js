@@ -572,7 +572,7 @@ describe('the preferences sheet', () => {
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
-        expect(heading()).toBe('Preferences');
+        expect(heading()).toBe('Settings');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
         // Seven in a browser tab: no System page where there is no tray.
         expect(rows).toHaveLength(7);
@@ -592,13 +592,13 @@ describe('the preferences sheet', () => {
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
-        expect(heading()).toBe('Preferences');
+        expect(heading()).toBe('Settings');
         expect(root.querySelectorAll('.category')).toHaveLength(7);
         // An old link to Advanced opens Expert settings; to About, the list,
         // whose foot has the version lines (2026-11-22).
         for (const [old, title] of [
             ['advanced', 'Advanced settings'],
-            ['about', 'Preferences'],
+            ['about', 'Settings'],
         ]) {
             store.ui.closeAll();
             store.ui.open('preferences', { section: old });
@@ -615,7 +615,7 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         const frame = root.querySelector('aim-sheet')!;
         expect(frame.hasAttribute('bare')).toBe(true);
-        expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
+        expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Settings');
         const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item.category')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
             'Accounts',
@@ -2011,7 +2011,7 @@ describe('the settings categories', () => {
             // The step back from a page the sheet opened on is the list, then nothing.
             expect(store.ui.back()).toBe(true);
             await el.updateComplete;
-            expect(heading(el)).toBe('Preferences');
+            expect(heading(el)).toBe('Settings');
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
             expect(store.ui.back()).toBe(true);
             expect(store.ui.state.sheets).toEqual([]);
@@ -2019,7 +2019,7 @@ describe('the settings categories', () => {
         // An id that names nothing opens the list.
         store.ui.open('preferences', { section: 'calls-and-more' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        expect(heading(el)).toBe('Preferences');
+        expect(heading(el)).toBe('Settings');
         await backend.stop();
     });
 

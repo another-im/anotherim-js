@@ -425,6 +425,11 @@ export const settingsStyles = css`
             flex: 999 1 110px;
         }
 
+        /* The log level's words are whole, on the next line where they must. */
+        .row.choice > .trail:has(> select[data-group='log-level']) {
+            width: auto;
+        }
+
         .row.choice > .trail,
         .row:has(> .trail > .btn) > .trail {
             flex: 1 0 auto;

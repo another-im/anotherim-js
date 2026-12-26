@@ -6076,7 +6076,7 @@ SCREENS = [
         *OPEN_KEYS,
         ("the list is headed Their keys", f"{sheet('aim-encryption-info')}.querySelector('.card.keys h3').textContent.trim() === 'Their keys'"),
         ('a shield and a trust word per key, the word a button opening a menu', f"(() => {{ const r = {KEYS}; const d = [...r.querySelectorAll('.devices:not(.inactive-devices) .device')]; return d.length === 3 && d.every((x) => x.querySelector('.shield svg') && x.querySelector('.trust')) && r.querySelectorAll('button.trust[aria-haspopup=menu]').length === 2; }})()"),
-        ('line one says the versions: OMEMO 0.9, OMEMO 0.3 (axolotl), none for a key that says none', f"(() => {{ const m = [...{KEYS}.querySelectorAll('.device .name')].map((x) => x.querySelector('.mode')?.textContent.trim() ?? ''); return m.join('|') === '|· OMEMO 0.9|· OMEMO 0.3 (axolotl)'; }})()"),
+        ('line one says the versions: OMEMO 0.9, OMEMO 0.3 (axolotl), none for a key that says none', f"(() => {{ const m = [...{KEYS}.querySelectorAll('.device .name')].map((x) => x.querySelector('.mode')?.textContent.trim() ?? ''); return m.join('|') === '|OMEMO 0.9|OMEMO 0.3 (axolotl)'; }})()"),
         ('line two says when it was last seen', f"[...{KEYS}.querySelectorAll('.device .seen')].length > 0 && [...{KEYS}.querySelectorAll('.device .seen')].every((x) => /^(Last seen|Not seen yet)/.test(x.textContent.trim()))"),
         ('every fingerprint group in its own colour, two rows of four', f"(() => {{ const f = {KEYS}.querySelector('.device.trust--undecided aim-fingerprint'); const g = [...f.shadowRoot.querySelectorAll('.groups span')]; const colours = new Set(g.map((x) => getComputedStyle(x).color)); const tops = new Set(g.map((x) => Math.round(x.getBoundingClientRect().top))); return f.hasAttribute('colored') && g.length === 8 && colours.size >= 4 && tops.size === 2; }})()"),
         ('the trust word at the end of the name\'s line (dialogs-1214); a changed key\'s under its key', f"[...{KEYS}.querySelectorAll('.devices:not(.inactive-devices) .device:not(.trust--compromised)')].every((d) => {{ const c = d.querySelector('.controls').getBoundingClientRect(), r = d.getBoundingClientRect(), n = d.querySelector('.name').getBoundingClientRect(); return c.top <= n.top + 6 && c.left >= n.left + 100 && c.right <= r.right + 1; }}) && (() => {{ const d = {KEYS}.querySelector('.device.trust--compromised'); return d.querySelector('.controls').getBoundingClientRect().top >= d.querySelector('aim-fingerprint').getBoundingClientRect().bottom - 1; }})()"),
@@ -7238,7 +7238,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .ice-relay-only')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Settings'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -19614,10 +19614,16 @@ RU_PHONE = {
                        ("their About is not the app's", f"{CI}.textContent.includes('О себе') && !{CI}.textContent.includes('О программе')")),
     'connection info': (["anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })", '', ''],
                         ('its buttons inside the window', f"(() => {{ const b = [...{SI}.querySelectorAll('.foot button')].map((x) => x.getBoundingClientRect()); if (b.some((r) => r.left < 8 || r.right > innerWidth - 8)) throw new Error(b.map((r) => r.left + '-' + r.right).join()); return b.length === 3; }})()")),
+    'log level': (["anotherim.store.ui.open('preferences', { section: 'expert' })", '', ''],
+                  ('its value whole', f"(() => {{ const s = {PREFS}.querySelector('select[data-group=log-level]'); const m = document.createElement('canvas').getContext('2d'); m.font = getComputedStyle(s).font; const w = m.measureText(s.selectedOptions[0].textContent).width; if (w > s.clientWidth - 40) throw new Error(w + ' in ' + (s.clientWidth - 40)); return s.getBoundingClientRect().right <= innerWidth; }})()")),
 }
 for _what, (_steps, _check) in RU_PHONE.items():
     PRE_BOOT[f'phone ru {_what}'] = "try { localStorage.setItem('anotherim.language', 'ru') } catch (e) {}"
     SCREENS.append((f'phone ru {_what}', 360, 760, [*_steps, _check], '', None, 'night'))
+# A linked gateway's arrow stays on its row beside Unlink… (Ukrainian the longest).
+PRE_BOOT['phone uk gateways'] = "try { localStorage.setItem('anotherim.language', 'uk') } catch (e) {}"
+SCREENS.append(('phone uk gateways', 360, 760, ["anotherim.store.ui.open('disco', { acc: 'ann@another.im' })", '', '',
+    ('the arrow on the row', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-standing=linked]'); const a = r.querySelector('.in').getBoundingClientRect(), b = r.querySelector('.look').getBoundingClientRect(); return a.left >= b.right && a.top < b.bottom; }})()")], '', None, 'day'))
 
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,

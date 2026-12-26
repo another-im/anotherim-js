@@ -158,6 +158,11 @@ export class AimServerInfo extends LitElement {
                 display: contents;
             }
 
+            /* The first section: nothing over it to part it from. */
+            .flat > .card:first-child {
+                background: none;
+            }
+
             /* Three buttons on a phone's width, in longer words too. */
             @media (max-width: 480px) {
                 .foot .btn--quiet {

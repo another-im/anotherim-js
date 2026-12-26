@@ -1232,7 +1232,7 @@ export class AimPreferences extends LitElement {
         if (this.wide) return this.#dialog(sections, sections.find((s) => s.id === want) ?? sections[0]!);
         const open = sections.find((s) => s.id === want);
         if (!open) {
-            return html`<aim-sheet data-sheet="preferences" heading=${t('Preferences')}>
+            return html`<aim-sheet data-sheet="preferences" heading=${t('Settings')}>
                 ${this.#searchToggle('header')}
                 <div
                     class="settings"
@@ -1730,7 +1730,7 @@ export class AimPreferences extends LitElement {
         return html`<aim-sheet data-sheet="preferences" bare class="dialog" heading=${open.title}>
             <div class="dlg">
                 <nav class="side" aria-label=${t('Categories')}>
-                    <div class="side-head"><h2 class="side-title">${t('Preferences')}</h2>${this.#searchToggle()}</div>
+                    <div class="side-head"><h2 class="side-title">${t('Settings')}</h2>${this.#searchToggle()}</div>
                     ${this.#searchField()}
                     ${sections.map(
                         (s) => html`<button
