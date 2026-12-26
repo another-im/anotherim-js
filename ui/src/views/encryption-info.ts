@@ -317,6 +317,10 @@ export class AimEncryptionInfo extends LitElement {
                 margin-top: 8px;
             }
 
+            .shut .to-settings {
+                margin-top: 8px;
+            }
+
             .toggle .switch {
                 justify-self: start;
             }
@@ -992,7 +996,7 @@ export class AimEncryptionInfo extends LitElement {
                 <span class="glyph">${icon('lock', 22)}</span>
                 <div>
                     <p class="why">${goneLine(this.store, 'olm')}</p>
-                    ${off ? html`<button type="button" class="btn switch" @click=${() => this.store.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>` : nothing}
+                    ${off ? html`<button type="button" class="btn to-settings" @click=${() => this.store.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>` : nothing}
                 </div>
             </section>
         </aim-sheet>`;

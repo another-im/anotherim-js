@@ -42,7 +42,7 @@ export class AimGoneGate extends LitElement {
     override render() {
         const p = buildProtocols(this.store).gone(this.acc, this.jid);
         if (!p) return nothing;
-        return html`<span class="why" role="status">${goneLine(this.store, p)}</span>${p === 'olm' && buildProtocols(this.store).off(p) ? html`<button type="button" class="btn btn--quiet switch" @click=${() => this.store.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>` : nothing}${p === 'omemo' ? html`<button type="button" class="btn btn--quiet plain" @click=${this.#plain}>${t('No encryption')}</button>` : nothing}`;
+        return html`<span class="why" role="status">${goneLine(this.store, p)}</span>${p === 'olm' && buildProtocols(this.store).off(p) ? html`<button type="button" class="btn btn--quiet to-settings" @click=${() => this.store.ui.open('preferences', { section: 'expert' })}>${tc('settings', 'Advanced settings')}</button>` : nothing}${p === 'omemo' ? html`<button type="button" class="btn btn--quiet plain" @click=${this.#plain}>${t('No encryption')}</button>` : nothing}`;
     }
 
     #plain = async () => {

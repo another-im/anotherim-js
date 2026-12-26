@@ -194,7 +194,7 @@ describe('a chat sealed with what the build lacks', () => {
         expect(transport.sent.filter((f) => f[0] === 'message' && ['send', 'resend'].includes(f[1]))).toEqual([]);
         // Whether it is encrypted, which a build without Olm answers too, and no more.
         expect([...new Set(transport.sent.filter((f) => f[0] === 'matrix').map((f) => f[1]))]).toEqual(['state']);
-        expect(p.root.querySelector('aim-gone-gate')!.shadowRoot!.querySelector('.switch')).toBeNull();
+        expect(p.root.querySelector('aim-gone-gate')!.shadowRoot!.querySelector('.to-settings')).toBeNull();
     });
 
     it.each(['the answer', '<State>'])('Matrix off, a chat of the gateway with nothing sealed in it: asked as it opens, closed by %s (libtacky 1.5), and nowhere "Not encrypted"', async (by) => {
@@ -223,7 +223,7 @@ describe('a chat sealed with what the build lacks', () => {
         const keys = await mount<AimEncryptionInfo>('aim-encryption-info', { store, acc: ANN, jid: NEW });
         expect(keys.shadowRoot!.querySelector('.status')!.className).toContain('shut');
         const open = vi.spyOn(store.ui, 'open').mockReturnValue(undefined as never);
-        keys.shadowRoot!.querySelector<HTMLButtonElement>('.switch')!.click();
+        keys.shadowRoot!.querySelector<HTMLButtonElement>('.to-settings')!.click();
         expect(open).toHaveBeenCalledWith('preferences', { section: 'expert' });
         // Asked anew with the next connection; a chat that is no Matrix one is not.
         const asked = state.mock.calls.length;
@@ -260,7 +260,7 @@ describe('a chat sealed with what the build lacks', () => {
         const { words, gate } = await drawn(store, MATRIX_BOB);
         expect(words).toBe('Megolm encryption is off in Advanced settings. You can only read this chat.');
         const open = vi.spyOn(store.ui, 'open').mockReturnValue(undefined as never);
-        gate.querySelector<HTMLButtonElement>('.switch')!.click();
+        gate.querySelector<HTMLButtonElement>('.to-settings')!.click();
         expect(open).toHaveBeenCalledWith('preferences', { section: 'expert' });
         await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(OFF);
         expect(transport.sent.filter((f) => f[0] === 'message' && f[1] === 'send')).toEqual([]);

@@ -11783,7 +11783,7 @@ def matrix_screens(theme):
             ('no Matrix shield on the padlock', f"!{LOCK}?.querySelector('.matrix-shield')"),
             ('the padlock says nothing of Matrix', f"!({LOCK}?.textContent ?? '').includes('Matrix')"),
             ("Bob's rows wear no Matrix shield", f"!{ROWS}.some((r) => r.shadowRoot.querySelector('.meta .omemo.matrix'))"),
-            ('no Matrix key pill', f"!{MX_UTD}"),
+            ("the message no key came for is a pill that says so, nothing to press", f"(() => {{ const r = {MX_UTD}?.shadowRoot; if (!r?.querySelector('.pill') || r.querySelector('button')) return false; const said = r.querySelector('.pill').textContent.trim(); if (said !== \"Encrypted message you can't read on this device\") throw new Error(said); return true; }})()"),
         ], '', None, theme),
         (f'matrix off keys {theme}', 1100, 720, [
             MX_OFF,
@@ -11803,6 +11803,17 @@ def matrix_screens(theme):
 
 
 SCREENS += matrix_screens('night') + matrix_screens('day')
+
+# The window of a chat whose encryption is off here, on a phone in every language: the button under the words is whole.
+for _lang in ('en', 'ru', 'uk', 'et', 'es'):
+    PRE_BOOT[f'matrix off keys phone {_lang}'] = f"try {{ localStorage.setItem('anotherim.language', '{_lang}') }} catch (e) {{}}"
+    SCREENS.append((f'matrix off keys phone {_lang}', 360, 760, [
+        MX_OFF,
+        MX_ADD,
+        f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
+        '', '',
+        ('the button is whole, inside the window, under the words', f"(() => {{ const b = {MX_EI}.querySelector('.shut .to-settings'); const r = b.getBoundingClientRect(); const w = {MX_EI}.querySelector('.shut .why').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && r.height >= 28 && r.right <= innerWidth - 8 && r.top >= w.bottom; }})()"),
+    ], '', None, 'night'))
 
 # The desktop app's windows (state/windows.ts), over the mock's stand-in (`?windows`, boot.ts), which lists the windows asked
 # for and makes none: the aux account menu has Open new window opening its last group, Settings last, Ctrl+N, and an
