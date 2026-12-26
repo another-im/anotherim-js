@@ -29,7 +29,8 @@ flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref   #
 
 ## Features
 
-- Several accounts, each directly or through Tor, I2P or a proxy
+- Several accounts; in the desktop and Android apps each goes directly or through
+  Tor, I2P or a proxy
 - One-to-one and group chats, history from the server, search
 - Replies, edits, reactions, threads, pins, polls, stickers, albums
 - Rooms with text and voice channels ([MUX](docs/mux.md))
