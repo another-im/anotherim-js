@@ -7299,8 +7299,18 @@ SCREENS = [
         # No keyring: the first start warned that the data stays plain, a
         # dialog with OK; the other kinds show none.
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
-         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files until one does/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
-        "anotherim.store.ui.cancelDialog()",
+         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files until one does/.test(d.textContent) && anotherim.store.settings.get('plain_warned') !== '1' : !d; }})()"),
+        # Said until it is answered: OK sets it, and the next look at the
+        # storage says nothing more.
+        *([
+            f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
+            "",
+            ('OK: it counts as read, the dialog gone', f"anotherim.store.settings.get('plain_warned') === '1' && !{OVERLAYS}.querySelector('.dialog')"),
+            "anotherim.store.feature('storage', () => { throw new Error('no storage control'); }).autoEncrypt()",
+            "",
+            "",
+            ('and it does not come again', f"!{OVERLAYS}.querySelector('.dialog') && anotherim.store.settings.get('plain_warned') === '1'"),
+        ] if kind == 'no keyring' else ["anotherim.store.ui.cancelDialog()"]),
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
@@ -18651,6 +18661,9 @@ def webxdc_screens(theme, width=1100):
             *XDC_SETUP,
             ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
             f"{XDC_CARD}.querySelector('button.open').click()",
+            "",
+            ('the app asks first in a tab, nothing of it running before the answer', f"anotherim.store.ui.state.dialog?.text === 'This app may learn your IP address.' && {OVERLAYS}.querySelector('.dialog button[type=submit]')?.textContent.trim() === 'Open' && !{XDC_CHROME}"),
+            f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
             "",
             ('the app opens in the side pane: its name and sender in the pane\'s header, no Open in a window in a tab', f"(() => {{ const h = {XDC_SHEET}; const r = h && h.shadowRoot; return !!r && r.querySelector('h2').textContent.trim() === 'Counter' && r.querySelector('.subheading').textContent.trim() === 'from Pavel' && !{XDC_PANE}.shadowRoot.querySelector('button.detach') && !!{XDC_PANE}.shadowRoot.querySelector('button.source') && {XDC_CHROME}.hasAttribute('no-header'); }})()"),
             *([] if phone else [('beside the chat, as the profile is', f"!!{SHELL}.querySelector('aim-chat-view > aside.details[data-kind=apphost]')")]),
