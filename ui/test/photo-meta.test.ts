@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { mendPhoto, type Mended } from '../src/protocol/photo-meta.js';
-import { bytes, cat, editorGif, editorPng, exifSegment, heic, latin, phoneJpeg, phoneWebp, picture, pngChunk, segment, tiff, withChunks, withSegments } from './photo-files.js';
+import { TAGGED, bytes, cat, editorGif, editorPng, exifSegment, heic, heifFile, latin, oddHeics, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raw, segment, shortHeic, swap, tiff, tiffTail, withChunks, withSegments } from './photo-files.js';
 
 const out = (m: Mended): Uint8Array => {
     if (typeof m === 'string') throw new Error(`${m}, not mended`);
@@ -16,6 +16,21 @@ const big = (n: number) => {
     for (let i = 0; i < n; i++) scan[i] = (i * 31) % 255;
     for (let i = 1000; i + 1 < n; i += 1000) scan.set(i % 3000 ? [0xff, 0x00] : [0xff, 0xd0 + ((i / 3000) % 8)], i);
     return withSegments(cat(jpeg.subarray(0, -2), scan, [0xff, 0xd9]), exifSegment(tiff(6)));
+};
+
+/** The rows of a maker, an Exif and a GPS directory. */
+const TOLD: Array<[number, number, number, number]> = [
+    [271, 2, 12, tiffTail(3)],
+    [34665, 4, 1, tiffTail(3) + 12],
+    [34853, 4, 1, tiffTail(3) + 40],
+];
+/** A TIFF of one strip, a JPEG of its own. */
+const jpegTiff = (jpeg: Uint8Array): Uint8Array => {
+    const b = plainTiff([[259, 3, 1, 7]], jpeg);
+    const v = new DataView(b.buffer);
+    v.setUint32(18 + 4 * 12 + 8, tiffTail(1), true);
+    v.setUint32(18 + 6 * 12 + 8, jpeg.length, true);
+    return b;
 };
 
 /** Every case, for this file and for the shell's half (src-tauri/src/photo_meta.rs). */
@@ -53,7 +68,26 @@ const CASES: Record<string, Uint8Array> = {
     'a broken gif': editorGif().subarray(0, 60),
     'a heic with exif': heic(),
     'a heic without': heic(false),
-    'a tiff': tiff(6),
+    'a heic a tool tagged': raw(TAGGED.heic),
+    'an avif a tool tagged': raw(TAGGED.avif),
+    'a phone heic': phoneHeic(),
+    'a heic with a short exif': shortHeic(),
+    'a clean heif': swap(heifFile([{ type: 'hvc1', data: 'PIXELS' }]), 'SECRETGAP', '\0'.repeat(9)),
+    ...Object.fromEntries(Object.entries(oddHeics).map(([name, file]) => [`${name}, broken`, file])),
+    'an avif of the short kind, broken': bytes('\0\0\0\x10ftypmif3avif'),
+    'pages of two a tool tagged': raw(TAGGED.tiff),
+    'a scan with an exif and a gps directory': plainTiff(TOLD, `${'SECRETMAKER\0'}${latin(tiff(6))}`),
+    'a scan of jpeg strips': jpegTiff(phoneJpeg(1)),
+    'a clean scan': plainTiff(),
+    'a tiff with no picture in it': tiff(6),
+    'a tiff of a raw, broken': plainTiff([[50706, 1, 4, 1]]),
+    'a tiff with a tag told in words, broken': plainTiff([[317, 2, 1, 65]]),
+    'a tiff with less data than it takes, broken': plainTiff([], '', { sizes: 7 }),
+    'a tiff whose pages go round, broken': plainTiff([], '', { next: 16 }),
+    'a tiff with a value within its picture, broken': plainTiff([[315, 2, 8, 8]]),
+    'a tiff with a value past its end, broken': plainTiff([[315, 2, 99, 100]]),
+    'a tiff cut short, broken': plainTiff().subarray(0, 60),
+    'a big tiff': bytes('II+\0\x08\0\0\0'),
     'a psd': bytes('8BPS\0\x01photo'),
     'an orf': bytes('IIRO\x08\0\0\0'),
     'an orf of the other kind': bytes('IIRS\x08\0\0\0'),
@@ -63,6 +97,26 @@ const CASES: Record<string, Uint8Array> = {
     'no picture': bytes('jpeg-bytes'),
     'nothing': new Uint8Array(0),
 };
+
+/** The tags and the strips of each page of a little-endian TIFF. */
+function pages(b: Uint8Array): Array<{ tags: number[]; data: string }> {
+    const v = new DataView(b.buffer, b.byteOffset, b.length);
+    const all: Array<{ tags: number[]; data: string }> = [];
+    for (let at = v.getUint32(4, true); at; ) {
+        const n = v.getUint16(at, true);
+        const rows = Array.from({ length: n }, (_, i) => at + 2 + i * 12);
+        const values = (tag: number): number[] => {
+            const row = rows.find((r) => v.getUint16(r, true) === tag)!;
+            const [short, count] = [v.getUint16(row + 2, true) === 3, v.getUint32(row + 4, true)];
+            const from = count * (short ? 2 : 4) > 4 ? v.getUint32(row + 8, true) : row + 8;
+            return Array.from({ length: count }, (_, i) => (short ? v.getUint16(from + i * 2, true) : v.getUint32(from + i * 4, true)));
+        };
+        const sizes = values(279);
+        all.push({ tags: rows.map((r) => v.getUint16(r, true)), data: values(273).map((from, i) => latin(b.subarray(from, from + sizes[i]!))).join('|') });
+        at = v.getUint32(at + 2 + n * 12, true);
+    }
+    return all;
+}
 
 describe('mendPhoto', () => {
     it('makes of every file what the shell makes of it', () => {
@@ -83,7 +137,7 @@ describe('mendPhoto', () => {
                 expect(m, name).toBe('same');
                 continue;
             }
-            if (/broken|junk|heic|tiff|psd|orf|rw2|raf/.test(name)) {
+            if (/broken|junk|heic with exif|tiff|psd|orf|rw2|raf/.test(name)) {
                 expect(m, name).toBe('unread');
                 continue;
             }
@@ -109,6 +163,66 @@ describe('mendPhoto', () => {
         expect(still[20]).toBe(0x08);
         expect(new DataView(still.buffer).getUint32(4, true)).toBe(still.length - 8);
         expect(latin(still)).toContain(latin(picture('webp').subarray(12)));
+    });
+
+    it('blanks a HEIC in place: what the picture is made of stays where it was', () => {
+        const [was, is] = [phoneHeic(), out(mendPhoto(phoneHeic()))];
+        // The free box and the video at its end are gone, nothing else is.
+        expect(is.length).toBe(latin(was).indexOf('SECRETFREE') - 8);
+        for (const kept of ['PIXELS-OF-THE-PICTURE', 'DEPTH', '-MAP', 'ispe', 'irot', 'ipma', 'iloc']) expect(latin(is).indexOf(kept), kept).toBe(latin(was).indexOf(kept));
+        // The Exif left is a whole one that says "upright", the XMP one that says nothing.
+        expect(latin(is)).toContain('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>');
+        expect(latin(is)).toContain('MM\0*');
+        expect(latin(is)).not.toMatch(/xpacket|mp42/);
+        // The thumbnail is its encoder's own, in the same place.
+        const thumb = out(mendPhoto(phoneJpeg(1)));
+        expect(is.subarray(latin(was).indexOf('\xff\xd8\xff')).subarray(0, thumb.length)).toEqual(thumb);
+        const short = out(mendPhoto(shortHeic()));
+        expect(latin(short)).toContain('\0\0\0\0MM\0*\0\0\0\0');
+    });
+
+    it('takes the tags out of every page of a TIFF, the turn and the samples stand', () => {
+        const told = CASES['a scan with an exif and a gps directory']!;
+        // As if they had never been written: only the room of their rows is left.
+        expect(out(mendPhoto(told))).toEqual(cat(plainTiff(), new Uint8Array(36)));
+        const [was, is] = [raw(TAGGED.tiff), out(mendPhoto(raw(TAGGED.tiff)))];
+        const [a, b] = [pages(was), pages(is)];
+        expect(a.length).toBe(2);
+        expect(b.map((p) => p.data)).toEqual(a.map((p) => p.data));
+        expect(a[0]!.tags).toEqual(expect.arrayContaining([271, 274, 700, 34665, 34853]));
+        for (const p of b) expect(p.tags.filter((t) => [271, 306, 700, 33723, 34665, 34853].includes(t))).toEqual([]);
+        expect(b[0]!.tags).toContain(274);
+    });
+
+    it('answers for a damaged file, whatever is damaged in it, and calls none clean that it read halfway', () => {
+        let seed = 317;
+        const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % n;
+        const files = [raw(TAGGED.heic), raw(TAGGED.avif), raw(TAGGED.tiff), phoneHeic(), shortHeic(), CASES['a scan of jpeg strips']!, CASES['a scan with an exif and a gps directory']!];
+        const from = performance.now();
+        for (let i = 0; i < 6000; i++) {
+            const bad = files[i % files.length]!.slice(0, i % 9 ? undefined : random(1500));
+            for (let k = random(4); k >= 0; k--) bad[random(Math.min(bad.length, 900)) || 0] = [0, 1, 0xff, 0x7f, random(256)][random(5)]!;
+            const m = mendPhoto(bad);
+            if (typeof m === 'string') continue;
+            const once = out(m);
+            expect(once.length).toBeLessThanOrEqual(bad.length);
+            expect(mendPhoto(once), String(i)).toBe('same');
+        }
+        expect(performance.now() - from).toBeLessThan(20_000);
+    });
+
+    it('does not lose itself in a file made to keep it busy', () => {
+        const n = 4 * 1024 * 1024;
+        // Directories in a row, each of the most entries; a HEIC of nothing but small boxes; places without end.
+        const dirs = new Uint8Array(n).fill(1);
+        dirs.set(bytes('II*\0\x08\0\0\0'));
+        const small = new Uint8Array(n);
+        small.set(cat([0, 0, 0, 16], 'ftypheic', [0, 0, 0, 0]));
+        for (let at = 16; at < n; at += 8) small.set([0, 0, 0, 8, 0x66, 0x72, 0x65, 0x65], at);
+        const from = performance.now();
+        expect(mendPhoto(dirs)).toBe('unread');
+        expect(mendPhoto(small)).toBe('same');
+        expect(performance.now() - from).toBeLessThan(3000);
     });
 
     it('takes a photo of 20 MB in a moment', () => {

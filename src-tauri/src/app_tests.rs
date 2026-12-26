@@ -919,6 +919,8 @@ fn files(cx: &Ctx) {
         ("a phone jpeg on its side", true, "out", false),
         ("a phone jpeg on its side", false, "in", false),
         ("a clean png", true, "in", false),
+        ("a phone heic", true, "out", false),
+        ("a scan with an exif and a gps directory", true, "out", false),
         ("a heic with exif", true, "in", true),
         ("a heic with exif", false, "in", false),
     ] {
