@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tc, tn } from '../i18n/index.js';
+import { buildProtocols, shutWords } from '../state/build-protocols.js';
 import { isMutedByUser } from '../state/mute.js';
 import { muteEntry } from './quiet-actions.js';
 import { roomOf, type Occupant } from '../protocol/model.js';
@@ -1245,6 +1246,10 @@ export class AimMucDetails extends LitElement {
             return this.#linkRow('encryption-info matrix', mx.encrypted ? 'lock' : 'lockOpen', !mx.encrypted, t('Encryption information'),
                 matrixChats(this.store).atGateway(this.acc, this.jid) ? matrixRoomLine(mx.encrypted) : t('Encrypted with Megolm'),
                 () => openRoomEncryptionInfo(this.store, this.acc, this.jid));
+        }
+        // Encrypted, and Megolm off here or not in the build.
+        if (buildProtocols(this.store).goneAt(this.acc, this.jid) === 'olm') {
+            return this.#linkRow('encryption-info shut', 'lock', true, t('Encryption information'), shutWords(this.store, 'olm'), () => openRoomEncryptionInfo(this.store, this.acc, this.jid));
         }
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const mode = roomModeLine(this.#row());

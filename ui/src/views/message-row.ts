@@ -18,7 +18,7 @@ import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
-import { roomSilentLine } from '../state/reason.js';
+import { roomSilentLine, sealedOffWords } from '../state/reason.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { marksIn, styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
@@ -5390,7 +5390,7 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason === 'matrix' && m.error && sendErrorText(m.error)) || (m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if ((server === 'pending' || server === '') && this.queued) {
             const words = this.queued;
@@ -5879,6 +5879,11 @@ export function sendErrorText(error: string): string {
     if (/^the (chat|room) is encrypted now, and the files? (was|were) uploaded without encryption\b/.test(error)) return t('Not sent: the file was uploaded unencrypted');
     if (/^the chat is encrypted now, and the file is not on this device\b/.test(error)) return t('Not sent: the file is no longer on this device');
     if (/^the (chat|room) is encrypted now\b/.test(error)) return t('Not sent: the chat is encrypted now. Send it again');
+    // Matrix's (fail_reason `matrix`): the line was made before the chat was known as encrypted, or the gateway never said which it is.
+    const off = sealedOffWords(error);
+    if (off) return off;
+    if (/^this chat is encrypted: a message made for it in the clear\b/.test(error)) return t('Not sent: the chat is encrypted now. Send it again');
+    if (/^the gateway did not say whether this chat is encrypted\b/.test(error)) return t('Not sent: the Matrix gateway did not answer');
     if (error === 'the chat is not encrypted: nothing was sent') return t('Not sent: the chat is not encrypted');
     // `resend -plaintext` of a row with a sealed file (libtacky 1.5.0).
     if (error === 'an encrypted file is not sent without encryption') return t('An encrypted file is not sent without encryption');
@@ -5950,6 +5955,9 @@ export function failReasonText(reason: string | undefined): string {
             // The contact refused the file itself, not the transport: nothing
             // falls back to an upload.
             return t('Declined by the contact');
+        case 'matrix':
+            // An encrypted Matrix chat's, which nothing here could encrypt.
+            return t('Could not encrypt');
         case 'mtproto':
             // A Telegram secret chat's message the gateway did not take; Retry sends it again.
             return t('Not sent: the Telegram gateway did not take it');

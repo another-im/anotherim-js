@@ -27,6 +27,11 @@ import '../src/views/chat-list.js';
 import '../src/views/preferences.js';
 import '../src/views/mux.js';
 import type { AimPreferences } from '../src/views/preferences.js';
+import '../src/views/contact-info.js';
+import '../src/views/encryption-info.js';
+import type { AimContactInfo } from '../src/views/contact-info.js';
+import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
+import { failReasonText, sendErrorText } from '../src/views/message-row.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
 import { ANN, mount, page, settle, until, world } from './sealed-rig.js';
@@ -136,7 +141,8 @@ describe('a chat sealed with what the build lacks', () => {
     const drawn = async (store: Store, jid: string) => {
         const p = await page(store, jid);
         await until(() => p.root.querySelector('aim-gone-gate'));
-        return { p, words: p.root.querySelector('aim-gone-gate')!.shadowRoot!.textContent!.trim() };
+        const gate = p.root.querySelector('aim-gone-gate')!.shadowRoot!;
+        return { p, gate, words: gate.querySelector('.why')!.textContent!.trim() };
     };
 
     it('OTR: read, its messages there; no bar, no verify, no way to write, and nothing asked of the module', async () => {
@@ -187,6 +193,57 @@ describe('a chat sealed with what the build lacks', () => {
         store.api.messageResend(ANN, MATRIX_BOB, '9' as never);
         expect(transport.sent.filter((f) => f[0] === 'message' && ['send', 'resend'].includes(f[1]))).toEqual([]);
         expect(transport.sent.filter((f) => f[0] === 'matrix')).toEqual([]);
+        expect(p.root.querySelector('aim-gone-gate')!.shadowRoot!.querySelector('.switch')).toBeNull();
+    });
+
+    it.each(['the answer', '<State>'])('Matrix off, a chat of the gateway with nothing sealed in it: asked as it opens, closed by %s (libtacky 1.5), and nowhere "Not encrypted"', async (by) => {
+        addMockService(MATRIX_SERVICE);
+        const { store, transport } = await world({});
+        await until(() => buildProtocols(store).told);
+        store.settings.set('olm_enabled', '0');
+        const NEW = `new%matrix.org@${MATRIX_BOB.split('@')[1]}`;
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: NEW }) as never });
+        await until(() => store.state.chats.some((c) => c.jid === NEW));
+        const state = vi.spyOn(store.api, 'matrixState').mockResolvedValue({ encrypted: by === 'the answer' } as never);
+        const p = await page(store, NEW);
+        await until(() => state.mock.calls.length);
+        expect(state.mock.calls[0]).toEqual([ANN, NEW]);
+        if (by === '<State>') {
+            await until(() => p.root.querySelector('aim-composer'));
+            transport.event('matrix', 'State', { acc: ANN, jid: NEW, encrypted: 1, attention: 0 });
+        }
+        await until(() => p.root.querySelector('aim-gone-gate'));
+        expect(p.root.querySelector('aim-composer')).toBeNull();
+        expect(p.root.querySelector('.matrix-off')).toBeNull();
+        expect(p.root.querySelector('.tool.lock')!.classList.contains('lock--off')).toBe(false);
+        const info = await mount<AimContactInfo>('aim-contact-info', { store, acc: ANN, jid: NEW });
+        await until(() => info.shadowRoot!.querySelector('.tile.encryption'));
+        expect(info.shadowRoot!.querySelector('.tile.encryption')!.textContent!.trim()).toBe(OFF);
+        const keys = await mount<AimEncryptionInfo>('aim-encryption-info', { store, acc: ANN, jid: NEW });
+        expect(keys.shadowRoot!.querySelector('.status')!.className).toContain('shut');
+        const open = vi.spyOn(store.ui, 'open').mockReturnValue(undefined as never);
+        keys.shadowRoot!.querySelector<HTMLButtonElement>('.switch')!.click();
+        expect(open).toHaveBeenCalledWith('preferences', { section: 'expert' });
+        // Asked anew with the next connection; a chat that is no Matrix one is not.
+        const asked = state.mock.calls.length;
+        transport.event('conn', 'State', { acc: ANN, state: 'disconnected' });
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        await until(() => state.mock.calls.length > asked);
+        await page(store, 'mari@example.net');
+        await settle(50);
+        expect(state.mock.calls.every(([, jid]) => jid === NEW)).toBe(true);
+        store.settings.set('olm_enabled', '1');
+        expect(buildProtocols(store).gone(ANN, NEW)).toBe('');
+    });
+
+    it('a row that failed for it (fail_reason `matrix`) says why in plain words', () => {
+        const NO_OLM = 'this chat is encrypted with Megolm, nothing is sent in the clear: this build has no olm (libtacky built with WITH_OLM=0)';
+        expect(sendErrorText('this chat is encrypted with Megolm, which is off here (olm_enabled): nothing is sent in the clear')).toBe('Turn on Matrix encryption to write here');
+        expect(sendErrorText(NO_OLM)).toBe(GONE);
+        expect(sendErrorText('this chat is encrypted: a message made for it in the clear is not sent, write it again')).toBe('Not sent: the chat is encrypted now. Send it again');
+        expect(sendErrorText('the gateway did not say whether this chat is encrypted (remote-server-timeout)')).toBe('Not sent: the Matrix gateway did not answer');
+        expect(failReasonText('matrix')).toBe('Could not encrypt');
+        expect(reactionReason(new BackendError('message', 'react', 'x', 'MESSAGE CARRIER_OFF matrix'))).toBe('Turn on Matrix encryption to write here');
     });
 
     it('Matrix: read-only too where only its switch in Settings is off, and written in again once it is on', async () => {
@@ -199,8 +256,11 @@ describe('a chat sealed with what the build lacks', () => {
         expect(b.gone(ANN, MATRIX_BOB)).toBe('');
         store.settings.set('olm_enabled', '0');
         expect(b.gone(ANN, MATRIX_BOB)).toBe('olm');
-        const { words } = await drawn(store, MATRIX_BOB);
+        const { words, gate } = await drawn(store, MATRIX_BOB);
         expect(words).toBe('Megolm encryption is off in Advanced settings. You can only read this chat.');
+        const open = vi.spyOn(store.ui, 'open').mockReturnValue(undefined as never);
+        gate.querySelector<HTMLButtonElement>('.switch')!.click();
+        expect(open).toHaveBeenCalledWith('preferences', { section: 'expert' });
         await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(OFF);
         expect(transport.sent.filter((f) => f[0] === 'message' && f[1] === 'send')).toEqual([]);
         store.settings.set('olm_enabled', '1');

@@ -2579,6 +2579,7 @@ export class AimChatView extends LitElement {
             if (this.store && this.chat?.groupchat) mentionRooms(this.store).opened(this.acc, this.chat.jid);
             // The padlock's Megolm offer is read again for the chat opened anew.
             if (this.store && this.chat) matrixChats(this.store).opened(this.acc, roomOf(this.chat.jid));
+            if (this.store && this.chat) buildProtocols(this.store).look(this.acc, this.chat.jid);
             this.#sweep.cancel();
             // The rows unread again are counted in `unread` and are no part
             // of the tail the divider stands over.
@@ -5890,7 +5891,7 @@ export class AimChatView extends LitElement {
         return nothing;
     }
 
-    /** A Matrix gateway's chat while Megolm is switched off here: whether Matrix encrypts it cannot be told, so what is sent goes in the clear. */
+    /** A Matrix gateway's chat while Megolm is switched off here, not known to be encrypted: what is sent goes in the clear. */
     #matrixOff(): boolean {
         const store = this.store;
         const chat = this.chat;

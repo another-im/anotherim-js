@@ -133,6 +133,11 @@ const MATRIX_OFF = /\bencrypted (?:with Megolm|by matrix), which is off\b/;
 /** libtacky's own words for it (tacky/core/build.tcl), as a failed row keeps them. */
 const NOT_BUILT = /: this build has no .+ \(libtacky built with WITH_\w+=0\)/;
 
+/** The words for a failed row whose chat is sealed with Megolm, off here or not in this build; '' for any other text. */
+export function sealedOffWords(text: string): string {
+    return MATRIX_OFF.test(text) ? matrixOffLine() : NOT_BUILT.test(text) ? notHere() : '';
+}
+
 /** The refusal of what an account that is turned off was asked to do ({TACKY ACCOUNT DISABLED}, libtacky 1.5-rc3). */
 export function accountIsOff(err: unknown): boolean {
     return refusedAs(err, { code: /^TACKY ACCOUNT DISABLED\b/, text: ACCOUNT_OFF });
@@ -242,5 +247,6 @@ export function reason(err: unknown): string {
  */
 export function reactionReason(err: unknown): string {
     if (notBuilt(err)) return notHere();
+    if (matrixOff(err)) return matrixOffLine();
     return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err), detailed(err));
 }
