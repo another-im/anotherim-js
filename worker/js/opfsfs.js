@@ -93,7 +93,7 @@ addToLibrary({
                 }
                 // In parallel: a store of a few hundred slots opens in one
                 // round of OPFS's thread rather than a few hundred.
-                var handles = await Promise.all(names.map(([name, fh]) => fh.createSyncAccessHandle().then((h) => {
+                var handles = await OPFSFS.allOpen(names.map(([name, fh]) => fh.createSyncAccessHandle().then((h) => {
                     opened.push(h);
                     return [name, h];
                 })));
@@ -126,6 +126,20 @@ addToLibrary({
                 throw err;
             }
             return pool;
+        },
+
+        /*
+         * Promise.all, but one that failed is thrown only once every other
+         * has ended, `undo` run on those that did open: a handle opened
+         * after its caller gave up would be closed by nobody, and refuse
+         * this very worker's next try (worker/web/store.js).
+         */
+        async allOpen(opening, undo) {
+            var all = await Promise.allSettled(opening);
+            var failed = all.find((r) => r.status === 'rejected');
+            if (!failed) return all.map((r) => r.value);
+            if (undo) for (var r of all) if (r.status === 'fulfilled') undo(r.value);
+            throw failed.reason;
         },
 
         /*
@@ -199,7 +213,7 @@ addToLibrary({
                 try {
                     while (!pool.closed && pool.free.length < OPFSFS.MIN_FREE) {
                         var want = OPFSFS.MIN_FREE - pool.free.length;
-                        var made = await Promise.all(Array.from({ length: want }, async () => {
+                        var made = await OPFSFS.allOpen(Array.from({ length: want }, async () => {
                             var id = pool.nextId++;
                             var name = 's' + id;
                             var fh = await pool.dir.getFileHandle(name, { create: true });
@@ -211,7 +225,7 @@ addToLibrary({
                                 throw e;
                             }
                             return { id, name, handle: h, kind: OPFSFS.KIND_FREE, mode: 0, parent: OPFSFS.ROOT, name_: '', mtime: 0, gen: 0, size: 0, dirty: false };
-                        }));
+                        }), (slot) => slot.handle.close());
                         for (var slot of made) {
                             if (pool.closed) {
                                 try { slot.handle.close(); } catch (e) { /* closing */ }

@@ -54,6 +54,7 @@ const env = (fake, extra = {}) => ({
     legacy: extra.legacy ?? noLegacy,
     log: quiet,
     lockWaitMs: extra.lockWaitMs ?? 200,
+    handlesWaitMs: extra.handlesWaitMs,
 });
 const noLegacy = { available: () => false, exists: async () => false, mount: async () => { throw new Error('none'); }, drop: async () => {} };
 
@@ -184,6 +185,39 @@ console.log('\n  a second tab:');
     const got = await pending.catch((e) => e);
     check('a reload waits for the page it replaces, then opens', got?.kind === 'opfs', String(got?.message ?? JSON.stringify(got)));
     M = next;
+}
+{
+    // The gone page's lock is free before its files are: as a browser ends a worker.
+    const next = await session();
+    locks.release(LOCK);
+    const pending = openStore(next, env(fake, { locks })).catch((e) => e);
+    await new Promise((r) => setTimeout(r, 300));
+    fake.closeAll();
+    const got = await pending;
+    check('files a gone page still holds are waited for', got?.kind === 'opfs', String(got?.message ?? JSON.stringify(got)));
+    M = next;
+
+    // One file held, the others slow to open: what a try opened after it
+    // had failed must not refuse the next one.
+    const third = await session();
+    locks.release(LOCK);
+    const files = [...fake.dir('anotherim-store').children.values()].filter((f) => f.handle);
+    for (const f of files.slice(1)) f.handle.close();
+    const [held] = [...fake.dir('anotherim-store').children].find(([, f]) => f === files[0]);
+    fake.opening = (name) => (name === held ? null : new Promise((r) => setTimeout(r, 30)));
+    setTimeout(() => files[0].handle.close(), 300);
+    const parted = await openStore(third, env(fake, { locks })).catch((e) => e);
+    fake.opening = null;
+    check('a try that half opened them leaves none in the way of the next', parted?.kind === 'opfs', String(parted?.message ?? JSON.stringify(parted)));
+    M = third;
+
+    locks.release(LOCK);
+    const t0 = Date.now();
+    const never = await openStore(await session(), env(fake, { locks, handlesWaitMs: 200 })).catch((e) => e);
+    check('files never let go are another tab\'s, said after the wait', never instanceof StoreBusyError && Date.now() - t0 >= 200, String(never));
+    const t1 = Date.now();
+    const alone = await openStore(await session(), env(fake, {})).catch((e) => e);
+    check('and at once where there is no lock to tell by', alone instanceof StoreBusyError && Date.now() - t1 < 1000, `${Date.now() - t1} ms, ${alone}`);
 }
 
 // ---------------------------------------------------------------------------
