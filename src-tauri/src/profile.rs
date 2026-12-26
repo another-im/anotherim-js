@@ -626,13 +626,13 @@ pub fn webview_dir() -> Option<PathBuf> {
     webview_dir_for(own_store(), data_dir().as_deref())
 }
 
-/// This process's command line up to `--url` and the first `xmpp:` URI,
+/// This process's command line up to `--url` and the first `xmpp:` or `tg:` URI,
 /// where flags end (args.rs `flags_part`, which this file cannot name:
 /// `make test-shell` compiles it alone): a link's text is never a
 /// `--profile` or a directory.
 fn own_flags() -> Vec<String> {
     let all: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    let end = all.iter().position(|a| a == "--url" || a.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))).unwrap_or(all.len());
+    let end = all.iter().position(|a| a == "--url" || ["xmpp:", "tg:"].iter().any(|scheme| a.get(..scheme.len()).is_some_and(|s| s.eq_ignore_ascii_case(scheme)))).unwrap_or(all.len());
     all[..end].to_vec()
 }
 

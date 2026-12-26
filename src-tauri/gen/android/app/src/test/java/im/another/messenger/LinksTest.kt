@@ -27,6 +27,15 @@ class LinksTest {
     )) assertFalse(url, Links.openable(url))
   }
 
+  @Test fun anotherAppsLinkIsThePagesByItsSchemeOrTelegramsHost() {
+    for (uri in listOf("xmpp:ann@example.com", "XMPP:a@b.c", "tg://resolve?domain=durov", "TG:join?invite=x", "https://t.me/durov", "https://telegram.me/x", "https://telegram.dog/x")) {
+      assertTrue(uri, Links.forPage(uri))
+    }
+    for (uri in listOf("https://t.me.example.com/durov", "https://user@t.me/durov", "https://t.me", "http://t.me/durov", "https://evil.example/", "tgx://a", "tg://" + "a".repeat(9000))) {
+      assertFalse(uri, Links.forPage(uri))
+    }
+  }
+
   @Test fun aPlaceIsOpenedByItsCoordinatesAlone() {
     assertTrue(Links.openable("geo:52.5163,13.3777?q=52.5163,13.3777"))
     assertTrue(Links.openable("geo:-33.86,151.2"))

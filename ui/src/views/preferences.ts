@@ -84,6 +84,8 @@ import {
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, tn, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { gateways } from '../state/gateways.js';
+import { telegramHandler } from '../state/telegram-handler.js';
+import { telegramLinksRow } from './telegram-links-row.js';
 import { historySync } from '../state/history-sync.js';
 import { deliveryOf } from '../state/delivery.js';
 import { historyRows } from './account-fields.js';
@@ -946,6 +948,8 @@ export class AimPreferences extends LitElement {
             accountsState(this.store).subscribe(bump),
             // "Telegram secret chats": a server says late that it has no such gateway.
             gateways(this.store).subscribe(bump),
+            // "Open Telegram links here", found while an account is linked to it.
+            telegramHandler(this.store).subscribe(bump),
             historySync(this.store).subscribe(bump),
             deliveryOf(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
@@ -1700,6 +1704,8 @@ export class AimPreferences extends LitElement {
                               cls: 'account-link sticker-packs',
                               onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }),
                           }),
+                          // The Telegram gateway's, under Service discovery; there while an account is linked.
+                          telegramLinksRow(this.store),
                       ])
                     : nothing}
             </div>

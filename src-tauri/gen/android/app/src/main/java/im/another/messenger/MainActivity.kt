@@ -9,6 +9,7 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -53,7 +54,7 @@ class MainActivity : TauriActivity() {
   private val bars = BarsDrawable()
   /** A notice tapped before the page was up: handed over when it asks (takeActivation); the process's, so a window recreated meanwhile (a renderer gone) still has it. */
   private val pendingActivation get() = activation
-  /** An xmpp: URI the activity was opened with, until the page takes it (takeDeepLink). */
+  /** An xmpp: or a Telegram link the activity was opened with, until the page takes it (takeDeepLink). */
   private val pendingDeepLink = AtomicReference<String?>(null)
   /** The OAuth sign-in's way back from the browser (OAUTH_REDIRECT?…), until the page takes it (takeOAuthRedirect). */
   private val pendingOAuth = AtomicReference<String?>(null)
@@ -512,7 +513,7 @@ class MainActivity : TauriActivity() {
         page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
       }
       Intent.ACTION_VIEW -> {
-        // An xmpp: link from elsewhere: kept for the page, which is told one
+        // An xmpp: or a Telegram link from elsewhere: kept for the page, which is told one
         // waits and takes it (ui/src/state/os-links.ts); what it means is
         // the page's to decide, and anything that acts for the user asks.
         val uri = intent.dataString ?: return
@@ -523,7 +524,7 @@ class MainActivity : TauriActivity() {
           page("window.__anotherOAuthRedirect && window.__anotherOAuthRedirect()")
           return
         }
-        if (!uri.startsWith("xmpp:", ignoreCase = true) || uri.length > 8192) return
+        if (!Links.forPage(uri)) return
         pendingDeepLink.set(uri)
         page("window.__anotherDeepLink && window.__anotherDeepLink()")
       }
@@ -1025,7 +1026,7 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun chatOpened(key: String) = MentionNotices.opened(this@MainActivity, key)
 
-    /** The xmpp: URI the app was opened with, once, or "". */
+    /** The xmpp: or Telegram link the app was opened with, once, or "". */
     @JavascriptInterface
     fun takeDeepLink(): String {
       return pendingDeepLink.getAndSet(null) ?: ""
@@ -1972,6 +1973,11 @@ class MainActivity : TauriActivity() {
       val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         .addCategory(Intent.CATEGORY_BROWSABLE)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      // A t.me page while the user has this app open them (TelegramWebLinks):
+      // to the browser, not round to ourselves.
+      if (packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName) {
+        intent.selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+      }
       return onUiWait {
         try {
           startActivity(intent)
@@ -1981,6 +1987,29 @@ class MainActivity : TauriActivity() {
         }
       }
     }
+
+    /**
+     * This app among those the system offers for Telegram's links, or no
+     * more (ui/src/state/telegram-handler.ts): the manifest's aliases, off
+     * in every install until an account is linked to Telegram and the user
+     * said yes. t.me's pages only from Android 12, where they stay the
+     * browser's until the user adds them in the app's settings there;
+     * before it every one of them would ask which app.
+     */
+    @JavascriptInterface
+    fun telegramLinks(on: Boolean): String =
+      try {
+        for ((name, wanted) in listOf("TelegramLinks" to on, "TelegramWebLinks" to (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S))) {
+          packageManager.setComponentEnabledSetting(
+            ComponentName(packageName, "${MainActivity::class.java.`package`!!.name}.$name"),
+            if (wanted) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+            PackageManager.DONT_KILL_APP,
+          )
+        }
+        "ok"
+      } catch (e: RuntimeException) {
+        "error:$e"
+      }
 
     // -- the bars (state/theme.ts) --------------------------------------------
 

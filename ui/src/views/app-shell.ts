@@ -27,6 +27,7 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { mailChats } from '../state/chatmail.js';
 import { openPgp } from '../state/openpgp.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
+import { telegramLinks } from '../state/telegram-open.js';
 import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
 import { accountInvitationFromUri, deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type AccountInvitation, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -875,6 +876,12 @@ export class AimAppShell extends LitElement {
         if (link.kind === 'mail-invite') {
             this.#deepLink = null;
             void this.#mailInvite(link.uri, here);
+            return;
+        }
+        // A Telegram link: which account it goes to, and whether that is up, is telegram-open.ts's.
+        if (link.kind === 'telegram') {
+            this.#deepLink = null;
+            void telegramLinks(this.store).follow(link.uri, here);
             return;
         }
         // A sign-up needs no account: the form opens on the link's server.

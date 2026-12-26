@@ -100,6 +100,38 @@ pub fn default_apps_values(exe: &str) -> Vec<Value> {
     ]
 }
 
+/// Telegram's scheme, which this app is only ever offered for.
+pub const TELEGRAM_SCHEME: &str = "tg";
+
+/// The ProgID Default apps hands a `tg:` link to, where the user picks us.
+pub const TELEGRAM_PROG_ID: &str = "im.another.messenger.tg";
+
+/// That ProgID's key, below HKEY_CURRENT_USER.
+pub fn telegram_class_key() -> String {
+    format!(r"Software\Classes\{TELEGRAM_PROG_ID}")
+}
+
+/// The key that names which ProgID takes which scheme.
+pub fn associations_key() -> String {
+    format!(r"{CAPABILITIES_KEY}\URLAssociations")
+}
+
+/// This app among those Default apps offers for `tg:` links, written while
+/// an account is linked to Telegram and removed when none is
+/// (telegram_links.rs). Never `Software\Classes\tg`: that is the handler in
+/// effect, Telegram's own, and a key made there with no command in it would
+/// hide a machine-wide one.
+pub fn telegram_values(exe: &str) -> Vec<Value> {
+    let prog = telegram_class_key();
+    vec![
+        value(&prog, "", "Telegram link".to_owned()),
+        value(&prog, "URL Protocol", String::new()),
+        value(&format!(r"{prog}\DefaultIcon"), "", format!("\"{exe}\",0")),
+        value(&format!(r"{prog}\shell\open\command"), "", open_command(exe)),
+        value(&associations_key(), TELEGRAM_SCHEME, TELEGRAM_PROG_ID.to_owned()),
+    ]
+}
+
 /// The program a command line starts, as CreateProcess reads it: the
 /// quoted first word; for an unquoted line the shortest space-separated
 /// prefix that names a file (`exists`), `C:\Program Files\X\x.exe "%1"`
@@ -222,6 +254,21 @@ mod tests {
         assert!(values.contains(&(format!(r"{CAPABILITIES_KEY}\URLAssociations"), "xmpp", PROG_ID.to_owned())));
         assert!(values.contains(&(format!(r"Software\Classes\{PROG_ID}\shell\open\command"), "", open_command(EXE))));
         assert!(values.iter().any(|(k, n, _)| k == CAPABILITIES_KEY && *n == "ApplicationName"));
+    }
+
+    #[test]
+    fn telegram_links_are_offered_and_never_taken() {
+        let values = telegram_values(EXE);
+        assert!(values.contains(&(format!(r"{CAPABILITIES_KEY}\URLAssociations"), "tg", TELEGRAM_PROG_ID.to_owned())));
+        assert!(values.contains(&(format!(r"Software\Classes\{TELEGRAM_PROG_ID}\shell\open\command"), "", open_command(EXE))));
+        assert!(values.iter().all(|(key, _, _)| !key.to_lowercase().starts_with(r"software\classes\tg")), "{values:?}");
+        // Nothing of it at an install, nor by the start's own writes; all of it gone at an uninstall.
+        assert!(default_apps_values(EXE).iter().chain(&scheme_values(EXE)).all(|(k, n, d)| !k.contains(TELEGRAM_PROG_ID) && *n != "tg" && d != TELEGRAM_PROG_ID));
+        let hooks = include_str!("../windows/hooks.nsh");
+        let (install, uninstall) = hooks.split_once("!macro NSIS_HOOK_POSTUNINSTALL").expect("the uninstall hook");
+        let install = install.split_once("!macro NSIS_HOOK_POSTINSTALL").expect("the install hook").1;
+        assert!(!install.contains("ANOTHERIM_TG_PROGID") && uninstall.contains(r#"DeleteRegKey HKCU "${ANOTHERIM_TG_PROGID}""#));
+        assert!(hooks.contains(&format!(r#"!define ANOTHERIM_TG_PROGID "{}""#, telegram_class_key())));
     }
 
     #[test]

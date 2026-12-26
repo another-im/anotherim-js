@@ -49,7 +49,8 @@ export function displayForm(
     wire: WireForm | null | undefined,
     media: Record<string, { type?: string; data?: string }> = {},
 ): { form: DataForm | null; media: Record<string, string> } {
-    if (!wire || (!wire.fields?.length && !wire.reported?.length)) return { form: null, media: {} };
+    // A stage of words alone is a question (a gateway's "Join …?"): they are drawn.
+    if (!wire || (!wire.fields?.length && !wire.reported?.length && !wire.instructions)) return { form: null, media: {} };
     const urls: Record<string, string> = {};
     let fixed = 0;
     const fields: FormField[] = [];

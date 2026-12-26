@@ -811,6 +811,32 @@ fn backend_and_frames(cx: &Ctx) {
     quiet(&frames);
 }
 
+/// This app offered for `tg:` links and taken back (telegram_links.rs): its
+/// desktop file in the user's applications folder, and nothing else there touched.
+fn telegram_links(cx: &Ctx) {
+    let main = cx.main();
+    let dir = std::path::PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap()).join("applications");
+    let file = dir.join(crate::autostart_entry::TELEGRAM_FILE);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("other.desktop"), "[Desktop Entry]\n").unwrap();
+    assert_eq!(ok(&main, "telegram_links_available", json!({})), json!(true));
+    // Not linked, as every start says: nothing written.
+    assert_eq!(ok(&main, "telegram_links_set", json!({ "on": false })), Value::Null);
+    assert!(!file.exists());
+    ok(&main, "telegram_links_set", json!({ "on": true }));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("MimeType=x-scheme-handler/tg;"), "{text}");
+    // Said again at the next start: left as it is; one that starts a program moved since: written anew.
+    let at = std::fs::metadata(&file).unwrap().modified().unwrap();
+    ok(&main, "telegram_links_set", json!({ "on": true }));
+    assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), at);
+    std::fs::write(&file, text.replace("Exec=", "Exec=/gone")).unwrap();
+    ok(&main, "telegram_links_set", json!({ "on": true }));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    ok(&main, "telegram_links_set", json!({ "on": false }));
+    assert!(!file.exists() && dir.join("other.desktop").exists());
+}
+
 /// `build_kind`, `debug_given`, `build_target`, `deep_link_take`, `tacky_ready`.
 fn small_commands(cx: &Ctx) {
     let main = cx.main();
@@ -3682,6 +3708,7 @@ fn the_app_on_a_real_display() {
             &[
                 ("backend_and_frames", backend_and_frames),
                 ("small_commands", small_commands),
+                ("telegram_links", telegram_links),
                 ("files", files),
                 ("portal_drop", portal_drop),
                 ("own_drag", own_drag),

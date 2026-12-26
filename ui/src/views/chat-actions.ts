@@ -2,6 +2,7 @@ import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isMailNotice, isNotice, isReply, isTooLarge, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { telegramLinks } from '../state/telegram-open.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -396,14 +397,25 @@ export function copyLinkItem(store: Store, m: Message, at?: string): MenuItem | 
     return url ? { label: t('Copy link'), icon: 'link', run: () => void store.ui.copy(url, t('Link copied')) } : null;
 }
 
+/** "Open in browser", after Copy link: only for a Telegram link the app opens itself (state/telegram-open.ts). */
+function browserItem(store: Store, m: Message, at?: string): MenuItem | false {
+    const links = telegramLinks(store);
+    const url = links.browserAddress(pressedLink(m, at)?.href ?? '');
+    return !!url && { label: t('Open in browser'), icon: 'openInNew', run: () => links.openInBrowser(url) };
+}
+
+/** The link the menu was opened on (`at`), when it is one of the message's, else the first. */
+function pressedLink(m: Message, at?: string): { href: string; text: string } | undefined {
+    const links = messageLinks(m);
+    return (at ? links.find((l) => l.href === at || l.text === at) : undefined) ?? links[0];
+}
+
 /**
  * What "Copy link" copies: the link the menu was opened on (`at`, the
  * pressed `<a>`'s href) when it is one of the message's, else the first.
  */
 export function linkToCopy(m: Message, at?: string): string {
-    const links = messageLinks(m);
-    const hit = at ? links.find((l) => l.href === at || l.text === at) : undefined;
-    return (hit ?? links[0])?.text ?? '';
+    return pressedLink(m, at)?.text ?? '';
 }
 
 /*
@@ -529,6 +541,7 @@ function copyItems(store: Store, m: Message, at: string | undefined, scope: Menu
             },
         // Only the address, not the words around it.
         copyLinkItem(store, m, at),
+        browserItem(store, m, at),
         // The picture itself, as the viewer's Copy does.
         copyImage,
     ];

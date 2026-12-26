@@ -12,6 +12,9 @@ import { reason } from '../../state/reason.js';
 import { modules } from '../../build-config.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
+import { telegramHandler } from '../../state/telegram-handler.js';
+import { telegramLinked } from '../../state/telegram-linked.js';
+import { telegramLinksRow } from '../telegram-links-row.js';
 import { searchField, searchFieldStyles } from '../list-row.js';
 import { icon } from '../icon.js';
 import { registerDialog } from './registry.js';
@@ -399,7 +402,7 @@ export class AimDiscoBrowser extends LitElement {
         super.connectedCallback();
         const jid = this.jid || this.domain;
         this.path = [{ jid, node: '', name: '' }];
-        if (modules.transports) this.#off.push(gateways(this.store).subscribe(() => this.rev++));
+        if (modules.transports) this.#off.push(gateways(this.store).subscribe(() => this.rev++), telegramHandler(this.store).subscribe(() => this.rev++));
         if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.#leavePage()));
         void this.#load();
         void this.#loadServices();
@@ -678,7 +681,7 @@ export class AimDiscoBrowser extends LitElement {
                 desc: t('Link an account on another network to chat with its people from here.'),
                 cls: 'gateways',
             },
-            list.map((g) => this.#gateway(g)),
+            list.flatMap((g) => [this.#gateway(g), telegramLinked(this.store).has(this.acc, g.jid) ? telegramLinksRow(this.store) : nothing]),
         );
     }
 
@@ -738,6 +741,7 @@ export class AimDiscoBrowser extends LitElement {
         try {
             await unregister(this.store.backend, this.acc, g.jid);
             gateways(this.store).setRegistered(this.acc, g.jid, false);
+            telegramLinked(this.store).unlinked(this.acc, g.jid);
         } catch (err) {
             this.store.ui.toast(t('Could not unlink {network}: {reason}', { network: name, reason: reason(err) }), 5000);
         }

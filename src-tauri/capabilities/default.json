@@ -92,6 +92,8 @@
         "allow-unread-badge",
         "allow-link-open",
         "allow-deep-link-take",
+        "allow-telegram-links-available",
+        "allow-telegram-links-set",
         "allow-build-kind",
         "allow-debug-given",
         "allow-build-target",

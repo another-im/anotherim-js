@@ -137,6 +137,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 - Link and unlink Telegram and other networks
 - Network mark on a gateway contact's picture
+- Telegram links (t.me and `tg:`) opened in the app while an account is linked: a person, a group, a channel, a message, a topic, an invite, each through the gateway; joining and a bot's Start are the user's tap ([telegram-links.md](telegram-links.md); tried against a scripted Telegram only)
+- another.im among the apps for `tg:` links from other programs, offered once after Telegram is linked: Android, Windows, Linux packages and the AppImage; not in the Flatpak nor on macOS
 - Bot commands from a gateway contact
 - A Telegram group with topics as a room with channels (gateway 0.7): the topics lately active are joined by themselves and ring for mentions and replies, one made while the app was off too; the unread of the others is counted, and what was written before this device first came into the group is no news: a topic shows Telegram's own number for it, General none; "@" finds any member by name (tried against a scripted Telegram only)
 

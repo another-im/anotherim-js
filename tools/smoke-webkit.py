@@ -1477,6 +1477,8 @@ GCV = f"({VOICE_PLACE}?.shadowRoot.querySelector('aim-group-call-view') ?? {OVER
 AC = sheet('aim-add-contact-sheet')
 DISCO = sheet('aim-disco-browser')
 GREG = sheet('aim-gateway-register')
+# The question on screen's buttons.
+TGQ = "[...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-overlays').shadowRoot.querySelectorAll('.dialog .buttons button')]"
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
 WPS = sheet('aim-wallpaper-sheet')
@@ -5680,6 +5682,37 @@ SCREENS = [
         "",
         ('the chevron is Service discovery on the gateway', f"{DISCO}.querySelector('input.target').value === 'telegram.example.org' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
     ]),
+    # Telegram links (issue #318): the offer once the gateway's login is known, and the switch beside it.
+    *[(f'telegram links offer{suffix}', w, 720, [
+        "",
+        ('asked once Telegram is linked: Yes and No, nothing else', f"(() => {{ const d = anotherim.store.ui.state.dialog; const b = {TGQ}; return !!d && d.title === 'Open Telegram links in another.im?' && b.map((x) => x.textContent.trim()).filter(Boolean).join() === 'No,Yes' && window.__tgLinks.join() === 'false'; }})()"),
+        "anotherim.store.ui.state.dialog.resolve(true)",
+        "",
+        ('Yes tells the system', "!anotherim.store.ui.state.dialog && window.__tgLinks.join() === 'false,true'"),
+        "anotherim.store.ui.open('disco', { acc: 'ann@another.im', section: 'gateways' })",
+        "",
+        ('the switch right under the Telegram gateway, on', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-kind=telegram]').nextElementSibling; const s = r && r.querySelector('.telegram-links'); return !!s && s.getAttribute('aria-checked') === 'true' && r.textContent.includes('Open Telegram links here'); }})()"),
+        ('the rows fit the sheet', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"{DISCO}.querySelector('.telegram-links').click()",
+        "",
+        ('off, the system told', f"{DISCO}.querySelector('.telegram-links').getAttribute('aria-checked') === 'false' && window.__tgLinks.join() === 'false,true,false'"),
+        "anotherim.store.ui.close(anotherim.store.ui.state.sheets[0].id)",
+        "anotherim.store.ui.open('preferences')",
+        f"{PREFS}.querySelector('.search-toggle').click()",
+        f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'telegram links'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the settings search finds the switch', f"(() => {{ const r = [...{PREFS}.querySelectorAll('.results .row')].filter((x) => !x.closest('.search-miss')); return r.length === 1 && !!r[0].querySelector('.telegram-links'); }})()"),
+    ], '&tglinks', None, theme) for suffix, w, theme in (('', 1100, 'day'), (' phone', 380, 'night'))],
+    # A Telegram link in the app: a group to join, a name nobody has, and none linked.
+    *[(f'telegram link join{suffix}', w, 720, [
+        "document.querySelector('aim-app-shell').followUri('https://t.me/tallinn_open', 'ann@another.im')",
+        "",
+        ('what it leads to, and Join', "(() => { const d = anotherim.store.ui.state.dialog; return !!d && d.title === 'Join this Telegram chat?' && d.text === 'Join the Telegram group “Tallinn Open” (214 members)?' && d.confirm === 'Join'; })()"),
+        "anotherim.store.ui.state.dialog.resolve(false)",
+        "document.querySelector('aim-app-shell').followUri('https://t.me/nobody_here', 'ann@another.im')",
+        "",
+        ('a name nobody has: why, and the browser', "(() => { const d = anotherim.store.ui.state.dialog; return !!d && d.title === 'Telegram did not find it.' && d.text.includes('https://t.me/nobody_here') && d.confirm === 'Open'; })()"),
+    ], '', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' phone', 380, 'day'))],
     # The items' filter on a gateway's long list (the mock Telegram account's 1,500 chats, node contacts): typed, it narrows
     # what was listed by name and address, "n of total" and a cross in the field, nothing asked again; Esc empties it, then closes.
     ('service discovery filter', 1100, 720, [

@@ -27,7 +27,8 @@ import type { Store } from './store.js';
  *   link goes to the mail handler without the tab unloading; anything else
  *   that would load into this tab is opened in a new one, or not at all.
  *
- * An `xmpp:` link is the app's: it goes to `onXmpp` (the shell's deep-link
+ * An `xmpp:` link is the app's, and so is a Telegram link while a gateway
+ * can open it (`takes`, telegram-open.ts): it goes to `onXmpp` (the shell's deep-link
  * path, `app-shell.ts`), which opens the chat or asks before joining.
  * Every other scheme -- `javascript:`, `file:`, `data:`, a relative path
  * into the app -- is refused where it would navigate: nothing builds one,
@@ -44,7 +45,8 @@ export interface LinkHost {
     onXmpp(uri: string): void;
     /**
      * Whether an address that is no `xmpp:` URI is the app's all the same: a
-     * Delta Chat invite, while an account has it on (app-shell.ts). It goes
+     * Delta Chat invite, while an account has it on (app-shell.ts), or a
+     * Telegram link, while one is linked to it (telegram-open.ts). It goes
      * to `onXmpp` as an `xmpp:` link does; otherwise it is the browser's.
      */
     takes?: (url: string) => boolean;
@@ -156,7 +158,8 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         if (d.what === 'xmpp') {
             // Words standing for an xmpp: address (a hidden link) ask first,
             // the address in the question.
-            // An invite is asked about by the sheet it opens.
+            // An invite is asked about by the sheet it opens; a Telegram
+            // link opens a chat and sends nothing.
             if (host.ask && a.hasAttribute('data-ask') && !host.takes?.(d.url)) {
                 void host.ask(d.url).then((go) => {
                     if (go) host.onXmpp(d.url);
@@ -190,7 +193,7 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
                 } catch {
                     parsed = null;
                 }
-                if (parsed && parsed.protocol === 'xmpp:') {
+                if (parsed && (parsed.protocol === 'xmpp:' || (parsed.protocol === 'tg:' && host.takes?.(href)))) {
                     host.onXmpp(href);
                     return null;
                 }
@@ -218,9 +221,12 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
 /**
  * The question before a message's web address is opened: the whole address,
  * since the text of a link and the place it goes are the same here, but the
- * host is what a reader checks, so it is named apart.
+ * host is what a reader checks, so it is named apart. `here` for one the
+ * app opens itself.
  */
-export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolean> {
+export function askToOpen(store: Pick<Store, 'ui'>, url: string, here = false): Promise<boolean> {
+    // A Telegram link from outside, by its https form, opened here (telegram-open.ts).
+    if (here) return store.ui.confirm({ title: t('Open link?'), text: t('This opens {uri} in this app.', { uri: url }), confirm: t('Open') });
     if (/^xmpp:/iu.test(url)) {
         const ascii = asciiDomain(parseXmppUri(url)?.jid ?? '');
         return store.ui.confirm({

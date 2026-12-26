@@ -24,6 +24,17 @@ object Links {
   /** A profile card's phone (ui/src/state/vcard-profiles.ts telHref): digits, a + in front at most. */
   private val TEL = Regex("^tel:\\+?[0-9]{1,32}$", RegexOption.IGNORE_CASE)
 
+  /** t.me's names, as ui/src/state/telegram-link.ts has them. */
+  private val TELEGRAM = Regex("^https://(t\\.me|telegram\\.me|telegram\\.dog)/.", RegexOption.IGNORE_CASE)
+
+  /**
+   * A link another app opens this one with, for the page to read
+   * (ui/src/state/os-links.ts): xmpp:, and where the user chose this app for
+   * Telegram's links (the manifest's TelegramLinks), tg: and t.me's pages.
+   */
+  fun forPage(uri: String): Boolean =
+    uri.length <= MAX_URL && (uri.startsWith("xmpp:", ignoreCase = true) || uri.startsWith("tg:", ignoreCase = true) || TELEGRAM.containsMatchIn(uri))
+
   fun openable(url: String): Boolean {
     if (url.isEmpty() || url.length > MAX_URL) return false
     if (url.any { it.isWhitespace() || it.isISOControl() }) return false

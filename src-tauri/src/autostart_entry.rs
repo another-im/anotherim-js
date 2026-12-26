@@ -141,6 +141,43 @@ pub fn entry(exec: &Path, profile: Option<&str>) -> String {
     )
 }
 
+/// The name of the desktop file that offers this app for `tg:` links.
+pub const TELEGRAM_FILE: &str = "im.another.messenger.tg.desktop";
+
+/// The scheme's type, as the desktop's associations name it.
+pub const TELEGRAM_TYPE: &str = "x-scheme-handler/tg";
+
+/// The text of that file (telegram_links.rs), in no menu of its own; gone
+/// from the choosers with its program (`TryExec`), a deleted AppImage say.
+/// `--url` before the link, after which nothing is a flag (args.rs).
+pub fn telegram_entry(exec: &Path) -> String {
+    let program = exec.to_string_lossy();
+    // TryExec is a plain string: only the value's own escape, the backslash.
+    let tried = program.replace('\\', "\\\\");
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=another.im\n\
+         Comment=Opens Telegram links\n\
+         Exec={} --url %u\n\
+         TryExec={tried}\n\
+         Icon=im.another.messenger\n\
+         Terminal=false\n\
+         NoDisplay=true\n\
+         MimeType={TELEGRAM_TYPE};\n",
+        quote(&program)
+    )
+}
+
+/// The handler to name the default again: `before`, where our file being
+/// there made us it (`after`). A Telegram installed for the whole machine
+/// and never made the default by name gives way to a file in the user's own
+/// folder, which this app must not bring about. Only a plain file name.
+pub fn handler_to_keep<'a>(before: &'a str, after: &str) -> Option<&'a str> {
+    let plain = before.ends_with(".desktop") && !before.starts_with('-') && !before.contains(|c: char| c == '/' || c == ';' || c.is_whitespace() || c.is_control());
+    (plain && before != TELEGRAM_FILE && after == TELEGRAM_FILE).then_some(before)
+}
+
 /// The program an entry's `Exec=` starts: its first argument, unquoted.
 pub fn program(text: &str) -> Option<String> {
     let line = text.lines().find_map(|l| l.strip_prefix("Exec="))?.trim_start();
@@ -252,6 +289,28 @@ mod tests {
     fn resolver(links: &[(&str, &str)]) -> impl Fn(&Path) -> Option<PathBuf> {
         let map: HashMap<PathBuf, PathBuf> = links.iter().map(|(a, b)| (PathBuf::from(a), PathBuf::from(b))).collect();
         move |p: &Path| map.get(p).cloned()
+    }
+
+    #[test]
+    fn the_telegram_entry_is_offered_and_not_shown() {
+        let text = telegram_entry(Path::new("/home/ann/My Apps/another.im.AppImage"));
+        assert!(text.contains("Exec=\"/home/ann/My Apps/another.im.AppImage\" --url %u\n"), "{text}");
+        assert!(text.contains("TryExec=/home/ann/My Apps/another.im.AppImage\n"), "{text}");
+        assert!(text.contains("MimeType=x-scheme-handler/tg;\n") && text.contains("NoDisplay=true\n"), "{text}");
+        assert_eq!(program(&text).as_deref(), Some("/home/ann/My Apps/another.im.AppImage"));
+    }
+
+    #[test]
+    fn a_telegram_installed_before_stays_the_handler() {
+        let tg = "org.telegram.desktop.desktop";
+        assert_eq!(handler_to_keep(tg, TELEGRAM_FILE), Some(tg));
+        // It is the default already, there was none, or it was us.
+        assert_eq!(handler_to_keep(tg, tg), None);
+        assert_eq!(handler_to_keep("", TELEGRAM_FILE), None);
+        assert_eq!(handler_to_keep(TELEGRAM_FILE, TELEGRAM_FILE), None);
+        for odd in ["--help.desktop", "../x.desktop", "a b.desktop", "a;b.desktop", "telegram"] {
+            assert_eq!(handler_to_keep(odd, TELEGRAM_FILE), None, "{odd}");
+        }
     }
 
     #[test]

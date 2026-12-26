@@ -243,7 +243,7 @@ export class AdhocCommand extends Stateful<AdhocState> {
                       return { type: String(m.type ?? 'info'), body: String(m.body ?? m.text ?? '') };
                   })
                 : [],
-            form: form && typeof form === 'object' && (form.fields?.length || form.reported?.length) ? form : null,
+            form: form && typeof form === 'object' && (form.fields?.length || form.reported?.length || form.instructions) ? form : null,
             media: (stage.media && typeof stage.media === 'object' ? stage.media : {}) as AdhocState['media'],
         });
     }

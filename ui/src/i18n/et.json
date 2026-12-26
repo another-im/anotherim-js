@@ -3930,5 +3930,17 @@
   "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "See vähendab turvalisust: kes pääseb ligi seadme failisüsteemile, saab lugeda sinu sõnumeid ja faile.",
   "You will be asked to create a PIN again at the next start.": "Järgmisel käivitusel palutakse PIN uuesti luua.",
   "Your fingerprint, face or screen lock is needed once to set the PIN.": "PIN-i määramiseks on korra vaja sõrmejälge, nägu või ekraanilukku.",
-  "Not shown: this message could not be checked or opened": "Ei näidata: seda sõnumit ei õnnestunud kontrollida ega avada"
+  "Not shown: this message could not be checked or opened": "Ei näidata: seda sõnumit ei õnnestunud kontrollida ega avada",
+  "This link opens only in Telegram.": "See link avaneb ainult Telegramis.",
+  "Telegram did not find it.": "Telegram ei leidnud seda.",
+  "You are not in this Telegram chat.": "Sa ei ole selles Telegrami vestluses.",
+  "Join this Telegram chat?": "Kas liituda selle Telegrami vestlusega?",
+  "The message was not found.": "Sõnumit ei leitud.",
+  "Telegram is not linked": "Telegram pole seotud",
+  "Open in browser": "Ava brauseris",
+  "Open Telegram links in another.im?": "Kas avada Telegrami lingid another.im-is?",
+  "Open Telegram links here": "Ava Telegrami lingid siin",
+  "Links from other apps": "Lingid teistest rakendustest",
+  "Could not open Telegram links here: {reason}": "Telegrami linke ei saa siin avada: {reason}",
+  "Telegram did not open it.": "Telegram ei avanud seda."
 }

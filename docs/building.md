@@ -109,7 +109,7 @@ Command-line options: `--config-dir`, `--data-dir`, `--cache-dir`,
 `ANOTHERIM_DEBUG_FILE`). On the desktop `--profile NAME` (or
 `ANOTHER_IM_PROFILE`) runs a separate profile, so several instances can run
 at once. Only these reach the backend (debug builds take `--webrtc-lib` and
-`--media-backend` too), and options go before an `xmpp:` link: nothing
+`--media-backend` too), and options go before an `xmpp:` or `tg:` link: nothing
 after the link, or after `--url`, is read as one.
 
 `ANOTHERIM_XML_LOG=FILE` (desktop, a build with `XML_LOG=1`) writes every
