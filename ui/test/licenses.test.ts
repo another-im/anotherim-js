@@ -284,7 +284,24 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('anotherim-js · MPL-2.0');
         crumb().click();
         await el.updateComplete;
+        // libtacky's own.
+        root.querySelector<HTMLButtonElement>('.license-libtacky')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.license-text')!.textContent).toBe(readFileSync(resolve(DIR, `${doc.libtacky.license}.txt`), 'utf8'));
+        }, WAIT);
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe(`libtacky · ${doc.libtacky.license}`);
+        crumb().click();
+        await el.updateComplete;
         await backend.stop();
+    });
+
+    it('opens no text the build does not carry, whatever its name in the page', () => {
+        const src = readFileSync(resolve(UI, 'src/views/preferences.ts'), 'utf8');
+        const opened = [...src.matchAll(/\bopen\([^\n]*?'([^'\s]+\.txt)'\)/g)].map((m) => m[1]!);
+        // The app's, libtacky's and all the notices; the groups' come from the list, checked above.
+        expect(opened.sort()).toEqual([`${doc.libtacky.license}.txt`, `${doc.app.license}.txt`, 'NOTICES.txt'].sort());
+        for (const f of opened) expect(existsSync(resolve(DIR, f)), f).toBe(true);
     });
 
     it('says so when the list will not load', async () => {

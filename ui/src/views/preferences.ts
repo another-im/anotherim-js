@@ -1377,7 +1377,7 @@ export class AimPreferences extends LitElement {
             card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky'), this.#aboutButtons()]),
             card({ title: t('Licenses'), cls: 'licenses-own' }, [
                 actionRow({ title: 'anotherim-js', subtitle: t('Free software under the MPL 2.0'), cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
-                actionRow({ title: 'libtacky', subtitle: t('Free software under the GPL 3.0 only'), cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-only', 'GPL-3.0-or-later.txt') }),
+                actionRow({ title: 'libtacky', subtitle: t('Free software under the GPL 3.0 only'), cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-only', 'GPL-3.0-only.txt') }),
                 actionRow({
                     title: t('Open source components'),
                     subtitle: list && list !== 'error' ? tn('{n} open source component is used in this project', '{n} open source components are used in this project', componentCount(list.components)) : undefined,
