@@ -3925,5 +3925,8 @@
   "That is not an invitation to make an account.": "See pole kutse konto loomiseks.",
   "Could not read how your accounts connect.": "Ei õnnestunud lugeda, kuidas sinu kontod ühenduvad.",
   "This server does not accept a sign-in by link here. Use your password.": "See server ei luba siin lingiga sisselogimist. Kasuta parooli.",
-  "Password needed": "Vaja on parooli"
+  "Password needed": "Vaja on parooli",
+  "This network does not let a linked device sign in. Still trying.": "See võrk ei lase seotud seadmel sisse logida. Proovime edasi.",
+  "For older messages, compare codes.": "Vanemate sõnumite saamiseks võrdle koode.",
+  "Not sent: the Matrix gateway did not answer": "Saatmata: Matrixi lüüs ei vastanud"
 }

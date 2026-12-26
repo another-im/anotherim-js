@@ -4175,5 +4175,8 @@
   "That is not an invitation to make an account.": "Це не запрошення створити обліковий запис.",
   "Could not read how your accounts connect.": "Не вдалося дізнатися, як з’єднуються ваші облікові записи.",
   "This server does not accept a sign-in by link here. Use your password.": "Цей сервер не приймає тут вхід за посиланням. Увійдіть із паролем.",
-  "Password needed": "Потрібен пароль"
+  "Password needed": "Потрібен пароль",
+  "This network does not let a linked device sign in. Still trying.": "Ця мережа не дає увійти пристрою, прив’язаному за кодом. Пробуємо далі.",
+  "For older messages, compare codes.": "Щоб отримати старі повідомлення, порівняйте коди.",
+  "Not sent: the Matrix gateway did not answer": "Не надіслано: шлюз Matrix не відповів"
 }

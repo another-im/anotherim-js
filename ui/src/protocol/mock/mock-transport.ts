@@ -981,6 +981,7 @@ export class MockTransport implements Transport {
              * route stored before `<Added>` so the page reads it with the row.
              *
              *     anotherim.backend.request('mock', 'connPhase', { acc: 'tor@another.im', state: 'binding', route: 'tor' })
+             *     anotherim.backend.request('mock', 'connPhase', { state: 'conn-error', code: 'TOKEN_UNUSABLE' })
              */
             case 'mock.connPhase': {
                 const state = String(args.state ?? 'connecting');
@@ -999,7 +1000,7 @@ export class MockTransport implements Transport {
                     this.#emit('account', 'Enabled', { acc });
                 }
                 this.#emit('conn', 'State', { acc, state });
-                if (state === 'conn-error') this.#emit('conn', 'ConnError', { acc, message: String(args.message ?? 'connection refused') });
+                if (state === 'conn-error') this.#emit('conn', 'ConnError', { acc, message: String(args.message ?? 'connection refused'), ...(args.code ? { code: String(args.code) } : {}) });
                 return null;
             }
             case 'mock.backlog': {
