@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { FCM_NS, KEY_NODE, PUBLIC_SERVICE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
+import { APUSH_NS, FCM_NS, KEY_NODE, PUBLIC_SERVICE, Push, SERVER_MUTE_LISTS, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { fromBase64 } from '../src/push/envelope.js';
@@ -544,6 +544,85 @@ describe('a public registration is made once, then left to libtacky', () => {
         await vi.advanceTimersByTimeAsync(61_000);
         expect((await run(transport, push)).map(([, method]) => method)).toEqual(['execute', 'set_public_target']);
         expect(push.state.accounts[ACC]?.status).toBe('on');
+    });
+});
+
+describe('push.another.im listed by another server as its own', () => {
+    const LISTED = [{ jid: PUBLIC_SERVICE, features: [WEBPUSH_NS] }];
+    const NODE = (tag: string) => encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', tag);
+    const old = (over: Partial<PushRecord> = {}): PushRecord => ({ acc: ACC, tag: 'TAG', privateKey: null, publicKey: 'K', node: NODE('TAG'), service: PUBLIC_SERVICE, module: 'webpush', ...over });
+
+    /** One registration; `features` of the account's own disco#info, null for no answer. */
+    async function run(t: Awaited<ReturnType<typeof setup>>, features: string[] | null, refused = false) {
+        const { transport, push } = t;
+        const before = transport.sent.length;
+        const asked = () => transport.sent.slice(before).filter(([m]) => m !== 'search' && m !== 'setting');
+        const has = (m: string, method: string) => asked().some(([a, b]) => a === m && b === method);
+        const done = push.register(ACC);
+        await settle();
+        transport.answer('search', 'services', LISTED);
+        await settle();
+        expect(transport.calls('disco', 'info').at(-1)?.[0]).toEqual({ acc: ACC, jid: ACC });
+        if (features) transport.answer('disco', 'info', { identities: [], features, forms: [] });
+        else transport.fail('disco', 'info', 'remote-server-timeout');
+        await settle();
+        // Its services name push.another.im: that is no App Server of its own.
+        if (has('push', 'support')) transport.answer('push', 'support', { standard: 'supported', tacky: LISTED });
+        await settle();
+        if (has('adhoc', 'execute')) transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }, { var: 'push-module', value: ['webpush'] }] } });
+        await settle();
+        if (has('push', 'set_target')) transport.answer('push', 'set_target', '');
+        if (has('push', 'set_public_target')) {
+            if (refused) transport.fail('push', 'set_public_target', 'forbidden');
+            else transport.answer('push', 'set_public_target', '');
+        }
+        await done;
+        return asked().filter(([m]) => m === 'push').map(([, method]) => method);
+    }
+
+    it('without a mod_apush there it takes the public path, never set_target', async () => {
+        const t = await setup();
+        expect(await run(t, ['urn:xmpp:push:0'])).toEqual(['support', 'set_public_target']);
+        expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
+        expect(t.records.get(ACC)).toMatchObject({ service: PUBLIC_SERVICE, public: true });
+    });
+
+    it('with a mod_apush there it is its own App Server, as before', async () => {
+        const t = await setup();
+        t.records.set(ACC, old());
+        expect(await run(t, ['urn:xmpp:push:0', APUSH_NS])).toEqual(['set_target']);
+        expect(t.push.state.accounts[ACC]).toEqual({ status: 'on', detail: '', service: PUBLIC_SERVICE });
+    });
+
+    it('a registration an older version made with set_target is withdrawn and moved, once', async () => {
+        const t = await setup();
+        t.records.set(ACC, old());
+        expect(await run(t, ['urn:xmpp:push:0'])).toEqual(['remove_target', 'support', 'set_public_target']);
+        expect(t.transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: NODE('TAG') });
+        expect(t.records.get(ACC)).toMatchObject({ node: NODE('TAG'), public: true });
+        expect(await run(t, ['urn:xmpp:push:0'])).toEqual(['support']);
+    });
+
+    it('withdrawn it stays so when the public path refuses', async () => {
+        const t = await setup();
+        t.records.set(ACC, old());
+        await run(t, ['urn:xmpp:push:0'], true);
+        expect(t.push.state.accounts[ACC]?.status).toBe('error');
+        expect(t.records.get(ACC)).toMatchObject({ node: '', service: '' });
+        expect(t.transport.calls('push', 'set_target')).toHaveLength(0);
+    });
+
+    it('without an answer a registration made before stands and is asked again; a new one takes the public path', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const t = await setup();
+        t.records.set(ACC, old());
+        expect(await run(t, null)).toEqual([]);
+        expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE });
+        const asked = t.transport.calls('search', 'services').length;
+        await vi.advanceTimersByTimeAsync(61_000);
+        expect(t.transport.calls('search', 'services').length).toBeGreaterThan(asked);
+        // libtacky keeps the apush fields until the server has named its mod_apush.
+        expect(await run(await setup(), null)).toEqual(['support', 'set_public_target']);
     });
 });
 

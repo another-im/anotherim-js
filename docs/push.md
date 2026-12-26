@@ -742,8 +742,13 @@ An account whose own server lists no App Server of ours (no
 `https://ns.another.im/push/*` service in its disco sweep) but speaks standard
 XEP-0357 (ejabberd's mod_push, Prosody's mod_cloud_notify) pushes through
 another.im's public App Server, `push.another.im` (`PUBLIC_SERVICE` in
-`state/push.ts`), as Conversations' accounts push through p2.siacs.eu. The
-order is the account's own App Server, then the public one, then none
+`state/push.ts`), as Conversations' accounts push through p2.siacs.eu. So
+does one whose server lists `push.another.im` itself as its own but does not
+name `https://ns.another.im/push/apush/0`: `set_target` would have that
+server pass the envelope key and `apushCalls` on. A registration an older
+version made so is withdrawn and made again; without an answer it stands
+and is asked again a minute on. The order is the account's own App
+Server, then the public one, then none
 ("This server offers no web push service."). `push support` (libtacky
 1.2.17) says which: `standard` not `unsupported` and `tacky` empty. The
 key (Web Push) or the FCM module comes from push.another.im as from our
