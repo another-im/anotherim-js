@@ -155,7 +155,26 @@ export function mockMemberKeys(state: Map<string, unknown>, acc: string, jid: st
     return { jid, keys: rows.length, trusted, undecided, untrusted: count('untrusted'), compromised, attention, reason: '' };
 }
 
-mockHandler('omemo.trust_list', (_args, ctx) => listFor(ctx, ctx.jid) as unknown as JsonValue);
+/** The list as libtacky sends it: of our own devices `compared` too, true where verified unless `mock.ownMarked` said otherwise. */
+export function sentList(ctx: MockContext, jid: string): JsonValue {
+    const rows = listFor(ctx, jid);
+    return (jid !== ctx.acc ? rows : rows.map((r) => ({ ...r, compared: r.compared ?? !!r.verified }))) as unknown as JsonValue;
+}
+
+mockHandler('omemo.trust_list', (_args, ctx) => sentList(ctx, ctx.jid));
+
+/**
+ * One of our own devices trusted by a tap of before (libtacky 1.5: verified, not compared).
+ *
+ *     anotherim.backend.notify('mock', 'ownMarked', { device: 771001 })
+ */
+mockHandler('mock.ownMarked', (args, ctx) => {
+    const row = listFor(ctx, ctx.acc).find((r) => r.device === Number(args.device));
+    if (!row) return null;
+    Object.assign(row, { trust: 'trusted', verified: true, compared: false });
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: sentList(ctx, ctx.acc) });
+    return null;
+});
 
 /**
  * Whose a key is (`omemo find_key`): every row of the lists read so far, and

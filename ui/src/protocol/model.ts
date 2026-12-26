@@ -2103,6 +2103,8 @@ export interface OmemoTrust {
     first_seen?: number;
     /** Trusted by the user themselves, this very key, rather than by blind trust. */
     verified?: boolean;
+    /** Of the account's own devices (libtacky 1.5): that trust rests on compared codes. */
+    compared?: boolean;
     /** The OMEMO versions it speaks, newest first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3). */
     profiles?: string[];
     /** Our own devices: the resource it was last seen sending from; display only. */

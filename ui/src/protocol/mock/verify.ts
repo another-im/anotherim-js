@@ -1,6 +1,6 @@
 import type { JsonValue } from '../frames.js';
 import { mockHandler, type MockContext } from './handlers.js';
-import { OWN_DEVICE, OWN_FINGERPRINT, listFor } from './omemo.js';
+import { OWN_DEVICE, OWN_FINGERPRINT, listFor, sentList } from './omemo.js';
 
 /*
  * libtacky's `verify` (1.3.11, the own devices' verification) with a
@@ -101,8 +101,9 @@ function trust(ctx: MockContext, device: number): void {
     if (!row) return;
     row.trust = 'trusted';
     row.verified = true;
+    row.compared = true;
     ctx.emit('omemo', 'TrustChanged', { acc: ctx.acc, jid: ctx.acc, device, state: 'trusted' });
-    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: sentList(ctx, ctx.acc) });
 }
 
 function find(ctx: MockContext, sid: unknown): Session {
@@ -132,8 +133,7 @@ mockHandler('verify.start', (args, ctx) => {
         row.new_fingerprint = '';
         row.trust = row.trust === 'untrusted' ? 'untrusted' : 'undecided';
         row.verified = false;
-        const rows = listFor(ctx, ctx.acc);
-        ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+        ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: sentList(ctx, ctx.acc) });
     }
     const running = [...sessions(ctx).values()].find((s) => s.device === device && live(s));
     if (running) return { ...running };
@@ -213,8 +213,7 @@ mockHandler('mock.ownKeyChanged', (args, ctx) => {
     if (!row) return null;
     row.new_fingerprint = '05' + 'c4'.repeat(32);
     if (row.trust === 'undecided') row.trust = 'compromised';
-    const rows = listFor(ctx, ctx.acc);
-    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: sentList(ctx, ctx.acc) });
     ctx.emit('verify', 'Undecided', { acc: ctx.acc, devices: [{ ...row, online: row.device === PEER }] as unknown as JsonValue });
     return null;
 });
