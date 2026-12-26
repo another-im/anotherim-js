@@ -8,100 +8,149 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 1.5.0-beta1 — unreleased
 
+Built on libtacky 1.5-rc3. A beta, for testing; 0.10.6 is the release. The
+version follows libtacky's from here on: after 0.11-rc2 comes 1.5. It lists
+what changed since 0.11-rc2.
+
+### Upgrading
+
+- update every device of an account
+- 0.10 and the 0.11 release candidates are updated in place, their messages
+  and settings are kept
+- a chat unpinned in a workspace before this update may be pinned there again
+  once, if another of your devices still had the old list: unpin it again
+- unpin a chat's last pinned message on an updated device: on 0.10 or 0.11 it
+  may come back
+- Linux: `flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`,
+  or the AppImage
+- building it: Android's version code is counted from the version, 105000301
+  here; `make check` holds the two together (docs/building.md)
+
+### New
+
+- a new installation starts with OTR secret chats, Telegram secret chats and
+  Megolm encryption off; switch them on in Advanced settings, where OTR secret
+  chats have a switch now. After an update or a restore from a backup they stay
+  as they were; OMEMO is always on
 - an invitation link that makes an account is used: open it, paste or scan it,
   and the sign-up form of its server comes, the name filled in where it names
   one; a contact's invitation makes the account and adds them. A reload in
   between loses nothing
 - a server that takes new accounts by invitation only says so in the sign-up,
   with a field for one; "I have an invitation" is there on every server
-- a link to make an account asks before the app connects to its server
-- a new installation starts with OTR secret chats, Telegram secret chats and
-  Megolm encryption off; switch them on in Advanced settings. After an update
-  or a restore from a backup they stay as they were; OMEMO is always on
-- Advanced settings: a switch for OTR secret chats
-- a chat whose encryption is switched off can only be read, and says where the
-  switch is: "Megolm encryption is off in Settings. …" is now "Megolm
-  encryption is off in Advanced settings. …"
-- a Matrix contact's chat says over the message field when Matrix encryption is
-  off, with the way to the switch
+- pins are kept one by one: two devices no longer undo each other's, in a
+  workspace and inside a chat
+- rooms with channels: Ban… in a member's menu, and Manage members…, where a
+  ban is lifted (#314); the open list of members follows who comes and
+  who is put out
 - the cross on a file of an unsent message takes it off all your devices and
   deletes it from the server at once, where the server offers that; a file
   you sent stays
 - a file attached on another device is fetched when you send it, its size on
   the tile; if it is gone, nothing is sent and you are told
-- pins are kept one by one: two devices no longer undo each other's, in a
-  workspace and inside a chat
-- a chat unpinned in a workspace before this update may be pinned there again
-  once, if another of your devices still had the old list: unpin it again
-- unpin a chat's last pinned message on an updated device: on 0.10 or 0.11 it
-  may come back
+- forward and share: pinned chats come right after Saved messages
 - a room pinned in another app while this one was closed is pinned here at the
   next start (#311)
-- forward and share: pinned chats come right after Saved messages
-- why a message was not sent is readable at night
-- a server without gateways: Add contact asks for "Address", not "Address,
-  @username or phone number", and "Telegram secret chats" is not in Advanced
-  settings
-- Threads: "Cancel" is "Close"
-- "Preferences" is "Settings", as the menu calls it
-- Russian and Ukrainian: a person's About is no longer called the app's
-- a video the phone's decoder gives up on is started again, then offered to
-  another player
-- About names the holder of the rights, Another Foundation MTÜ
+- verify keys: a code with an OMEMO 2 key in its Ed25519 form, as some other
+  apps show it, is read too (#315)
 - the web app on a server of your own offers that server for signing in and
   signing up, and needs no host-meta there: `site.json` beside the page
   (docs/building.md)
-- rooms with channels: Ban… in a member's menu, and Manage members…, where a
-  ban is lifted (#314); the open list of members follows who comes and
-  who is put out
-- a message a push told you of does not ring again when you open the app; it
-  stays unread
-- Android: a group set to all messages also rings while your messages are
-  locked with the phone
-- a call that rang as the connection changed rings on
-- Android, locked, with a server whose pushes name no chat: no more "New
-  message" for a push that brought none
-- an encrypted group set to mentions only also rings for a mention that its
-  silent notice came before
-- chat list: a contacts' group's tab goes with its last contact (#253)
-- verify keys: a code with an OMEMO 2 key in its Ed25519 form, as some other
-  apps show it, is read too (#315)
-- web: a sign-in through your organisation that was refused says why at once
-  (#310)
-- small faults of looks: the call's picture beside its settings, a contact's
-  wallpaper down to the foot, a mention the search found part of, blocked
-  notifications named, groups ticked where the chosen contacts are (#261)
-- files refused because they could not be encrypted keep their caption and
-  reply for Retry
-- Start over also forgets what the notices kept of your chats
+
+### Security and privacy
+
+- a stranger's notice shows their address beside the name they give, or the
+  address alone; on a phone the end of the address stays in sight
 - signing in with a code, restoring a backup, importing from Conversations: an
   account that goes through Tor, I2P or a proxy asks how to connect before it
   does; a restored one keeps its way
-- a SOCKS5 proxy without its address, or an address that is none, is not
-  taken: the field says what is missing.
+- one more account starts on the route your others use: Tor, I2P or a proxy
+- a SOCKS5 proxy without its address, or with one that is none, is not taken:
+  the field says what is missing
 - a sign-in through an organisation goes to its sign-in server through the Tor,
   I2P or proxy chosen for it, or not at all. The sign-in page itself opens in
   the browser, which goes its own way
+- a link to make an account asks before the app connects to its server
+- a contact link, a contact request and Add contact spell out a domain that
+  has letters outside the English alphabet
+- web: an app from a chat asks before it opens for the first time
+- web: a tapped notice opens its chat without naming it to the web server
+- after a log out or Start over the app shows no notice for that account, also
+  where its server still sends some; Start over also forgets what the notices
+  kept of your chats
+
+### Changed words
+
+- "Preferences" is "Settings", as the menu calls it
+- Threads: "Cancel" is "Close"
+- a chat whose encryption is switched off can only be read, and says where the
+  switch is: "Megolm encryption is off in Settings. …" is now "Megolm
+  encryption is off in Advanced settings. …"
+- a Matrix contact's chat says over the message field when Matrix encryption is
+  off, with the way to the switch
+- a server without gateways: Add contact asks for "Address", not "Address,
+  @username or phone number", and "Telegram secret chats" is not in Advanced
+  settings
+- Russian and Ukrainian: a person's About is no longer called the app's
+
+### Fixes
+
+Notifications:
+
+- a message a push told you of does not ring again when you open the app; it
+  stays unread
 - Android, and other apps locked with the device: a missed call is told by the
   caller's name while your messages are locked, one notice a caller with the
   count and the last time
-- a stranger's notice shows their address beside the name they give, or the
-  address alone; on a phone the end of the address stays in sight
-- one more account starts on the route your others use: Tor, I2P or a proxy
-- a contact link, a contact request and Add contact spell out a domain that
-  has letters outside the English alphabet
-- browser: a tapped notice opens its chat without naming it to the web server
-- browser: an app from a chat asks before it opens for the first time
+- Android: a group set to all messages also rings while your messages are
+  locked with the phone
+- an encrypted group set to mentions only also rings for a mention that its
+  silent notice came before
+- Android, locked, with a server whose pushes name no chat: no more "New
+  message" for a push that brought none
 - a workspace set to Off gives its chats their sound back when it is turned on
   again, however many they are
+
+Chats and calls:
+
+- a deletion that the room or the server refuses is undone, and the message
+  says so
+- why a message was not sent is readable at night
 - a message sent in one window leaves no draft of it in the other
-- a start with many pinned messages is quicker
-- after a log out or Start over the app shows no notice for that account, also
-  where its server still sends some
+- a video the phone's decoder gives up on is started again, then offered to
+  another player
+- a refused file keeps its caption and reply for Retry
+- a call that rang as the connection changed rings on
+- chat list: a contacts' group's tab goes with its last contact (#253)
+
+Signing in:
+
+- changing the password asks for the current one where the server wants it
+- web: a sign-in through your organisation that was refused says why at once
+  (#310)
+- a server that does not take a sign-in by link on a linked device: the app
+  says so and asks for the password
+
+Delta Chat:
+
+- a stranger's words stay hidden until you accept the request; what they
+  wrote before comes then
+
+Android, Linux and macOS:
+
 - Android without a screen lock: your messages stay open while you use an app
   opened from a chat
 - Android: when an app opened from a chat crashes, only its window closes
 - Linux and macOS: a window whose page crashed loads it again by itself
+
+Other:
+
+- a start with many pinned messages is quicker
+- small faults of looks: the call's picture beside its settings, a contact's
+  wallpaper down to the foot, a mention the search found part of, blocked
+  notifications named, groups ticked where the chosen contacts are (#261)
+- About names the holder of the rights, Another Foundation MTÜ, and libtacky's
+  licence, GPL-3.0-only from this version on
 
 ## 0.11-rc2 — 2026-12-25
 

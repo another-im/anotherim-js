@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="1.5.0~beta1" date="2026-12-25" type="development">
+      <description>
+        <p>
+          The first beta of 1.5, on libtacky 1.5-rc3, for testing. The
+          version follows libtacky's now: 0.11 becomes 1.5. Two devices
+          no longer undo each other's pins. In rooms with channels a
+          member can be banned from the menu. A message a push told you
+          of does not ring again as the app opens. The cross on an
+          unsent file takes it off all your devices.
+        </p>
+      </description>
+    </release>
     <release version="0.11.0~rc2" date="2026-12-25" type="development">
       <description>
         <p>
