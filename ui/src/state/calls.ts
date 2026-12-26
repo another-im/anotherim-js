@@ -345,6 +345,8 @@ interface Peer {
      * came first and ours gave way. The other of the two then means nothing new.
      */
     crossed?: '' | 'said' | 'given';
+    /** Offers made again since the last exchange that ended well (`#offeredTooEarly`). */
+    tries?: number;
     /** The last offer of ours that gave way, for the header extensions it named (call-video.ts `knownExtensions`). */
     givenUp?: string;
     /** The video tracks the peer sends, by their line's mid. */
@@ -775,6 +777,8 @@ export class Calls {
                 this.#update(key, (x) => ({ ...x, cameraOff: true }));
                 return;
             }
+            // Kept for when the path is back (onconnectionstatechange), unless taken back by then.
+            if (pathDown(peer.pc)) return;
         }
         const failed = (err: unknown) => {
             // Gone for good, perhaps: the next press takes whichever there is.
@@ -1421,7 +1425,7 @@ export class Calls {
      */
     async #offerOrWait(key: string, peer: Peer, acc: string, sid: string): Promise<void> {
         const { pc, waiting, local, screen } = peer;
-        if (!isStable(pc)) {
+        if (!isStable(pc) || pathDown(pc)) {
             peer.due = true;
             return;
         }
@@ -1455,16 +1459,42 @@ export class Calls {
         if (peer) this.#unmark(peer);
         if (peer && this.#calls[key]?.both && wireBool(args.rejected)) {
             this.#enqueue(key, async () => {
-                if (!peer.closed && !this.#lost(peer)) this.#settled(key, peer, args);
+                if (!peer.closed && !this.#lost(peer) && !this.#offeredTooEarly(key, peer, wireStr(args.reason))) this.#settled(key, peer, args);
             });
             return;
         }
         this.#settled(key, peer, args);
-        if (!peer?.due) return;
+        if (peer) peer.tries = 0;
+        if (peer?.due) this.#offerDue(key, peer);
+    }
+
+    #offerDue(key: string, peer: Peer): void {
         this.#enqueue(key, async () => {
             const c = this.#calls[key];
             if (c && peer.due && !peer.closed) await this.#offerOrWait(key, peer, c.acc, c.sid);
         });
+    }
+
+    /**
+     * `<Renegotiated> -rejected` that was no word of the peer's: our offer
+     * came while another exchange or an ICE restart had the call, and is
+     * answered already with its lines refused. What it had, still wanted,
+     * goes into another: after the exchange, or in a while where none ends.
+     */
+    #offeredTooEarly(key: string, peer: Peer, why: string): boolean {
+        if (!TOO_EARLY.test(why) || (peer.tries ?? 0) >= MAX_OFFER_TRIES) return false;
+        const { pc, screen, screenSender } = peer;
+        const lost = !!screen && !!peer.ownLine && !!screenSender && !pc.getTransceivers().some((tr) => tr.sender === screenSender && tr.direction !== 'stopped' && tr.currentDirection !== 'stopped');
+        if (!lost && !peer.pending) return false;
+        if (lost) peer.screenSender = null;
+        peer.waiting ??= peer.pending;
+        peer.pending = null;
+        peer.due = true;
+        peer.tries = (peer.tries ?? 0) + 1;
+        setTimeout(() => {
+            if (peer.due && !peer.closed) this.#offerDue(key, peer);
+        }, OFFER_AGAIN_MS);
+        return true;
     }
 
     /** Whether `<Renegotiated> -rejected` tells of an offer the peer's change came before: it waits to be made again. */
@@ -2197,7 +2227,11 @@ export class Calls {
             this.api.callsMediaState(acc, sid, pc.connectionState);
             // Seen here first; the backend's warning follows after its grace.
             if (pc.connectionState === 'disconnected') this.#update(key, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
-            if (pc.connectionState === 'connected') this.#update(key, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
+            if (pc.connectionState !== 'connected') return;
+            this.#update(key, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
+            // What was pressed while the path was gone and needs a line of its own.
+            if (this.#calls[key]?.state === 'active' && this.#wantsCamera(key) && !this.#cameraTrack(peer)) this.#cameraWished(key);
+            if (peer.due) this.#offerDue(key, peer);
         };
         pc.ontrack = (e) => {
             // An encrypted call's track is off until its frames decrypt:
@@ -3095,6 +3129,17 @@ function sinceMs(v: unknown): number {
 
 /** How long a camera turned off is kept, sending black: a frame of it reaches the peer, and a second press changes nothing. */
 const CAMERA_LINGER_MS = 300;
+
+/** libtacky's reasons for an offer it did not take itself (renegotiation.tcl RenegBlocked, YieldOwnAdd). */
+const TOO_EARLY = /own change came first|is under way/;
+/** How often such an offer is made again, and how long after where no exchange's end tells. */
+const MAX_OFFER_TRIES = 4;
+const OFFER_AGAIN_MS = 1500;
+
+/** The media path is gone for now. A line made meanwhile may never send: libwebrtc starts one only on a transport that can write. */
+function pathDown(pc: RTCPeerConnection): boolean {
+    return pc.connectionState === 'disconnected' || pc.connectionState === 'failed';
+}
 
 /** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */
 function over(c: Call): Partial<Call> {

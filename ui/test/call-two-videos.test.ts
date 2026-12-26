@@ -587,6 +587,88 @@ describe('the peer\'s change comes over ours, on the page', () => {
         expect(r.pc.frozen).toBe(false);
     });
 
+    /** An answer that refuses the line `mid`, as libtacky gives an offer it did not take. */
+    const no = (mid: string) => `v=0\r\nm=audio 9 X 111\r\na=mid:m0\r\na=sendrecv\r\nm=video 0 X 96\r\na=mid:${mid}\r\na=inactive\r\n`;
+
+    it.each(['an ICE restart is under way', "the peer's own change came first"])('refused by libtacky itself (%s): the screen, stopped and taken again at once, is offered once more', async (reason) => {
+        const r = await rig();
+        await r.share();
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+        await r.over(true, true);
+        r.eng.shareScreen(SID, false);
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('MediaRemoveScreen');
+        r.ev('ScreenShare', { jid: ACC, enabled: 0 });
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        r.ev('MediaAddScreen');
+        await settle();
+        const line = () => r.pc.lines.find((l) => l.sender.track === screens[1] && l.direction !== 'stopped');
+        // The removal's exchange first, then the new screen's offer.
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+        await r.over(true, true);
+        vi.useFakeTimers();
+        try {
+            const first = line()!;
+            r.ev('MediaRemote', { type: 'answer', sdp: no(first.mid!) });
+            await vi.advanceTimersByTimeAsync(0);
+            const said = r.transport.to('local_description').length;
+            r.ev('Renegotiated', { video_local: true, video_remote: true, rejected: true, reason });
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.transport.to('local_description')).toHaveLength(said + 1);
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(line()).toMatchObject({ direction: 'sendonly' });
+        expect(String(r.transport.to('local_description').at(-1)!.sdp)).toContain('a=msid:- screen');
+        expect(screens.map((t) => t.stopped)).toEqual([true, false]);
+        expect(r.call()).toMatchObject({ screen: true, beside: true });
+    });
+
+    it("a camera so refused is offered again too, but one the peer turned away is not", async () => {
+        for (const [reason, offers] of [['an ICE restart is under way', 2], ['the peer rejected the content (decline)', 1]] as const) {
+            const r = await rig({ video: false });
+            r.eng.toggleCamera(SID);
+            await settle();
+            vi.useFakeTimers();
+            r.ev('MediaRemote', { type: 'answer', sdp: no('m1') });
+            r.ev('Renegotiated', { video_local: false, video_remote: false, rejected: true, reason });
+            await vi.advanceTimersByTimeAsync(2000);
+            vi.useRealTimers();
+            expect([reason, r.transport.to('local_description').length, r.call().cameraOff, r.refused.length]).toEqual([reason, offers, offers === 1, 2 - offers]);
+        }
+    });
+
+    it('no line is made while the path is gone; what was pressed comes when it is back, unless taken back', async () => {
+        const path = (r: Awaited<ReturnType<typeof rig>>, state: RTCPeerConnectionState) => {
+            r.pc.connectionState = state;
+            (r.pc.onconnectionstatechange as () => void)();
+        };
+        for (const both of [true, false]) {
+            const r = await rig({ video: false, both });
+            path(r, 'disconnected');
+            r.eng.toggleCamera(SID);
+            await settle();
+            expect([cameras.length, r.transport.to('local_description').length]).toEqual([both ? 0 : 1, 0]);
+            path(r, 'connected');
+            await settle();
+            expect([cameras.length, r.transport.to('local_description').length, r.call().cameraOff]).toEqual([both ? 1 : 2, 1, false]);
+        }
+        const r = await rig({ video: false });
+        path(r, 'disconnected');
+        r.eng.toggleCamera(SID);
+        await r.share();
+        r.eng.toggleCamera(SID);
+        expect(r.transport.to('local_description')).toEqual([]);
+        path(r, 'connected');
+        await settle();
+        const offers = r.transport.to('local_description');
+        expect(offers).toHaveLength(1);
+        expect(String(offers[0]!.sdp).match(/m=video/g)).toHaveLength(1);
+        expect(String(offers[0]!.sdp)).toContain('a=msid:- screen');
+        expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
+    });
+
     it('two new lines of ours lost at once: the peer\'s offer has fewer lines than the pc, and is taken all the same', async () => {
         // A voice call: camera and screen went into one offer, the peer adds one of the two at the same moment.
         for (const theirs of ['camera', 'screen']) {
