@@ -816,6 +816,8 @@ export class MockTransport implements Transport {
      * `oauth_pending` (what begin answered) a backend that never began does.
      */
     #oauth = new Map<string, string>();
+    /** The WebSocket each was begun with, which the account it makes has. */
+    #oauthSocket = new Map<string, string>();
     /** The store's device slot (base64) and the passphrase its encrypt was given, for unlock. */
     #deviceKey = '';
     #passphrase = '';
@@ -840,7 +842,9 @@ export class MockTransport implements Transport {
         const page = ejabberd ? `https://${domain}:5443/oauth/authorization_token` : `https://${domain}/oauth/authorize`;
         const flow = ejabberd ? 'implicit' : 'code';
         // libtacky's carried sign-in, its verifier stood in for by the state.
-        const oauth_pending = `tp1.${btoa(JSON.stringify({ acc, flow, state }))}`;
+        const websocket_url = this.#accounts.has(acc) ? '' : String(args.websocket_url ?? '');
+        this.#oauthSocket.set(acc, websocket_url);
+        const oauth_pending = `tp1.${btoa(JSON.stringify({ acc, flow, state, websocket_url }))}`;
         return { url: `${page}?${q.toString()}`, state, flow, redirect_uri: redirect, oauth_pending };
     }
 
@@ -849,7 +853,7 @@ export class MockTransport implements Transport {
         const back = new URL(String(args.url ?? ''));
         if (args.oauth_pending !== undefined) {
             // A backend that did not begin: the sign-in the host carried stands in.
-            let carried: { acc?: string; state?: string } = {};
+            let carried: { acc?: string; state?: string; websocket_url?: string } = {};
             try {
                 carried = JSON.parse(atob(String(args.oauth_pending).replace(/^tp1\./, ''))) as typeof carried;
             } catch {
@@ -857,6 +861,7 @@ export class MockTransport implements Transport {
             }
             if (carried.acc !== acc) throw new Error("oauth_pending is another account's sign-in");
             this.#oauth.set(acc, String(carried.state ?? ''));
+            this.#oauthSocket.set(acc, String(carried.websocket_url ?? ''));
         }
         const state = this.#oauth.get(acc);
         if (!state) throw new Error(`No OAuth sign-in is under way for ${acc}: oauth_begin first`);
@@ -865,6 +870,8 @@ export class MockTransport implements Transport {
         if (back.searchParams.get('error')) throw new Error(`the authorization server answered ${back.searchParams.get('error')}`);
         this.#accounts.add(acc);
         this.#passwords.delete(acc);
+        const socket = this.#oauthSocket.get(acc);
+        if (socket) this.#websocketUrls.set(acc, socket);
         this.#emit('account', 'Added', { acc });
         this.#enabled.add(acc);
         this.#emit('account', 'Enabled', { acc });

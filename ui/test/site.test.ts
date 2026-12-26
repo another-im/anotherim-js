@@ -277,7 +277,7 @@ describe('<aim-signin-card>', () => {
         expect(set.mock.calls).toEqual(wanted);
     });
 
-    it('asks for the password where the domain itself cannot be asked for its sign-in page, and only for a listed one', async () => {
+    it("gives the server's own sign-in page the address too: the deployment's for its domain, the one typed over it, none for another (libtacky 1.5)", async () => {
         const f = await fakeBackend();
         const store = new Store(f.backend);
         const host = { prepare: async () => 'https://web.example/oauth/callback', open: async () => null, cancel: () => undefined };
@@ -286,20 +286,30 @@ describe('<aim-signin-card>', () => {
         site.use([A]);
         const el = await mount(store);
         const go = async (address: string) => {
+            const n = begin.mock.calls.length;
             const input = q<HTMLInputElement>(el, '#address')!;
             input.value = address;
             input.dispatchEvent(new Event('input'));
             await el.updateComplete;
             q(el, 'form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await vi.waitFor(() => expect(begin.mock.calls.length).toBe(n + 1), WAIT);
+            await vi.waitFor(() => expect(q(el, '.banner')?.textContent).toContain('timed out'), WAIT);
+            return begin.mock.calls[n]![0];
         };
-        await go('ann@elsewhere.example');
+        const back = async () => {
+            q<HTMLButtonElement>(el, '.back')!.click();
+            await el.updateComplete;
+        };
+        expect(await go('ann@elsewhere.example')).not.toHaveProperty('websocket_url');
+        await back();
+        expect(await go('ann')).toMatchObject({ acc: 'ann@chat.example.org', websocket_url: A.websocket });
+        // Again, by the same.
+        q<HTMLButtonElement>(el, '.oauth-retry')!.click();
+        await vi.waitFor(() => expect(begin.mock.calls.length).toBe(3), WAIT);
+        expect(begin.mock.calls[2]![0]).toMatchObject({ websocket_url: A.websocket });
         await vi.waitFor(() => expect(q(el, '.banner')?.textContent).toContain('timed out'), WAIT);
-        expect(q(el, '#pw')).toBeNull();
-        q<HTMLButtonElement>(el, '.back')!.click();
-        await el.updateComplete;
-        await go('ann');
-        await vi.waitFor(() => expect(q(el, '#pw')).not.toBeNull(), WAIT);
-        expect(begin.mock.calls[1]![0].acc).toBe('ann@chat.example.org');
-        expect(q(el, '.notice-line')!.textContent).toContain('Sign in with your password.');
+        await back();
+        (el as unknown as { websocketUrl: string }).websocketUrl = ' wss://typed.example/ws ';
+        expect(await go('ann')).toMatchObject({ websocket_url: 'wss://typed.example/ws' });
     });
 });

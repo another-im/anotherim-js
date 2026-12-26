@@ -654,12 +654,6 @@ export class AimSignInCard extends LitElement {
         if (this.stage === 'oauth' && o?.stage === 'unsupported' && !this.pending) {
             this.#toPassword(o, o.account.slice(o.account.indexOf('@') + 1));
         }
-        // No page found, on a domain whose address the deployment gives (state/site.ts): `oauth_begin` takes no
-        // address and asked the domain itself; the password sign-in goes by the address.
-        if (this.stage === 'oauth' && o?.pageless && !this.pending) {
-            const domain = o.account.slice(o.account.indexOf('@') + 1);
-            if (site.websocketFor(domain)) this.#toPassword(o, domain);
-        }
         // The sign-in window closed before the server sent it back: the menu again.
         if (this.stage === 'oauth' && o?.stage === 'idle' && !this.pending) this.open('menu');
         if (changed.has('presetServer') && this.presetServer) this.#chooseServer(this.presetServer.trim().toLowerCase());
@@ -1057,8 +1051,8 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.open('oauth');
-        // The route the card would give `account add`: the sign-in and the account it makes go by it.
-        void o.start(target.jid, this.chosenRoute);
+        // The route and the address the card would give `account add`: the sign-in and the account it makes go by them.
+        void o.start(target.jid, this.chosenRoute, this.websocketUrl.trim() || site.websocketFor(target.jid));
     };
 
     #oauthScreen() {
