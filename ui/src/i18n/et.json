@@ -3587,6 +3587,8 @@
     "other": "Ruumi tegemiseks eemaldati {n} vana salvestatud üksust"
   },
   "Close the app? Changes you made may not be saved.": "Kas sulgeda rakendus? Muudatused ei pruugi salvestuda.",
+  "Open {app}?": "Kas avada {app}?",
+  "This app may learn your IP address.": "See rakendus võib teada saada sinu IP-aadressi.",
   "Open web page?": "Kas avada veebileht?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} avab oma veebilehe. See näeb sinu IP-aadressi ja nime.",
   "This app is not supported here.": "Seda rakendust siin ei toetata.",

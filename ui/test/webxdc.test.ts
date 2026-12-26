@@ -24,6 +24,8 @@ import {
 } from '../src/protocol/webxdc.js';
 import { Joiner, readFrameMessage, readToChrome, readToMain } from '../src/apphost/protocol.js';
 import { androidLink, directLink, directSession, fileParts, tauriLink, type AppHostLink, type AppHostSpec } from '../src/state/apphost-link.js';
+import { appAllowed, appDigest } from '../src/state/webxdc-consent.js';
+import { forgetLocal } from '../src/state/local-keys.js';
 import { Bucket, WebxdcHost, iconUrl } from '../src/state/webxdc.js';
 import { appCards, cardKey, instanceKey } from '../src/state/webxdc-cards.js';
 import { keyOf } from '../src/protocol/message-key.js';
@@ -718,6 +720,7 @@ describe('the controller', () => {
         const { store, m, a } = await onMock();
         const f = fakeLink('direct');
         const host = new WebxdcHost(store, f.link);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         await host.open(ACC, PAVEL, m, a);
         expect(atob(f.opened[0]!.files!.find((x) => x.name === 'webxdc.js')!.data)).toContain('"storage":{}');
         f.chrome('app-1', { t: 'storage', data: { pressed: '2' } });
@@ -995,9 +998,47 @@ describe('the side pane', () => {
         expect(f.last('init')).toMatchObject({ attachable: false });
     });
 
+    it('a browser tab: asks before an app runs for the first time, once for the account, until it is logged out', async () => {
+        const { store, m, a, backend } = await onMock();
+        forgetLocal(ACC);
+        const f = fakeLink('direct');
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        const open = async () => {
+            const host = new WebxdcHost(store, f.link);
+            await host.open(ACC, PAVEL, m, a);
+            host.closeAll();
+        };
+        await open();
+        expect(ask.mock.calls[0]![0]).toMatchObject({ text: 'This app may learn your IP address.', confirm: 'Open' });
+        expect(f.opened).toHaveLength(0);
+        ask.mockResolvedValue(true);
+        await open();
+        await open();
+        expect([f.opened.length, ask.mock.calls.length]).toEqual([2, 2]);
+        // Another content under the same message, or another account, is asked about.
+        const [, line] = JSON.parse(localStorage.getItem('aim.xdc.allowed')!)[0].split('\u001f');
+        expect(await appDigest([{ name: 'index.html', mime: '', data: 'YQ==' }])).not.toBe(line);
+        expect([appAllowed(ACC, line), appAllowed('bob@another.im', line)]).toEqual([true, false]);
+        forgetLocal(ACC);
+        await open();
+        expect(ask).toHaveBeenCalledTimes(3);
+        await backend.stop();
+    });
+
+    it('the shells never ask', async () => {
+        for (const kind of ['tauri', 'android'] as const) {
+            const { store, m, a } = await onMock();
+            const f = fakeLink(kind);
+            const ask = vi.spyOn(store.ui, 'confirm');
+            await new WebxdcHost(store, f.link).open(ACC, PAVEL, m, a);
+            expect([f.opened.length, ask.mock.calls.length]).toEqual([1, 0]);
+        }
+    });
+
     it('a browser tab: the pane holds the chrome itself, no Open in a window', async () => {
         const { store, m, a } = await onMock();
         const host = new WebxdcHost(store, fakeLink('direct').link);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         await host.open(ACC, PAVEL, m, a);
         const { paneModel } = await import('../src/state/apphost-pane.js');
         expect(paneModel(await instanceId(ACC, PAVEL, m.thread!))).toMatchObject({ holds: 'direct', label: 'app-1', detachable: false });

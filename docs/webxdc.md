@@ -171,6 +171,10 @@ header, the smoke's `webxdc seal same` sees it). An engine that sends no
 `Sec-Fetch-Dest` gets the page itself, inside the sandbox, without its
 origin. A server other than ours keeps whatever rules it has.
 
+In a tab the reader is asked before an app's first run ("This app may learn
+your IP address.", `state/webxdc-consent.ts`), once for each account and
+content of the app, until the account is logged out. The shells do not ask.
+
 ## What an app may do
 
 - `sendUpdate`: at most 128000 bytes of payload; info 1000, document 200,

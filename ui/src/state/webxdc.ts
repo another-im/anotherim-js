@@ -16,6 +16,7 @@ import { wireBool } from '../protocol/coerce.js';
 import { omemoChats } from './omemo-chat.js';
 import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
+import { allowApp, appAllowed, appDigest } from './webxdc-consent.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -492,6 +493,9 @@ export class WebxdcHost {
             }
             if (coming.off) return;
             const direct = this.#link.kind === 'direct';
+            // In a tab the browser alone holds the app back; the shells do more (docs/webxdc.md "Sealed, per platform").
+            if (direct && !(await this.#allowed(acc, app.name || a.name, files))) return;
+            if (coming.off) return;
             const logging = webappLogging();
             const script = webxdcScript({
                 ...(logging ? { log: true } : {}),
@@ -543,6 +547,15 @@ export class WebxdcHost {
         } finally {
             if (appCards.get(key)) appCards.patch(key, { opening: false });
         }
+    }
+
+    /** Asked before an app's first run in a browser tab, once for the app and the account. */
+    async #allowed(acc: string, name: string, files: AppFile[]): Promise<boolean> {
+        const digest = await appDigest(files);
+        if (appAllowed(acc, digest)) return true;
+        const yes = await this.#store.ui.confirm({ title: t('Open {app}?', { app: name }), text: t('This app may learn your IP address.'), confirm: t('Open') });
+        if (yes) allowApp(acc, digest);
+        return yes;
     }
 
     /** Close every app. */

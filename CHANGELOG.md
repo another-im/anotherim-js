@@ -47,6 +47,7 @@ new words: the end-to-end tests find controls by their English labels.
   has letters outside the English alphabet
 - log out takes the account's notices off the screen (browser)
 - browser: a tapped notice opens its chat without naming it to the web server
+- browser: an app from a chat asks before it opens for the first time
 
 ## 0.11-rc2 — 2026-12-25
 

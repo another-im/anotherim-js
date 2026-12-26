@@ -3699,6 +3699,8 @@
     "other": "Se quitaron {n} elementos guardados antiguos para hacer sitio"
   },
   "Close the app? Changes you made may not be saved.": "¿Cerrar la app? Puede que los cambios no se guarden.",
+  "Open {app}?": "¿Abrir {app}?",
+  "This app may learn your IP address.": "Esta app puede conocer tu dirección IP.",
   "Open web page?": "¿Abrir la página web?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} abre su propia página web. Verá tu dirección IP y tu nombre.",
   "This app is not supported here.": "Esta app no es compatible aquí.",

@@ -3823,6 +3823,8 @@
     "other": "Удалено {n} старого сохранённого элемента, чтобы освободить место"
   },
   "Close the app? Changes you made may not be saved.": "Закрыть приложение? Изменения могут не сохраниться.",
+  "Open {app}?": "Открыть {app}?",
+  "This app may learn your IP address.": "Это приложение может узнать ваш IP-адрес.",
   "Open web page?": "Открыть веб-страницу?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} открывает свою веб-страницу. Она увидит ваш IP-адрес и ваше имя.",
   "This app is not supported here.": "Это приложение здесь не поддерживается.",
