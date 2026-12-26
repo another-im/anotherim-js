@@ -151,6 +151,15 @@ export class AccountsState extends Observable {
         return this.#enabled.has(acc);
     }
 
+    /** Whether the account is turned off; asked of libtacky while the set is not read. One that cannot be read counts as off. */
+    off(acc: string): boolean | Promise<boolean> {
+        if (this.#enabledKnown) return !this.#enabled.has(acc);
+        return this.#store.api.accountListEnabled().then(
+            (jids) => !jids.includes(acc),
+            () => true,
+        );
+    }
+
     /** The raw state: `conn <State>`'s word, or `auth-error`/`conn-error`; "" when none came. */
     connState(acc: string): string {
         return this.#conn.get(acc) ?? '';

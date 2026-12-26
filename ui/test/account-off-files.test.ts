@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendError } from '../src/protocol/backend.js';
 import type { TackyApi } from '../src/protocol/api.js';
-import { httpGet, HttpWaits, routeHttpThroughBackend, type HttpRoute } from '../src/protocol/http.js';
+import { gateHttp, httpGet, HttpWaits, routeHttpThroughBackend, type HttpRoute } from '../src/protocol/http.js';
 import type { Transfer } from '../src/protocol/model.js';
+import { accountsState } from '../src/state/accounts.js';
 import { Attachments } from '../src/state/attachments.js';
 import { reason } from '../src/state/reason.js';
 import { attachment, media } from '../src/protocol/mock/fixtures.js';
@@ -45,6 +46,7 @@ function attachments(api: Partial<TackyApi> = {}) {
 
 afterEach(() => {
     routeHttpThroughBackend(null);
+    gateHttp(null);
     vi.restoreAllMocks();
 });
 
@@ -85,6 +87,53 @@ describe('files of an account that is off', () => {
         expect(reason(off('send', 'message'))).toBe('Account is off');
         expect(reason('account disabled')).toBe('Account is off');
         expect(reason(off('download', 'file'))).toBe('This account is off. Turn it on to download.');
+    });
+
+    it('a browser tab makes no request of its own for one either, until it is on', async () => {
+        const { store, transport } = await seededStore({ [ANN]: [chatRow({ jid: 'bob@another.im', name: 'Bob', source: 'roster' })] });
+        const asked: string[] = [];
+        class Xhr {
+            open = (method: string, url: string) => void asked.push(`${method} ${url}`);
+            addEventListener = () => undefined;
+            setRequestHeader = () => undefined;
+            send = () => undefined;
+            abort = () => undefined;
+        }
+        vi.stubGlobal('XMLHttpRequest', Xhr);
+        try {
+            vi.spyOn(store.api, 'accountListEnabled').mockResolvedValue([ANN]);
+            const accounts = accountsState(store);
+            accounts.refresh();
+            await flush();
+            gateHttp(null, (acc) => accounts.off(acc));
+            transport.event('account', 'Disabled', { acc: ANN });
+            const { a, seen } = attachments();
+            a.want(PIC, { auto: true, draw: true, from: 'bob@another.im', mime: 'image/jpeg' });
+            await waitUntil(() => seen.has(PIC) && seen.get(PIC)?.state !== 'active');
+            expect(seen.get(PIC)).toMatchObject({ state: 'idle', error: '' });
+            a.want(PIC, { mime: 'image/jpeg' });
+            await waitUntil(() => seen.get(PIC)?.state === 'failed');
+            expect(seen.get(PIC)?.error).toBe('This account is off. Turn it on to download.');
+            expect(asked).toEqual([]);
+            transport.event('account', 'Enabled', { acc: ANN });
+            a.want(PIC, { mime: 'image/jpeg' });
+            await waitUntil(() => asked.length > 0);
+            expect(asked).toEqual([`GET ${PIC}`]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('which accounts are off is asked where it is not read yet, and what cannot be read is off', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        const list = vi.spyOn(store.api, 'accountListEnabled').mockRejectedValue(new Error('not started'));
+        const accounts = accountsState(store);
+        accounts.refresh();
+        await flush();
+        expect(await accounts.off(ANN)).toBe(true);
+        list.mockResolvedValue([ANN]);
+        expect(await accounts.off(ANN)).toBe(false);
+        expect(await accounts.off('work@another.im')).toBe(true);
     });
 
     it('turned on, the open chat’s pictures are judged again, our own too, another account’s word aside', async () => {

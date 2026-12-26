@@ -1,4 +1,5 @@
 import { accountAppearance } from './state/account-appearance.js';
+import { accountsState } from './state/accounts.js';
 import { workspaceAppearance } from './state/workspace-appearance.js';
 import { Backend, onNewerStore } from './protocol/backend.js';
 import { linkTaken, showNewerStore } from './state/boot-failure.js';
@@ -339,7 +340,8 @@ export async function main(): Promise<void> {
     // Accounts of a restored backup that wait for their route (state/route-hold.ts).
     // In every window: nothing goes out for them, whoever asks.
     const hold = routeHold(store);
-    gateHttp((acc) => hold.waits(acc));
+    const accounts = accountsState(store);
+    gateHttp((acc) => hold.waits(acc), (acc) => accounts.off(acc));
     if (!beside) hold.install();
     // A stranger's dropped messages (state/blocked-strangers.ts), likewise.
     blockedStrangers(store);
