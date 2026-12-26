@@ -37,6 +37,12 @@ new words: the end-to-end tests find controls by their English labels.
   call (#317)
 - calls: both sharing at once after an earlier share no longer leaves both
   unseen in a browser
+- calls: a screen stopped and shared again at once goes on
+- calls: a screen shared from Firefox is shown as a screen, and Firefox can add
+  its camera or screen in a call it was called into
+- calls: in the apps the camera button follows the last press
+- web: a camera or a screen turned on while a call's connection is gone comes
+  when it is back
 - web: a camera turned off in a call is let go, its light with it, and opened
   again when turned on
 - topics: "General" no longer shows old messages as unread on the first join; a
