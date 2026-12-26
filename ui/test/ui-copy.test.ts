@@ -22,6 +22,8 @@ const ALLOWED: Record<string, string> = {
         'the same warning in the words of a phone with a screen lock',
     'There is no recovery key: if the phone is reset or its data moved, your messages here are gone. Keep a backup.':
         'the same warning in the words of a phone without one',
+    "This lowers security and lets anyone who gets access to the device's file system read your messages and files.":
+        "the owner's own words over the choice of a plain database (2026-12-26)",
 };
 
 const EN = join(__dirname, '..', 'src', 'i18n', 'en.json');

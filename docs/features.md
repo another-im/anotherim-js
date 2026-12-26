@@ -103,7 +103,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
   device in Settings' Per-account settings
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
-- A PIN of the app's own on Android, 6 to 12 digits, the fingerprint beside it, growing waits after wrong ones ([android-pin.md](android-pin.md)); its speed is not measured on a phone
+- A PIN of the app's own on Android, 6 to 12 digits, the fingerprint beside it, growing waits after wrong ones, asked for after an update too ([android-pin.md](android-pin.md)); its speed is not measured on a phone
+- On Android the PIN or the fingerprint before Privacy and security, passwords, one's own keys, a backup and a new device's code
 - Screenshot protection (Android, macOS)
 
 ## Files and media

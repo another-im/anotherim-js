@@ -3,7 +3,8 @@
 A PIN of the app's own opens the messages on Android. The fingerprint or
 face is a second way in, offered after the PIN is made. Nothing here
 changes iOS or the desktop. Code: `PinUnlock.kt`, `PinGate.kt`,
-`PresenceUnlock.kt`, the page's `views/pin-*.ts` and `state/storage.ts`.
+`PresenceUnlock.kt`, the page's `views/pin-*.ts`, `views/settings-lock.ts`,
+`state/settings-gate.ts` and `state/storage.ts`.
 
 ## In short: what the PIN protects against, and what not
 
@@ -20,6 +21,9 @@ changes iOS or the desktop. Code: `PinUnlock.kt`, `PinGate.kt`,
   then lasts days, not years. Use 8 digits or more if that is your
   worry. And root that stays on the phone can simply read the PIN as
   you type it: no PIN design stops that.
+- **Someone takes the phone from your hand with the app open**: they can
+  read the chats on it, but Settings' private parts ask for the PIN or
+  the fingerprint first (below, "The gate in Settings").
 - **The fingerprint scanner breaks or the phone's biometric service
   hangs**: the PIN works without them.
 - **You forget the PIN**: the fingerprint, if it is on, still opens and
@@ -140,21 +144,83 @@ it is half of the key.
 1. "Create a PIN": 6 to 12 digits, then "Repeat the PIN".
 2. If a strong fingerprint or face is enrolled: "Unlock with fingerprint
    or face?" Yes puts the system prompt up once (which also proves the
-   scanner works); Not now skips it. Settings can change it later.
+   scanner works); No skips it. Settings can change it later.
 3. The store is encrypted and split; the app opens.
 
-Under the keypad, small: "Don't encrypt the database". It asks "Are you
-sure?", then shows "Your messages can be read by anyone who gets access
-to the phone's file system." with the tick box "Yes, I want it no matter
-what" (ru, the owner's words: «Да, я хочу несмотря ни на что») and OK,
-which works only with the box ticked. The store then stays plaintext
-(the existing `STORE_PLAIN` choice; Settings can encrypt later, through
-step 1).
+Under the keypad, small: "Don't use database encryption" (ru: «Не
+использовать шифрование БД»). It asks "Are you sure?" and says under it
+"This lowers security and lets anyone who gets access to the device's file
+system read your messages and files.", with Yes and No (the owner's words,
+2026-12-26). No is in focus, and Back or a tap beside the question is No:
+the PIN is asked for as before. On Yes the store stays plaintext (the
+`STORE_PLAIN` choice; Settings can encrypt later, through step 1), and so do
+the received files: `keep_attachments_decrypted` is written at that open,
+before there is an account, and libtacky then keeps every download as it
+is read, with no key for it. What goes over the network and lies on the
+server is encrypted as ever.
+
+**First start after an update** (an encrypted store opened by the phone's
+key, no PIN): the fingerprint or the screen lock opens the messages as it
+did, and before the chats show the gate asks for a new PIN, the same steps
+with no Later and no plain store. A "Later" pressed in 1.5.0-beta1 counts
+for nothing. The key is released once more, by the fingerprint or the
+screen lock; if that prompt fails or is left, the PIN typed is kept and the
+card offers "Try again" and "Use screen lock". Nobody is shut out by it:
+when the screen lock does not release the key either, or the PIN cannot be
+made at all (a full disk, the Keystore), the messages open for this run,
+one line says why, and the next start asks again. So someone who cancels
+both prompts at every start can go without a PIN; that is the price of not
+locking a person out. A call rings and is answered over the step, and a
+share, a link or a notice's tap that started the app waits behind it as it
+does behind an unlock.
+
+The fingerprint is never turned on without a PIN: Settings has the switch
+only once there is one, a store from before the split is split under the
+new PIN, and "Unlock with this device" of a passphrase store makes the PIN
+too. (A passphrase typed at the gate of an unsplit store splits it the old
+way first, so that it stays a way in; the PIN is asked for right after.)
 
 **Unlock**: the keypad, and with biometrics on the system prompt over it
 at once. Any failure of the prompt (stuck service, lockout, cancelled,
 key invalidated) leaves the keypad with one line saying why. During a
 wait the keypad is off and the line counts down.
+
+## The gate in Settings
+
+With a PIN set, these ask for the PIN, the fingerprint's prompt over the
+keypad where it is on, and draw nothing of themselves before:
+
+- Privacy and security, however it is reached (its row, "See also", a
+  search result, a link from another page, Back), and the raw settings
+  editor, which holds the same settings;
+- on an account's page: the password, the server and route, the sign-in
+  protocol, the certificates, and all of its privacy;
+- in My profile: the sessions with their keys, and "Who sees my profile";
+- one's own keys and devices, wherever they are opened from, also under a
+  contact's keys;
+- making a backup, and a code that links a new device (the owner,
+  2026-12-26). Not signing in on this phone, nor restoring a backup.
+
+Passed once, it holds until Settings (or the window that asked) is closed,
+the app leaves the screen, the page is reloaded or the messages close. A
+page left open is drawn as the gate again, and a question left standing on
+it is taken as No. The check opens a wrap for real (`check`, `check-bio` in
+PinGate) and zeroes the key at once: nothing is sent to the store and no
+copy is kept. Wrong entries are the same count and the same waits as at the
+unlock. "Forgot PIN?" is there where the fingerprint is on, as in Change
+PIN.
+
+**It is a gate of the interface, not of keys.** The messages are open while
+it asks, and so are the accounts, the passwords and the keys, in the app's
+memory. It stops a person who has the phone in hand and taps; it does not
+stop code that runs as the app, a debugger, or root. The chats themselves
+are not behind it: Lock now, or the phone's own lock, closes those.
+
+A store kept plain has no PIN and no gate, nor has the desktop or a
+browser. To put something more behind it: `behindGate` around a dialog's
+renderer, or `settingsGate(store).ask()` before an act.
+
+## The keypad
 
 The pages are FLAG_SECURE while the keypad shows (no screenshots, no
 Recents picture). The keypad is the page's own buttons: no text field,
@@ -170,8 +236,10 @@ screen reader and never the digits.
 | New finger enrolled | The messages close (as now). A new-style biometric wrap is invalidated by the Keystore: the PIN opens, the page says fingerprint unlock is off; Settings turns it on again. |
 | Keystore lost Kp (wipe, vendor bug) | The PIN cannot open. Biometrics, if on, still do, and a new PIN can be set from inside. Neither: Start over. |
 | Screen lock removed | Kp is not bound to it: the PIN still opens. The biometric wrap dies (Android's rule) and is dropped. |
-| Update from today's installs | Nothing changes at the unlock. Once, after the first unlock, the app offers "Create a PIN" (Later is remembered; Settings › Privacy has it). Creating it asks the fingerprint or screen lock once, to release K2. Today's wrap also opens to the phone's screen lock (or, with no screen lock, to nobody at all), so it goes once the PIN is proven: the screen lock's PIN is no way in any more. Who wants the fingerprint says yes to the same question as at a first start and touches the sensor once more; that wrap is the new, biometric-only kind. |
-| Backup and restore | The sealed files are not backed up and Keystore keys do not travel. A restored backup is opened with the backup's passphrase, as now. Where a PIN was set before the restore, the next start asks for a new one as a first start does; where the database was not encrypted before, the store is split the old way and the PIN is only offered, once. |
+| Update from an install with no PIN | The unlock is as it was; then a PIN is asked for before the chats show ("First start after an update" above), with no Later. Creating it asks the fingerprint or screen lock once, to release K2. Today's wrap also opens to the phone's screen lock (or, with no screen lock, to nobody at all), so it goes once the PIN is proven: the screen lock's PIN is no way in any more. Who wants the fingerprint says yes to the same question as at a first start and touches the sensor once more; that wrap is the new, biometric-only kind. |
+| Killed during that step | Before the PIN's wrap is in place: the old wrap opens as before, and the step is asked again. After it: the PIN opens. If the old wrap was still there, a note beside it (`presence-before-pin`) has it dropped at the next unlock, so the screen lock is no way in; the fingerprint is then off, and Settings turns it on. |
+| The kept key is lost while the messages are open (the screen lock removed) | Making the PIN gives the store new device keys (`set_device_key`), K2 under the PIN: the messages open again at the next start. |
+| Backup and restore | The sealed files are not backed up and Keystore keys do not travel. A restored backup is opened with the backup's passphrase, as now. Where a PIN was set before the restore, the next start asks for a new one, and so it does where the store had none. |
 | Change the PIN | Old PIN (or the fingerprint), new PIN twice. The new wrap is written beside the old one under a second Keystore key, opened once as proof, then put in place; the old key goes last. A kill leaves a wrap that opens: tested just before and just after the rename, read in the code for the other points. A wrap that cannot be put in place is an error, not a changed PIN. |
 | Remove the PIN | Only by turning database encryption off (Settings, as now). There is no encrypted store without a PIN for new installs. |
 | Forgot the PIN | With biometrics on: unlock, then set a new PIN. Without: Start over (the store is destroyed; accounts sign in again, history comes back as far as the server keeps it). There is no recovery key, by the 2026-10-25 decision. |
@@ -241,17 +309,24 @@ the app's files tried offline. But the emulator's Keystore is
    Privacy turns the fingerprint on again.
 7. Settings › Privacy › Change PIN: old, new twice. Close, open: only
    the new one works.
-8. On a second, unimportant install: tap "Don't encrypt the database",
-   Yes, tick the box, OK: the app opens with no PIN, and Settings ›
-   Privacy shows Database encryption off.
+8. On a second, unimportant install: tap "Don't use database encryption",
+   Yes: the app opens with no PIN, and Settings › Privacy shows Database
+   encryption off.
+9. Settings › Privacy and security: the keypad, the fingerprint over it.
+   Pass it, press Home, come back: it asks again.
 
-## Decided (the owner, 2026-12-24)
+## Decided (the owner, 2026-12-24, and later where dated)
 
 - Delays only; nothing is ever erased after wrong PINs.
 - About one second of Keystore work a PIN entry is accepted (about two
   seconds as a whole; the rounds stay as they are until the owner's
   phone has been measured).
 - 6 to 12 digits on the app's own keypad, no letters.
-- People updating are offered a PIN once; Later is remembered.
+- People updating make a PIN before the chats show, with no Later
+  (2026-12-26; until then it was offered once).
+- Settings' private parts, a backup and a new device's code ask for the PIN
+  or the fingerprint (2026-12-26).
+- A plain store is chosen at the first start only, by one question with Yes
+  and No, no tick box (2026-12-26); Settings can still turn encryption off.
 - A PIN is removed only by turning database encryption off; a forgotten
   PIN is replaced through the fingerprint.

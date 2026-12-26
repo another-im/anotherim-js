@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { BackupFormat } from '../protocol/model.js';
 import { backupControl, defaultBackupName, type BackupControl } from '../state/backup.js';
+import { behindGate } from './settings-lock.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -211,7 +212,7 @@ export class AimBackupSheet extends LitElement {
     };
 }
 
-registerDialog('backup', { surfaces: ['modal'] }, (_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`);
+registerDialog('backup', { surfaces: ['modal'] }, behindGate((_props, { store }) => html`<aim-backup-sheet .store=${store}></aim-backup-sheet>`, () => t('Back up')));
 
 declare global {
     interface HTMLElementTagNameMap {

@@ -42,6 +42,7 @@ import { offlineCallTitle } from '../state/call-reach.js';
 import { modules } from '../build-config.js';
 import { below, contribute, menuItems } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
+import { settingsGate } from '../state/settings-gate.js';
 import { CONTACT_INFO_META } from '../state/details.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, choiceRow, noteRow, toggleRow } from './settings-rows.js';
@@ -554,6 +555,11 @@ export class AimContactInfo extends LitElement {
                 s.subscribe(bump),
                 s.onSaved(() => (this.editing = null)),
                 profileVisibility(this.store, this.acc).subscribe(bump),
+                settingsGate(this.store).subscribe(bump),
+                () => {
+                    this.#gated?.();
+                    this.#gated = null;
+                },
             );
             void profileVisibility(this.store, this.acc).read();
             s.refresh();
@@ -848,7 +854,11 @@ export class AimContactInfo extends LitElement {
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()}</div>
             </section>
-            <aim-own-sessions .store=${this.store} acc=${acc}></aim-own-sessions>
+            ${settingsGate(this.store).locked
+                ? html`<section class="card info sessions-locked" aria-label=${t('Sessions')}>
+                      <div class="rows">${actionRow({ title: t('Sessions'), glyph: 'lock', cls: 'gate-open', onClick: () => void this.#askGate() })}</div>
+                  </section>`
+                : html`<aim-own-sessions .store=${this.store} acc=${acc}></aim-own-sessions>`}
             ${this.#ownProfileCard(name)}
             ${this.#mediaCard(acc, name)}`;
     }
@@ -888,6 +898,9 @@ export class AimContactInfo extends LitElement {
      * The one choice: the editor's vCard access follows it.
      */
     #visibilityRows() {
+        // Behind the app's PIN on Android, as the account's Privacy that leads here is (state/settings-gate.ts).
+        const gate = settingsGate(this.store);
+        if (gate.locked) return actionRow({ title: t('Who sees my profile'), glyph: 'lock', cls: 'gate-open', onClick: () => void this.#askGate() });
         const vis = profileVisibility(this.store, this.acc);
         const online = accountsState(this.store).connState(this.acc) === 'connected';
         const note = online ? visibilityNote(vis.level) : t('Connect the account to change who sees your profile.');
@@ -904,6 +917,14 @@ export class AimContactInfo extends LitElement {
         })}
         ${note ? noteRow(note, { cls: 'profile-access' }) : nothing}
         ${vis.error ? noteRow(vis.error, { cls: 'visibility-error', error: true }) : nothing}`;
+    }
+
+    /** This page's stand on the gate, once it was asked here. */
+    #gated: (() => void) | null = null;
+
+    async #askGate() {
+        const gate = settingsGate(this.store);
+        if ((await gate.ask()) && this.isConnected) this.#gated ??= gate.hold();
     }
 
     /** Someone in a room: what the occupant list knows, and a private message. */

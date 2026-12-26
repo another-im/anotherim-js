@@ -223,6 +223,19 @@ export function onPlaintextStart(fn: (store: Store) => void): () => void {
     return () => plaintextStartHooks.delete(fn);
 }
 
+const beforeOpenHooks = new Set<(store: Store) => void>();
+
+/**
+ * Run `fn` when the main window's encrypted store answers `unlocked` and the
+ * gate is about to clear: a hook that takes `holdStorageGate()` there keeps
+ * the gate up until it lets go. What state/storage.ts does on Android while
+ * the install has no PIN yet. It may run more than once for one open.
+ */
+export function onBeforeOpen(fn: (store: Store) => void): () => void {
+    beforeOpenHooks.add(fn);
+    return () => beforeOpenHooks.delete(fn);
+}
+
 function runOpenHook(fn: (store: Store) => void, store: Store): void {
     try {
         fn(store);
@@ -676,6 +689,7 @@ export class Store {
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
+            if (status === 'unlocked' && !front) this.#beforeOpen();
             const gating = storageGating(status) || this.#gateHolds > 0;
             this.#patch({ storageStatus: status, storageBlocked: gating });
             if (gating) {
@@ -3667,6 +3681,7 @@ export class Store {
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.
+        if (status === 'unlocked' && this.#state.storageBlocked && !this.#hidOpen) this.#beforeOpen();
         const gating = storageGating(status) || this.#gateHolds > 0;
         const opening = this.#state.storageBlocked && !gating;
         /*
@@ -3687,6 +3702,11 @@ export class Store {
             this.#opened();
             await this.#loadAccounts();
         }
+    }
+
+    /** The hooks that may keep the gate up, once nothing else does (`onBeforeOpen`). */
+    #beforeOpen(): void {
+        if (!this.#gateHolds) for (const fn of [...beforeOpenHooks]) runOpenHook(fn, this);
     }
 
     #opened(): void {

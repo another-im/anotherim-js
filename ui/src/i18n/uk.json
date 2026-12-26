@@ -4009,8 +4009,6 @@
   "Backspace": "Стерти",
   "Change PIN": "Змінити PIN-код",
   "Create a PIN": "Придумайте PIN-код",
-  "Create a PIN?": "Створити PIN-код?",
-  "Don't encrypt the database": "Не шифрувати базу даних",
   "Enter your PIN": "Введіть PIN-код",
   "Fingerprint unlock is off: the phone's fingerprints changed.": "Вхід за відбитком вимкнено: відбитки в телефоні змінилися.",
   "Forgot PIN?": "Забули PIN-код?",
@@ -4032,8 +4030,6 @@
   "Use fingerprint": "За відбитком",
   "Without the PIN the messages cannot be opened. Start over?": "Без PIN-коду повідомлення не відкрити. Почати спочатку?",
   "Wrong PIN": "Неправильний PIN-код",
-  "Yes, I want it no matter what": "Так, я хочу попри все",
-  "Your messages can be read by anyone who gets access to the phone's file system.": "Ваші повідомлення зможе прочитати кожен, хто отримає доступ до файлової системи телефону.",
   "{n} digit entered": {
     "one": "Введено {n} цифру",
     "few": "Введено {n} цифри",
@@ -4175,5 +4171,10 @@
   "That is not an invitation to make an account.": "Це не запрошення створити обліковий запис.",
   "Could not read how your accounts connect.": "Не вдалося дізнатися, як з’єднуються ваші облікові записи.",
   "This server does not accept a sign-in by link here. Use your password.": "Цей сервер не приймає тут вхід за посиланням. Увійдіть із паролем.",
-  "Password needed": "Потрібен пароль"
+  "Password needed": "Потрібен пароль",
+  "Confirm it's you": "Підтвердьте, що це ви",
+  "Don't use database encryption": "Не використовувати шифрування БД",
+  "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "Це знизить безпеку й дозволить отримати доступ до повідомлень і файлів при отриманні доступу до ФС пристрою",
+  "You will be asked to create a PIN again at the next start.": "Під час наступного запуску застосунок знову попросить створити PIN-код.",
+  "Your fingerprint, face or screen lock is needed once to set the PIN.": "Щоб задати PIN-код, один раз потрібен відбиток, обличчя або блокування екрана."
 }

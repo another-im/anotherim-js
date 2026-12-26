@@ -57,7 +57,7 @@ export const gateCardStyles = css`
         margin-top: 4px;
     }
 
-    /* Start over, Forgot PIN?, Don't encrypt the database: a small quiet
+    /* Start over, Forgot PIN?, Don't use database encryption: a small quiet
        link under the card's one button, never beside it (forge #303). */
     .more {
         display: flex;

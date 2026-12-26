@@ -6,6 +6,7 @@ import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
 import { historySync, outdatedWords, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
+import { settingsGate } from '../state/settings-gate.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t, tn } from '../i18n/index.js';
@@ -215,6 +216,16 @@ export class AimAccountFields extends LitElement {
             this.#accounts.subscribe(() => this.rev++),
             historySync(this.store).subscribe(() => this.rev++),
             code.subscribe((st) => (this.link = st)),
+            // The app's PIN asked again (the app left, Android): what was typed and the code on show go with the cards.
+            settingsGate(store).subscribe(() => {
+                if (settingsGate(store).locked) {
+                    this.#forget();
+                    this.#closePassword();
+                    code.reset();
+                }
+                this.rev++;
+            }),
+            settingsGate(store).hold(),
         );
         // Each opening reads afresh: another frontend may have changed them.
         s.refresh();
@@ -316,8 +327,21 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#moreCard()} ${this.#certificatesCard()} ${this.#dangerCard()}
+            ${settingsGate(this.store).locked ? this.#lockedCard() : html`${this.#accountCard(s)}${this.#passwordCard(s)}`}<slot></slot>${this.#moreCard()}
+            ${settingsGate(this.store).locked ? nothing : this.#certificatesCard()} ${this.#dangerCard()}
         </div>`;
+    }
+
+    /** The passwords, the server and the certificates while the app's PIN stands before them (state/settings-gate.ts): one row that asks. */
+    #lockedCard() {
+        return card({ title: t('Account'), cls: 'account locked' }, [
+            actionRow({
+                title: t('Password, server and connection route.'),
+                glyph: 'lock',
+                cls: 'gate-open',
+                onClick: () => void settingsGate(this.store).ask(),
+            }),
+        ]);
     }
 
     /** The address, the credential and where the server is. */

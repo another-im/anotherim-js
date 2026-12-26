@@ -1,4 +1,4 @@
-import { onPlaintextStart, onStoreOpen, type Store } from './store.js';
+import { onBeforeOpen, onPlaintextStart, onStoreOpen, type Store } from './store.js';
 import { rawReason } from './reason.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey, inDesktopApp, keyringNoAnswer } from './desktop-key.js';
@@ -70,8 +70,20 @@ export interface PinState {
 
 const NO_PIN: PinState = { set: false, biometrics: false, canBiometrics: false, wait: 0, fails: 0, min: 6, max: 12 };
 
-/** Set once "Create a PIN?" was answered on an install from before the PIN (views/pin-steps.ts `offerPin`). */
-export const PIN_OFFERED = 'pin_offered';
+/**
+ * sessionStorage: the PIN an install from before it has to make could not be
+ * made (`requirePin`); not asked again before the app is next started, though
+ * the page may be reloaded meanwhile (the phone locked and unlocked).
+ */
+export const PIN_PUT_OFF = 'aim-pin-put-off';
+
+function pinPutOff(): boolean {
+    try {
+        return sessionStorage.getItem(PIN_PUT_OFF) === '1';
+    } catch {
+        return false;
+    }
+}
 
 /** Where an account's walk over its stored encrypted files stands (`file <Sweep>`). */
 export interface SweepProgress {
@@ -169,9 +181,10 @@ export function mayBeLost(failure: MainFailure): boolean {
  * device opened, held behind the gate until the presence key splits it (the
  * split vault); `encrypt` a plaintext store held while
  * it is encrypted with this device's key at start,
- * and an unopenable one while it is started over.
+ * and an unopenable one while it is started over; `pin` an open store on
+ * Android that has no PIN yet, until one is made (`requirePin`).
  */
-export type TierStep = '' | 'migrate' | 'encrypt';
+export type TierStep = '' | 'migrate' | 'encrypt' | 'pin';
 
 /** How many times `decryptStore` asks `storage status` again while it goes unanswered (each the backend's 30 s). */
 export const STATUS_TRIES = 10;
@@ -270,6 +283,14 @@ export class StorageControl extends Observable {
     #pinWhy = '';
     /** The action it refused. */
     #pinAction: PinAction | '' = '';
+    /** The last PIN action's answer as it came, a cancel included. */
+    #pinAnswer = '';
+    /** The prompt did not release the messages' key for a new PIN: the steps offer it again, and the screen lock (`pinUnreleased`). */
+    #pinUnreleased = false;
+    /** This page asked for the PIN an older install has to make: once. */
+    #pinRequired = false;
+    /** What waits for the shell's `__anotherDeviceUnlock`, in the order asked: it answers in that order. */
+    #shellAsked: ((error: string) => void)[] = [];
     /** A PIN is being checked at the gate; the fingerprint's prompt is out over the keypad. */
     #pinTrying = false;
     #bioTrying = false;
@@ -1142,8 +1163,9 @@ export class StorageControl extends Observable {
      */
     async healDevice(): Promise<boolean> {
         const d = this.#device;
-        // A new key would leave the PIN opening nothing.
-        if (!d || !this.deviceTiers || !d.deviceUnlockSaved() || this.overLockScreen || this.pinSet) return false;
+        // A new key would leave the PIN opening nothing; and with none set, the
+        // PIN the store's open asks for (`requirePin`) makes the key again.
+        if (!d || !this.deviceTiers || !d.deviceUnlockSaved() || this.overLockScreen || this.pinShell) return false;
         this.setDevicePrompt();
         try {
             await this.#askDevice('on');
@@ -1284,6 +1306,7 @@ export class StorageControl extends Observable {
             case 'pin:bio-gone':
                 return t("Fingerprint unlock is off: the phone's fingerprints changed.");
         }
+        const checking = this.#pinAction === 'check' || this.#pinAction === 'check-bio';
         // A change of the store's key that a restart finishes (libtacky's swap, the shell's kept wrap): trying again does nothing.
         if (/restart (the app )?to complete it/.test(why)) return t('Restart the app to finish setting the PIN.');
         const failure = presenceFailure(why);
@@ -1301,7 +1324,8 @@ export class StorageControl extends Observable {
             case 'damaged':
             case 'failed':
                 // At a creation nothing was being opened.
-                return this.#pinAction === 'create' ? t("Couldn't set the PIN. Try again.") : t("Couldn't open your messages. Try again.");
+                if (this.#pinAction === 'create' || this.#pinAction === 'create-credential') return t("Couldn't set the PIN. Try again.");
+                return checking ? t("The phone didn't confirm it's you. Try again.") : t("Couldn't open your messages. Try again.");
         }
         return this.mainFailureText(failure);
     }
@@ -1312,29 +1336,9 @@ export class StorageControl extends Observable {
         d.deviceUnlockPrompt?.(title, '');
         d.pinWords?.(t('Use PIN'));
         this.#pinAction = action;
-        return new Promise((resolve) => {
-            const cbs = androidCallbacks();
-            // The fingerprint's prompt still out under this PIN: the shell
-            // answers its actions in the order they were asked (one work
-            // queue, and the PIN takes the prompt down first), so the first
-            // answer is the prompt's and the second the PIN's, whatever
-            // their words.
-            let prompt = action === 'open' && this.#bioTrying ? cbs.__anotherDeviceUnlock : undefined;
-            const answered = (error: string) => {
-                if (prompt) {
-                    const p = prompt;
-                    prompt = undefined;
-                    // Its own handler takes the callback down; this one goes back up for the PIN's answer.
-                    p(error);
-                    cbs.__anotherDeviceUnlock = answered;
-                    return;
-                }
-                delete cbs.__anotherDeviceUnlock;
-                resolve(error);
-            };
-            cbs.__anotherDeviceUnlock = answered;
-            d.pin!(action, a, b);
-        });
+        // The fingerprint's prompt may still be out under a PIN: the shell
+        // takes it down first, and its answer comes first (`#shellAnswer`).
+        return this.#shellAnswer(() => d.pin!(action, a, b));
     }
 
     /**
@@ -1347,7 +1351,7 @@ export class StorageControl extends Observable {
         this.#pinWhy = '';
         let why = '';
         await this.#act(async () => {
-            why = await this.#askPin(action, a, b, title);
+            why = this.#pinAnswer = await this.#askPin(action, a, b, title);
             this.#pinSettling = !why;
         });
         if (why && !cancelled(why)) {
@@ -1360,7 +1364,7 @@ export class StorageControl extends Observable {
         await this.readSlots();
         this.#pinSettling = false;
         // The gate's hold ends in the same breath, so its steps are not drawn again.
-        if (!why && action === 'create') this.#pinAsked?.(true);
+        if (!why && (action === 'create' || action === 'create-credential')) this.#pinAsked?.(true);
         this.changed();
         return !why;
     }
@@ -1369,13 +1373,17 @@ export class StorageControl extends Observable {
      * Make the PIN: a plaintext store is encrypted and split under it, an
      * open one gains it beside the fingerprint. `biometrics` turns that on
      * as well, the system's prompt once; a prompt that failed leaves the
-     * PIN made, and says so.
+     * PIN made, and says so. `credentialOnly`: the messages' key of an open
+     * store released by the phone's screen lock alone, where the fingerprint
+     * did not (`pinUnreleased`).
      */
-    async createPin(pin: string, biometrics: boolean): Promise<boolean> {
+    async createPin(pin: string, biometrics: boolean, credentialOnly = false): Promise<boolean> {
+        if (this.#busy) return false;
+        this.#pinUnreleased = false;
         const status = this.#store.state.storageStatus;
         const plain = status === 'plaintext' || status === 'pending-encrypt';
         const title = biometrics ? t('Unlock with fingerprint or face') : t('Create a PIN');
-        let ok = await this.#setPin('create', pin, biometrics ? '1' : '', title);
+        let ok = await this.#setPin(credentialOnly ? 'create-credential' : 'create', pin, biometrics ? '1' : '', title);
         if (!ok && plain) {
             await this.#store.recheckStorage().catch(() => undefined);
             if (this.#store.state.storageStatus === 'unlocked' && this.pinSet) {
@@ -1390,12 +1398,85 @@ export class StorageControl extends Observable {
             if (biometrics && !this.pinState.biometrics) this.#store.ui.toast(t('The fingerprint is not on. You can turn it on in Settings.'), 5000);
         } else if (this.#step === 'migrate' && this.#pinWhy && !this.#pinWhy.startsWith('pin:')) {
             // As a failed split: in on the store as it was, tried again at the next start.
-            this.#pinWhy = '';
+            this.#putOffPin();
             this.release();
             return false;
+        } else if (!plain && this.#pinAnswer !== 'pin:length') {
+            // The key was not released, but may be: the prompt again, or the screen lock alone.
+            const failure = presenceFailure(this.#pinAnswer);
+            const again = cancelled(this.#pinAnswer) || credentialHelps(failure) || failure === 'interrupted' || failure === 'not-confirmed';
+            if (again && !credentialOnly) {
+                this.#pinUnreleased = true;
+                this.changed();
+            } else if (this.#step === 'pin') {
+                // Neither, or something else is in the way: never shut out for it.
+                this.#putOffPin();
+                this.#pinAsked?.(false);
+            }
         }
         if (ok && this.#step === 'migrate') this.release();
         return ok;
+    }
+
+    /** Making the PIN stopped at the prompt that releases the messages' key: it can be asked again, or the screen lock alone. */
+    get pinUnreleased(): boolean {
+        return this.#pinUnreleased;
+    }
+
+    /**
+     * An install from before the PIN: its messages are about to open and it
+     * has none, so the gate stays up until one is made (views/pin-steps.ts,
+     * `required`; docs/android-pin.md), a "Later" of 1.5.0-beta1 or not. Where
+     * it cannot be made the messages open for this run (`#putOffPin`).
+     * Called before every open of an encrypted store (store.ts `onBeforeOpen`).
+     */
+    requirePin(): void {
+        if (this.#release || this.#pinRequired || !this.pinShell || this.pinSet || pinPutOff()) return;
+        this.#pinRequired = true;
+        this.hold('pin');
+        void (async () => {
+            try {
+                await this.readSlots();
+                // Opened by this phone's key; one of a passphrase alone has nothing for a PIN to stand beside.
+                if (this.deviceOn) await this.#askNewPin();
+            } finally {
+                this.release();
+            }
+        })();
+    }
+
+    /** The PIN cannot be made now: said, with why, and not asked again before the next start. */
+    #putOffPin(): void {
+        try {
+            sessionStorage.setItem(PIN_PUT_OFF, '1');
+        } catch {
+            // Asked again at the next reload then.
+        }
+        const why = this.pinErrorText(this.#pinAnswer) || t("The phone didn't confirm it's you. Try again.");
+        this.#pinWhy = '';
+        this.#store.ui.toast(`${why} ${t('You will be asked to create a PIN again at the next start.')}`, 10_000);
+    }
+
+    /**
+     * "Is it you?" for Settings' gate (state/settings-gate.ts): the PIN, or
+     * with none given the fingerprint's prompt, opens its wrap of the
+     * messages' key and lets it go again; a wrong PIN counts and waits as at
+     * the unlock. Resolves whether it did; `pinWhy` says why not.
+     */
+    async checkOwner(pin = ''): Promise<boolean> {
+        if (!this.pinShell || this.#pinTrying || (!pin && this.#bioTrying)) return false;
+        if (pin) this.#pinTrying = true;
+        else this.#bioTrying = true;
+        this.#pinWhy = '';
+        const asked = this.#askPin(pin ? 'check' : 'check-bio', pin, '', t("Confirm it's you"));
+        this.changed();
+        const why = await asked;
+        // Not over what a PIN typed meanwhile is told.
+        if (why && !cancelled(why) && (pin || !this.#pinTrying)) this.#pinWhy = why;
+        if (pin) this.#pinTrying = false;
+        else this.#bioTrying = false;
+        this.changed();
+        return !why;
     }
 
     /** A new PIN, by the old one or ('') by the fingerprint. */
@@ -1475,7 +1556,7 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * "Don't encrypt the database", after its two questions: the same
+     * "Don't use database encryption", after its question: the same
      * choice Settings' switch writes (`decryptStore`), so no start asks or
      * encrypts again; attachment encryption goes off with it at the open
      * (`reconcilePlain`).
@@ -1582,13 +1663,22 @@ export class StorageControl extends Observable {
         return this.#answered(() => device.deviceUnlockSplit!(passphrase));
     }
 
-    #answered(ask: () => void): Promise<void> {
-        return new Promise<void>((resolve, reject) => {
-            androidCallbacks().__anotherDeviceUnlock = (error) => {
-                delete androidCallbacks().__anotherDeviceUnlock;
-                if (error) reject(new Error(error));
-                else resolve();
+    async #answered(ask: () => void): Promise<void> {
+        const error = await this.#shellAnswer(ask);
+        if (error) throw new Error(error);
+    }
+
+    /** One request to the shell and its answer. It works them off one after another, so the first answer is the first one's asked, whatever its words. */
+    #shellAnswer(ask: () => void): Promise<string> {
+        return new Promise((resolve) => {
+            this.#shellAsked.push(resolve);
+            const cbs = androidCallbacks();
+            const answered = (error: string) => {
+                const first = this.#shellAsked.shift();
+                if (!this.#shellAsked.length && cbs.__anotherDeviceUnlock === answered) delete cbs.__anotherDeviceUnlock;
+                first?.(error);
             };
+            cbs.__anotherDeviceUnlock = answered;
             ask();
         });
     }
@@ -1679,11 +1769,14 @@ export function storageControl(store: Store): StorageControl {
  */
 export function installAutoEncrypt(): () => void {
     const offStart = onPlaintextStart((store) => void storageControl(store).autoEncrypt());
+    // An older install on Android has a PIN to make before its messages open.
+    const offBefore = onBeforeOpen((store) => storageControl(store).requirePin());
     // The person's choice of a plain store, settled at every open (`reconcilePlain`).
     // A backend stopped meanwhile (a window closing) refuses the writes: nothing to settle then.
     const offOpen = onStoreOpen((store) => void storageControl(store).reconcilePlain().catch(() => undefined));
     return () => {
         offStart();
+        offBefore();
         offOpen();
     };
 }

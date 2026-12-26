@@ -393,6 +393,19 @@ export class Delivery extends Observable {
         this.changed();
     }
 
+    /** Settles once no storage gate is up: an account connects behind it while a PIN is made. */
+    #gateDown(): Promise<void> {
+        const store = this.#store;
+        if (!store.state.storageBlocked) return Promise.resolve();
+        return new Promise((resolve) => {
+            const off = store.subscribe((s) => {
+                if (s.storageBlocked) return;
+                off();
+                resolve();
+            });
+        });
+    }
+
     /**
      * Show the step once, after the first account connects -- never before
      * (nothing may stand in the way of a sign-in), and only once the push
@@ -410,7 +423,7 @@ export class Delivery extends Observable {
                 this.#asks = true;
                 return;
             }
-            void this.#settled().then(() => {
+            void this.#settled().then(() => this.#gateDown()).then(() => {
                 this.#asks = true;
                 // No push for this phone: the one question in the step's
                 // place (asked once, also of a device that saw the step

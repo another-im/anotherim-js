@@ -233,7 +233,8 @@ export class ShareIn {
         const s = this.#pending;
         if (!s || this.#offered === s.id) return;
         const st = this.#store.state;
-        if (!st.accountsKnown) return;
+        // Not over the gate: the accounts are known behind it too, while a PIN is made (state/storage.ts `requirePin`).
+        if (!st.accountsKnown || st.storageBlocked) return;
         if (!st.accounts.length) {
             this.#discard(s);
             this.#pending = null;
