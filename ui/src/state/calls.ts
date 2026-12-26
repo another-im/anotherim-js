@@ -6,7 +6,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { reason } from './reason.js';
-import { browserDisplayMedia, canCaptureScreen, knownExtensions, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withinOffer, withOurLines } from './call-video.js';
+import { browserDisplayMedia, canCaptureScreen, knownExtensions, markedScreens, newVideoTransceivers, refusal, sameNumbers, TWO_VIDEOS, videoSender, withinOffer, withOurLines } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
     attachFrameTransform,
@@ -2669,7 +2669,14 @@ export class Calls {
     async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
         this.#applyFrames(peer);
         const offer = await peer.pc.createOffer();
-        await peer.pc.setLocalDescription(offer);
+        const kept = peer.sfu ? offer.sdp : sameNumbers(offer.sdp ?? '', peer.pc.currentLocalDescription?.sdp ?? '');
+        try {
+            await peer.pc.setLocalDescription(kept === offer.sdp ? offer : { type: 'offer', sdp: kept });
+        } catch (err) {
+            if (kept === offer.sdp) throw err;
+            console.warn('anotherim: the offer was not taken with the numbers in force', message(err));
+            await peer.pc.setLocalDescription(offer);
+        }
         const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';
         const midOf = (sender: RTCRtpSender | null | undefined) => (sender && peer.pc.getTransceivers?.().find((tr) => tr.sender === sender)?.mid) || undefined;
         this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '', { screen: midOf(peer.screenSender), sound: midOf(peer.screenAudioSender) }) : sdp, 'offer');

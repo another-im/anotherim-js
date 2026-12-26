@@ -228,6 +228,33 @@ export function knownExtensions(offer: string, local: string, lost: string | und
     );
 }
 
+const CODEC = /^a=(?:rtpmap|fmtp|rtcp-fb):/;
+
+/**
+ * Our next offer with the lines that stand numbering their codecs as they do
+ * in force (`local`). Chromium gives a codec one number in all of an offer,
+ * so a line the peer made with its own (Firefox's VP8 is 120) says another
+ * then. In Jingle only what is new goes to the peer: it would send on by the
+ * old number, and its picture stand still.
+ */
+export function sameNumbers(offer: string, local: string): string {
+    const inForce = new Map(split(local).slice(1).filter(isLive).map((x) => [midOf(x), x]));
+    const maps = (section: string) => section.split('\n').filter((l) => l.startsWith('a=rtpmap:'));
+    let same = true;
+    const parts = split(offer).map((section, i) => {
+        const old = i && isLive(section) ? inForce.get(midOf(section)) : undefined;
+        if (!old) return section;
+        const now = new Set(maps(section));
+        if (maps(old).every((l) => now.has(l))) return section;
+        same = false;
+        const numbers = old.split('\n')[0]!.split(' ').slice(3);
+        const lines = section.split('\n').filter((l) => !CODEC.test(l));
+        lines[0] = [...lines[0]!.split(' ').slice(0, 3), ...numbers].join(' ');
+        return [...lines, ...old.split('\n').filter((l) => CODEC.test(l))].join('\n');
+    });
+    return same ? offer : joined(parts);
+}
+
 /** A call's own pictures, as the self-view and the feeds read them. */
 type OwnVideo = Partial<Pick<Call, 'screen' | 'beside' | 'video' | 'cameraOff' | 'localStream' | 'selfVideoName' | 'screenStream' | 'selfScreenName'>>;
 

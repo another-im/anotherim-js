@@ -5,7 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { MediaEngine } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { knownExtensions, markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withinOffer, withOurLines } from '../src/state/call-video.js';
+import { knownExtensions, markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, sameNumbers, withinOffer, withOurLines } from '../src/state/call-video.js';
 import { snapshotOf } from '../src/state/call-window.js';
 
 /*
@@ -909,6 +909,19 @@ describe('the peer\'s screen beside its camera, on the page', () => {
         const theirs = sdp([level!, csrc!, mid!], [mid!, toffset!, 'a=extmap:2 http://x/twcc']);
         expect(knownExtensions(theirs, local, lost)).toBe(sdp([level!, mid!], [mid!, toffset!]));
         expect(knownExtensions(theirs, local, undefined)).toBe(theirs);
+    });
+
+    it('a line that stands keeps the numbers of its codecs in our next offer', () => {
+        const line = (mid: string, dir: string, n: number, port = 9) => `m=video ${port} UDP/TLS/RTP/SAVPF ${n} ${n + 1}\r\na=mid:${mid}\r\na=${dir}\r\na=rtpmap:${n} VP8/90000\r\na=rtcp-fb:${n} nack pli\r\na=rtpmap:${n + 1} rtx/90000\r\na=fmtp:${n + 1} apt=${n}\r\n`;
+        const sdp = (...x: string[]) => `v=0\r\n${x.join('')}`;
+        // Firefox's screen (6) came with VP8 as 120; Chromium's next offer says 96, as on its camera's line.
+        const local = sdp(line('1', 'sendrecv', 96), line('5', 'sendonly', 96), line('6', 'recvonly', 120));
+        const offer = sdp(line('1', 'sendrecv', 96), line('7', 'sendonly', 96), line('6', 'recvonly', 96));
+        expect(sameNumbers(offer, local)).toBe(sdp(line('1', 'sendrecv', 96), line('7', 'sendonly', 96), line('6', 'recvonly', 120)));
+        expect(sameNumbers(local, local)).toBe(local);
+        // A line over is no line in force.
+        const over = sdp(line('1', 'sendrecv', 96), line('6', 'inactive', 120, 0));
+        expect(sameNumbers(offer, over)).toBe(offer);
     });
 
     it('reads the mark by line', () => {
