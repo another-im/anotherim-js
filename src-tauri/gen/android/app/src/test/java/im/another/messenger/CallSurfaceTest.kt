@@ -401,7 +401,7 @@ class CallSurfaceTest {
     assertNull(ringing())
     val missed = Robo.notices().values.single()
     assertEquals(CallNotifier.CHANNEL_MISSED, missed.channelId)
-    assertEquals("bob", missed.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals("bob@x", missed.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     assertEquals(app.getString(R.string.call_missed), missed.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     val tap = shadowOf(missed.contentIntent).savedIntent
     assertEquals(ShellNotifications.ACTION_OPEN, tap.action)
