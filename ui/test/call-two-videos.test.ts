@@ -5,7 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { MediaEngine } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withOurLines } from '../src/state/call-video.js';
+import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withinOffer, withOurLines } from '../src/state/call-video.js';
 import { snapshotOf } from '../src/state/call-window.js';
 
 /*
@@ -346,6 +346,15 @@ describe('our screen beside the camera, on the page', () => {
         const sdp = String(r.transport.to('local_description').at(-1)!.sdp);
         expect(sdp.match(/a=msid:.*/g)!.map((x) => x.trim()).at(-1)).toBe('a=msid:- screen');
         expect(sdp.match(/ screen\r/g)).toHaveLength(1);
+    });
+
+    it("the peer's answer reaches the pc within our offer", async () => {
+        const r = await rig();
+        await r.share();
+        const set = vi.spyOn(r.pc, 'setRemoteDescription');
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\nm=audio 9 X 111\r\na=mid:m0\r\na=extmap:2 http://x/abs-send-time\r\na=sendrecv\r\n' });
+        await settle();
+        expect(set.mock.calls.at(-1)![0].sdp).not.toContain('extmap');
     });
 
     it('stopped from the browser\'s own bar: the screen ends alone, its line off in the next offer', async () => {
@@ -797,6 +806,16 @@ describe('the peer\'s screen beside its camera, on the page', () => {
         expect(withOurLines(theirs, offerOf(camera('1'), dead('3')))).toBe(theirs);
         // A line in use never moves.
         expect(at(withOurLines(offerOf(camera('1'), slides('4')), offerOf(slides('4'), camera('1'))))).toEqual(['9 m0', '9 1', '9 4']);
+    });
+
+    it("an answer names no header extension our offer has not on that line, which Firefox refuses whole", () => {
+        const [mid, twcc, time] = ['a=extmap:4 urn:mid', 'a=extmap:3/recvonly http://x/twcc', 'a=extmap:2 http://x/abs-send-time'];
+        const sdp = (audio: string[], video: string[]) => ['v=0', 'a=extmap-allow-mixed', 'm=audio 9 X 111', 'a=mid:0', ...audio, 'm=video 9 X 96', 'a=mid:1', ...video, 'a=sendrecv', ''].join('\r\n');
+        const offer = sdp([mid!], [mid!, twcc!]);
+        expect(withinOffer(sdp([mid!, time!], [time!, twcc!, mid!]), offer)).toBe(sdp([mid!], [twcc!, mid!]));
+        expect(withinOffer(offer, offer)).toBe(offer);
+        // The first answer of a call, and one with no offer known, are left alone.
+        expect(withinOffer(offer, '')).toBe(offer);
     });
 
     it('reads the mark by line', () => {

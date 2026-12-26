@@ -183,6 +183,28 @@ export function withOurLines(offer: string, local: string): string {
     return same ? offer : joined(parts);
 }
 
+/**
+ * An answer without the header extensions `offer`, ours, does not have on
+ * that line. Such an answer is made of the peer's own offer, which may name
+ * more than we then offer; Firefox refuses all of it for one (RFC 8285 6),
+ * Chromium does not mind.
+ */
+export function withinOffer(answer: string, offer: string): string {
+    const ours = new Map(split(offer).slice(1).map((x) => [midOf(x), x]));
+    const uri = /^a=extmap:\d+(?:\/\w+)? (\S+)/;
+    let same = true;
+    const parts = split(answer).map((section, i) => {
+        const mine = i ? ours.get(midOf(section)) : undefined;
+        if (mine === undefined) return section;
+        const known = new Set(mine.split('\n').map((l) => uri.exec(l)?.[1]));
+        const kept = section.split('\n').filter((l) => !uri.test(l) || known.has(uri.exec(l)![1]));
+        const out = kept.join('\n');
+        if (out !== section) same = false;
+        return out;
+    });
+    return same ? answer : joined(parts);
+}
+
 /** A call's own pictures, as the self-view and the feeds read them. */
 type OwnVideo = Partial<Pick<Call, 'screen' | 'beside' | 'video' | 'cameraOff' | 'localStream' | 'selfVideoName' | 'screenStream' | 'selfScreenName'>>;
 

@@ -6,7 +6,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { reason } from './reason.js';
-import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withOurLines } from './call-video.js';
+import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withinOffer, withOurLines } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
     attachFrameTransform,
@@ -1485,7 +1485,7 @@ export class Calls {
         peer.pending = null;
         const sdp = refusal(pc.localDescription?.sdp ?? '', pc.currentRemoteDescription?.sdp ?? '', pc.currentLocalDescription?.sdp ?? '');
         try {
-            await pc.setRemoteDescription({ type: 'answer', sdp });
+            await pc.setRemoteDescription({ type: 'answer', sdp: withinOffer(sdp, pc.localDescription?.sdp ?? '') });
         } catch (err) {
             // Left to the browser's own rollback under the peer's offer; the lines stay for the next one.
             console.warn('anotherim: our offer did not give way', message(err));
@@ -2309,7 +2309,8 @@ export class Calls {
             }
             try {
                 if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer') await this.#giveWay(peer);
-                await pc.setRemoteDescription({ type, sdp: type === 'offer' && this.#calls[key]?.both ? withOurLines(sdp, pc.currentLocalDescription?.sdp ?? '') : sdp });
+                const both = !!this.#calls[key]?.both;
+                await pc.setRemoteDescription({ type, sdp: type !== 'offer' ? withinOffer(sdp, pc.localDescription?.sdp ?? '') : both ? withOurLines(sdp, pc.currentLocalDescription?.sdp ?? '') : sdp });
                 if (type !== 'offer') {
                     peer.negotiated = true;
                     return;
