@@ -40,6 +40,12 @@ new words: the end-to-end tests find controls by their English labels.
   with the way to the switch
 - matrix: a device of yours only marked as trusted can be compared by emoji, for
   the older messages
+- encryption: a device of yours that was trusted without comparing codes is
+  offered the comparison in My keys
+- rooms: one that somebody else signed you up for comes as an invitation; one you
+  follow without joining is bookmarked, so your other devices know it
+- delta chat: a contact's messages lose the "not trusted" mark once you wrote to
+  them; a mail that could not be checked says so
 - matrix: Retry works for a forwarded file or a sticker whose upload failed
 - accounts: a linked device on a network that blocks it is offered the password
   while it goes on trying
