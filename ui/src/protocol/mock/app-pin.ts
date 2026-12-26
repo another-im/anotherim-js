@@ -7,9 +7,11 @@ import type { DeviceUnlockShell, PinState } from '../../state/storage.js';
  * smoke checks and the dev server: `?pin=none` a phone with no PIN yet,
  * `?pin=set` one whose PIN is 123456, `?pin=bio` the fingerprint beside it;
  * `pinwait` the ms left to wait already, `biofail` the word the
- * fingerprint's prompt answers. Wrong entries wait as PinUnlock.kt's do.
+ * fingerprint's prompt answers, `pinfail` the one a new PIN's prompts do
+ * (the screen lock's too). With `?storage=call&keyonly&pin=none` it is an
+ * install updated from before the PIN. Wrong entries wait as PinUnlock.kt's do.
  */
-export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?: number; biofail?: string; canBiometrics?: boolean } = {}): DeviceUnlockShell {
+export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?: number; biofail?: string; pinfail?: string; canBiometrics?: boolean } = {}): DeviceUnlockShell {
     let kept = kind === 'none' ? '' : '123456';
     const state: PinState = { set: !!kept, biometrics: kind === 'bio', canBiometrics: opts.canBiometrics ?? true, wait: 0, fails: opts.wait ? 5 : 0, min: 6, max: 12 };
     let until = opts.wait ? performance.now() + opts.wait : 0;
@@ -45,6 +47,7 @@ export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?
             switch (action) {
                 case 'create':
                 case 'create-credential': {
+                    if (opts.pinfail) return answer(opts.pinfail);
                     const made = () => {
                         kept = a;
                         state.set = true;
