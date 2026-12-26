@@ -141,10 +141,15 @@ export function accountIsOff(err: unknown): boolean {
 /** libtacky's own words for it, as a failed row keeps them. */
 const ACCOUNT_OFF = /^account disabled$/;
 
+/** What a tap on a file is told while its account is off. */
+export function offToDownload(): string {
+    return t('This account is off. Turn it on to download.');
+}
+
 /** In words: for a file to be fetched, what to do; else that it is off. */
 function accountOffLine(err: unknown): string {
     const download = err instanceof BackendError && /^(?:http|file)\.download/.test(`${err.module}.${err.method}`);
-    return download ? t('This account is off. Turn it on to download.') : t('Account is off');
+    return download ? offToDownload() : t('Account is off');
 }
 
 /** What is said where something was asked of an account that waits for its route (protocol/backend.ts RouteWaits). */

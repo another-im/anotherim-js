@@ -1,6 +1,6 @@
 import { metered } from './metered.js';
 import type { Drafts } from './drafts.js';
-import { errorCode, detailed, errorCondition, matrixOff, notHere, rawReason, reason, reasonWords } from './reason.js';
+import { errorCode, detailed, errorCondition, matrixOff, notHere, offToDownload, rawReason, reason, reasonWords } from './reason.js';
 import type { BuildProtocols } from './build-protocols.js';
 import { withKind } from './secret-chat.js';
 import { accChatKey } from './per-account.js';
@@ -304,6 +304,8 @@ export class Store {
     readonly history: ChatHistory;
 
     #backend: Backend;
+    /** The files the person asked for, until each has ended. */
+    #filesAsked = new Set<string>();
     #attachments: Attachments;
     #calls: Calls;
     #direct: DirectTransfers;
@@ -421,6 +423,8 @@ export class Store {
         this.backend = backend;
         this.#attachments = new Attachments(this.api, (url, t) => {
             this.#patch({ transfers: { ...this.#state.transfers, [url]: t } });
+            // Asked for by the person while the account is off: said, the row's own word for it is a tooltip.
+            if (t.state !== 'active' && this.#filesAsked.delete(url) && t.error === offToDownload()) this.ui.toast(t.error);
             // The page's row for an upload whose message has landed goes once
             // that message can draw the picture itself.
             if (t.state !== 'active') {
@@ -2527,6 +2531,7 @@ export class Store {
      * the size cap exist for the ones we decided to fetch on their behalf.
      */
     loadAttachment(url: string, mime = '', size?: number): void {
+        this.#filesAsked.add(url);
         this.#attachments.want(url, { mime, size });
     }
 

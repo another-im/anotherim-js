@@ -63,6 +63,21 @@ describe('files of an account that is off', () => {
         expect(seen.get(PIC)).toMatchObject({ state: 'failed', error: 'This account is off. Turn it on to download.' });
     });
 
+    it('a tap says it on the screen, once; what comes by itself says nothing', async () => {
+        const backend = refusing();
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: 'bob@another.im', name: 'Bob', source: 'roster' })] });
+        const said: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((s) => void said.push(s));
+        store.loadAttachment(PIC, 'image/jpeg');
+        await waitUntil(() => backend.calls() === 1 && store.state.transfers[PIC]?.state === 'failed');
+        expect(said).toEqual(['This account is off. Turn it on to download.']);
+        // A sticker the page fetches by itself.
+        store.autoloadSticker('https://up.another.im/s.png', 'bob@another.im', 'image/png', 100);
+        await flush();
+        await flush();
+        expect(said).toHaveLength(1);
+    });
+
     it('anything else asked of it is said in words too, not in the backend’s', async () => {
         refusing();
         await expect(httpGet(PIC, { acc: ANN })).rejects.toBeInstanceOf(HttpWaits);
