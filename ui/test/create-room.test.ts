@@ -277,6 +277,26 @@ describe('RoomCreator', () => {
         expect(s).toMatchObject({ phase: 'done', subscribed: false, unencrypted: '', refused: [{ jid: 'pavel@another.im', message: 'Not allowed' }] });
     });
 
+    it('is not subscribed while its bookmark cannot be written, which is tried twice (libtacky 1.5)', async () => {
+        for (const second of [false, true]) {
+            const { transport, done } = await privateConfigured(prosody(), [], { omemoWaitMs: 0 });
+            await step(transport, 'omemo', 'room_status', { eligible: true, enabled: true });
+            transport.fail('bookmarks', 'item', 'internal-server-error');
+            await flush();
+            expect(transport.calls('bookmarks', 'item')).toHaveLength(2);
+            if (second) {
+                await step(transport, 'bookmarks', 'item', '');
+                await step(transport, 'mucsub', 'supported', true);
+                await step(transport, 'mucsub', 'subscribe', '');
+            } else {
+                transport.fail('bookmarks', 'item', 'internal-server-error');
+                await flush();
+            }
+            expect(await done).toMatchObject({ phase: 'done', subscribed: second });
+            expect(transport.calls('mucsub', 'subscribe')).toHaveLength(second ? 1 : 0);
+        }
+    });
+
     it("says a private group is not encrypted when the room never allows OMEMO in time, or refuses it", async () => {
         const late = await privateConfigured(prosody(), [], { omemoWaitMs: 0 });
         await step(late.transport, 'omemo', 'room_status', { eligible: false, enabled: false });

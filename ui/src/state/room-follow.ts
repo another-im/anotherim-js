@@ -391,11 +391,32 @@ export class RoomFollow extends Observable {
         const k = key(acc, room);
         this.#out.add(k);
         try {
+            await this.#bookmark(acc, room, nick, password);
             await this.#store.backend.request('mucsub', 'subscribe', { acc, jid: room, nick, ...(password ? { password } : {}) });
             this.#set(acc, room, nick);
         } finally {
             this.#out.delete(k);
         }
+    }
+
+    /**
+     * The room bookmarked before it is subscribed: our other devices take a
+     * subscription no bookmark names for somebody else's doing, and show an
+     * invitation (libtacky 1.5). One it has is left as it is; a refusal
+     * keeps us from subscribing.
+     */
+    async #bookmark(acc: string, room: string, nick: string, password: string): Promise<void> {
+        const list = await this.#store.backend.request<JsonValue>('bookmarks', 'get', { acc });
+        if (Array.isArray(list) && list.some((b) => !!b && typeof b === 'object' && !Array.isArray(b) && bare(str(b.jid)) === room)) return;
+        const row = this.#row(acc, room);
+        await this.#store.backend.request('bookmarks', 'item', {
+            acc,
+            jid: room,
+            nick,
+            autojoin: row && inRoom(row) ? 1 : 0,
+            ...(row?.name ? { name: row.name } : {}),
+            ...(password ? { password } : {}),
+        });
     }
 
     /** Our nick for a subscription: the bookmark's, else the account's local part. */

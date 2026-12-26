@@ -1103,6 +1103,12 @@ mockHandler('mucsub.subscribe', (args, ctx) => {
     ctx.emit('mucsub', 'Changed', { acc: ctx.acc, jid });
     return '';
 });
+/** A room whose moderator subscribed us, which nothing of ours names (libtacky 1.5): an invitation with no inviter. */
+mockHandler('mock.subscribedByOther', (args, ctx) => {
+    ctx.emit('muc', 'Invite', { acc: ctx.acc, jid: String(args.jid ?? 'staff@conference.another.im'), from: '', reason: '', password: '', continue: '', request: true });
+    return null;
+});
+
 mockHandler('mucsub.unsubscribe', (_args, ctx) => {
     const jid = bareRoom(ctx.jid).toLowerCase();
     if (!mucsubs(ctx).delete(jid)) return '';

@@ -334,10 +334,13 @@ export class RoomCreator extends Stateful<CreateState> {
             }
 
             // Joined on every connect, under its name, as any room joined from the list.
-            await b.request('bookmarks', 'item', { acc, jid: room, name: req.name.trim(), nick: asNick, autojoin: 1 }).catch(() => undefined);
+            const bookmark = () => b.request('bookmarks', 'item', { acc, jid: room, name: req.name.trim(), nick: asNick, autojoin: 1 }).then(() => true, () => false);
+            const kept = (await bookmark()) || (await bookmark());
 
+            // Subscribed only with the bookmark: to our other devices a room without one is somebody else's doing (libtacky 1.5), an invitation.
+            // Without it the next connect follows the room, bookmark and all (state/room-follow.ts).
             let subscribed = false;
-            const mucsub = await b.request<JsonValue>('mucsub', 'supported', { acc, jid: room }).catch(() => false);
+            const mucsub = kept && (await b.request<JsonValue>('mucsub', 'supported', { acc, jid: room }).catch(() => false));
             if (mucsub === true || mucsub === 1 || mucsub === '1') {
                 subscribed = await b.request('mucsub', 'subscribe', { acc, jid: room, nick: asNick }).then(
                     () => true,

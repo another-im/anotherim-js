@@ -182,6 +182,26 @@ describe('<aim-room-invites-card>', () => {
         el.remove();
     });
 
+    it('a room somebody subscribed us to names no inviter: read as an invitation, declined with no reason asked (libtacky 1.5)', async () => {
+        const { transport, store, invites, el } = await mount();
+        transport.event('muc', 'Invite', mediated({ from: '' }));
+        await el.updateComplete;
+        const r = el.shadowRoot!.querySelector('.row')!;
+        expect(r.querySelector('.inviter')!.textContent).toBe('You are invited');
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        const why = vi.spyOn(store.ui, 'prompt');
+        const no = vi.spyOn(invites, 'decline');
+        r.querySelector<HTMLButtonElement>('.decline')!.click();
+        await flush();
+        expect(no).not.toHaveBeenCalled();
+        r.querySelector<HTMLButtonElement>('.decline')!.click();
+        await flush();
+        expect(ask).toHaveBeenCalledTimes(2);
+        expect(why).not.toHaveBeenCalled();
+        expect(no).toHaveBeenCalledWith(ACC, 'meetup@rooms.example.org');
+        el.remove();
+    });
+
     it("is titled by the room's name, else its short name, never its address (issue #250, K131)", async () => {
         const { transport, store, el } = await mount();
         transport.event('muc', 'Invite', direct());

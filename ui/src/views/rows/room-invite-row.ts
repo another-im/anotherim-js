@@ -175,8 +175,14 @@ export class AimRoomInviteRow extends LitElement {
 
     #decline = () => {
         void this.#act(async (s, m, inv) => {
+            const title = t('Decline the invitation to {room}?', { room: this.roomName || inv.room });
+            // Nobody to tell why: a room somebody subscribed us to (libtacky 1.5).
+            if (!inv.inviter) {
+                if (await s.ui.confirm({ title, confirm: t('Decline') })) await roomInvites(s).declineRow(this.acc, this.chat, keyOf(m), inv.room);
+                return;
+            }
             const reason = await s.ui.prompt({
-                title: t('Decline the invitation to {room}?', { room: this.roomName || inv.room }),
+                title,
                 label: t('Reason (optional)'),
                 confirm: t('Decline'),
             });

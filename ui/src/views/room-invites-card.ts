@@ -79,7 +79,10 @@ export class AimRoomInvitesCard extends LitElement {
     #row(r: RoomInvite) {
         const who = this.#inviter(r.from);
         const name = this.#roomName(r.room);
-        const line = r.request
+        // With no inviter named: a room somebody subscribed us to (MUC/Sub, libtacky 1.5).
+        const line = !r.from
+            ? t('You are invited')
+            : r.request
             ? t('The room says {name} invites you', { name: who })
             : t('{name} invites you', { name: who });
         return requestRow({
@@ -98,6 +101,12 @@ export class AimRoomInvitesCard extends LitElement {
     }
 
     async #decline(r: RoomInvite) {
+        // Nobody to tell why.
+        if (!r.from) {
+            const ok = await this.store.ui.confirm({ title: t('Decline the invitation to {room}?', { room: r.room }), confirm: t('Decline') });
+            if (ok) roomInvites(this.store).decline(this.acc, r.room);
+            return;
+        }
         const reason = await this.store.ui.prompt({
             title: t('Decline the invitation to {room}?', { room: r.room }),
             label: t('Reason (optional)'),
