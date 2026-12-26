@@ -64,6 +64,7 @@ vi.mock('../src/protocol/http.js', async (orig) => {
             if (Number(/\/(\d+)$/.exec(url)?.[1] ?? Infinity) <= before) throw new Error('of the test before');
             puts++;
             const bytes = new Uint8Array(body instanceof Blob ? await body.arrayBuffer() : body);
+            if (mine !== round) throw new Error('of the test before');
             bodies.push({ url, bytes, headers: o.headers ?? {} });
             const cut = new Promise<never>((_, no) => o.signal?.addEventListener('abort', () => no(new DOMException('cancelled', 'AbortError'))));
             cut.catch(() => undefined);
@@ -92,7 +93,7 @@ vi.mock('../src/protocol/http.js', async (orig) => {
 
 type Device = Awaited<ReturnType<typeof device>>;
 const running: Backend[] = [];
-/** The devices' slots: a stopped one's are not counted (its page's listeners outlive the test). */
+/** The devices' slots: a stopped one's are not counted, nor what its page still puts up or writes (its listeners and its last upload outlive the test). */
 const gates: Array<{ stopped?: boolean }> = [];
 
 async function device(transport = new MockTransport({ autoScript: false }), chat = PAVEL) {
@@ -106,6 +107,7 @@ async function device(transport = new MockTransport({ autoScript: false }), chat
     gates.push(gate);
     const request = backend.request.bind(backend);
     const note = (m: string, n: string, a: Record<string, unknown> = {}) => {
+        if (gate.stopped) return;
         if (m === 'message' && n === 'send_file' && a.url) sent.add(pathOf(String(a.url)));
         if (m === 'message' && n === 'send_album') for (const f of a.files as Array<{ url?: string }>) if (f.url) sent.add(pathOf(f.url));
         const e = m === 'sync' && n === 'set' && String(a.key).startsWith(DRAFT_FILES) ? readEntry(String(a.value)) : null;
@@ -130,6 +132,10 @@ async function device(transport = new MockTransport({ autoScript: false }), chat
         if (m === 'file' && n === 'slot' && !gate.stopped) {
             uploads.push(a);
             if (gate.until) await gate.until;
+            // Numbered as the chat's, so a PUT of a stopped page's is told by it.
+            const s = (await request(m, n, a as never)) as { put_url: string; get_url: string };
+            const at = `/${++seq}`;
+            return { ...s, put_url: s.put_url + at, get_url: s.get_url + at };
         }
         // The shells': libtacky seals and puts up a path.
         if (m === 'file' && n === 'upload' && transport.hostUploads) {
@@ -187,7 +193,8 @@ const settle = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 const file = (name = 'trip.pdf', text = 'the trip') => new File([text], name, { type: 'application/pdf' });
 const states = (t: readonly QueuedFile[]) => t.map((q) => `${q.name}:${q.cloud ?? 'here'}`);
 
-beforeEach(() => {
+/** Nothing on the server, nothing counted: what a test begins with. */
+function afresh(): void {
     round++;
     before = seq;
     server.clear();
@@ -202,7 +209,13 @@ beforeEach(() => {
     holdGet = null;
     status = 0;
     together = 0;
-});
+}
+/** Every page of the test ends, whatever it was doing. */
+async function stopPages(): Promise<void> {
+    for (const g of gates.splice(0)) g.stopped = true;
+    for (const b of running.splice(0)) await b.stop();
+}
+beforeEach(afresh);
 afterEach(async () => {
     // Above all, whatever a test did: no message was sent with an entry's link, and nothing that was sent was taken off the server.
     expect([...sent].filter((x) => written.has(x))).toEqual([]);
@@ -210,8 +223,28 @@ afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = '';
-    for (const g of gates.splice(0)) g.stopped = true;
-    for (const b of running.splice(0)) await b.stop();
+    await stopPages();
+});
+
+describe('a page a test stopped', () => {
+    it.each(['sealing', 'putting'])('counts nowhere with an upload under way (%s): the next test has its own alone', async (at) => {
+        // Fifty files begin to go up in one test below; on a busy machine the one under way ended in the next test that had a page.
+        let go!: () => void;
+        const wait = new Promise<void>((ok) => (go = ok));
+        const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+        const sealing = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...x) => (at === 'sealing' && (await wait), encrypt(...x)));
+        const a = await device(undefined, REED);
+        if (at === 'putting') holdOne = () => wait;
+        a.d.attach(ANN, REED, [file()]);
+        await until(() => expect(a.entries()).toHaveLength(1));
+        await a.store.openChat(PAVEL);
+        await until(() => expect(at === 'sealing' ? sealing.mock.calls.length : puts).toBe(1));
+        await stopPages();
+        afresh();
+        go();
+        await settle();
+        expect({ puts, bodies, written: [...written], server: [...server.keys()] }).toEqual({ puts: 0, bodies: [], written: [], server: [] });
+    });
 });
 
 describe('one attaches, the other sees', () => {
