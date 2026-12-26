@@ -1,5 +1,5 @@
 import { buildConfig } from '../build-config.js';
-import { accountInvitationFromUri } from '../protocol/xmpp-uri.js';
+import { accountInvitationFromUri, jidDomain } from '../protocol/xmpp-uri.js';
 import { isGuestAccount } from './guest-link.js';
 import { localJson, localSetJson } from './local.js';
 import { ACCOUNT_INVITE_KEY } from './local-keys.js';
@@ -20,11 +20,7 @@ export interface KeptInvite {
     inviter: string;
     /** When it came, ms. */
     at: number;
-    /** The person said yes to it, or pasted it: not asked again. */
-    agreed: boolean;
-    /** Its sign-up is on screen, to be there again after a reload. */
-    open: boolean;
-    /** There was no account here when it came: the inviter is then any first account's contact. */
+    /** There was no account here when it was agreed to: one there now ends it. */
     first: boolean;
     /** How the person chose to connect; no address, which may hold a password. */
     way: RouteKind;
@@ -42,28 +38,42 @@ export function signUpHere(): boolean {
 
 /**
  * The one invitation to make an account (XEP-0445, `?register;preauth=`, or a
- * contact's `?roster;preauth=;ibr=y`) followed here, from the link to the
- * account. It opens one account for whoever has it, so it goes to its own
+ * contact's `?roster;preauth=;ibr=y`) the person agreed to, from the link to
+ * the account. It opens one account for whoever has it, so it goes to its own
  * server alone, as `register connect`'s `preauth`. It is kept outside the
  * store, which may not be open yet, so that a reload or the app closed in the
- * middle does not lose it, and dropped once the account is made or the server
- * did not take it.
+ * middle does not lose it, and dropped once the account is made, the server
+ * did not take it or the person closed the sign-up. Its inviter is a contact
+ * of the account made with it, and of no other.
+ *
+ * A link not answered yet (`asked`) is kept beside it and takes its place on
+ * yes alone.
  */
 export class AccountInvites extends Observable {
     #store: Store;
     #kept: KeptInvite | null;
+    /** The link the person is asked about, for a reload to ask again. */
+    #asked: { uri: string; at: number } | null;
     /** The server did not take it: no longer stored. */
     #dead = false;
 
     constructor(store: Store) {
         super();
         this.#store = store;
-        this.#kept = read();
-        if (!this.#kept) localSetJson(ACCOUNT_INVITE_KEY, null);
+        const stored = localJson(ACCOUNT_INVITE_KEY) as { kept?: KeptInvite; asked?: { uri: string; at: number } } | null;
+        this.#kept = read(stored?.kept);
+        const asked = stored?.asked;
+        this.#asked = asked && fresh(asked.at) && accountInvitationFromUri(String(asked.uri)) ? { uri: String(asked.uri), at: asked.at } : null;
+        this.#save();
     }
 
     get current(): KeptInvite | null {
         return this.#kept;
+    }
+
+    /** The link not answered yet, '' for none. */
+    get asked(): string {
+        return this.#asked?.uri ?? '';
     }
 
     /** The invitation to present to `host`, or null. */
@@ -72,32 +82,38 @@ export class AccountInvites extends Observable {
         return k?.token && k.host === host.trim().toLowerCase() ? k : null;
     }
 
-    /** Keep the link's invitation in place of any before; null when it carries none. `agreed`: the person's own act, not to be asked about. */
-    take(uri: string, agreed: boolean): KeptInvite | null {
+    /** The person is about to be asked about this link, if it is such an invitation. */
+    ask(uri: string): void {
+        if (!accountInvitationFromUri(uri)) return;
+        this.#asked = { uri, at: Date.now() };
+        this.#save();
+    }
+
+    /** The question about this link is over, or it was none for an account. */
+    answered(uri: string): void {
+        if (this.#asked?.uri !== uri) return;
+        this.#asked = null;
+        this.#save();
+    }
+
+    /** Agreed to, or the person's own act (pasted): in place of any before; null when the link carries none. */
+    take(uri: string): KeptInvite | null {
         const inv = accountInvitationFromUri(uri);
         if (!inv) return null;
         this.#dead = false;
-        this.#set({ uri, host: inv.host, token: inv.token, user: inv.user ?? '', inviter: inv.inviter ?? '', at: Date.now(), agreed, open: agreed, first: !this.#accounts, way: 'direct', made: '' });
+        this.#asked = this.#asked?.uri === uri ? null : this.#asked;
+        this.#set({ uri, host: inv.host, token: inv.token, user: inv.user ?? '', inviter: inv.inviter ?? '', at: Date.now(), first: !this.#store.state.accounts.some((acc) => !isGuestAccount(acc)), way: 'direct', made: '' });
         return this.#kept;
-    }
-
-    /** The person said yes to it (the accounts are known by now, as they may not be when a link opens the app). */
-    agree(): void {
-        if (this.#kept) this.#set({ ...this.#kept, agreed: true, open: true, first: !this.#accounts });
-    }
-
-    drop(): void {
-        if (this.#kept) this.#set(null);
     }
 
     /** The server did not take it: a reload does not try it again. It stays while the page is up, for what the screen says. */
     refused(): void {
         if (!this.#kept?.token) return;
         this.#dead = true;
-        localSetJson(ACCOUNT_INVITE_KEY, null);
+        this.#save();
     }
 
-    /** The person goes on without the token; the inviter is still to be a contact. */
+    /** The person goes on without the token; the inviter is still a contact of the account they make there. */
     without(): void {
         const k = this.#kept;
         if (k) this.#set(k.inviter ? { ...k, token: '' } : null);
@@ -108,45 +124,47 @@ export class AccountInvites extends Observable {
         if (this.#kept?.token && this.#kept.way !== way) this.#set({ ...this.#kept, way });
     }
 
-    /** The account is made: the token is spent. */
+    /** An account is made: the token is spent if it is one of its server's. */
     made(acc: string): void {
         const k = this.#kept;
-        if (k) this.#set(k.inviter ? { ...k, token: '', open: false, made: acc } : null);
+        if (!k || jidDomain(acc) !== k.host) return;
+        this.#dead = false;
+        this.#set(k.inviter ? { ...k, token: '', made: acc } : null);
     }
 
-    /** The sign-up was closed: kept for who has no account yet, for "Create an account" to find. */
+    /** The sign-up was closed: nothing of it is kept but the inviter for the account it made. */
     shut(): void {
-        const k = this.#kept;
-        if (!k || k.made) return;
-        this.#set(!this.#accounts || (k.first && k.inviter) ? { ...k, open: false } : null);
+        if (this.#kept && !this.#kept.made) this.#set(null);
     }
 
-    /** The link of the inviter `acc`, connected, is to have as a contact, once; '' for none. */
+    /** The link of the inviter whom `acc`, connected and made with it, is to have as a contact, once; '' for none. */
     contactFor(acc: string): string {
         const k = this.#kept;
-        if (!k?.inviter || isGuestAccount(acc) || !(k.made ? k.made === acc : k.first && k.agreed)) return '';
+        if (!k?.inviter || !k.made || k.made !== acc) return '';
         this.#set(null);
         return k.uri;
     }
 
-    /** Whether the person has an account here. */
-    get #accounts(): boolean {
-        return this.#store.state.accounts.some((acc) => !isGuestAccount(acc));
-    }
-
     #set(kept: KeptInvite | null): void {
         this.#kept = kept;
-        localSetJson(ACCOUNT_INVITE_KEY, this.#dead ? null : kept);
+        this.#save();
         this.changed();
+    }
+
+    #save(): void {
+        const kept = this.#dead ? null : this.#kept;
+        localSetJson(ACCOUNT_INVITE_KEY, { ...(kept ? { kept } : {}), ...(this.#asked ? { asked: this.#asked } : {}) });
     }
 }
 
-function read(): KeptInvite | null {
-    const k = localJson(ACCOUNT_INVITE_KEY) as KeptInvite | null;
-    if (!k || typeof k !== 'object' || typeof k.uri !== 'string' || typeof k.at !== 'number') return null;
-    const age = Date.now() - k.at;
+function fresh(at: unknown): boolean {
+    return typeof at === 'number' && Math.abs(Date.now() - at) <= KEEP_MS;
+}
+
+function read(k: KeptInvite | null | undefined): KeptInvite | null {
+    if (!k || typeof k !== 'object' || typeof k.uri !== 'string' || !fresh(k.at)) return null;
     const inv = accountInvitationFromUri(k.uri);
-    if (!inv || age > KEEP_MS || age < -KEEP_MS) return null;
+    if (!inv) return null;
     // The link says what it is for; the rest is this page's own marks.
     return {
         uri: k.uri,
@@ -155,8 +173,6 @@ function read(): KeptInvite | null {
         user: inv.user ?? '',
         inviter: inv.inviter ?? '',
         at: k.at,
-        agreed: !!k.agreed,
-        open: !!k.open,
         first: !!k.first,
         way: k.way,
         made: String(k.made ?? ''),

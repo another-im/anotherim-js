@@ -22,12 +22,12 @@ vi.mock('@tauri-apps/api/window', () => {
     return { getCurrentWindow: () => win };
 });
 
-import type { Backend } from '../src/protocol/backend.js';
+import { Backend } from '../src/protocol/backend.js';
 import type { Store } from '../src/state/store.js';
 import { TackyApi } from '../src/protocol/api.js';
 import { tracing, traceSink, traceTopics } from '../src/trace.js';
 import { restoreConsole } from '../src/console-sink.js';
-import { main, takeNoticeChat } from '../src/boot.js';
+import { chatUri, main, takeNoticeChat } from '../src/boot.js';
 import { useTrayShell } from '../src/state/tray.js';
 import { useWindowShell } from '../src/state/window-frame.js';
 import { usePageWindows } from '../src/state/windows.js';
@@ -134,6 +134,31 @@ describe('boot in a browser tab', () => {
         const app = await boot('backend=mock&quiet&acc=ann@another.im&chat=pavel@another.im');
         await vi.waitFor(() => expect(app.store.state.openChat).toBe('pavel@another.im'), WAIT);
         expect(location.search).not.toContain('another.im');
+    });
+
+    // The second reader's (BETA1-READ2 S1): any page can link here with such an address.
+    for (const acc of ['', 'ann@another.im'])
+        it(`asks about a chat the address names that is none of ours (acc ${acc || 'left out'})`, async () => {
+            const calls: string[] = [];
+            for (const how of ['notify', 'request'] as const) {
+                const real = Backend.prototype[how] as (...a: unknown[]) => unknown;
+                vi.spyOn(Backend.prototype, how).mockImplementation(function (this: Backend, ...a: unknown[]) {
+                    if (JSON.stringify(a[2] ?? {}).includes('evil.example')) calls.push(`${String(a[0])}.${String(a[1])}`);
+                    return real.apply(this, a);
+                } as never);
+            }
+            history.replaceState(null, '', `/?backend=mock&quiet#${acc ? `acc=${encodeURIComponent(acc)}&` : ''}chat=mallory%40evil.example`);
+            await main();
+            const { store } = g.anotherim!;
+            await vi.waitFor(() => expect(store.ui.state.dialog?.title).toBe('Open a chat with mallory@evil.example?'), WAIT);
+            expect(store.state.openChat).not.toBe('mallory@evil.example');
+            expect(calls).toEqual([]);
+        });
+
+    it('names the chat as a link does', () => {
+        expect(chatUri('bob@x.example')).toBe('xmpp:bob@x.example');
+        expect(chatUri('team@muc.example?join')).toBe('xmpp:team@muc.example?join');
+        expect(chatUri('d%c;?@x.example/phone')).toBe('xmpp:d%25c%3B%3F@x.example');
     });
 
     it('takes the chat a notice named out of the fragment, and leaves any other fragment', () => {

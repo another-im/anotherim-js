@@ -458,6 +458,18 @@ class PushConnectTest {
     assertFalse(PushConnect.callOnly("locked"))
   }
 
+  @Test fun aTelegramSecretChatsNoticeNamesTheNetworkBesideAStrangersName() {
+    fun title(rows: String) =
+      PushConnect.notice(notify("""{"acc":"a","jid":"7+e2e-2@tg.example.org","body":"x"}"""), PushConnect.chats(JSONArray(rows)), emptyMap(), t0)!!.title
+    fun row(source: String, more: String = "") =
+      """{"jid":"7+e2e-2@tg.example.org","name":"Mari Kask","kind":"mtproto","peer":"7@tg.example.org","name_source":"$source"$more}"""
+    assertEquals("Mari Kask (Telegram)", title("[" + row("carried") + "]"))
+    assertEquals("Mari Kask (Telegram)", title("[" + row("pep") + "]"))
+    // the person's own name for them, and one the transport vouches for as a contact
+    assertEquals("Mari Kask", title("[" + row("roster") + "]"))
+    assertEquals("Mari Kask", title("[" + row("carried") + """,{"jid":"7@tg.example.org","name":"Mari Kask","source":"roster"}]"""))
+  }
+
   @Test fun aSecretChatsNoticeShowsNoWordsAndNoDevice() {
     val secret = PushConnect.chats(
       JSONArray(

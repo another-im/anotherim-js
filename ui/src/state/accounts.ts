@@ -50,6 +50,8 @@ export class AccountsState extends Observable {
     #routeAsked = new Set<string>();
     /** The accounts whose row was read. */
     #routeRead = new Set<string>();
+    /** Those whose row could not be. */
+    #routeFailed = new Set<string>();
     /**
      * Accounts `account <Removed>` named, until the store's list, re-read
      * after it, no longer has them: a list drawn in between leaves them out
@@ -84,6 +86,7 @@ export class AccountsState extends Observable {
             this.#catchingUp.delete(acc);
             this.#routes.delete(acc);
             this.#routeRead.delete(acc);
+            this.#routeFailed.delete(acc);
             this.#protocolRefusal.delete(acc);
             this.changed();
         });
@@ -194,6 +197,19 @@ export class AccountsState extends Observable {
         if (!accountsKnown || accounts.some((acc) => !this.#routeRead.has(acc))) return null;
         const routed = [activeAccount, ...accounts].find((acc) => acc && this.routeKind(acc) !== 'direct');
         return routed ? this.route(routed) : DIRECT;
+    }
+
+    /** An account's row could not be read, so `usualRoute` stays unknown until `readRoutes`. */
+    get routeUnread(): boolean {
+        return this.#store.state.accounts.some((acc) => this.#routeFailed.has(acc) && !this.#routeRead.has(acc));
+    }
+
+    /** Read again the rows that could not be. */
+    readRoutes(): void {
+        const again = [...this.#routeFailed];
+        this.#routeFailed.clear();
+        for (const acc of again) this.#readRoute(acc);
+        this.changed();
     }
 
     /** The route the account page saved: libtacky took it, so the rail follows without a read. */
@@ -375,12 +391,18 @@ export class AccountsState extends Observable {
         this.#store.api.accountGet(acc).then(
             (row) => {
                 this.#routeAsked.delete(acc);
+                this.#routeFailed.delete(acc);
                 this.setRoute(acc, routeOf(row));
                 if (this.#routeRead.has(acc)) return;
                 this.#routeRead.add(acc);
                 this.changed();
             },
-            () => this.#routeAsked.delete(acc),
+            () => {
+                this.#routeAsked.delete(acc);
+                if (this.#routeRead.has(acc)) return;
+                this.#routeFailed.add(acc);
+                this.changed();
+            },
         );
     }
 

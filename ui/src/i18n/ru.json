@@ -4171,5 +4171,6 @@
   "{server} makes accounts by invitation only.": "На {server} аккаунт можно создать только по приглашению.",
   "An invitation works once, for a few days. Ask for a new one.": "Приглашение действует один раз и несколько дней. Попросите новое.",
   "Continue without an invitation": "Продолжить без приглашения",
-  "That is not an invitation to make an account.": "Это не приглашение создать аккаунт."
+  "That is not an invitation to make an account.": "Это не приглашение создать аккаунт.",
+  "Could not read how your accounts connect.": "Не удалось узнать, как подключаются ваши аккаунты."
 }

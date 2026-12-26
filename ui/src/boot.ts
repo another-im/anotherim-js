@@ -222,7 +222,12 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 /**
  * The chat a clicked notice opened the app for, taken out of the address:
  * the fragment `#acc=…&chat=…`, or the query a worker of before 1.5 still
- * writes. It is neither left on screen nor in the browser's history.
+ * writes. It is not left in the address bar. The browser's own history keeps
+ * the address the page was opened with, which no page can take out.
+ *
+ * Any page can link here with such an address, so it is no proof of a notice:
+ * only a chat or contact the app has opens by it unasked
+ * (`Notifications.activate`, `unknown`).
  */
 export function takeNoticeChat(loc: Location = location, hist: History = history): { acc: string; chat: string } | null {
     const inHash = /^#(?:acc|chat)=/.test(loc.hash);
@@ -234,6 +239,14 @@ export function takeNoticeChat(loc: Location = location, hist: History = history
     const search = rest.toString();
     hist.replaceState(hist.state, '', `${loc.pathname}${search ? `?${search}` : ''}${inHash ? '' : loc.hash}`);
     return { acc: from.get('acc') ?? '', chat };
+}
+
+/** The `xmpp:` link of a chat as a notice names it: a room's asks to join. */
+export function chatUri(chat: string): string {
+    const room = chat.endsWith('?join');
+    const bare = (room ? chat.slice(0, -'?join'.length) : chat).split('/')[0]!;
+    const at = bare.lastIndexOf('@');
+    return `xmpp:${at < 0 ? '' : `${encodeURIComponent(bare.slice(0, at))}@`}${encodeURIComponent(bare.slice(at + 1))}${room ? '?join' : ''}`;
 }
 
 export async function main(): Promise<void> {
@@ -703,7 +716,7 @@ export async function main(): Promise<void> {
 
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the fragment (push/sw.ts, `focusChat`).
-    if (noticed) activate(noticed.acc, noticed.chat);
+    if (noticed) notifications?.activate(noticed.acc, noticed.chat, (jid) => shell.followUri(chatUri(jid)));
 }
 
 /**

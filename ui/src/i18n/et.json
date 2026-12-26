@@ -3921,5 +3921,6 @@
   "{server} makes accounts by invitation only.": "Serveris {server} saab konto luua ainult kutsega.",
   "An invitation works once, for a few days. Ask for a new one.": "Kutse kehtib ühe korra ja mõne päeva. Küsi uus.",
   "Continue without an invitation": "Jätka ilma kutseta",
-  "That is not an invitation to make an account.": "See pole kutse konto loomiseks."
+  "That is not an invitation to make an account.": "See pole kutse konto loomiseks.",
+  "Could not read how your accounts connect.": "Ei õnnestunud lugeda, kuidas sinu kontod ühenduvad."
 }

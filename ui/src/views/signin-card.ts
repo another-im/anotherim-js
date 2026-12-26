@@ -762,6 +762,8 @@ export class AimSignInCard extends LitElement {
     }
 
     #chooseServer(host: string) {
+        // A WebSocket address typed for another server is not this one's.
+        if (host !== this.chosenServer) this.websocketUrl = '';
         this.#serverPicked = true;
         this.otherServer = !site.servers.includes(host);
         if (this.otherServer) this.serverText = host;
@@ -786,14 +788,12 @@ export class AimSignInCard extends LitElement {
         e.stopPropagation();
         if (!this.store) return;
         const { uri, token } = e.detail;
-        const kept = accountInvites(this.store).take(uri || `xmpp:${this.chosenServer || site.server}?register;preauth=${token}`, true);
+        const kept = accountInvites(this.store).take(uri || `xmpp:${this.chosenServer || site.server}?register;preauth=${token}`);
         if (kept) this.useInvite(kept);
     };
 
     /** The sign-up on the invitation's server; the host's too, for a link followed while the card is up. */
     useInvite(kept: KeptInvite): void {
-        // A WebSocket address typed for another server is not this one's.
-        if (kept.host !== this.chosenServer) this.websocketUrl = '';
         this.#chooseServer(kept.host);
         this.inviteField = false;
         this.formProblem = '';
@@ -1680,6 +1680,10 @@ export class AimSignInCard extends LitElement {
                             </button>`
                           : nothing}`}
             ${reg.refusal ? html`<p class="banner register-error" role="alert">${this.#refusal(reg)}</p>` : nothing}
+            ${!this.#routeKnown && this.store && accountsState(this.store).routeUnread
+                ? html`<p class="banner route-unread" role="alert">${t('Could not read how your accounts connect.')}</p>
+                      <button type="button" class="btn go read-routes" @click=${() => this.store && accountsState(this.store).readRoutes()}>${t('Try again')}</button>`
+                : nothing}
             ${reg.form
                 ? html`${this.formProblem ? html`<p class="banner" role="alert">${this.formProblem}</p>` : nothing}
                       <aim-data-form
