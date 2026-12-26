@@ -1182,13 +1182,13 @@ export class Calls {
         }
     }
 
-    /** `fn` once the camera may be opened; refused, the camera goes back off. */
+    /** `fn` once the camera may be opened, unless it was turned off again meanwhile; refused, the camera goes back off. */
     #withCamera(key: string, fn: () => void): void {
         this.#cameraPermission()
             .catch(() => false)
             .then((granted) => {
                 if (granted) {
-                    fn();
+                    if (!this.#calls[key]?.cameraOff) fn();
                     return;
                 }
                 this.#nativeVideoUndone(key, mediaErrorText({ name: 'NotAllowedError' }, true));
@@ -1316,8 +1316,8 @@ export class Calls {
             if (now && pending) this.#onVideoRefused(now);
             return;
         }
-        // Ours going on stays on; the peer's taken with nothing of ours yet is off.
-        const cameraOff = !sending ? true : pending === 'camera' ? false : pending === 'screen' || !c.selfVideoName ? true : c.cameraOff;
+        // Ours is as the button was left (pressed again while it was offered, too); the peer's taken with nothing of ours yet is off.
+        const cameraOff = !sending || pending === 'screen' || !c.video ? true : c.cameraOff;
         this.#update(key, (x) => ({
             ...x,
             ...names,
@@ -1898,7 +1898,8 @@ export class Calls {
             case 'VideoTrack':
                 // The native engine's peer video, on a frame stream.
                 if (!wireStr(args.name)) return;
-                this.#learn(key, { video: true, remoteVideoName: wireStr(args.name) });
+                // The peer's video come into a voice call: ours is off until pressed.
+                this.#learn(key, { video: true, ...(this.#calls[key]?.video === false ? { cameraOff: true } : {}), remoteVideoName: wireStr(args.name) });
                 return;
             case 'VideoPreview':
                 if (!wireStr(args.name)) return;
@@ -2622,7 +2623,8 @@ export class Calls {
         const offer = await peer.pc.createOffer();
         await peer.pc.setLocalDescription(offer);
         const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';
-        this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '') : sdp, 'offer');
+        const midOf = (sender: RTCRtpSender | null | undefined) => (sender && peer.pc.getTransceivers?.().find((tr) => tr.sender === sender)?.mid) || undefined;
+        this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '', { screen: midOf(peer.screenSender), sound: midOf(peer.screenAudioSender) }) : sdp, 'offer');
     }
 
     /** Screens picked inside the click that shares (`pickScreen`, `#shareBeside`), by account or call key, for the `<MediaAddScreen>` that follows. */
@@ -3203,9 +3205,25 @@ function servers(v: JsonValue | undefined): RTCIceServer[] {
  * sound's (`sound`) as `screen_audio`: the cids libtacky announced them
  * under (add_track -cid screen, -cid screen_audio), by which the call's
  * server knows the lines as the screen's and not the camera's or the
- * microphone's.
+ * microphone's. Firefox writes an id of its own there, not the track's: its
+ * lines are named by their mids (`at`), and a screen it shared was taken for
+ * a camera without.
  */
-export function screenMsid(sdp: string, track: string, sound = ''): string {
+export function screenMsid(sdp: string, track: string, sound = '', at: { screen?: string; sound?: string } = {}): string {
+    const mids = new Map([
+        [at.screen, 'screen'],
+        [at.sound, 'screen_audio'],
+    ]);
+    mids.delete(undefined);
+    if (mids.size) {
+        sdp = sdp
+            .split(/(?=^m=)/m)
+            .map((section) => {
+                const name = section.startsWith('m=') ? mids.get(/^a=mid:(\S+)/m.exec(section)?.[1]) : undefined;
+                return name ? section.replace(/^(a=msid:\S+ |a=ssrc:\d+ msid:\S+ )\S+/gm, `$1${name}`) : section;
+            })
+            .join('');
+    }
     const names = new Map<string, string>();
     if (track && track !== 'screen') names.set(track, 'screen');
     if (sound && sound !== 'screen_audio') names.set(sound, 'screen_audio');

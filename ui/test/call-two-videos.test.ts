@@ -73,6 +73,8 @@ interface FakeTransceiver {
 
 class FakePeerConnection {
     static made: FakePeerConnection[] = [];
+    /** Firefox: the ids in its description are its own. */
+    static ownIds = false;
     localDescription: RTCSessionDescriptionInit | null = null;
     currentLocalDescription: RTCSessionDescriptionInit | null = null;
     currentRemoteDescription: RTCSessionDescriptionInit | null = null;
@@ -146,7 +148,7 @@ class FakePeerConnection {
                 l.mid = `m${this.#mids++}`;
                 this.#offered.push(l);
             }
-            sdp += `m=${l.receiver.track.kind} 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:${l.mid}\r\na=${l.direction}\r\n${l.sender.track ? `a=msid:- ${l.sender.track.id}\r\n` : ''}`;
+            sdp += `m=${l.receiver.track.kind} 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:${l.mid}\r\na=${l.direction}\r\n${l.sender.track ? `a=msid:- ${FakePeerConnection.ownIds ? `{${l.mid}-x}` : l.sender.track.id}\r\n` : ''}`;
         }
         return { type: 'offer' as const, sdp };
     }
@@ -304,6 +306,7 @@ async function rig(opts: { engine?: MediaEngine; video?: boolean; both?: boolean
 
 beforeEach(() => {
     FakePeerConnection.made = [];
+    FakePeerConnection.ownIds = false;
     screens = [];
     cameras = [];
     display = async () => {
@@ -334,6 +337,15 @@ describe('our screen beside the camera, on the page', () => {
         expect(screens[0]!.contentHint).toBe('detail');
         // Nothing was said of the camera.
         expect(r.transport.to('set_mute')).toEqual([]);
+    });
+
+    it("a browser that writes ids of its own (Firefox) has the screen's line named all the same", async () => {
+        FakePeerConnection.ownIds = true;
+        const r = await rig();
+        await r.share();
+        const sdp = String(r.transport.to('local_description').at(-1)!.sdp);
+        expect(sdp.match(/a=msid:.*/g)!.map((x) => x.trim()).at(-1)).toBe('a=msid:- screen');
+        expect(sdp.match(/ screen\r/g)).toHaveLength(1);
     });
 
     it('stopped from the browser\'s own bar: the screen ends alone, its line off in the next offer', async () => {
@@ -854,6 +866,37 @@ describe('the native engine', () => {
         // The peer takes its yes back: the camera goes, the screen stays.
         await r.over(false, false);
         expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
+    });
+
+    it('a camera pressed again before the peer answered is as the last press said', async () => {
+        for (const presses of [2, 3]) {
+            const r = await rig({ engine: 'native', video: false, both: false });
+            for (let i = 0; i < presses; i++) {
+                r.eng.toggleCamera(SID);
+                await settle();
+            }
+            r.ev('VideoPreview', { direction: 'preview', name: '/c/self.sock' });
+            await r.over(true, true);
+            expect(r.call()).toMatchObject({ video: true, cameraOff: presses === 2 });
+        }
+    });
+
+    it("the camera on while the peer's share is taken stays on, though its self-view is not back yet", async () => {
+        const r = await rig({ engine: 'native' });
+        r.eng.toggleCamera(SID);
+        r.ev('VideoPreviewEnded');
+        expect(r.call()).toMatchObject({ cameraOff: true, selfVideoName: '' });
+        r.eng.toggleCamera(SID);
+        await settle();
+        await r.over(true, true);
+        expect(r.call()).toMatchObject({ cameraOff: false, video: true });
+        r.ev('VideoPreview', { direction: 'preview', name: '/c/self2.sock' });
+        expect(ownFrames(r.call())).toBe('/c/self2.sock');
+        // The peer's camera come into a voice call is no yes for ours.
+        const v = await rig({ engine: 'native', video: false });
+        v.ev('VideoTrack', { mid: 'video', name: '/c/peer.sock' });
+        await v.over(true, true);
+        expect(v.call()).toMatchObject({ cameraOff: true, video: true });
     });
 
     it.each([
