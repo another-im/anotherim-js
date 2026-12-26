@@ -32,6 +32,8 @@ new words: the end-to-end tests find controls by their English labels.
   call (#317)
 - calls: both sharing at once after an earlier share no longer leaves both
   unseen in a browser
+- web: a camera turned off in a call is let go, its light with it, and opened
+  again when turned on
 - topics: "General" no longer shows old messages as unread on the first join; a
   mention in a topic made while the app was off is told under the topic's name
 - web: a tab that leaves the page and comes back at once opens, instead of
