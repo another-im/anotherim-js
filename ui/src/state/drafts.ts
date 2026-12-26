@@ -10,8 +10,8 @@ import { errorText, Observable } from './observable.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
-import { heldOf } from './held-file.js';
-import { asOriginal, isPicture } from './photo-out.js';
+import { heldOf, untyped } from './held-file.js';
+import { asOriginal, asOriginalToo, isPicture, lookAt } from './photo-out.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import { attachDraftFiles, type CloudState, type DraftFiles } from './draft-files.js';
@@ -842,6 +842,8 @@ export function copyText(m: Message): string {
 export function queueFiles(files: Iterable<File>, nextId: () => string): QueuedFile[] {
     const add: QueuedFile[] = [];
     for (const file of files) {
+        // Known by the time the Send menu asks (`holdsPicture`).
+        if (untyped(file.type) && !heldOf(file)) void lookAt(file).catch(() => undefined);
         add.push({
             id: nextId(),
             file,
@@ -894,7 +896,7 @@ export function holdsPicture(tray: readonly QueuedFile[]): boolean {
  * picked, whatever went up of it already (state/photo-out.ts).
  */
 export function asPicked(tray: readonly QueuedFile[], files: readonly File[], original = false): File[] {
-    return files.map((f, i) => (original && !tray[i]!.cloud && isPicture(f) ? asOriginal(f) : f));
+    return files.map((f, i) => (original && !tray[i]!.cloud && asOriginalToo(f) ? asOriginal(f) : f));
 }
 
 /**

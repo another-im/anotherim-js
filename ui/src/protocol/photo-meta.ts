@@ -34,7 +34,7 @@
 /**
  * `same`: nothing in it to drop, or no picture that holds such data.
  * `unread`: it may well hold it, and cannot be mended here (raws,
- * PSD, JPEG XL, an animated AVIF, a HEIC or TIFF with something unknown in it, a broken file). Else the pieces of the mended file, in order.
+ * PSD, JPEG XL, an animated AVIF that tells when it was made, a HEIC or TIFF with something unknown in it, a broken file). Else the pieces of the mended file, in order.
  */
 export type Mended = 'same' | 'unread' | Uint8Array[];
 
@@ -390,7 +390,7 @@ function within(b: Uint8Array, out: Uint8Array, s: Span): void {
 // -- HEIC, AVIF --------------------------------------------------------------
 
 function isHeif(b: Uint8Array): boolean {
-    return text(b, 4, 4) === 'ftyp' && /^(.{4})*?(hei[cxms]|hev[cxms]|mif[12]|msf1|avi[fs]|crx )/s.test(text(b, 8, Math.min(u32(b, 0), 136) - 8));
+    return text(b, 4, 4) === 'ftyp' && /^(.{4})*?(hei[cxms]|hev[cxms]|mif[123]|msf1|avi[fs]|crx )/s.test(text(b, 8, Math.min(u32(b, 0), 136) - 8));
 }
 
 /** The items a picture is made of. */
@@ -845,17 +845,47 @@ function samples(number: (tag: number, or?: number) => number, numbers: (tag: nu
 
 // -- what is not mended ----------------------------------------------------
 
+/** How much of a file's beginning tells its kind (`looksPicture`): all of a HEIC's brands that are looked at. */
+export const PHOTO_HEAD = 136;
+
+/**
+ * Whether a file that begins with `head` is a picture this module has an
+ * answer for, whatever type it was given: a browser gives a HEIC or a raw
+ * none. A bare JPEG XL begins with two bytes anything may, so its name says it too.
+ */
+export function looksPicture(head: Uint8Array, name = ''): boolean {
+    return (
+        (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) ||
+        text(head, 0, 8) === '\x89PNG\r\n\x1a\n' ||
+        (text(head, 0, 4) === 'RIFF' && text(head, 8, 4) === 'WEBP') ||
+        /^GIF8[79]a$/.test(text(head, 0, 6)) ||
+        isHeif(head) ||
+        (isRaw(head) && (head[0] !== 0xff || /\.jxl$/i.test(name)))
+    );
+}
+
+/** TIFF (BigTIFF too) and the raws made of it, Olympus', Panasonic's, Fujifilm's and Sigma's, PSD, JPEG 2000, JPEG XL. */
+function isRaw(b: Uint8Array): boolean {
+    return ['II*\0', 'MM\0*', 'IIRO', 'IIRS', 'MMOR', 'IIU\0', 'II+\0', 'MM\0+', '8BPS', 'FOVb'].includes(text(b, 0, 4)) || ['FUJIFILM', '\0\0\0\x0cjP  ', '\0\0\0\x0cJXL '].includes(text(b, 0, 8)) || (b[0] === 0xff && b[1] === 0x0a);
+}
+
 /** Whether the file is of a kind that holds such data and is not read here. */
 function mayHold(b: Uint8Array): boolean {
-    const four = text(b, 0, 4);
-    // TIFF (BigTIFF too) and the raws made of it, Olympus', Panasonic's and Fujifilm's, PSD, JPEG 2000, JPEG XL.
-    if (['II*\0', 'MM\0*', 'IIRO', 'IIRS', 'MMOR', 'IIU\0', 'II+\0', 'MM\0+', '8BPS', '\0\0\0\x0c'].includes(four) || text(b, 0, 8) === 'FUJIFILM' || (b[0] === 0xff && b[1] === 0x0a)) return true;
-    // An AVIF of the short kind names none of it.
-    if (text(b, 4, 8) === 'ftypmif3') return true;
+    // A Canon raw, and an AVIF of the short kind, name none of it.
+    if (isRaw(b) || ['ftypcrx ', 'ftypmif3'].includes(text(b, 4, 8))) return true;
     if (!isHeif(b)) return false;
     // Named in the file, where it holds any: an AVIF or a HEIC a tool made mostly has none.
     const all = new TextDecoder('latin1').decode(b);
-    return all.includes('Exif') || all.includes('rdf+xml');
+    return ['Exif', 'rdf+xml', 'udta', 'crtt', 'mdft'].some((w) => all.includes(w)) || ['mvhd', 'tkhd', 'mdhd'].some((w) => dated(b, all, w));
+}
+
+/** Whether a header of tracks, `word`, tells when they were made or changed. */
+function dated(b: Uint8Array, all: string, word: string): boolean {
+    for (let at = all.indexOf(word); at >= 0; at = all.indexOf(word, at + 4)) {
+        const times = at + 8;
+        if (b.subarray(times, times + (b[at + 4] === 1 ? 16 : 8)).some((x) => x !== 0)) return true;
+    }
+    return false;
 }
 
 // -- Exif ------------------------------------------------------------------

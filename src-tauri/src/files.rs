@@ -306,11 +306,23 @@ pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, 
 /// (photo_meta.rs, issue #308), and the file stays where it is, should it be
 /// sent the other way after all; it goes with the share or the drop it came
 /// in. `unread`: such data may be in it and could not be taken out.
+/// `unsure`: nobody told its type; one whose first bytes are no picture's is
+/// moved as [`file_adopt`] moves it, unread (`moved`).
 #[tauri::command(async)]
-pub fn file_adopt_photo(app: AppHandle, path: String, name: String, clean: bool) -> Result<serde_json::Value, String> {
+pub fn file_adopt_photo(app: AppHandle, path: String, name: String, clean: bool, unsure: Option<bool>) -> Result<serde_json::Value, String> {
     use crate::photo_meta::Mended;
     let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
     let src = crate::outbox::adoptable(&incoming, Path::new(&path))?;
+    if unsure == Some(true) {
+        use std::io::Read;
+        let mut head = Vec::new();
+        let opened = std::fs::File::open(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+        let size = opened.metadata().map_err(|e| format!("{}: {e}", src.display()))?.len();
+        opened.take(crate::photo_meta::HEAD as u64).read_to_end(&mut head).map_err(|e| format!("{}: {e}", src.display()))?;
+        if !crate::photo_meta::looks_picture(&head, &name) {
+            return Ok(serde_json::json!({ "path": file_adopt(app, path, name)?, "size": size, "unread": false, "moved": true }));
+        }
+    }
     let file = std::fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
     let mended = if clean { crate::photo_meta::mend(&file) } else { Mended::Same };
     let bytes = if let Mended::Clean(bytes) = &mended { bytes } else { &file };

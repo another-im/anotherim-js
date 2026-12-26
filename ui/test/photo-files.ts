@@ -222,6 +222,10 @@ export const oddHeics = {
     'a heic whose items lie in no data of its own': swap(heifFile([picked, exifItem]), 'mdat', 'skip'),
 };
 
+/** An animated AVIF as avifenc writes one, no Exif in it: its tracks tell when it was made, or do not. */
+export const sequence = (made: number): Uint8Array =>
+    cat(box('ftyp', 'avis', be(0, 4), 'avismsf1'), box('meta', be(0, 4)), box('moov', box('mvhd', be(0, 4), be(made, 4), be(made, 4), be(1000, 4)), box('trak', box('tkhd', [1, 0, 0, 0], be(made, 8), be(made, 8), be(1, 4)))));
+
 /** A plain TIFF of 4 by 2, gray; `more` are rows of tag, type, count and value, after the picture's own. */
 export function plainTiff(more: Array<[number, number, number, number]> = [], tail: Uint8Array | string = '', { sizes = 8, next = 0 } = {}): Uint8Array {
     const rows: Array<[number, number, number, number]> = [

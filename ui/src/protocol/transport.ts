@@ -137,9 +137,10 @@ export interface TransportFiles {
      * written beside the picture (protocol/photo-meta.ts, in the shell's
      * Rust: photo_meta.rs), and the file stays at `path`, should it be sent
      * the other way after all. `unread`: such data may be in it and could
-     * not be taken out. Absent in an older shell.
+     * not be taken out. `unsure`: of no told type; one that is no picture by
+     * its first bytes is moved as `adopt` does (`moved`). Absent in an older shell.
      */
-    adoptPhoto?(path: string, name: string, clean: boolean): Promise<{ path: string; size: number; unread: boolean }>;
+    adoptPhoto?(path: string, name: string, clean: boolean, unsure?: boolean): Promise<{ path: string; size: number; unread: boolean; moved?: boolean }>;
     /**
      * Bring what `keep` has written under `cap` bytes, oldest files first,
      * never one of `keep` -- the paths of the rows whose upload has not

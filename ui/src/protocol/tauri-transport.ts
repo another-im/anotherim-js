@@ -150,7 +150,7 @@ export class TauriTransport implements Transport {
         put: (name, bytes) => this.#call<string>('file_put', bytes, bodyHeaders(name, bytes)),
         keep: (name, bytes) => this.#call<string>('file_keep', bytes, bodyHeaders(name, bytes)),
         adopt: (path, name) => this.#call<string>('file_adopt', { path, name }),
-        adoptPhoto: (path, name, clean) => this.#call<{ path: string; size: number; unread: boolean }>('file_adopt_photo', { path, name, clean }),
+        adoptPhoto: (path, name, clean, unsure = false) => this.#call<{ path: string; size: number; unread: boolean; moved?: boolean }>('file_adopt_photo', { path, name, clean, unsure }),
         outboxTrim: async (cap, keep) => {
             const [removed, freed, left, pending] = await this.#call<[number, number, number, number]>('outbox_trim', {
                 cap: Math.max(0, Math.floor(cap)),

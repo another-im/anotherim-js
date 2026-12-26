@@ -34,7 +34,7 @@ pub fn mend(b: &[u8]) -> Mended {
         webp(b)
     } else if is_gif(b) {
         gif(b)
-    } else if is_raw(b) || b.get(4..12) == Some(b"ftypmif3") || (is_heif(b) && (holds(b, b"Exif") || holds(b, b"rdf+xml"))) {
+    } else if is_raw(b) || [Some(&b"ftypmif3"[..]), Some(b"ftypcrx ")].contains(&b.get(4..12)) || (is_heif(b) && names_any(b)) {
         None
     } else {
         return Mended::Same;
@@ -56,24 +56,49 @@ fn is_gif(b: &[u8]) -> bool {
     b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a")
 }
 
-/// TIFF (BigTIFF too) and the raws made of it, Olympus', Panasonic's and Fujifilm's, PSD, JPEG 2000, JPEG XL.
+/// TIFF (BigTIFF too) and the raws made of it, Olympus', Panasonic's, Fujifilm's and Sigma's, PSD, JPEG 2000, JPEG XL.
 fn is_raw(b: &[u8]) -> bool {
-    [&b"II*\0"[..], b"MM\0*", b"IIRO", b"IIRS", b"MMOR", b"IIU\0", b"II+\0", b"MM\0+", b"8BPS", b"FUJIFILM", b"\0\0\0\x0c", b"\xff\x0a"].iter().any(|m| b.starts_with(m))
+    [&b"II*\0"[..], b"MM\0*", b"IIRO", b"IIRS", b"MMOR", b"IIU\0", b"II+\0", b"MM\0+", b"8BPS", b"FOVb", b"FUJIFILM", b"\0\0\0\x0cjP  ", b"\0\0\0\x0cJXL ", b"\xff\x0a"].iter().any(|m| b.starts_with(m))
 }
 
 fn is_tiff(b: &[u8]) -> bool {
     b.starts_with(b"II*\0") || b.starts_with(b"MM\0*")
 }
 
-/// HEIC, AVIF (`mif3`, one of the short kind, is not read here): by the brands the file names itself with.
+/// HEIC, AVIF: by the brands the file names itself with.
 fn is_heif(b: &[u8]) -> bool {
-    const BRANDS: [&[u8]; 14] =
-        [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"mif2", b"msf1", b"avif", b"avis", b"crx "];
+    const BRANDS: [&[u8]; 15] =
+        [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"mif2", b"mif3", b"msf1", b"avif", b"avis", b"crx "];
     if b.get(4..8) != Some(b"ftyp") {
         return false;
     }
     let end = (u32be(b, 0).unwrap_or(0) as usize).min(136).min(b.len());
     b.get(8..end).is_some_and(|names| names.chunks_exact(4).any(|n| BRANDS.contains(&n)))
+}
+
+/// How much of a file's beginning tells its kind ([`looks_picture`]).
+pub const HEAD: usize = 136;
+
+/// Whether a file that begins with `head` is a picture [`mend`] has an answer
+/// for, whatever type it was given. A bare JPEG XL begins with two bytes
+/// anything may, so its name says it too.
+pub fn looks_picture(head: &[u8], name: &str) -> bool {
+    head.starts_with(&[0xff, 0xd8, 0xff])
+        || head.starts_with(PNG)
+        || is_webp(head)
+        || is_gif(head)
+        || is_heif(head)
+        || (is_raw(head) && (head[0] != 0xff || name.to_ascii_lowercase().ends_with(".jxl")))
+}
+
+/// Whether a HEIC or an AVIF names what may tell of its place or time, or its tracks tell when they were made or changed.
+fn names_any(b: &[u8]) -> bool {
+    let dated = |at: usize| {
+        let to = at + if b.get(at + 4) == Some(&1) { 24 } else { 16 };
+        b.get(at + 8..).is_some_and(|rest| rest[..rest.len().min(to - at - 8)].iter().any(|&x| x != 0))
+    };
+    [&b"Exif"[..], b"rdf+xml", b"udta", b"crtt", b"mdft"].iter().any(|w| holds(b, w))
+        || (0..b.len().saturating_sub(3)).any(|at| [b"mvhd", b"tkhd", b"mdhd"].iter().any(|w| &b[at..at + 4] == *w) && dated(at))
 }
 
 fn holds(b: &[u8], word: &[u8]) -> bool {
@@ -1094,6 +1119,7 @@ mod tests {
                     drawn += 1;
                 }
             }
+            assert_eq!(looks_picture(&file[..file.len().min(HEAD)], ""), c["picture"].as_bool().unwrap(), "{name}");
             // Cut anywhere, a word damaged anywhere: an answer, never a panic.
             for n in 0..file.len().min(400) {
                 let _ = mend(&file[..n]);

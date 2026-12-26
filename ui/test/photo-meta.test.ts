@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { mendPhoto, type Mended } from '../src/protocol/photo-meta.js';
-import { TAGGED, bytes, cat, editorGif, editorPng, exifSegment, heic, heifFile, latin, oddHeics, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raw, segment, shortHeic, swap, tiff, tiffTail, withChunks, withSegments } from './photo-files.js';
+import { looksPicture, mendPhoto, PHOTO_HEAD, type Mended } from '../src/protocol/photo-meta.js';
+import { TAGGED, bytes, cat, editorGif, editorPng, exifSegment, heic, heifFile, latin, oddHeics, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raw, segment, sequence, shortHeic, swap, tiff, tiffTail, withChunks, withSegments } from './photo-files.js';
 
 const out = (m: Mended): Uint8Array => {
     if (typeof m === 'string') throw new Error(`${m}, not mended`);
@@ -88,6 +88,12 @@ const CASES: Record<string, Uint8Array> = {
     'a tiff with a value past its end, broken': plainTiff([[315, 2, 99, 100]]),
     'a tiff cut short, broken': plainTiff().subarray(0, 60),
     'a big tiff': bytes('II+\0\x08\0\0\0'),
+    'an animated avif that tells when, broken': sequence(3_800_000_000),
+    'a clean animated avif that does not': sequence(0),
+    'a cr3, broken': bytes('\0\0\0\x18ftypcrx \0\0\0\x01crx isom'),
+    'an x3f, broken': bytes('FOVb\0\0\x02\0'),
+    'a jpeg xl in boxes, broken': bytes('\0\0\0\x0cJXL \r\n\x87\n'),
+    'no picture, a box of 12': bytes('\0\0\0\x0cwhat....'),
     'a psd': bytes('8BPS\0\x01photo'),
     'an orf': bytes('IIRO\x08\0\0\0'),
     'an orf of the other kind': bytes('IIRS\x08\0\0\0'),
@@ -123,11 +129,18 @@ describe('mendPhoto', () => {
         const path = new URL('./fixtures/photo-meta.json', import.meta.url);
         const made = Object.entries(CASES).map(([name, file]) => {
             const m = mendPhoto(file);
-            return { name, in: b64(file), out: typeof m === 'string' ? m : b64(out(m)) };
+            return { name, in: b64(file), out: typeof m === 'string' ? m : b64(out(m)), picture: looksPicture(file.subarray(0, PHOTO_HEAD)) };
         });
         // PHOTO_FIXTURE=1 writes it anew, after a change of what is dropped.
         if (process.env.PHOTO_FIXTURE) writeFileSync(path, `${JSON.stringify(made, null, 1)}\n`);
         expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(made);
+    });
+
+    it('knows every picture it has an answer for by its first bytes, and nothing else', () => {
+        for (const [name, file] of Object.entries(CASES)) expect(looksPicture(file.subarray(0, PHOTO_HEAD)), name).toBe(!name.startsWith('no'));
+        const bare = bytes('\xff\x0a....');
+        expect([looksPicture(bare, 'a.JXL'), looksPicture(bare, 'a.bin')]).toEqual([true, false]);
+        for (const other of ['%PDF-1.7', 'PK\x03\x04', '\0\0\0\x18ftypmp42\0\0\0\0', 'RIFF\0\0\0\0WAVE', 'II', '']) expect(looksPicture(bytes(other)), other).toBe(false);
     });
 
     it('leaves nothing said beside the picture, and is done after one time', () => {
