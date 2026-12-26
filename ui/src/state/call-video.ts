@@ -41,10 +41,10 @@ import type { Call } from './calls.js';
 /**
  * Whether the backend is asked to take two videos of a peer's at once, its
  * camera and its screen (libtacky 1.5.0, `-media-sfu-caps twoVideos`): the
- * browser's worker is told by its URL (protocol/backend-choice.ts). The apps
- * (`shell`), whose backend holds the calls, do not ask yet: it would be told
- * by the shell (src-tauri/src/app.rs `splice_media`). Not asked, a peer is never told so
- * and every call is as before.
+ * browser's worker is told by its URL (protocol/backend-choice.ts). In the
+ * apps (`shell`) the backend holds the calls and the shell tells it
+ * (src-tauri/src/app.rs `two_videos`): the desktop's yes, Android's no. Not
+ * asked, a peer is never told so and every call is as before.
  *
  * Of the browsers those by name where offers that cross were seen to leave
  * every picture moving, Chromium's and Firefox. WebKit's (Safari, every browser on

@@ -1245,7 +1245,18 @@ fn media_args(app: &AppHandle, args: &mut Vec<String>) {
 }
 
 fn splice_media(args: &mut Vec<String>, lib: String) {
-    args.splice(2..2, ["-media-backend".to_owned(), "webrtc".to_owned(), "-webrtc-lib".to_owned(), lib]);
+    let mut media = vec!["-media-backend", "webrtc", "-webrtc-lib", &lib];
+    media.extend_from_slice(two_videos(cfg!(target_os = "android")));
+    args.splice(2..2, media.into_iter().map(str::to_owned));
+}
+
+/// The word that a peer's shared screen is shown beside its camera (the page
+/// does: ui/src/state/call-video.ts), by which libtacky tells the peers so
+/// and shares ours that way with one that takes both. Not said by a phone,
+/// where decoding and drawing two pictures at once has not been measured: to
+/// its peers it is one of one video, the screen in the camera's place.
+fn two_videos(phone: bool) -> &'static [&'static str] {
+    if phone { &[] } else { &["-media-sfu-caps", "twoVideos"] }
 }
 
 #[cfg(target_os = "android")]

@@ -754,6 +754,7 @@ fn backend_and_frames(cx: &Ctx) {
     let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
     assert_eq!(at("-media-backend").as_deref(), Some("webrtc"), "{args:?}");
     assert!(at("-webrtc-lib").is_some_and(|p| p.ends_with("libtackymedia_webrtc.so")), "{args:?}");
+    assert_eq!(at("-media-sfu-caps").as_deref(), Some("twoVideos"), "{args:?}");
     assert_eq!(at("-transient").as_deref(), Some("0"), "{args:?}");
 
     let frames = hear(app, "tacky://frames");

@@ -839,6 +839,27 @@ describe('the native engine', () => {
         expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
     });
 
+    it.each([
+        ['in a video call', true],
+        ['in a voice call', false],
+    ])('a camera that does not go on leaves the shared screen shared, %s', async (_name, video) => {
+        const r = await rig({ engine: 'native', video });
+        if (video) r.eng.toggleCamera(SID);
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('VideoPreview', { direction: 'preview', name: '/c/self-screen.sock', source: 'screen' });
+        await r.over(video, video);
+        r.transport.refuse.add('set_video');
+        r.eng.toggleCamera(SID);
+        await settle();
+        expect(r.call()).toMatchObject({ cameraOff: true, screen: true, beside: true });
+        // And the button still ends it.
+        r.eng.shareScreen(SID, false);
+        await settle();
+        expect(r.transport.to('set_screen_share').at(-1)).toEqual({ acc: ACC, sid: SID, enabled: 0 });
+        expect(r.call()).toMatchObject({ screen: false, beside: false });
+    });
+
     it('the peer\'s screen has a stream of its own, told a second time once it has one', async () => {
         const r = await rig({ engine: 'native' });
         r.ev('ScreenShare', { jid: PEER, enabled: 1, mid: 's1' });
