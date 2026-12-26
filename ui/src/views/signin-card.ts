@@ -193,6 +193,8 @@ export class AimSignInCard extends LitElement {
                 color: var(--negative);
                 font-size: var(--font-size-small);
                 text-align: center;
+                /* A certificate's fingerprint is one word without a place to break. */
+                overflow-wrap: anywhere;
             }
 
             .status {
