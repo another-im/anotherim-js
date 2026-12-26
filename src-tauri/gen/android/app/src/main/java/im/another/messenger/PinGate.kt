@@ -3,6 +3,7 @@ package im.another.messenger
 import android.content.Context
 import android.util.Log
 import org.json.JSONObject
+import java.io.File
 
 /**
  * What the page's PIN actions do (docs/android-pin.md; the bridge's
@@ -37,7 +38,11 @@ object PinGate {
    * - a split store with the messages open and no PIN (an install from
    *   before): the kept K2, released once through [presence], gains the
    *   PIN wrap, and the wrap from before (which the screen lock also
-   *   opens, or nobody at all where there is none) goes.
+   *   opens, or nobody at all where there is none) goes. Where the phone
+   *   keeps no K2 that opens any more (the screen lock was removed under
+   *   the open messages, a passphrase opened them), the store is given new
+   *   device keys, the K2 of them wrapped by the PIN
+   *   (`set_device_key {key, mainKey}`), so the messages open again.
    *
    * [biometrics], when the person said yes, seals the same K2 under the
    * fingerprint as well; its failure is logged and leaves the PIN set.
@@ -87,18 +92,51 @@ object PinGate {
         // (or, with no screen lock, nobody at all): it goes once the PIN is
         // in place, and the fingerprint, if wanted, is sealed anew,
         // biometric-only, with the key still in hand.
-        presence.with { k2 ->
+        // A process that dies in between leaves the note, and the next
+        // unlock drops the old wrap ([dropOldWrap]).
+        var released = false
+        val err = presence.with { k2 ->
+          released = true
+          markOldWrap(context)
           PinUnlock.set(context, pin, k2).also {
             if (it.isEmpty()) {
               PresenceUnlock.forget(context)
+              oldWrap(context).delete()
               also(biometrics, k2)
+            } else {
+              oldWrap(context).delete()
             }
           }
         }
+        // Gone before it was released: only then is the kept key lost.
+        if (released || err != UnlockFailure.GONE) return err
+        PresenceUnlock.forget(context)
+        DeviceUnlock.turnOn(context, request, made)
       }
     }
   }
 
+  /** There while a wrap from before the PIN is being replaced by it. */
+  private fun oldWrap(context: Context) = File(context.noBackupFilesDir, OLD_WRAP)
+
+  const val OLD_WRAP = "presence-before-pin"
+
+  private fun markOldWrap(context: Context) {
+    Durable.write(oldWrap(context), byteArrayOf(1))
+    Durable.syncDir(context.noBackupFilesDir)
+  }
+
+  /**
+   * The PIN was put in place and the process died before the wrap from
+   * before it (the screen lock opens that one too) was gone: gone now. With
+   * no PIN the note means nothing. On the actions' own queue only.
+   */
+  private fun dropOldWrap(context: Context) {
+    val note = oldWrap(context)
+    if (!note.isFile) return
+    if (PinUnlock.saved(context)) PresenceUnlock.forget(context)
+    note.delete()
+  }
 
   private fun also(biometrics: Biometrics?, k2: ByteArray) {
     if (biometrics == null) return
@@ -111,8 +149,24 @@ object PinGate {
   }
 
   /** `open`: the messages, by the PIN (DeviceUnlock.openMain with the PIN's K2). */
-  fun open(context: Context, request: DeviceUnlock.Request, pin: String, held: Boolean, opened: (ByteArray) -> Unit = {}): String =
-    DeviceUnlock.openMain(context, request, pinKey(context, pin, opened), held)
+  fun open(context: Context, request: DeviceUnlock.Request, pin: String, held: Boolean, opened: (ByteArray) -> Unit = {}): String {
+    dropOldWrap(context)
+    return DeviceUnlock.openMain(context, request, pinKey(context, pin, opened), held)
+  }
+
+  /**
+   * `check`: "is it you?" by the PIN, asked by the page before Settings'
+   * private parts: the wrap opened for real, counted and made to wait as an
+   * unlock is, and the key zeroed at once. Nothing is sent to the store and
+   * no copy is kept.
+   */
+  fun check(context: Context, pin: String): String = PinUnlock.withKey(context, pin) { "" }
+
+  /** `check-bio`: the same by the fingerprint or face; [presence] keeps no copy either. */
+  fun checkBio(context: Context, presence: DeviceUnlock.MainKey): String {
+    if (!PinUnlock.saved(context)) return PinUnlock.NONE
+    return byFinger(context) { presence.with { "" } }
+  }
 
   /**
    * `open-bio`: the messages, by the fingerprint or face. A right finger
@@ -120,8 +174,14 @@ object PinGate {
    * and said as [BIO_GONE]; the keypad is the way in.
    */
   fun openBio(context: Context, request: DeviceUnlock.Request, presence: DeviceUnlock.MainKey, held: Boolean): String {
+    dropOldWrap(context)
+    return byFinger(context) { DeviceUnlock.openMain(context, request, presence, held) }
+  }
+
+  /** What the fingerprint's answer means for the PIN's count and for the wrap itself. */
+  private fun byFinger(context: Context, ask: () -> String): String {
     if (!PresenceUnlock.saved(context)) return BIO_GONE
-    val err = DeviceUnlock.openMain(context, request, presence, held)
+    val err = ask()
     if (err.isEmpty()) PinUnlock.proved(context)
     if (err == UnlockFailure.GONE && PinUnlock.saved(context)) {
       PresenceUnlock.forget(context)

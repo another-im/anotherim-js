@@ -8,6 +8,8 @@ import { gatewayChats } from '../state/gateway-chat.js';
 import { LINK_NODE, UNLINK_NODE } from '../state/gateways.js';
 import { displayFormCache, formComplete, readOnlyForm } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
+import { gateways } from '../state/gateways.js';
+import { behindGate } from './settings-lock.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -225,7 +227,24 @@ export class AimCommandSheet extends LitElement {
     }
 }
 
-registerDialog('adhoc', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
+/**
+ * Whether a command is a server's own, a user's password or a session among
+ * what they change (XEP-0133), whoever lists it: any address with no local
+ * part, and our own accounts'. A bot's or a contact's is a chat's, and a
+ * gateway's links a network; never one that is an account's own server.
+ */
+export function serverCommand(props: Record<string, unknown>, store: Store): boolean {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    const mine = store.state.accounts.map((a) => a.toLowerCase());
+    return [props.jid, props.target].some((v) => {
+        const jid = String(v ?? '').split('/')[0]!.toLowerCase();
+        if (!jid) return false;
+        if (mine.includes(jid) || mine.some((a) => a.split('@')[1] === jid)) return true;
+        return !jid.includes('@') && !gateways(store).find(acc, jid);
+    });
+}
+
+registerDialog('adhoc', { surfaces: ['modal'], width: '420px' }, behindGate((props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-command-sheet
         .store=${store}
@@ -236,7 +255,7 @@ registerDialog('adhoc', { surfaces: ['modal'], width: '420px' }, (props, { store
         .target=${String(props.target ?? '')}
         .commandName=${String(props.commandName ?? '')}
     ></aim-command-sheet>`;
-});
+}, () => t('Commands'), serverCommand));
 
 declare global {
     interface HTMLElementTagNameMap {

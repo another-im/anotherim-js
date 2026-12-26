@@ -73,7 +73,7 @@ class MainActivity : TauriActivity() {
   @Volatile private var promptSubtitle = ""
   /** The fingerprint prompt's button that leaves for the app's PIN, from the page (pinWords). */
   @Volatile private var pinNegative = "PIN"
-  /** Fingerprint unlocks (`pin open-bio`) asked for and not yet answered. */
+  /** Fingerprint prompts (`pin open-bio`, `check-bio`) asked for and not yet answered. */
   private val bioQueued = java.util.concurrent.atomic.AtomicInteger(0)
   /**
    * A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen).
@@ -1650,8 +1650,10 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * `create` (a: the PIN, b: "1" for the fingerprint too), `open` (a),
-     * `open-bio`, `change` (a: the old PIN or "" for the fingerprint, b: the
+     * `create` (a: the PIN, b: "1" for the fingerprint too),
+     * `create-credential` (the same, the kept key released by the screen
+     * lock alone), `open` (a), `open-bio`, `check` (a) and `check-bio`
+     * (opened and let go, PinGate.check), `change` (a: the old PIN or "" for the fingerprint, b: the
      * new), `bio-on` (a), `bio-off` (a); answered as `__anotherDeviceUnlock(error)`
      * like [deviceUnlock], on the same queue. The PIN comes from the page's
      * own keypad and goes no further than PinUnlock; it is never logged.
@@ -1660,8 +1662,9 @@ class MainActivity : TauriActivity() {
     fun pin(action: String, a: String, b: String) {
       // The PIN does not wait behind a fingerprint prompt, shown or stuck: that one answers `cancelled` first.
       // One still queued behind other work goes as soon as it is asked for.
-      if (action == "open-bio") bioQueued.incrementAndGet()
-      if (action == "open") {
+      val bio = action == "open-bio" || action == "check-bio"
+      if (bio) bioQueued.incrementAndGet()
+      if (action == "open" || action == "check") {
         if (bioQueued.get() > 0) PresenceUnlock.SystemPrompt.dismissNext() else PresenceUnlock.SystemPrompt.dismiss()
       }
       deviceWork.execute {
@@ -1676,8 +1679,14 @@ class MainActivity : TauriActivity() {
         val err = try {
           when (action) {
             "create" -> PinGate.create(ctx, request, a, presence(make = false), if (b == "1" && strongBiometrics()) fingerprint() else null) { k2 -> keepOpened(k2) }
+            "create-credential" -> PinGate.create(ctx, request, a, presence(make = false, credentialOnly = true), if (b == "1" && strongBiometrics()) fingerprint() else null) { k2 -> keepOpened(k2) }
             "open" -> PinGate.open(ctx, request, a, DeviceLock.closeHeld) { k2 -> keepOpened(k2) }
             "open-bio" -> PinGate.openBio(ctx, request, presence(make = false, biometricOnly = true), DeviceLock.closeHeld)
+            "check" -> PinGate.check(ctx, a)
+            // Not presence(): it keeps a copy for the silent reopen, and nothing is opened here.
+            "check-bio" -> PinGate.checkBio(ctx) { use ->
+              PresenceUnlock.withKey(ctx, PresenceUnlock.SystemPrompt(ctx, negative = pinNegative), promptTitle, promptSubtitle, use)
+            }
             "change" -> PinGate.change(ctx, a, b, presence(make = false, biometricOnly = true))
             "bio-on" -> if (strongBiometrics()) PinGate.biometricsOn(ctx, a, fingerprint()) else UnlockFailure.NO_BIOMETRICS
             "bio-off" -> PinGate.biometricsOff(ctx, a)
@@ -1688,7 +1697,7 @@ class MainActivity : TauriActivity() {
           UnlockFailure.fromKeystore(e)
         }
         // The action and its answer, never its arguments (the device lane reads this: tools/android-device/pin.sh).
-        if (action == "open-bio" && bioQueued.decrementAndGet() <= 0) PresenceUnlock.SystemPrompt.keepNext()
+        if (bio && bioQueued.decrementAndGet() <= 0) PresenceUnlock.SystemPrompt.keepNext()
         Log.i(PinGate.TAG, "pin $action: ${err.ifEmpty { "done" }}")
         deviceUnlockAnswer("pin $action", err)
       }

@@ -88,6 +88,7 @@ class PinGateTest {
             else -> { status = if (split) "call" else "unlocked"; ok() }
           }
         }
+        "set_device_key" -> if (status != "unlocked") err("storage is not unlocked") else { k1 = b(o, "key"); k2 = b(o, "mainKey") ?: k2; ok() }
         "decrypt" -> { status = "plaintext"; split = false; k1 = null; k2 = null; ok() }
         else -> ok()
       }
@@ -333,6 +334,104 @@ class PinGateTest {
     assertEquals(PresenceUnlock.CANCELLED, PinGate.create(ctx, store.request, "123456", finger, null))
     assertFalse(state().getBoolean("set"))
     assertEquals(setOf("store-key.sealed", PresenceUnlock.FILE), files())
+  }
+
+  @Test fun killedAfterThePinIsInPlaceTheOldWrapGoesAtTheNextUnlock() {
+    installFromBefore(bound = true)
+    val old = File(ctx.dir, PresenceUnlock.FILE).readBytes()
+    val key = presence.keys.toMap()
+    val k2 = store.k2!!.copyOf()
+    // the PIN's wrap put in place, and the process dead before the old one was dropped
+    val dies = DeviceUnlock.MainKey { use -> use(k2); throw IllegalStateException("killed") }
+    runCatching { PinGate.create(ctx, store.request, "123456", dies, null) }
+    File(ctx.dir, PresenceUnlock.FILE).writeBytes(old)
+    presence.keys.putAll(key)
+    File(ctx.dir, PinGate.OLD_WRAP).writeBytes(byteArrayOf(1))
+    assertTrue(state().getBoolean("set") && state().getBoolean("biometrics"))
+    store.restart()
+    // the wrap the screen lock opens too is no way in
+    assertEquals(PinGate.BIO_GONE, PinGate.openBio(ctx, store.request, finger, false))
+    assertEquals(setOf("store-key.sealed", PinUnlock.FILE), files())
+    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
+    // the fingerprint turned on after it stays
+    assertEquals("", PinGate.biometricsOn(ctx, "123456", adopt))
+    store.restart()
+    assertEquals("", PinGate.openBio(ctx, store.request, finger, false))
+  }
+
+  @Test fun killedBeforeThePinIsInPlaceTheOldWrapStaysAndAPinIsMadeAgain() {
+    installFromBefore(bound = true)
+    File(ctx.dir, PinGate.OLD_WRAP).writeBytes(byteArrayOf(1))
+    store.restart()
+    assertEquals("", PinGate.openBio(ctx, store.request, finger, false))
+    assertEquals(setOf("store-key.sealed", PresenceUnlock.FILE), files())
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, null))
+    assertEquals(setOf("store-key.sealed", PinUnlock.FILE), files())
+  }
+
+  @Test fun aPinThatCannotBeMadeCostsNothing() {
+    installFromBefore(bound = true)
+    val had = files()
+    // the prompt fails, by the finger and by the screen lock
+    for (why in listOf(UnlockFailure.STUCK, UnlockFailure.LOCKOUT, UnlockFailure.KEYSTORE)) {
+      assertEquals(why, PinGate.create(ctx, store.request, "123456", { why }, adopt))
+      assertEquals(had, files())
+    }
+    // the PIN's own Keystore key is lost as it is made: the kept wrap is not taken for the lost one
+    hw.gone = true
+    assertTrue(PinGate.create(ctx, store.request, "123456", finger, null).isNotEmpty())
+    assertEquals(had, files())
+    hw.gone = false
+    store.restart()
+    assertEquals("", PinGate.openBio(ctx, store.request, finger, false))
+  }
+
+  @Test fun theMessagesOpenAndTheirKeyLostThePinGetsANewOne() {
+    installFromBefore(bound = true)
+    val k2 = store.k2!!.copyOf()
+    // the screen lock was removed under the open messages: the Keystore drops the bound key
+    presence.invalidated = true
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, null))
+    assertFalse(k2.contentEquals(store.k2))
+    assertEquals(setOf("store-key.sealed", PinUnlock.FILE), files())
+    store.restart()
+    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
+    assertEquals("unlocked", store.status)
+  }
+
+  // -- the gate in Settings: "is it you?" ------------------------------------------
+
+  @Test fun theCheckOpensTheWrapCountsAndWaitsAsTheUnlockAndAsksTheStoreNothing() {
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
+    val sent = store.sent.size
+    assertEquals("", PinGate.check(ctx, "123456"))
+    assertEquals("", PinGate.checkBio(ctx, finger))
+    repeat(5) { assertEquals(PinUnlock.WRONG, PinGate.check(ctx, "000000")) }
+    assertEquals(30_000, state().getLong("wait"))
+    // one count for both: the right PIN waits, here and at the unlock
+    assertEquals(PinUnlock.WAIT, PinGate.check(ctx, "123456"))
+    store.restart()
+    assertEquals(PinUnlock.WAIT, PinGate.open(ctx, store.request, "123456", false))
+    // a finger ends it, as at the unlock
+    val asked = prompt.asked
+    assertEquals("", PinGate.checkBio(ctx, finger))
+    assertEquals(asked + 1, prompt.asked)
+    assertEquals(0, state().getInt("fails"))
+    assertEquals("", PinGate.check(ctx, "123456"))
+    assertEquals("the store was asked only by its restart and the refused unlock", 0, store.sent.drop(sent).count { it == "set_device_key" || it == "split" })
+    assertEquals("call", store.status)
+  }
+
+  @Test fun theCheckSaysNoToAnotherEnrolmentAndWithNoPin() {
+    assertEquals(PinUnlock.NONE, PinGate.check(ctx, "123456"))
+    installFromBefore(bound = true)
+    // no PIN: nothing the fingerprint alone answers for
+    assertEquals(PinUnlock.NONE, PinGate.checkBio(ctx, finger))
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
+    presence.invalidated = true
+    assertEquals(PinGate.BIO_GONE, PinGate.checkBio(ctx, finger))
+    assertFalse(state().getBoolean("biometrics"))
+    assertEquals("", PinGate.check(ctx, "123456"))
   }
 
   @Test fun aKeyKeptWithNoProtectionLosesThatWrapOnceThePinIsSet() {

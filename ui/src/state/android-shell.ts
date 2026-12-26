@@ -291,9 +291,12 @@ export interface AndroidShell {
     pinState?(): string;
     /**
      * The PIN's actions, answered through `__anotherDeviceUnlock(error)`:
-     * `create` (a the PIN, b `1` for the fingerprint too), `open` (a the
-     * PIN), `open-bio`, `change` (a the old PIN, or '' for the fingerprint;
-     * b the new one), `bio-on` (a the PIN) and `bio-off`. Besides
+     * `create` (a the PIN, b `1` for the fingerprint too),
+     * `create-credential` (the same, an open store's key released by the
+     * screen lock alone), `open` (a the PIN), `open-bio`, `check` (a the
+     * PIN) and `check-bio` (the wrap opened and let go: "is it you?"),
+     * `change` (a the old PIN, or '' for the fingerprint; b the new one),
+     * `bio-on` (a the PIN) and `bio-off`. Besides
      * `cancelled` and UnlockFailure's words a refusal is one of `pin:wrong`,
      * `pin:wait`, `pin:gone`, `pin:none`, `pin:length`, `pin:bio-gone`.
      */
@@ -369,7 +372,7 @@ export interface AndroidShell {
 export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'open-main-credential' | 'split';
 
 /** What `pin` is asked to do (see there). */
-export type PinAction = 'create' | 'open' | 'open-bio' | 'change' | 'bio-on' | 'bio-off';
+export type PinAction = 'create' | 'create-credential' | 'open' | 'open-bio' | 'check' | 'check-bio' | 'change' | 'bio-on' | 'bio-off';
 
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<

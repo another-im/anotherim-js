@@ -80,7 +80,8 @@ import { t } from '../i18n/index.js';
  *
  * With the app's PIN on Android (docs/android-pin.md; a shell without it
  * changes nothing here): a first start asks for a new PIN
- * (views/pin-steps.ts), and the closed messages show the keypad, the
+ * (views/pin-steps.ts), so does the first open of an install from before it
+ * (`StorageControl.requirePin`), and the closed messages show the keypad, the
  * fingerprint's prompt over it by the same rules as above where that is
  * on. Whatever the prompt answers, or if it never does, the keypad stays.
  *
@@ -413,10 +414,15 @@ export class AimStorageGate extends LitElement {
             void this.#unlockMain(true);
         }
         if (step !== 'migrate') this.#autoMigrate = false;
-        if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate && !this.#control?.pinSet) {
+        if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate && !this.#control?.pinSet && !this.#splitsByPin()) {
             this.#autoMigrate = true;
             void this.#migrate();
         }
+    }
+
+    /** A store from before the split, on a phone with the app's PIN: split under a new PIN, not under the fingerprint alone. With the passphrase in hand it is split the old way first, which keeps the passphrase a way in; the PIN is asked for after. */
+    #splitsByPin(): boolean {
+        return !!this.#control?.pinShell && !this.#migratePassphrase;
     }
 
     /** The desktop app (its keys in the shell), not the Android one. */
@@ -564,7 +570,9 @@ export class AimStorageGate extends LitElement {
         if (c && s === 'call' && c.relockPending && !c.overLockScreen) return this.#loading();
         if (c && s === 'call' && c.pinSet && !this.usePassphrase) return this.forgotPin ? this.#forgotCard(c) : this.#pinCard(c);
         // A PIN kept from another store (a restored backup), or one whose making was cut short: made anew, which splits.
-        if (c && c.tierStep === 'migrate' && s === 'unlocked' && (c.pinSet || c.busy) && c.pinShell && !c.overLockScreen) return this.#newPin(c, 'encrypt');
+        if (c && c.tierStep === 'migrate' && s === 'unlocked' && (c.pinSet || c.busy || this.#splitsByPin()) && c.pinShell && !c.overLockScreen) return this.#newPin(c, 'encrypt');
+        // Open, and no PIN yet (an install from before it): one is made before the chats show.
+        if (c?.tierStep === 'pin' && s === 'unlocked') return c.overLockScreen ? this.#lockedCard(c, false) : c.pinWanted ? this.#newPin(c, 'required') : this.#loading();
         if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';

@@ -43,7 +43,8 @@ export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?
         pinState: () => JSON.stringify({ ...state, wait: left() }),
         pin: (action, a, b) => {
             switch (action) {
-                case 'create': {
+                case 'create':
+                case 'create-credential': {
                     const made = () => {
                         kept = a;
                         state.set = true;
@@ -62,6 +63,12 @@ export function withAppPin(shell: DeviceUnlockShell, kind: string, opts: { wait?
                 }
                 case 'open-bio':
                     return opts.biofail ? answer(opts.biofail) : shell.deviceUnlock('open-main');
+                case 'check':
+                    return answer(check(a));
+                case 'check-bio':
+                    if (!state.biometrics) return answer('pin:bio-gone');
+                    if (!opts.biofail) state.fails = until = 0;
+                    return answer(opts.biofail ?? '');
                 case 'change': {
                     // With no old PIN the fingerprint releases the key: only where it is on.
                     const why = a ? check(a) : state.biometrics ? '' : 'pin:wrong';
