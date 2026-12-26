@@ -60,7 +60,7 @@ const NOT_OUTWARD: Record<string, string> = {
     mux: 'catalogue channels create create_channel create_hat default_subscriptions delete_channel destroy hats invite invites join leave lobby_choice overwrites participants permissions preview revoke_invite room rooms service services set_default_subscriptions set_nick set_overwrites set_subscription subscriptions summary update_channel update_room',
     muxvoice: 'channel moderate set_deafen set_hand set_listen unwatch watch',
     nick: 'fetch get publish set',
-    notify: 'forget get set told',
+    notify: 'confirms forget get set told',
     omemo: 'accept_identity account_jid apply_trust_uri auto_trust blind_trust chat_state device_id device_label device_list find_key forget_inactive is_enabled mode own_devices own_fingerprint prepare_chat pull reset_sessions retire room_status set_auto_trust set_blind_trust set_device_label set_enabled set_mode trust trust_list trust_uri wipe_own_device wipe_own_devices',
     otr: 'accept decline end fingerprint forget pull resources smp_abort smp_respond smp_start start state verify',
     ox: 'backup chat_state ensure is_enabled restore set_enabled status trust trust_list',
