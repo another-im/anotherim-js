@@ -141,7 +141,7 @@ export const APP_CSP =
 export const BUNDLE_CSP =
     "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; " +
     "style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; " +
-    "connect-src data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; " +
+    "connect-src data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'; " +
     `sandbox ${FRAME_SANDBOX}`;
 
 /**
@@ -149,7 +149,7 @@ export const BUNDLE_CSP =
  * docker/web-image.nginx.conf, vite.config.ts and the smokes say the same):
  * the bundle's policy, framed by the site alone.
  */
-export const XDC_FRAME_CSP = BUNDLE_CSP.replace("base-uri 'none'; ", "base-uri 'none'; frame-ancestors 'self'; ");
+export const XDC_FRAME_CSP = BUNDLE_CSP.replace('sandbox ', "frame-ancestors 'self'; sandbox ");
 
 /** The media type a file of an app is served as, by its extension. */
 export function mimeOf(name: string): string {
@@ -507,6 +507,25 @@ export const WEBXDC_API = String.raw`function (window, cfg) {
   };
 }`;
 
+/**
+ * Run before anything of the app in a browser tab's document: WebRTC's
+ * constructors and the capture devices gone from the app's window, since not
+ * every engine holds a peer connection to the policy (`webrtc 'block'`). The
+ * shells run the same words in every frame (src-tauri/src/apphost_logic.rs
+ * NO_RTC_SCRIPT).
+ */
+export const NO_RTC_SCRIPT = String.raw`(function () {
+  var names = ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCSessionDescription",
+    "RTCIceCandidate", "RTCRtpSender", "RTCRtpReceiver", "RTCRtpTransceiver", "RTCDtlsTransport",
+    "RTCIceTransport", "RTCSctpTransport", "RTCCertificate", "RTCDTMFSender", "RTCPeerConnectionIceEvent",
+    "RTCTrackEvent", "RTCDataChannelEvent", "RTCError", "RTCErrorEvent"];
+  for (var i = 0; i < names.length; i++) {
+    try { Object.defineProperty(window, names[i], { value: undefined, writable: false, configurable: false }); }
+    catch (e) { try { delete window[names[i]]; } catch (e2) {} }
+  }
+  try { Object.defineProperty(Navigator.prototype, "mediaDevices", { get: function () { return undefined; }, configurable: false }); } catch (e) {}
+})();`;
+
 const toBase64 = (bytes: Uint8Array): string => {
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -574,7 +593,7 @@ export function bundleXdc(files: ReadonlyMap<string, Uint8Array>, api: string): 
         if (name === 'index.html' || name === 'webxdc.js' || bytes.length > 4 * 1024 * 1024) continue;
         vfs[name] = toBase64(bytes);
     }
-    const head = `<script>${escapeScript(api)}</script><script>${escapeScript(vfsShim(JSON.stringify(vfs)))}</script>`;
+    const head = `<script>${escapeScript(NO_RTC_SCRIPT)}</script><script>${escapeScript(api)}</script><script>${escapeScript(vfsShim(JSON.stringify(vfs)))}</script>`;
     if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
     if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${head}</head>`);
     return head + html;

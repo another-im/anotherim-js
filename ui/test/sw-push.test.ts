@@ -64,7 +64,7 @@ describe('the service worker on a push', () => {
         expect(n.options.body).toBe('3 new messages');
         expect(n.options.tag).toBe('ann@another.im\u001falice@example.org');
         const one = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ count: 1, chat: 'bob@example.org' })) }, rec, mirror());
-        expect([one.title, one.options.body]).toEqual(['bob', '1 new message']);
+        expect([one.title, one.options.body]).toEqual(['bob@example.org', '1 new message']);
     });
 
     it('opens a summary with a key kept as a JWK, where IndexedDB would not take the key object (iOS)', async () => {
@@ -78,10 +78,10 @@ describe('the service worker on a push', () => {
         expect(broken.title).not.toBe('alice');
     });
 
-    it("names as the server does when the page mirrored no name, a room's writer first, and reads a missing count as one", async () => {
+    it("names by the server's name and the address when the page mirrored none, a room's writer first, and reads a missing count as one", async () => {
         const { rec, pub } = await account();
         const n = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ chat: 'alice@example.org', name: 'Alice A.' })) }, rec, mirror());
-        expect([n.title, n.options.body]).toEqual(['Alice A.', '1 new message']);
+        expect([n.title, n.options.body]).toEqual(['Alice A. (alice@example.org)', '1 new message']);
         const room = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ chat: 'team@conf.example.org', name: 'Team', nick: 'carol', count: 2 })) }, rec, mirror());
         expect([room.title, room.options.body]).toEqual(['carol · Team', '2 new messages']);
     });
@@ -103,7 +103,7 @@ describe('the service worker on a push', () => {
         const enc = await seal(pub, summary({ kind: 'call', chat: 'mira@example.org', id: 'sid-1' }));
         for (const kind of ['call', 'message'] as const) {
             const n = await pushNotice({ kind, t: 'T', enc }, rec, mirror());
-            expect(n.title).toBe('Call from mira');
+            expect(n.title).toBe('Call from mira@example.org');
             expect(n.options.requireInteraction).toBe(true);
         }
     });
@@ -166,7 +166,7 @@ describe('a push for a message sent quietly', () => {
 
     it('is shown, worded as any, but silent and without renotify', async () => {
         const n = await push({ silent: true, count: 2 });
-        expect([n.title, n.options.body]).toEqual(['bob', '2 new messages']);
+        expect([n.title, n.options.body]).toEqual(['bob@example.org', '2 new messages']);
         expect(n.options.silent).toBe(true);
         expect(n.options.renotify).toBe(false);
         expect(n.options.tag).toBe('ann@another.im\u001fbob@example.org');
@@ -184,7 +184,7 @@ describe('a push for a message sent quietly', () => {
 
     it('never quiets a call', async () => {
         const n = await push({ kind: 'call', chat: 'mira@example.org', silent: true });
-        expect(n.title).toBe('Call from mira');
+        expect(n.title).toBe('Call from mira@example.org');
         expect(n.options.silent).toBe(false);
         expect(n.options.requireInteraction).toBe(true);
     });

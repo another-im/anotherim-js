@@ -14,7 +14,7 @@ import { icon } from './icon.js';
 import { checkingButton, checkingStyles, hitStyles, pickRow } from './list-row.js';
 import './sheet.js';
 import './sheets/disco-browser.js';
-import { domainOf, shownJid } from '../protocol/jid.js';
+import { asciiDomain, domainOf, spelledJid } from '../protocol/jid.js';
 
 /**
  * "Add contact", from the Contacts window (contacts-sheet.ts): one field,
@@ -226,7 +226,7 @@ export class AimAddContactSheet extends LitElement {
             data: { kind: c.kind, jid: r.jid },
             avatar: { acc: this.acc, jid: r.jid, name },
             title: name,
-            sub: known ? via(t('In your contacts')) : c.warning ? c.warning : c.label !== r.jid ? via(shownJid(r.jid)) : undefined,
+            sub: known ? via(t('In your contacts')) : c.warning ? c.warning : c.label !== r.jid ? via(spelledJid(r.jid)) : asciiDomain(r.jid) || undefined,
             subCls: !known && c.warning ? 'error' : undefined,
             trailing: html`${net}
                 ${r.room

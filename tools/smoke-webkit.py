@@ -306,7 +306,7 @@ SAMPLE_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quick
 XDC_FRAME_CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
                  "style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; "
                  "connect-src data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; "
-                 "frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
+                 "webrtc 'block'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
 
 
 TAURI_CONF = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'src-tauri' / 'tauri.conf.json').read_text())
@@ -18715,6 +18715,9 @@ def seal_screen(way):
         ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
         f"{XDC_CARD}.querySelector('button.open').click()",
         "",
+        ('the app asks first in a tab', "anotherim.store.ui.state.dialog?.text === 'This app may learn your IP address.'"),
+        'anotherim.store.ui.state.dialog.resolve(true)',
+        "",
         ('the app ran and tried', f"{XDC_CARD}?.querySelector('.info')?.textContent.trim() === 'tried {way}'"),
         "",
         "",
@@ -18759,6 +18762,9 @@ SCREENS += [('webxdc packed app in a room', 1100, 720, [
     "",
     ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
     f"{XDC_CARD}.querySelector('button.open').click()",
+    "",
+    ('the app asks first in a tab', "anotherim.store.ui.state.dialog?.text === 'This app may learn your IP address.'"),
+    'anotherim.store.ui.state.dialog.resolve(true)',
     "",
     ('the app opens in the side pane', f"!!{XDC_CHROME}?.shadowRoot.querySelector('iframe')"),
     ("its index.html ran as far as its webxdc API: the entry its loader added loaded", f"{XDC_CHROME}?.getAttribute('data-frame') === 'listening'"),

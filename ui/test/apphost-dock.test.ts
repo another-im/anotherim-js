@@ -417,6 +417,7 @@ it('in a browser tab, which has no window for it, the column stays the app’s a
     const { store } = await onMock();
     const s = shell({ kind: 'direct', docks: undefined, place: undefined, detach: undefined, reattach: undefined });
     const { host, open } = await hosts['a chat app'](store, s.link);
+    vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
     await open();
     expect(store.ui.attached('details')?.kind).toBe('apphost');
     details(store).open(ACC, PAVEL, false);

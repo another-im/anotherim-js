@@ -640,6 +640,7 @@
   "Create": "Создать",
   "Create a backup…": "Создать копию",
   "Create account": "Создать аккаунт",
+  "Create an account on {server}?": "Создать аккаунт на {server}?",
   "Create an account": "Создать аккаунт",
   "Create new…": "Создать новое…",
   "Create pack…": "Создать набор…",
@@ -2403,6 +2404,7 @@
   "That sign-in could not be finished here. Start it again.": "Этот вход нельзя завершить здесь. Начните его заново.",
   "The account was created, but the server gave no username, so it could not be added here.": "Аккаунт создан, но сервер не дал имя пользователя, поэтому добавить его здесь не удалось.",
   "The address may be given to someone else later.": "Позже этот адрес может получить кто-то другой.",
+  "The app connects to {server} for its form.": "Приложение подключится к {server} за формой регистрации.",
   "The app could not be loaded.": "Не удалось загрузить приложение.",
   "The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.": "Браузер заблокировал окно входа. Разрешите всплывающие окна для сайта или войдите по паролю.",
   "The call did not reach them.": "Звонок до собеседника не дошёл.",
@@ -3843,6 +3845,8 @@
     "other": "Удалено {n} старого сохранённого элемента, чтобы освободить место"
   },
   "Close the app? Changes you made may not be saved.": "Закрыть приложение? Изменения могут не сохраниться.",
+  "Open {app}?": "Открыть {app}?",
+  "This app may learn your IP address.": "Это приложение может узнать ваш IP-адрес.",
   "Open web page?": "Открыть веб-страницу?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} открывает свою веб-страницу. Она увидит ваш IP-адрес и ваше имя.",
   "This app is not supported here.": "Это приложение здесь не поддерживается.",
@@ -4155,7 +4159,5 @@
   "{server} makes accounts by invitation only.": "На {server} аккаунт можно создать только по приглашению.",
   "An invitation works once, for a few days. Ask for a new one.": "Приглашение действует один раз и несколько дней. Попросите новое.",
   "Continue without an invitation": "Продолжить без приглашения",
-  "That is not an invitation to make an account.": "Это не приглашение создать аккаунт.",
-  "Create an account on {server}?": "Создать аккаунт на {server}?",
-  "The app connects to {server} for its form.": "Приложение подключится к {server} за формой регистрации."
+  "That is not an invitation to make an account.": "Это не приглашение создать аккаунт."
 }

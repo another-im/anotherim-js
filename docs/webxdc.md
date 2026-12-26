@@ -146,7 +146,9 @@ What does not work in a tab, then: IndexedDB, Cache and service workers
 in the app; ES modules importing siblings, and Workers; a page of the app
 loading another of its pages by navigation; `fetch` of the app's files
 beyond 4 MiB each. The network is closed by the loader's policy alone (no
-proxy, no WebRTC switch: what the engine's CSP enforces).
+proxy: what the engine's CSP enforces); a script that runs before the app's
+own takes WebRTC's constructors off the app's window (`NO_RTC_SCRIPT`, the
+shells' words).
 
 The app's frame navigating itself is held by the page, not by the frame's
 own policy: the page's `frame-src 'self'` (said aloud in index.html,
@@ -168,6 +170,10 @@ servers answer such a request with nothing: nginx and tools/serve.py refuse
 header, the smoke's `webxdc seal same` sees it). An engine that sends no
 `Sec-Fetch-Dest` gets the page itself, inside the sandbox, without its
 origin. A server other than ours keeps whatever rules it has.
+
+In a tab the reader is asked before an app's first run ("This app may learn
+your IP address.", `state/webxdc-consent.ts`), once for each account and
+content of the app, until the account is logged out. The shells do not ask.
 
 ## What an app may do
 

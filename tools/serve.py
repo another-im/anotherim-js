@@ -70,7 +70,7 @@ XDC_FRAME_CSP = (
     "style-src 'unsafe-inline' data: blob:; "
     "img-src data: blob:; media-src data: blob:; font-src data: blob:; "
     "connect-src data: blob:; frame-src 'none'; object-src 'none'; "
-    "form-action 'none'; base-uri 'none'; frame-ancestors 'self'; "
+    "form-action 'none'; base-uri 'none'; webrtc 'block'; frame-ancestors 'self'; "
     "sandbox allow-scripts allow-forms allow-modals"
 )
 # ANOTHER_IM_SERVE_CONNECT adds sources to connect-src, for a test rig whose

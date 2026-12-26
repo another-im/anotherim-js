@@ -303,10 +303,10 @@ describe('the service worker’s subscription change and notice click', () => {
         expect(w.self.clients.openWindow).not.toHaveBeenCalled();
     });
 
-    it('opens the app on the chat when no window is open, or on the app alone for a notice without one', async () => {
+    it('opens the app on the chat when no window is open, the chat in no request, or on the app alone for a notice without one', async () => {
         const w = await load();
         await fire(w.listeners.get('notificationclick'), { notification: { close: vi.fn(), data: { acc: 'ann@another.im', jid: 'bob@another.im' } } });
-        expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://web.example/app/?acc=ann%40another.im&chat=bob%40another.im');
+        expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://web.example/app/#acc=ann%40another.im&chat=bob%40another.im');
         await fire(w.listeners.get('notificationclick'), { notification: { close: vi.fn(), data: null } });
         expect(w.self.clients.openWindow).toHaveBeenLastCalledWith('https://web.example/app/');
     });

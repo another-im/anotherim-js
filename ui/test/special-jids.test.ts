@@ -198,16 +198,17 @@ describe("a push's notice (push/notice.ts)", () => {
     const title = (sender: string, extra: Record<string, unknown> = {}) =>
         notice({ kind: 'message' } as never, { acc: ACC }, { sender, count: 1, ...extra } as never).title;
 
-    it('names the sender by a markup, RTL or Cyrillic roster name verbatim, else by the local part', () => {
-        expect(title('mira@example.net', { name: XSS })).toBe(XSS);
-        expect(title('zaid@example.net', { name: 'زید الأحمد' })).toBe('زید الأحمد');
+    it('names the sender by a markup, RTL or Cyrillic name verbatim with the address, else by the address', () => {
+        expect(title('mira@example.net', { name: XSS })).toMatch(/^<.*… \(mira@example\.net\)$/);
+        expect(title('mira@example.net', { name: '<b>Mira</b>' })).toBe('<b>Mira</b> (mira@example.net)');
+        expect(title('zaid@example.net', { name: 'زید الأحمد' })).toBe('زید الأحمد (zaid@example.net)');
         expect(title('room@muc.example', { name: '<b>Room</b>', nick: 'Иван Петров' })).toBe('Иван Петров · <b>Room</b>');
-        expect(title('иван@пример.рф')).toBe('иван');
+        expect(title('иван@пример.рф')).toBe('иван@пример.рф');
     });
 
-    it('names a nameless XEP-0106 sender by the unescaped local part, as the chat list does', () => {
-        expect(title(ESCAPED)).toBe('bob@example.org');
-        expect(title('a\\5cb@example.org')).toBe('a\\b');
+    it('names a nameless XEP-0106 sender by the address, unescaped', () => {
+        expect(title(ESCAPED)).toBe(`bob@example.org${ESCAPED.slice(ESCAPED.indexOf('@'))}`);
+        expect(title('a\\5cb@example.org')).toBe('a\\b@example.org');
     });
 });
 

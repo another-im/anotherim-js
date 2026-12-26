@@ -65,7 +65,7 @@ class GatewayLockNoticeTest {
   @Test fun theSealedNoticeTakesTheNameOfThePushThatCameAfterIt() {
     ShellNotifications.sealAll(app, forLock = true)
     SealedNotices.show(app, sealed(), now)
-    assertEquals("5550001234", title(Robo.chat(key)!!))
+    assertEquals("5550001234@telegram.x", title(Robo.chat(key)!!))
     now += 2_000
     assertFalse("told of already: not posted again", push())
     val n = Robo.chat(key)!!
@@ -86,8 +86,8 @@ class GatewayLockNoticeTest {
   @Test fun aMailContactsNoticeTakesTheNameWhetherItsAddressWasTitledEscapedOrNot() {
     val jid = "bob\\40example.org@mail.x"
     fun shown(title: String) = ChatNotices.Notice("ann@x\u001f$jid", "ann@x", jid, title, emptyList(), 0, 1, "", now)
-    // titled now, and by the version before the escapes were undone
-    for (t in listOf("bob@example.org", "bob\\40example.org")) assertEquals("Bob", ChatNotices.named(shown(t), "Bob", now)?.title)
+    // titled now, and by versions that showed the local part alone
+    for (t in listOf("bob@example.org@mail.x", "bob@example.org", "bob\\40example.org")) assertEquals("Bob", ChatNotices.named(shown(t), "Bob", now)?.title)
     assertNull("a name it has stays", ChatNotices.named(shown("Bobby"), "Bob", now))
   }
 

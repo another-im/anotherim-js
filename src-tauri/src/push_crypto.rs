@@ -176,7 +176,7 @@ pub fn summary_of(json: &str) -> Summary {
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
     let count = v.get("count").and_then(|c| c.as_u64()).filter(|&c| c >= 1).map(|c| c.min(u32::MAX as u64) as u32).unwrap_or(1);
     Summary {
-        sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
+        sender: text("chat"), count, call: text("kind") == "call", name: text("name"), claimed: text("claimed"), nick: text("nick"), account: text("account"),
         mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
         silent: ["silent", "quiet"].iter().any(|k| v.get(*k).and_then(|m| m.as_bool()) == Some(true)),
         id: text("id"),
@@ -285,6 +285,9 @@ mod tests {
         assert_eq!((s.sender.as_str(), s.name.as_str(), s.status.as_str(), s.count), ("reed@example.org", "Reed", "hi", 1));
         // a line on any other kind is not read
         assert_eq!(summary_of(r#"{"kind":"message","chat":"reed@example.org","status":"hi"}"#).status, "");
+        // Nobody the roster names: the address as the name, their own word apart.
+        let s = summary_of(r#"{"kind":"message","chat":"reed@example.org","name":"reed@example.org","claimed":"Reed"}"#);
+        assert_eq!((s.name.as_str(), s.claimed.as_str()), ("reed@example.org", "Reed"));
     }
 
     #[test]

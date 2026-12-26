@@ -93,3 +93,21 @@ describe('the push keystore', () => {
         expect(d).not.toContain('ann');
     });
 });
+
+describe('Start over', () => {
+    it('deletes the whole of it', async () => {
+        const deleted: string[] = [];
+        vi.stubGlobal('indexedDB', {
+            deleteDatabase: (name: string) => {
+                deleted.push(name);
+                const req = {} as { onsuccess?: () => void };
+                queueMicrotask(() => req.onsuccess?.());
+                return req;
+            },
+        });
+        await ks.wipe();
+        expect(deleted).toEqual(['anotherim-push']);
+        vi.stubGlobal('indexedDB', undefined);
+        await ks.wipe();
+    });
+});

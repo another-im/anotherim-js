@@ -229,6 +229,8 @@ describe('the storage control and the backend', () => {
             'anotherim.theme': 'dark',
         });
         try {
+            const deleted: string[] = [];
+            vi.stubGlobal('indexedDB', { open: () => ({}), deleteDatabase: (name: string) => (deleted.push(name), {}) });
             const { transport, store } = await begunStore('locked');
             desktopKey(store, fakeShell({}).load);
             const c = storageControl(store);
@@ -236,6 +238,8 @@ describe('the storage control and the backend', () => {
             await until(() => transport.calls('storage', 'destroy').length > 0, 'storage destroy');
             transport.answer('storage', 'destroy', null);
             await done;
+            // The names the service worker's notices use, and the push keys.
+            expect(deleted).toContain('anotherim-push');
             expect([...kept.keys()]).toEqual(['anotherim.theme']);
         } finally {
             vi.unstubAllGlobals();

@@ -632,6 +632,7 @@
   "Create": "Crear",
   "Create a backup…": "Crear una copia…",
   "Create account": "Crear cuenta",
+  "Create an account on {server}?": "¿Crear una cuenta en {server}?",
   "Create an account": "Crear una cuenta",
   "Create new…": "Crear nuevo…",
   "Create pack…": "Crear paquete…",
@@ -2362,6 +2363,7 @@
   "That sign-in could not be finished here. Start it again.": "Ese inicio de sesión no se pudo terminar aquí. Empiézalo de nuevo.",
   "The account was created, but the server gave no username, so it could not be added here.": "La cuenta se creó, pero el servidor no dio un nombre de usuario, así que no se pudo añadir aquí.",
   "The address may be given to someone else later.": "Más adelante, la dirección puede pasar a otra persona.",
+  "The app connects to {server} for its form.": "La aplicación se conecta a {server} para obtener el formulario.",
   "The app could not be loaded.": "No se pudo cargar la app.",
   "The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.": "El navegador bloqueó la ventana de acceso. Permite ventanas emergentes para este sitio, o entra con tu contraseña.",
   "The call did not reach them.": "La llamada no le llegó.",
@@ -3718,6 +3720,8 @@
     "other": "Se quitaron {n} elementos guardados antiguos para hacer sitio"
   },
   "Close the app? Changes you made may not be saved.": "¿Cerrar la app? Puede que los cambios no se guarden.",
+  "Open {app}?": "¿Abrir {app}?",
+  "This app may learn your IP address.": "Esta app puede conocer tu dirección IP.",
   "Open web page?": "¿Abrir la página web?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} abre su propia página web. Verá tu dirección IP y tu nombre.",
   "This app is not supported here.": "Esta app no es compatible aquí.",
@@ -4024,7 +4028,5 @@
   "{server} makes accounts by invitation only.": "{server} solo crea cuentas con invitación.",
   "An invitation works once, for a few days. Ask for a new one.": "Una invitación sirve una vez, durante unos días. Pide otra.",
   "Continue without an invitation": "Continuar sin invitación",
-  "That is not an invitation to make an account.": "Esa no es una invitación para crear una cuenta.",
-  "Create an account on {server}?": "¿Crear una cuenta en {server}?",
-  "The app connects to {server} for its form.": "La aplicación se conecta a {server} para obtener el formulario."
+  "That is not an invitation to make an account.": "Esa no es una invitación para crear una cuenta."
 }

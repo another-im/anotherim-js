@@ -4,8 +4,9 @@
 //!
 //! A push never carries a message's text. mod_apush seals only who, how many
 //! and what (push_crypto.rs `summary_of` reads its JSON). The notice is the
-//! sender -- the server's name for them (the roster's, a room's bookmark),
-//! else the address's local part; "nick · room" in a room -- as its title and
+//! sender -- their address, after the name the server gives for them where it
+//! gives one ([notice_who]); a room by its bookmark's name, else its address's
+//! local part: "nick · room" in a room -- as its title and
 //! "3 new messages" as its body ("Mentioned you" for a room's push that is a
 //! mention of this user, mod_apush's `mention`), or "Call from ..." for a
 //! call; with no
@@ -28,8 +29,12 @@ pub struct Summary {
     pub count: u32,
     /// `kind=call`: a XEP-0353 propose.
     pub call: bool,
-    /// The roster's name for the contact, or the room's in the bookmarks.
+    /// A room's name in the bookmarks. In a 1:1 the roster's, or the bare
+    /// address where that has none. Nothing in the summary vouches for it,
+    /// so it is never shown alone.
     pub name: String,
+    /// What a 1:1 sender the roster has no name for calls themselves.
+    pub claimed: String,
     /// In a room, who wrote.
     pub nick: String,
     /// The account the push is for (mod_apush's `account`): what names it
@@ -228,12 +233,75 @@ fn unescape_node(node: &str) -> String {
     out
 }
 
+/// The most characters of a title that names somebody by the address.
+const TITLE_MAX: usize = 40;
+/// The most of an address beside a name, and the fewest of the name.
+const BESIDE_MAX: usize = 26;
+const NAME_MIN: usize = 10;
+
+/// A character that shows as nothing or turns the text round it (Unicode Cf).
+fn invisible(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}' | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{180e}'
+        | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+        | '\u{110bd}' | '\u{110cd}' | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0001}' | '\u{e0020}'..='\u{e007f}')
+}
+
+fn plain_words(s: &str) -> String {
+    let seen: String = s.chars().filter(|&c| !invisible(c)).collect();
+    seen.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// An address in at most `max` characters, the end of its domain always there.
+fn fitted(address: &str, max: usize) -> String {
+    let c: Vec<char> = address.chars().collect();
+    if c.len() <= max {
+        return address.to_owned();
+    }
+    let text = |c: &[char]| c.iter().collect::<String>();
+    let Some(at) = c.iter().rposition(|&x| x == '@').filter(|&i| i > 0) else {
+        return format!("…{}", text(&c[c.len() + 1 - max..]));
+    };
+    let domain = &c[at + 1..];
+    if domain.len() + 5 <= max {
+        return format!("{}…@{}", text(&c[..max - domain.len() - 2]), text(domain));
+    }
+    format!("{}…@…{}", text(&c[..at.min(3)]), text(&domain[(domain.len() + 6).saturating_sub(max)..]))
+}
+
+/// "Name (address)" in one line of a notice, which a phone cuts at its end:
+/// the name gives way first, and the address keeps its domain's end, which
+/// says whose server it is. The address alone where the name is none or the
+/// address again. ui/src/push/who.ts and NoticeWho.kt are the same.
+pub fn notice_who(name: &str, address: &str) -> String {
+    let said = plain_words(name);
+    if said.is_empty() || said.to_lowercase() == address.to_lowercase() {
+        return fitted(address, TITLE_MAX);
+    }
+    let beside = fitted(address, BESIDE_MAX);
+    let max = NAME_MIN.max(TITLE_MAX - 3 - beside.chars().count());
+    let name = if said.chars().count() <= max { said } else { format!("{}…", said.chars().take(max - 1).collect::<String>().trim_end()) };
+    format!("{name} ({beside})")
+}
+
 /// The notice a push becomes: (title, body). `kind` is the push body's own
 /// (apushd's `call` for a call), `acc` the account its tag names.
 pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, String) {
     let sender = summary.map(|s| s.sender.as_str()).unwrap_or("");
     let local = sender.split('@').next().filter(|s| !s.is_empty()).map(unescape_node).unwrap_or_else(|| sender.to_owned());
-    let named = summary.map(|s| s.name.as_str()).filter(|n| !n.is_empty()).map(str::to_owned).unwrap_or(local);
+    let named = match summary {
+        // A room, or a private message in one: who wrote stands before it.
+        Some(s) if !s.nick.is_empty() || s.sealed => Some(s.name.clone()).filter(|n| !n.is_empty()).unwrap_or(local),
+        Some(s) if !sender.is_empty() => {
+            // The server's word for nobody known: the address again.
+            let known = s.name.to_lowercase() != sender.to_lowercase() && !s.name.is_empty();
+            let address = if sender.starts_with('@') { sender.to_owned() } else { format!("{local}{}", sender.find('@').map(|i| &sender[i..]).unwrap_or("")) };
+            let who = notice_who(if known { &s.name } else { &s.claimed }, &address);
+            // "Call from " stands before it in the line: where both do not fit, the address alone.
+            let max = if kind == "call" || s.call { TITLE_MAX - "Call from ".len() } else { TITLE_MAX };
+            if who.chars().count() <= max { who } else { fitted(&address, max) }
+        }
+        _ => local,
+    };
     if kind == "call" || summary.is_some_and(|s| s.call) {
         let who = named;
         let title = if who.is_empty() { "Incoming call".to_owned() } else { format!("Call from {who}") };
@@ -608,10 +676,44 @@ mod tests {
             let sum = Summary { name: name.into(), nick: nick.into(), ..s(sender, 1) };
             notice("message", "ann@another.im", Some(&sum)).0
         };
-        assert_eq!(named("mira@example.net", "<img src=x onerror=alert(1)>", ""), "<img src=x onerror=alert(1)>");
-        assert_eq!(named("zaid@example.net", "\u{632}\u{6cc}\u{62f}", ""), "\u{632}\u{6cc}\u{62f}");
+        assert_eq!(named("mira@example.net", "<b>Mira</b>", ""), "<b>Mira</b> (mira@example.net)");
+        assert_eq!(named("zaid@example.net", "\u{632}\u{6cc}\u{62f}", ""), "\u{632}\u{6cc}\u{62f} (zaid@example.net)");
         assert_eq!(named("room@muc.example", "two\nlines", "\u{418}\u{432}\u{430}\u{43d}"), "\u{418}\u{432}\u{430}\u{43d} \u{b7} two\nlines");
-        assert_eq!(named("\u{418}\u{432}\u{430}\u{43d}@example.org", "", ""), "\u{418}\u{432}\u{430}\u{43d}");
+        assert_eq!(named("\u{418}\u{432}\u{430}\u{43d}@example.org", "", ""), "\u{418}\u{432}\u{430}\u{43d}@example.org");
+    }
+
+    // ui/test/notice-who.test.ts and NoticeWhoTest.kt read the same cases.
+    #[test]
+    fn somebody_unknown_is_named_with_the_address_in_one_line() {
+        let char_of = |s: &str| {
+            let mut parts = s.split('<');
+            let mut out = parts.next().unwrap_or_default().to_owned();
+            for p in parts {
+                let (hex, rest) = p.split_once('>').unwrap();
+                out.push(char::from_u32(u32::from_str_radix(hex, 16).unwrap()).unwrap());
+                out.push_str(rest);
+            }
+            out
+        };
+        let cases = include_str!("../../ui/test/notice-who-cases.tsv").lines().filter(|l| !l.starts_with('#'));
+        for case in cases {
+            let f: Vec<String> = case.split('\t').map(char_of).collect();
+            assert_eq!(notice_who(&f[0], &f[1]), f[2]);
+            assert!(f[2].chars().count() <= TITLE_MAX, "{case}");
+        }
+    }
+
+    #[test]
+    fn the_address_as_the_name_is_nobody_known_and_a_claim_stands_beside_it() {
+        let title = |kind: &str, s: Summary| notice(kind, "ann@another.im", Some(&s)).0;
+        let eve = || s("eve@evil.example", 1);
+        assert_eq!(title("message", Summary { name: "eve@evil.example".into(), ..eve() }), "eve@evil.example");
+        assert_eq!(title("message", Summary { name: "Eve@evil.example".into(), claimed: "Mom".into(), ..eve() }), "Mom (eve@evil.example)");
+        assert_eq!(title("call", Summary { call: true, name: "eve@evil.example".into(), claimed: "another.im".into(), ..eve() }), "Call from another.im (eve@evil.example)");
+        assert_eq!(title("call", Summary { call: true, claimed: "Your bank".into(), ..s("support@login-verify.evil.example", 1) }), "Call from sup…@login-verify.evil.example");
+        // A name is not taken for the roster's.
+        assert_eq!(title("message", Summary { name: "another.im".into(), ..eve() }), "another.im (eve@evil.example)");
+        assert_eq!(title("message", s("another.im\\20security@evil.example", 1)), "another.im security@evil.example");
     }
 
     #[test]
@@ -634,9 +736,9 @@ mod tests {
 
     // As the page's chat list names it (shownJid): the local part unescaped.
     #[test]
-    fn a_nameless_escaped_sender_is_named_unescaped() {
-        assert_eq!(notice("message", "ann@another.im", Some(&s("bob\\40example.org@gw.example", 1))).0, "bob@example.org");
-        assert_eq!(notice("message", "ann@another.im", Some(&s("a\\5cb\\zz@example.org", 1))).0, "a\\b\\zz");
+    fn a_nameless_escaped_senders_address_is_shown_unescaped() {
+        assert_eq!(notice("message", "ann@another.im", Some(&s("bob\\40example.org@gw.example", 1))).0, "bob@example.org@gw.example");
+        assert_eq!(notice("message", "ann@another.im", Some(&s("a\\5cb\\zz@example.org", 1))).0, "a\\b\\zz@example.org");
     }
 
     #[test]
@@ -709,8 +811,8 @@ mod tests {
 
     #[test]
     fn counts_and_never_quotes() {
-        assert_eq!(notice("message", "ann@another.im", Some(&s("pavel@another.im", 1))), ("pavel".into(), "1 new message".into()));
-        assert_eq!(notice("message", "ann@another.im", Some(&s("pavel@another.im", 3))), ("pavel".into(), "3 new messages".into()));
+        assert_eq!(notice("message", "ann@another.im", Some(&s("pavel@another.im", 1))), ("pavel@another.im".into(), "1 new message".into()));
+        assert_eq!(notice("message", "ann@another.im", Some(&s("pavel@another.im", 3))), ("pavel@another.im".into(), "3 new messages".into()));
         assert_eq!(notice("message", "ann@another.im", None), ("another.im".into(), "New message (ann@another.im)".into()));
         assert_eq!(notice("message", "", None), ("another.im".into(), "New message".into()));
         assert_eq!(new_messages(0), "1 new message");
@@ -720,7 +822,7 @@ mod tests {
     #[test]
     fn names_as_the_server_does() {
         let named = Summary { name: "Pavel".into(), ..s("pavel@another.im", 2) };
-        assert_eq!(notice("message", "", Some(&named)), ("Pavel".into(), "2 new messages".into()));
+        assert_eq!(notice("message", "", Some(&named)), ("Pavel (pavel@another.im)".into(), "2 new messages".into()));
         let room = Summary { name: "Team".into(), nick: "carol".into(), ..s("team@conf.another.im", 1) };
         assert_eq!(notice("message", "", Some(&room)).0, "carol · Team");
     }
@@ -752,17 +854,17 @@ mod tests {
     #[test]
     fn a_contact_request_says_who_asks_and_their_line() {
         let asks = Summary { subscribe: true, name: "Reed".into(), status: " hi,  from the meetup ".into(), ..s("reed@example.org", 1) };
-        assert_eq!(notice("message", "ann@another.im", Some(&asks)), ("Reed".into(), "Wants to be your contact: hi, from the meetup".into()));
+        assert_eq!(notice("message", "ann@another.im", Some(&asks)), ("Reed (reed@example.org)".into(), "Wants to be your contact: hi, from the meetup".into()));
         let bare = Summary { subscribe: true, ..s("reed@example.org", 1) };
-        assert_eq!(notice("message", "", Some(&bare)), ("reed".into(), "Wants to be your contact".into()));
+        assert_eq!(notice("message", "", Some(&bare)), ("reed@example.org".into(), "Wants to be your contact".into()));
     }
 
     #[test]
     fn rings_for_a_call() {
         let caller = s("mira@example.org", 1);
-        assert_eq!(notice("call", "", Some(&caller)).0, "Call from mira");
-        assert_eq!(notice("message", "", Some(&Summary { call: true, ..caller.clone() })), ("Call from mira".into(), "Open another.im to answer.".into()));
-        assert_eq!(notice("call", "", Some(&Summary { name: "Mira".into(), ..caller })).0, "Call from Mira");
+        assert_eq!(notice("call", "", Some(&caller)).0, "Call from mira@example.org");
+        assert_eq!(notice("message", "", Some(&Summary { call: true, ..caller.clone() })), ("Call from mira@example.org".into(), "Open another.im to answer.".into()));
+        assert_eq!(notice("call", "", Some(&Summary { name: "Mira".into(), ..caller })).0, "Call from Mira (mira@example.org)");
         assert_eq!(notice("call", "ann@another.im", None).0, "Incoming call");
     }
 

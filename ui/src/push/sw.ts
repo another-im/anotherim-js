@@ -186,8 +186,9 @@ async function focusChat(acc: string, jid: string): Promise<void> {
         await win.focus();
         return;
     }
+    // In the fragment, which no request carries: the web server is not told
+    // whose chat with whom it is (boot.ts takeNoticeChat reads it).
     const url = new URL('./', self.location.href);
-    if (acc) url.searchParams.set('acc', acc);
-    if (jid) url.searchParams.set('chat', jid);
+    if (acc || jid) url.hash = new URLSearchParams({ ...(acc ? { acc } : {}), ...(jid ? { chat: jid } : {}) }).toString();
     await self.clients.openWindow(url.href);
 }

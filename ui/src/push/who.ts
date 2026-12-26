@@ -50,7 +50,10 @@ export function noticeWho(name: string, address: string): string {
     return `${cut(said, Math.max(NAME_MIN, TITLE_MAX - 3 - [...beside].length))} (${beside})`;
 }
 
-/** `noticeWho` for a JID as it comes from the server. */
-export function whoIs(name: string, jid: string): string {
-    return noticeWho(name.toLowerCase() === jid.toLowerCase() ? '' : name, shownJid(jid));
+/** `noticeWho` for a JID as it comes from the server. `after`: how many characters stand before it in the line; where both do not fit then, the address alone. */
+export function whoIs(name: string, jid: string, after = 0): string {
+    const address = shownJid(jid);
+    const who = noticeWho(name.toLowerCase() === jid.toLowerCase() ? '' : name, address);
+    const max = TITLE_MAX - after;
+    return [...who].length <= max ? who : fitted(address, max);
 }

@@ -15,7 +15,7 @@ import { holdUntilLift } from './hold-until-lift.js';
 import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
 import './features.js';
-import { shownJid } from '../protocol/jid.js';
+import { shownJid, spelledJid } from '../protocol/jid.js';
 import { menuItemBody, stepFocus } from './menus.js';
 import { keepSelection } from './text-selection.js';
 import { HOVER_GRACE_MS, HOVER_OPEN_MS, aiming, cascades, placeSubmenu } from './submenu.js';
@@ -1739,7 +1739,7 @@ export class AimOverlays extends LitElement {
                           <label class="field-label" for="dlg-in">${d.label}</label>
                           <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} @input=${typing} />
                           <span class="field-label">${t('Address')}</span>
-                          <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${shownJid(d.address)}</bdi>
+                          <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${spelledJid(d.address)}</bdi>
                       </div>`
                     : d.type === 'prompt'
                       ? html`<label class="sr-only" for="dlg-in">${d.label}</label>

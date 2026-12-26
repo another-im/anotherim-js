@@ -220,7 +220,7 @@ object ChatNotices {
    * A sealed notice the call tier titled by the address alone (libtacky's
    * `notify <Sealed>` before 1.5.0 carried no name; SealedNotices.title),
    * when a push for the same message names the sender (`title`, mod_apush's
-   * roster name or the message's XEP-0172 `<nick/>`): the notice under
+   * roster name or the message's XEP-0172 `<nick/>`, the address beside it): the notice under
    * that name, else null. The call tier's session takes a message before
    * the push for it arrives, so the push finds it told of already and is
    * not shown (ShellNotifications.showSealed); its name is what it adds (the
@@ -230,7 +230,7 @@ object ChatNotices {
   fun named(prev: Notice?, title: String, now: Long): Notice? {
     if (prev == null || prev.readable || title.isBlank() || title == prev.title) return null
     // As it is titled now, or was before the escapes were undone (a notice from before the update).
-    if (prev.title != addressTitle(prev.jid) && prev.title != node(prev.jid)) return null
+    if (prev.title !in setOf(NoticeWho.title("", NoticeWho.address(prev.jid)), addressTitle(prev.jid), node(prev.jid))) return null
     return prev.copy(title = title, at = now)
   }
 

@@ -55,7 +55,7 @@ describe('a contact request\'s push (mod_apush kind subscribe)', () => {
         const s = summaryOf(JSON.stringify({ v: 2, kind: 'subscribe', account: 'ann@x', chat: 'reed@y', name: 'Reed', status: ' hi,  from the meetup ' }));
         expect(s).toMatchObject({ kind: 'subscribe', sender: 'reed@y', name: 'Reed', status: ' hi,  from the meetup ' });
         const n = pushNotice({ v: 2, kind: 'message' }, { acc: 'ann@x' }, s);
-        expect(n.title).toBe('Reed');
+        expect(n.title).toBe('Reed (reed@y)');
         expect(n.options.body).toBe('Wants to be your contact: hi, from the meetup');
         expect(n.options.data).toEqual({ acc: 'ann@x', jid: 'reed@y' });
         expect(pushNotice({ v: 2 }, { acc: 'ann@x' }, summaryOf('{"kind":"subscribe","chat":"reed@y"}')).options.body).toBe('Wants to be your contact');

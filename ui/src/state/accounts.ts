@@ -48,6 +48,8 @@ export class AccountsState extends Observable {
     #protocolRefusal = new Map<string, { code: string }>();
     /** Accounts whose row is being read, so a burst of Added and a refresh ask once. */
     #routeAsked = new Set<string>();
+    /** The accounts whose row was read. */
+    #routeRead = new Set<string>();
     /**
      * Accounts `account <Removed>` named, until the store's list, re-read
      * after it, no longer has them: a list drawn in between leaves them out
@@ -81,6 +83,7 @@ export class AccountsState extends Observable {
             this.#conn.delete(acc);
             this.#catchingUp.delete(acc);
             this.#routes.delete(acc);
+            this.#routeRead.delete(acc);
             this.#protocolRefusal.delete(acc);
             this.changed();
         });
@@ -178,6 +181,19 @@ export class AccountsState extends Observable {
     /** The route's choice, for the words beside the badge. */
     routeKind(acc: string): RouteKind {
         return routeKind(this.route(acc));
+    }
+
+    /**
+     * The route one more account starts on (views/signin-card.ts): who sends
+     * an account here through Tor, I2P or a proxy does not mean the next to
+     * connect directly unasked. The front account's, else the first that has
+     * one; null while an account's is not read yet.
+     */
+    usualRoute(): Route | null {
+        const { accounts, accountsKnown, activeAccount } = this.#store.state;
+        if (!accountsKnown || accounts.some((acc) => !this.#routeRead.has(acc))) return null;
+        const routed = [activeAccount, ...accounts].find((acc) => acc && this.routeKind(acc) !== 'direct');
+        return routed ? this.route(routed) : DIRECT;
     }
 
     /** The route the account page saved: libtacky took it, so the rail follows without a read. */
@@ -360,6 +376,9 @@ export class AccountsState extends Observable {
             (row) => {
                 this.#routeAsked.delete(acc);
                 this.setRoute(acc, routeOf(row));
+                if (this.#routeRead.has(acc)) return;
+                this.#routeRead.add(acc);
+                this.changed();
             },
             () => this.#routeAsked.delete(acc),
         );

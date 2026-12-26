@@ -152,7 +152,7 @@ describe('the worker side', () => {
     it('names the sender from the mirrored roster and shows a muted chat silent', () => {
         const summary = { sender: 'mole@example.net', count: 1, kind: 'message' as const };
         const plain = notice({ v: 2, kind: 'message', t: 'T' }, { acc: ACC }, summary);
-        expect(plain.title).toBe('mole');
+        expect(plain.title).toBe('mole@example.net');
         expect(plain.options.silent).toBe(false);
         const named = notice({ v: 2, kind: 'message', t: 'T' }, { acc: ACC }, summary, { name: 'Mole', muted: true });
         expect(named.title).toBe('Mole');

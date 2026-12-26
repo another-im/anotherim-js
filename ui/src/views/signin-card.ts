@@ -548,12 +548,14 @@ export class AimSignInCard extends LitElement {
     @state() private websocketUrl = '';
     /** The provider screen's host, port, TLS mode and WebSocket URL are shown. */
     @state() private advanced = false;
-    /** The route the provider screen chose (state/route.ts); direct until changed. */
+    /** The route the provider screen chose (state/route.ts); until then the one the accounts here go by. */
     @state() private route: Route = DIRECT;
     /** The provider screen was submitted over a route that cannot be used: said under its field. */
     @state() private routeTold = false;
     /** The QR code screen's route settings are shown. */
     @state() private qrRoute = false;
+    /** The route is the person's choice, or their accounts' as read: not before does the card connect by itself. */
+    #routeKnown = false;
     /** The sign-in protocol (state/sign-in-protocol.ts): SASL2 until turned off under Advanced settings. */
     @state() private sasl2 = true;
     /** "Another broker…" once touched; until then it follows the stored setting. */
@@ -622,11 +624,20 @@ export class AimSignInCard extends LitElement {
         return routesByBrowser() ? DIRECT : this.route;
     }
 
-    /** Whether the route chosen cannot be used yet, said on the card then: nothing goes out by another. */
+    /** Whether the route chosen cannot be used yet, or the other accounts' is not read, said on the card then: nothing goes out by another. */
     #routeRefused(): boolean {
-        const problem = routeProblem(this.chosenRoute);
+        const problem = routeProblem(this.chosenRoute, this.#routeKnown ? undefined : 'choose');
         if (problem) this.error = problem;
         return !!problem;
+    }
+
+    /** Start on the route the accounts here go by (AccountsState.usualRoute), once they are read. */
+    #takeRoute() {
+        if (this.#routeKnown) return;
+        const usual = !this.store || routesByBrowser() ? DIRECT : accountsState(this.store).usualRoute();
+        if (!usual) return;
+        this.route = usual;
+        this.#routeKnown = true;
     }
 
     /** The account a sign-in is being watched for, for the host. */
@@ -658,6 +669,7 @@ export class AimSignInCard extends LitElement {
             if (kept?.token) this.#chooseServer(kept.host);
             this.#takeWay(invites.for(this.chosenServer));
         }
+        this.#takeRoute();
         this.#offSite ??= site.subscribe(() => this.#siteKnown());
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
         // An answer to the certificate prompt moves a sign-in that waits on it.
@@ -765,6 +777,8 @@ export class AimSignInCard extends LitElement {
         if (!kept || routesByBrowser() || routeKind(this.route) !== 'direct') return;
         if (kept.way === 'tor' || kept.way === 'i2p') this.route = { proxy: '', tor: kept.way === 'tor', i2p: kept.way === 'i2p' };
         else if (kept.way === 'proxy') this.route = { proxy: NO_ADDRESS, tor: false, i2p: false };
+        else return;
+        this.#routeKnown = true;
     }
 
     /** An invitation pasted or scanned here: its server's form, asked for with it. */
@@ -987,11 +1001,17 @@ export class AimSignInCard extends LitElement {
         const p = this.chosenServer || site.server;
         return html`<div class="provider-row">
             ${this.#mark(p)}
-            <span class="pname"><b class="provider-name">${p}</b><small>${t('Provider')}</small></span>
+            <span class="pname"><b class="provider-name">${p}</b><small class="pvia">${this.#via() || t('Provider')}</small></span>
             <button type="button" class="disclosure change-provider" ?disabled=${!!this.pending} @click=${() => this.#openProvider()}>
                 ${t('Change')}
             </button>
         </div>`;
+    }
+
+    /** The route the card connects by, where it is not directly. */
+    #via(): string {
+        const kind = routeKind(this.chosenRoute);
+        return kind === 'tor' ? t('Through Tor') : kind === 'i2p' ? t('Through I2P') : kind === 'proxy' ? t('Through a SOCKS5 proxy') : '';
     }
 
     /** Our logo for another.im, the first letter for any other. */
@@ -1122,6 +1142,8 @@ export class AimSignInCard extends LitElement {
                 e.preventDefault();
                 this.routeTold = !!routeProblem(this.chosenRoute);
                 if (!ok || this.routeTold) return;
+                // Seen and let stand: the person's choice, whatever could be read of the others'.
+                this.#routeKnown = true;
                 this.open(this.#returnTo === 'provider' ? 'menu' : this.#returnTo);
             }}
         >
@@ -1183,7 +1205,10 @@ export class AimSignInCard extends LitElement {
                       .proxy=${this.route.proxy}
                       .tor=${this.route.tor}
                       .i2p=${this.route.i2p}
-                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => {
+                          this.route = e.detail;
+                          this.#routeKnown = true;
+                      }}
                   ></aim-route-chooser>`}
             <div class="grow"></div>
             <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${go}</button>
@@ -1205,7 +1230,10 @@ export class AimSignInCard extends LitElement {
                       .proxy=${this.route.proxy}
                       .tor=${this.route.tor}
                       .i2p=${this.route.i2p}
-                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => {
+                          this.route = e.detail;
+                          this.#routeKnown = true;
+                      }}
                   ></aim-route-chooser>`
                 : nothing}`;
     }
@@ -1805,6 +1833,8 @@ export class AimSignInCard extends LitElement {
             this.error = t('That is not a server name.');
             return;
         }
+        // Asked once the route is known (updated).
+        if (!this.#routeKnown) return;
         this.#asked = this.#askKey;
         const invites = this.store ? accountInvites(this.store) : null;
         invites?.goes(routeKind(this.chosenRoute));
@@ -1826,7 +1856,7 @@ export class AimSignInCard extends LitElement {
         // Taken away with a redraw still due: a sign-up begun now would be nobody's.
         if (!this.isConnected) return;
         const reg = this.stage === 'register' ? this.#registration : null;
-        if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
+        if (reg && this.#routeKnown && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
         this.#focusPassword();
     }
 

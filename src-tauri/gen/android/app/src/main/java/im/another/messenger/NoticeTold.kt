@@ -23,14 +23,17 @@ object NoticeTold {
   /** The most rows kept, the oldest going first. */
   const val KEPT = 512
 
+  /** How long one libtacky was told of is kept: a late copy of the message is matched against it, and no more. */
+  const val KNOWN_MS = 3 * 24 * 3600_000L
+
   /**
    * One message. `chat` as the push's notice opens it; `own` its sender's id
    * for it, `sid` the archive's ("" where the push named one id alone, kept as
    * `own`); `known`: libtacky was told; `hushed`: its push went up without a
    * sound for the chat's sake (PushMutes SILENT), which is no telling of a
-   * mention the server could not see.
+   * mention the server could not see; `at`: when it went up.
    */
-  data class Row(val acc: String, val chat: String, val own: String, val sid: String, val key: String, val known: Boolean = false, val hushed: Boolean = false) {
+  data class Row(val acc: String, val chat: String, val own: String, val sid: String, val key: String, val known: Boolean = false, val hushed: Boolean = false, val at: Long = 0) {
     /** What libtacky is told it by: a sender may use its own id for another message again. */
     val id: String get() = sid.ifEmpty { own }
 
@@ -42,10 +45,13 @@ object NoticeTold {
   }
 
   /** `rows` with a message of the chat, `ids` its own and then its archive id (push_android.rs). */
-  fun add(rows: List<Row>, acc: String, chat: String, ids: List<String>, hushed: Boolean = false): List<Row> {
+  fun add(rows: List<Row>, acc: String, chat: String, ids: List<String>, hushed: Boolean = false, now: Long = 0): List<Row> {
     val key = ChatNotices.key(PushNotices.keyOf(acc, chat))
-    return (rows.filter { it.key != key || !it.matches(ids) } + Row(acc, chat, ids.first(), PushNotices.archiveId(ids), key, hushed = hushed)).takeLast(KEPT)
+    return (rows.filter { it.key != key || !it.matches(ids) } + Row(acc, chat, ids.first(), PushNotices.archiveId(ids), key, hushed = hushed, at = now)).takeLast(KEPT)
   }
+
+  /** `rows` without those libtacky knows of long since. */
+  fun fresh(rows: List<Row>, now: Long): List<Row> = rows.filter { !it.known || now - it.at < KNOWN_MS }
 
   /** What to tell libtacky, by account and chat: not of a chat in `waiting`, whose notice waits for the words, nor what went up hushed. */
   fun owed(rows: List<Row>, waiting: Set<String>): Map<Pair<String, String>, List<String>> =
@@ -55,13 +61,13 @@ object NoticeTold {
     JSONObject().put("acc", acc).put("chat", chat).put("ids", JSONArray(ids))
 
   fun toJson(rows: List<Row>): String =
-    JSONArray(rows.map { JSONArray(listOf(it.acc, it.chat, it.own, it.sid, if (it.known) 1 else 0, if (it.hushed) 1 else 0)) }).toString()
+    JSONArray(rows.map { JSONArray(listOf(it.acc, it.chat, it.own, it.sid, if (it.known) 1 else 0, if (it.hushed) 1 else 0, it.at)) }).toString()
 
   fun fromJson(text: String?): List<Row> = try {
     val a = JSONArray(text ?: "[]")
     (0 until a.length()).mapNotNull { a.optJSONArray(it) }.map {
       val (acc, chat) = it.optString(0) to it.optString(1)
-      Row(acc, chat, it.optString(2), it.optString(3), ChatNotices.key(PushNotices.keyOf(acc, chat)), it.optInt(4) == 1, it.optInt(5) == 1)
+      Row(acc, chat, it.optString(2), it.optString(3), ChatNotices.key(PushNotices.keyOf(acc, chat)), it.optInt(4) == 1, it.optInt(5) == 1, it.optLong(6))
     }
   } catch (_: JSONException) {
     emptyList()
@@ -78,14 +84,15 @@ object NoticeTold {
 
   @Synchronized
   private fun save(context: Context, rows: List<Row>) {
-    cache = rows
-    prefs(context).edit().putString("rows", toJson(rows)).apply()
+    val kept = fresh(rows, ShellNotifications.clock())
+    cache = kept
+    prefs(context).edit().putString("rows", toJson(kept)).apply()
   }
 
   /** A push's notice for a message of `acc`'s chat went up. */
   @Synchronized
   fun shown(context: Context, acc: String, chat: String, ids: List<String>, hushed: Boolean = false) {
-    if (acc.isNotEmpty() && chat.isNotEmpty() && ids.isNotEmpty()) save(context, add(rows(context), acc, chat, ids, hushed))
+    if (acc.isNotEmpty() && chat.isNotEmpty() && ids.isNotEmpty()) save(context, add(rows(context), acc, chat, ids, hushed, ShellNotifications.clock()))
   }
 
   private fun of(context: Context, key: String, ids: List<String>): Row? = if (ids.isEmpty()) null else rows(context).lastOrNull { it.key == key && it.matches(ids) }
@@ -109,12 +116,20 @@ object NoticeTold {
 
   /** Tell the app's own backend, the messages open: blocks, so on a worker (LiveNotices). */
   fun tell(context: Context) {
+    tidy(context)
     for ((chat, ids) in owed(context)) {
       val reply = NativeCalls.requestOrError("notify", "told", args(chat.first, chat.second, ids).toString())
       val ok = runCatching { JSONObject(reply).has("ok") }.getOrDefault(false)
       if (ok) taken(context, chat.first, chat.second, ids)
       PushLog.say("notice: ${ids.size} id(s) the pushes told of, ${if (ok) "told to" else "not taken by"} the backend (${PushLog.chat(chat.first, chat.second)})")
     }
+  }
+
+  /** What libtacky has known of long since goes, though no push comes any more. */
+  @Synchronized
+  private fun tidy(context: Context) {
+    val rows = rows(context)
+    if (fresh(rows, ShellNotifications.clock()).size < rows.size) save(context, rows)
   }
 
   /** `acc` was removed here. */

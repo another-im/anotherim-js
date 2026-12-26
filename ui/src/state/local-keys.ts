@@ -19,6 +19,8 @@ export const ROOM_SERVICES_KEY = 'anotherim.roomServices';
 export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
 export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 export const WEBAPP_CONSENT_KEY = 'anotherim.webappConsent';
+/** The apps from chats let open in a browser tab (webxdc-consent.ts): "acc\u001fdigest". */
+export const XDC_CONSENT_KEY = 'aim.xdc.allowed';
 export const ROOM_VIEW_KEY = 'anotherim.roomView';
 export const OUTDATED_KEY = 'anotherim.outdatedDismissed';
 /** Where a MUX room page's folded categories are kept (mux.ts `categoryFolded`), and the spaces unfolded in the list (`unfolded`): keys "acc room". */
@@ -44,7 +46,7 @@ export const ACCOUNT_INVITE_KEY = 'anotherim.accountInvite';
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, ROOM_PINS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY, ACCOUNT_INVITE_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, ROOM_PINS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, XDC_CONSENT_KEY, ROOM_VIEW_KEY, OUTDATED_KEY, FOLDS_KEY, UNFOLDED_KEY, CONFLICTS_KEY, AWAY_KEY, BEGUN_KEY, CHANGES_KEY, CHANGES_TAKEN_KEY, PLAIN_CHATS_KEY, OWN_KEYS_KEY, MAIL_GATEWAYS_KEY, ACCOUNT_INVITE_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -82,8 +84,10 @@ export function forgetLocal(acc?: string): void {
     }
     const unfolded = localJson(UNFOLDED_KEY);
     if (Array.isArray(unfolded)) localSetJson(UNFOLDED_KEY, unfolded.filter((x) => typeof x === 'string' && !x.startsWith(`${acc.toLowerCase()} `)));
-    const consent = localJson(WEBAPP_CONSENT_KEY);
-    if (Array.isArray(consent)) localSetJson(WEBAPP_CONSENT_KEY, consent.filter((x) => typeof x === 'string' && !x.startsWith(`${acc}\u001f`)));
+    for (const k of [WEBAPP_CONSENT_KEY, XDC_CONSENT_KEY]) {
+        const consent = localJson(k);
+        if (Array.isArray(consent)) localSetJson(k, consent.filter((x) => typeof x === 'string' && !x.startsWith(`${acc}\u001f`)));
+    }
     const pressed = localJson(QUICK_PRESSED_KEY);
     if (Array.isArray(pressed)) {
         localSetJson(QUICK_PRESSED_KEY, pressed.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && !x[0].startsWith(`${acc}\u001f`)));

@@ -8,6 +8,7 @@ import { oauthSignIn } from '../src/state/oauth-signin.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { seededStore } from './seeded-store.js';
 import { until } from './views2-cov-helpers.js';
 
 // The connection by hand is the shells'; these tests run as one, as signin-card.test.ts does.
@@ -29,6 +30,7 @@ const saved = { ...buildConfig };
 afterEach(() => {
     Object.assign(buildConfig, saved);
     document.body.replaceChildren();
+    vi.unstubAllGlobals();
 });
 
 async function freshStore() {
@@ -38,6 +40,9 @@ async function freshStore() {
     await store.begin();
     return { backend, store };
 }
+
+/** The desktop's or the phone's, where a route can be chosen; the page's own fetch of it is the browser's. */
+const inShell = () => vi.stubGlobal('__TAURI_INTERNALS__', {});
 
 async function mount(store: Store | null, set: (el: AimSignInCard) => void = () => {}) {
     const el = document.createElement('aim-signin-card') as AimSignInCard;
@@ -230,5 +235,62 @@ describe('Create an account', () => {
         await el.updateComplete;
         expect(root(el).textContent).not.toContain('Still to answer');
         await backend.stop();
+    });
+});
+
+describe('the route of one more account', () => {
+    async function withRoute(route: Record<string, unknown> | null) {
+        inShell();
+        const { transport, store } = await seededStore({ 'ann@another.im': [] });
+        const start = vi.spyOn(store.api, 'registerConnect').mockImplementation(() => undefined as never);
+        const el = await mount(store, (c) => Object.assign(c, { stage: 'register', presetServer: 'pond.example' }));
+        const tell = async () => {
+            for (const f of transport.sent.filter((x) => x[0] === 'account' && x[1] === 'list')) if (f[3] !== undefined) transport.deliver(['result', f[3], ['ann@another.im']]);
+            await flush();
+            for (const f of transport.sent.filter((x) => x[0] === 'account' && x[1] === 'get')) if (f[3] !== undefined) transport.deliver(['result', f[3], { acc: 'ann@another.im', ...route }]);
+            await flush();
+            await el.updateComplete;
+        };
+        return { el, start, tell };
+    }
+
+    it('is the one the accounts here go by, and nothing connects before that is read', async () => {
+        const { el, start, tell } = await withRoute({ proxy: '', tor: true, i2p: false });
+        await flush();
+        expect(start).not.toHaveBeenCalled();
+        await tell();
+        expect(el.chosenRoute).toEqual({ proxy: '', tor: true, i2p: false });
+        expect(start.mock.calls.map((c) => c.slice(1))).toEqual([['pond.example', { tor: true }]]);
+        expect(root(el).querySelector('.pvia')!.textContent).toBe('Through Tor');
+    });
+
+    it('is a direct one where they all connect directly', async () => {
+        const { el, start, tell } = await withRoute({ proxy: '', tor: false, i2p: false });
+        await tell();
+        expect(start.mock.calls.map((c) => c.slice(1))).toEqual([['pond.example', {}]]);
+        expect(root(el).querySelector('.pvia')!.textContent).toBe('Provider');
+    });
+
+    it('an invitation taken before it is read is asked with once it is, a password sent before is held', async () => {
+        const { el, start, tell } = await withRoute({ proxy: '', tor: true, i2p: false });
+        const { accountInvites } = await import('../src/state/account-invite.js');
+        const kept = accountInvites(el.store!).take('xmpp:pond.example?register;preauth=T0KEN', true)!;
+        el.useInvite(kept);
+        await flush();
+        expect(start).not.toHaveBeenCalled();
+        el.open('menu');
+        await el.updateComplete;
+        const signIn = vi.spyOn(el.store!, 'signIn');
+        root(el).querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
+        await type(el, '#address', 'owl');
+        await type(el, '#pw', 'secret');
+        root(el).querySelector('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        expect(signIn).not.toHaveBeenCalled();
+        expect(root(el).textContent).toContain('Choose how to connect.');
+        el.open('register');
+        await tell();
+        expect(start.mock.calls.map((c) => [c[1], c[2]])).toEqual([['pond.example', expect.objectContaining({ tor: true })]]);
     });
 });

@@ -30,6 +30,7 @@ import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
 import { accountInvitationFromUri, deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type AccountInvitation, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { spelledJid } from '../protocol/jid.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
@@ -1001,7 +1002,7 @@ export class AimAppShell extends LitElement {
     /** A chat link to an address the app does not have, asked before anything is sent about it (AUD-J B-1). */
     #askChatLink(jid: string): Promise<boolean> {
         return this.store.ui.confirm({
-            title: t('Open a chat with {jid}?', { jid }),
+            title: t('Open a chat with {jid}?', { jid: spelledJid(jid) }),
             text: t('{server} will see your address.', { server: jidDomain(jid) }),
             confirm: t('Open chat'),
         });
@@ -1078,7 +1079,7 @@ export class AimAppShell extends LitElement {
     #askDeepLink(link: DeepLink): Promise<boolean> {
         if (link.kind === 'join') {
             return this.store.ui.confirm({
-                title: t('Join {jid}?', { jid: link.jid }),
+                title: t('Join {jid}?', { jid: spelledJid(link.jid) }),
                 text: t(
                     'Joining shows your address to the room and everyone in it. Join only if you know who runs it.',
                     { jid: link.jid },
@@ -1090,24 +1091,24 @@ export class AimAppShell extends LitElement {
             // Asked before the address is (AUD-J B-1), one with a name too;
             // the name is offered in the name dialog after.
             return this.store.ui.confirm({
-                title: t('Add {jid} as a contact?', { jid: link.jid }),
+                title: t('Add {jid} as a contact?', { jid: spelledJid(link.jid) }),
                 text: contactLinkText(),
                 confirm: t('Add contact'),
             });
         }
         if (link.kind === 'room-invite') {
             return this.store.ui.confirm({
-                title: t('Invite {jid}?', { jid: link.to }),
+                title: t('Invite {jid}?', { jid: spelledJid(link.to) }),
                 text: t('{who} gets an invitation to {room}, with your address.', {
                     who: link.to,
-                    room: link.jid,
+                    room: spelledJid(link.jid),
                 }),
                 confirm: t('Invite'),
             });
         }
         if (link.kind === 'verify') {
             return this.store.ui.confirm({
-                title: t('Verify the keys of {jid}?', { jid: link.jid }),
+                title: t('Verify the keys of {jid}?', { jid: spelledJid(link.jid) }),
                 text: tn(
                     'The link carries {n} key of {jid}; a match is marked verified. Use it only if it came from them.',
                     'The link carries {n} keys of {jid}; matches are marked verified. Use it only if it came from them.',
@@ -1124,7 +1125,7 @@ export class AimAppShell extends LitElement {
             const host = foreignLoginHost(link.login);
             if (host) {
                 return this.store.ui.confirm({
-                    title: t('Sign in as {jid}?', { jid }),
+                    title: t('Sign in as {jid}?', { jid: spelledJid(jid) }),
                     text: t(
                         "{jid} would connect through {host}, not {domain}'s own server. Continue only if you expect that.",
                         { jid, host, domain: jidDomain(jid) },
@@ -1134,7 +1135,7 @@ export class AimAppShell extends LitElement {
                 });
             }
             return this.store.ui.confirm({
-                title: t('Sign in as {jid}?', { jid }),
+                title: t('Sign in as {jid}?', { jid: spelledJid(jid) }),
                 text: t(
                     'Everything {jid} receives would come to this device. Continue only if this is your own account.',
                     { jid },
@@ -1146,7 +1147,7 @@ export class AimAppShell extends LitElement {
             const who = invitationFromUri(link.uri)?.jid;
             if (!who) return Promise.resolve(false);
             return this.store.ui.confirm({
-                title: t('Add {jid} as a contact?', { jid: who }),
+                title: t('Add {jid} as a contact?', { jid: spelledJid(who) }),
                 text: contactLinkText(),
                 confirm: t('Add contact'),
             });
@@ -1158,8 +1159,8 @@ export class AimAppShell extends LitElement {
     #askSignUp(server: string, invite: AccountInvitation | null): Promise<boolean> {
         const form = t('The app connects to {server} for its form.', { server });
         return this.store.ui.confirm({
-            title: t('Create an account on {server}?', { server }),
-            text: invite?.inviter ? `${t('{jid} invites you and will be your contact.', { jid: invite.inviter })} ${form}` : invite ? `${t('You are invited.')} ${form}` : form,
+            title: t('Create an account on {server}?', { server: spelledJid(server) }),
+            text: invite?.inviter ? `${t('{jid} invites you and will be your contact.', { jid: spelledJid(invite.inviter) })} ${form}` : invite ? `${t('You are invited.')} ${form}` : form,
             confirm: t('Continue'),
         });
     }

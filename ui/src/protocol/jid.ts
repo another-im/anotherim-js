@@ -85,3 +85,26 @@ export function shownJid(jid: string): string {
     if (at <= 0 || !bare.includes('\\')) return jid;
     return unescapeNode(bare.slice(0, at)) + jid.slice(at);
 }
+
+/**
+ * A JID's domain as DNS spells it (`xn--…`) where it is not plain ASCII, ''
+ * where it is: beside the address wherever the person decides about it,
+ * since letters of another alphabet can look like the ones they know.
+ */
+export function asciiDomain(jid: string): string {
+    const slash = jid.indexOf('/');
+    const bare = slash < 0 ? jid : jid.slice(0, slash);
+    const domain = bare.slice(bare.lastIndexOf('@') + 1);
+    if (!/[^\x20-\x7e]/.test(domain)) return '';
+    try {
+        return new URL(`https://${domain}`).hostname;
+    } catch {
+        return '';
+    }
+}
+
+/** `shownJid` for a question about the address: "ann@пример.рф (xn--e1afmkfd.xn--p1ai)". */
+export function spelledJid(jid: string): string {
+    const ascii = asciiDomain(jid);
+    return ascii ? `${shownJid(jid)} (${ascii})` : shownJid(jid);
+}

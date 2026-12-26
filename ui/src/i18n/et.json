@@ -624,6 +624,7 @@
   "Create": "Loo",
   "Create a backup…": "Loo varukoopia…",
   "Create account": "Loo konto",
+  "Create an account on {server}?": "Kas luua konto serveris {server}?",
   "Create an account": "Loo konto",
   "Create new…": "Loo uus…",
   "Create pack…": "Loo pakk…",
@@ -2323,6 +2324,7 @@
   "That sign-in could not be finished here. Start it again.": "Seda sisselogimist ei õnnestunud siin lõpetada. Alusta uuesti.",
   "The account was created, but the server gave no username, so it could not be added here.": "Konto loodi, aga server ei andnud kasutajanime, nii et seda ei saanud siia lisada.",
   "The address may be given to someone else later.": "Hiljem võidakse see aadress anda kellelegi teisele.",
+  "The app connects to {server} for its form.": "Rakendus ühendub registreerimisvormi saamiseks serveriga {server}.",
   "The app could not be loaded.": "Rakendust ei saanud laadida.",
   "The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.": "Brauser blokeeris sisselogimisakna. Luba saidil hüpikaknad või logi sisse parooliga.",
   "The call did not reach them.": "Kõne ei jõudnud temani.",
@@ -3605,6 +3607,8 @@
     "other": "Ruumi tegemiseks eemaldati {n} vana salvestatud üksust"
   },
   "Close the app? Changes you made may not be saved.": "Kas sulgeda rakendus? Muudatused ei pruugi salvestuda.",
+  "Open {app}?": "Kas avada {app}?",
+  "This app may learn your IP address.": "See rakendus võib teada saada sinu IP-aadressi.",
   "Open web page?": "Kas avada veebileht?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} avab oma veebilehe. See näeb sinu IP-aadressi ja nime.",
   "This app is not supported here.": "Seda rakendust siin ei toetata.",
@@ -3905,7 +3909,5 @@
   "{server} makes accounts by invitation only.": "Serveris {server} saab konto luua ainult kutsega.",
   "An invitation works once, for a few days. Ask for a new one.": "Kutse kehtib ühe korra ja mõne päeva. Küsi uus.",
   "Continue without an invitation": "Jätka ilma kutseta",
-  "That is not an invitation to make an account.": "See pole kutse konto loomiseks.",
-  "Create an account on {server}?": "Kas luua konto serveris {server}?",
-  "The app connects to {server} for its form.": "Rakendus ühendub registreerimisvormi saamiseks serveriga {server}."
+  "That is not an invitation to make an account.": "See pole kutse konto loomiseks."
 }

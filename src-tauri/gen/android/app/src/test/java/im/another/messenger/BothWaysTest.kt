@@ -31,7 +31,7 @@ import org.robolectric.shadows.ShadowPowerManager
 @RunWith(RobolectricTestRunner::class)
 class BothWaysTest {
   private val app get() = Robo.app
-  private val pushed = """{"acc":"ann@x","jid":"bob@x","title":"bob","body":"1 new message","count":1,"ids":["m1","A1"],"t":0}"""
+  private val pushed = """{"acc":"ann@x","jid":"bob@x","title":"bob@x","body":"1 new message","count":1,"ids":["m1","A1"],"t":0}"""
 
   @Before fun setUp() {
     Robo.reset()
