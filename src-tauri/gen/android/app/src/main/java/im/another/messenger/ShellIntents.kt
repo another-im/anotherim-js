@@ -8,7 +8,7 @@ import java.security.SecureRandom
 /**
  * The shell's own intents to MainActivity -- a notice's tap
  * (ShellNotifications.ACTION_OPEN), Answer (CallNotifier.ACTION_ANSWER), the
- * ongoing call (CallNotifier.ACTION_OPEN_CALL) -- carry this install's
+ * ongoing call (CallNotifier.ACTION_OPEN_CALL, ACTION_OPEN_GROUP) -- carry this install's
  * random token, and MainActivity acts on one of those actions only when the
  * token is there. The activity is exported for the launcher and xmpp: links,
  * so any other app could otherwise send it the same actions: answer a

@@ -30,6 +30,7 @@ class CallsShell private constructor(context: Context) {
       override fun accept(acc: String, sid: String) = send("calls", "accept", JSONObject().put("acc", acc).put("sid", sid))
       override fun reject(acc: String, sid: String) = send("calls", "reject", JSONObject().put("acc", acc).put("sid", sid))
       override fun hangup(acc: String, sid: String) = send("calls", "hangup", JSONObject().put("acc", acc).put("sid", sid))
+      override fun leaveGroup(acc: String, jid: String) = send("groupcall", "leave", JSONObject().put("acc", acc).put("jid", jid))
       override fun poke() = send("conn", "network_changed", JSONObject())
       override fun mute(on: Boolean) = setMicGain(on)
       override fun hold(acc: String, sid: String, on: Boolean) =

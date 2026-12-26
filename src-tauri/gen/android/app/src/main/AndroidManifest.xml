@@ -199,7 +199,12 @@
             android:exported="false"
             android:foregroundServiceType="phoneCall|microphone|camera" />
 
-        <!-- Decline, Hang up and Mute from the call notifications (CallActionReceiver). -->
+        <!-- A group call or voice channel while we are in it (GroupCallService): the same, one of its own. -->
+        <service
+            android:name=".GroupCallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone|camera" />
+        <!-- Decline, Hang up, Mute and Leave from the call notifications (CallActionReceiver). -->
         <receiver
             android:name=".CallActionReceiver"
             android:exported="false" />

@@ -79,7 +79,7 @@ describe('the screen during a call', () => {
         expect(on).toEqual([true, false]);
     });
 
-    it('stays on through a group or voice call, whose microphone Android cuts once the phone locks', async () => {
+    it('stays on through a group or voice call, which a locked phone may end', async () => {
         const { on, event } = await booted();
         const state = (phase: string) => event('groupcall', 'State', { jid: 'voice@conference.another.im', kind: 'muxvoice', phase, participants: [] });
         await state('joining');

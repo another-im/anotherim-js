@@ -186,6 +186,8 @@ export interface AndroidShell {
     callAudioRoutes?(): string;
     /** The page muted or unmuted our microphone, for the ongoing notification's Mute. */
     callMuted?(muted: boolean): void;
+    /** The name of the group call held in `jid`, for its notice. */
+    groupCallNamed?(acc: string, jid: string, name: string): void;
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     takeCallOpen(): string;
     /** As `takeCallOpen`, whole: JSON `{acc, sid, answered}`, or "". Newer shells. */
@@ -379,6 +381,7 @@ export type AndroidCallShell = Pick<
     | 'callSetRoute'
     | 'callAudioRoutes'
     | 'callMuted'
+    | 'groupCallNamed'
     | 'takeCallOpen'
     | 'takeCallOpenFull'
     | 'requestCallPermissions'
@@ -405,6 +408,8 @@ export interface AndroidCallbacks {
      * other calls (CallCoordinator.endOthers) -- the page ends its own.
      */
     __anotherCallOpen?: (sid: string, acc?: string, answered?: boolean) => void;
+    /** A group call's notice was tapped: its screen. */
+    __anotherGroupCallOpen?: (acc: string, jid: string) => void;
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`; and the routes there are to pick. */
     __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;

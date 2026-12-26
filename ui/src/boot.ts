@@ -41,6 +41,7 @@ import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
 import { shellAccountNameSync } from './state/shell-account-names.js';
 import { shellShortcutSync } from './state/shell-shortcuts.js';
+import { installGroupCallShell } from './state/group-call-shell.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
@@ -317,6 +318,7 @@ export async function main(): Promise<void> {
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);
+    installGroupCallShell(store);
     // The call tones (state/call-sounds.ts): the main window's alone; none
     // on Android, whose shell rings an incoming call and plays the caller's
     // ringback and busy tone itself (CallsShell's ToneGenerator).

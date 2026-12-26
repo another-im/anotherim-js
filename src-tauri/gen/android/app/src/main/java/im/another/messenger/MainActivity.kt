@@ -450,7 +450,7 @@ class MainActivity : TauriActivity() {
       // call or "Stay connected" holds the process: wry and tao are told of
       // a configuration change, as a recreated window's end is, and keep
       // their window, which the next activity takes over (onCreate).
-      if (CallService.wanted || ConnectedService.running) {
+      if (CallService.wanted || GroupCallService.wanted || ConnectedService.running) {
         windowStays = true
         keptWindow = id
         Log.i(TAG, "the window is gone, a service holds the process: the app stays up")
@@ -480,8 +480,8 @@ class MainActivity : TauriActivity() {
    * What the activity was started or brought up for: a notice's tap
    * (ShellNotifications.ACTION_OPEN: the chat to open, to the page now or
    * when it is up), Answer on a ringing call (CallNotifier.ACTION_ANSWER),
-   * or the ongoing call's notification (ACTION_OPEN_CALL) -- those three
-   * only from the shell itself (ShellIntents) -- an xmpp: link, or what
+   * or the ongoing call's notification (ACTION_OPEN_CALL, a group call's
+   * ACTION_OPEN_GROUP) -- those only from the shell itself (ShellIntents) -- an xmpp: link, or what
    * another app shares from its share sheet (receiveShare).
    */
   private fun takeIntent(intent: Intent?) {
@@ -529,6 +529,11 @@ class MainActivity : TauriActivity() {
       }
       CallNotifier.ACTION_ANSWER -> answerCall(intent)
       CallNotifier.ACTION_OPEN_CALL -> openCall(intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: "", intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "", answered = false)
+      // A page still loading reads the calls we are in itself, and shows them (group-call-shell.ts).
+      CallNotifier.ACTION_OPEN_GROUP -> page(
+        "window.__anotherGroupCallOpen && window.__anotherGroupCallOpen(" + JSONObject.quote(intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: "") + "," +
+          JSONObject.quote(intent.getStringExtra(CallNotifier.EXTRA_JID) ?: "") + ")",
+      )
       Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> receiveShare(intent)
     }
   }
@@ -1291,6 +1296,12 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun callMuted(muted: Boolean) {
       calls.onMain { calls.coordinator.pageMuted(muted) }
+    }
+
+    /** The page's name for the group call held in `jid`, for its notice. */
+    @JavascriptInterface
+    fun groupCallNamed(acc: String, jid: String, name: String) {
+      calls.onMain { calls.coordinator.groupNamed(acc, jid, name) }
     }
 
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
@@ -2154,7 +2165,7 @@ class MainActivity : TauriActivity() {
     private val presenceAsking = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** The actions only the shell's own intents may carry (ShellIntents). */
-    private val OWN_ACTIONS = setOf(ShellNotifications.ACTION_OPEN, CallNotifier.ACTION_ANSWER, CallNotifier.ACTION_OPEN_CALL)
+    private val OWN_ACTIONS = setOf(ShellNotifications.ACTION_OPEN, CallNotifier.ACTION_ANSWER, CallNotifier.ACTION_OPEN_CALL, CallNotifier.ACTION_OPEN_GROUP)
 
     /** How long the bridge waits for the UI thread to try a start before answering the page (onUiWait). */
     private const val OPEN_WAIT_MS = 5000L

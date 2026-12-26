@@ -151,6 +151,10 @@ object NativeCalls {
         if (name == LOCKED && runCatching { JSONObject(json).optString("reason") }.getOrNull() == "main") LiveNotices.closed(shell.app)
         return@post
       }
+      if (name == GROUP) {
+        GroupEvent.parse(json)?.applyTo(shell.coordinator)
+        return@post
+      }
       val event = CallEvent.parse(name, json)
       if (event == null) {
         Log.w(TAG, "call event $name not understood")
@@ -185,6 +189,9 @@ object NativeCalls {
 
   /** The name a `message <Blocked>` comes by (call_events.rs BLOCKED). */
   const val BLOCKED = "message.Blocked"
+
+  /** The name a `groupcall <State>` comes by (call_events.rs GROUP). */
+  const val GROUP = "groupcall.State"
 
   /** The store's events come as `storage.Unlocked`, `storage.Locked`, `storage.MigrationComplete` (call_events.rs STORAGE_EVENTS). */
   const val STORAGE_PREFIX = "storage."

@@ -8,6 +8,7 @@ import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
 import { inTauriShell } from './install.js';
 import { holdScreenOn } from './keep-screen-on.js';
+import { mediaErrorText } from './media-errors.js';
 import { errorText, Observable } from './observable.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
@@ -679,8 +680,9 @@ export class GroupCallGrid extends Observable {
 
     /**
      * The phone's screen kept on while we are in a call, null while it may
-     * time out: Android has no service for these calls yet, so it cuts their
-     * microphone once the phone locks.
+     * time out: the messages close as the phone locks, and libtacky holds
+     * that back for a call with legs but not for one through a server
+     * (MatrixRTC, a voice channel), which ends with it.
      */
     #screen: (() => void) | null = null;
 
@@ -703,6 +705,7 @@ export class GroupCallGrid extends Observable {
         this.#opened.delete(k);
         this.#elsewhere.delete(k);
         this.#mutedBeforeDeaf.delete(k);
+        this.#awayCameras.delete(k);
         this.#own.delete(k);
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
@@ -849,7 +852,13 @@ export class GroupCallGrid extends Observable {
         // A MatrixRTC call joined for audio takes the camera too (its
         // publisher gains a video line); a Muji call's legs cannot.
         if (!c || (!c.video && c.kind === 'muji')) return;
-        const on = !c.camera;
+        if (!c.camera && this.#askCamera && !(await this.#cameraAllowed())) return;
+        await this.#setCamera(key, !c.camera);
+    }
+
+    async #setCamera(key: string, on: boolean): Promise<void> {
+        const c = this.#calls.get(key);
+        if (!c || c.camera === on) return;
         this.#set({ ...c, camera: on, video: c.video || on });
         if (this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsCamera(on);
         try {
@@ -858,6 +867,66 @@ export class GroupCallGrid extends Observable {
             const now = this.#calls.get(key);
             if (now) this.#set({ ...now, camera: !on });
             this.#store.ui.toast(t('Camera failed: {why}', { why: errorText(err) }), 4000);
+        }
+    }
+
+    /** How the camera is asked for before it goes on (the Android shell's dialog); null where the system asks by itself. */
+    #askCamera: (() => Promise<boolean>) | null = null;
+
+    useCameraPermission(fn: () => Promise<boolean>): void {
+        this.#askCamera = fn;
+    }
+
+    /** The camera allowed, or a refusal said. */
+    async #cameraAllowed(): Promise<boolean> {
+        const ok = await (this.#askCamera?.() ?? Promise.resolve(true)).catch(() => false);
+        if (!ok) this.#store.ui.toast(mediaErrorText({ name: 'NotAllowedError' }, true), 4000);
+        return ok;
+    }
+
+    /** The calls whose camera `setAway` turned off. */
+    #awayCameras = new Set<string>();
+
+    /**
+     * The Android app went out of sight or came back: our camera off in the
+     * calls that send it, and on again, opened afresh, as a one-to-one
+     * call's (Calls.setAway, #211). One turned off by hand stays off; a
+     * screen sent in the camera's place is left alone.
+     */
+    setAway(away: boolean): void {
+        if (away) {
+            if (this.#store.state.mediaEngine !== 'native') return;
+            for (const c of [...this.#calls.values()]) {
+                if (!c.camera || (c.screen && !c.both)) continue;
+                this.#awayCameras.add(c.key);
+                void this.#setCamera(c.key, false);
+            }
+            return;
+        }
+        const keys = [...this.#awayCameras].filter((k) => this.#calls.get(k)?.camera === false);
+        this.#awayCameras.clear();
+        if (keys.length) void this.#camerasBack(keys);
+    }
+
+    async #camerasBack(keys: string[]): Promise<void> {
+        if (!(await this.#cameraAllowed())) return;
+        await Promise.all(keys.map((k) => this.#setCamera(k, true)));
+        try {
+            const id = await this.#store.api.videoGetPreferredCamera();
+            this.#store.api.videoSetPreferredCamera(typeof id === 'string' ? id : '');
+        } catch {
+            // The camera on again as it was.
+        }
+    }
+
+    /** The calls `acc` is in already, for a page that starts in the middle of one (state/group-call-shell.ts). */
+    async read(acc: string): Promise<void> {
+        const calls = await this.#store.api.wire.groupcall.get<JsonValue>({ acc }).catch(() => null);
+        if (!Array.isArray(calls)) return;
+        for (const c of calls) {
+            if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+            const phase = str(c.phase);
+            if ((phase === 'joining' || phase === 'live') && !this.#calls.has(gridKey(acc, str(c.jid)))) this.#state(acc, c);
         }
     }
 

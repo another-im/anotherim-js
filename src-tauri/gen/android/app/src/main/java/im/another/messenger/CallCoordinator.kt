@@ -33,6 +33,12 @@ package im.another.messenger
  *   A push for a sid already over here rings nothing: FCM can land after
  *   the stream brought the propose and another device's answer.
  *
+ * Beside them the group calls we are in (Muji, MatrixRTC, a voice channel),
+ * by `groupcall <State>` ([groupState]): nothing rings and Telecom hears of
+ * none; each has the ongoing notice with Leave, and the service that keeps
+ * the microphone while the app is out of sight (GroupCallService), its own,
+ * so a one-to-one call that comes and goes takes nothing from it.
+ *
  * No call rings here longer than [ringMaxMs], libtacky's offer timeout (the
  * caller's ring), whatever the backend says or fails to say.
  *
@@ -77,6 +83,9 @@ class CallCoordinator(
     val muted: Boolean = false,
   )
 
+  /** A group call we are in, as its notice shows it; `startedAt` is 0 until we are in, `name` "" until the page said it. */
+  data class Group(val acc: String, val jid: String, val chat: String, val name: String, val video: Boolean, val startedAt: Long)
+
   private enum class Phase { RINGING, ANSWERING, CALLING, ACTIVE }
 
   private class Call(val sid: String, val acc: String, val peer: String, val video: Boolean, val incoming: Boolean, var phase: Phase) {
@@ -96,6 +105,9 @@ class CallCoordinator(
 
   private val calls = LinkedHashMap<String, Call>()
   private val expected = LinkedHashMap<String, Expected>()
+
+  /** The group calls we are in or joining, by [callId] of the account and the room, the last joined last. */
+  private val groups = LinkedHashMap<String, Group>()
 
   /** The key of the call the system is answering now, until its screen is handed to the app ([systemAnswer]). */
   private var handOff: String? = null
@@ -149,6 +161,7 @@ class CallCoordinator(
       // Back in front: an ongoing call whose service could not start from
       // the background (Android 12's rule) gets it now.
       if (value) ongoingCall()?.let { ui.showOngoing(ongoingOf(it)) }
+      if (value) groups.values.lastOrNull()?.let { ui.showGroup(it) }
     }
 
   // -- what the push says ----------------------------------------------------
@@ -235,6 +248,44 @@ class CallCoordinator(
       else -> return
     }
     changed()
+  }
+
+  /**
+   * libtacky's `groupcall <State>`: in the call (`live`) or on the way into
+   * it (`joining`), and out of it with any other phase. The service comes
+   * with the first of them, while the app is still in front, as Android
+   * wants of one that uses the microphone. `since` in ms, 0 while joining.
+   */
+  fun groupState(acc: String, jid: String, chat: String, phase: String, video: Boolean, since: Long) {
+    if (jid.isEmpty()) return
+    val id = callId(acc, jid)
+    val was = groups[id]
+    if (phase != "joining" && phase != "live") {
+      if (groups.remove(id) != null) showGroupOrNone()
+      return
+    }
+    // Video for good once it had any: out of sight the camera goes off and comes back.
+    val now = Group(acc, jid, chat, was?.name ?: "", video || was?.video == true, if (phase == "live") since else 0)
+    if (now == was) return
+    groups[id] = now
+    showGroupOrNone()
+  }
+
+  /** The page's name for a group call it shows (a room's, a voice channel's). */
+  fun groupNamed(acc: String, jid: String, name: String) {
+    val id = callId(acc, jid)
+    val was = groups[id] ?: return
+    if (was.name == name) return
+    groups[id] = was.copy(name = name)
+    showGroupOrNone()
+  }
+
+  /** The notice's Leave. The notice goes with the backend's word that we are out, as the microphone does. */
+  fun leaveGroup(acc: String, jid: String) = backend.leaveGroup(acc, jid)
+
+  private fun showGroupOrNone() {
+    val g = groups.values.lastOrNull()
+    if (g != null) ui.showGroup(g) else ui.hideGroup()
   }
 
   private fun incoming(acc: String, sid: String, peer: String, video: Boolean) {
@@ -387,6 +438,10 @@ class CallCoordinator(
    * waits for its propose stays: the app's own backend may still bring it.
    */
   fun backendGone() {
+    if (groups.isNotEmpty()) {
+      groups.clear()
+      ui.hideGroup()
+    }
     if (calls.isEmpty()) return
     val gone = calls.values.toList()
     calls.clear()
@@ -438,7 +493,8 @@ class CallCoordinator(
    * ends that call first, as the page's "Leave the current call?" does once
    * agreed: the Answer pressed is the agreement. Its ongoing notification
    * gives way to the answered call's; a call only ringing here is left to
-   * ring. `keep` (under `key`) is the call being answered.
+   * ring. `keep` (under `key`) is the call being answered. A group call is
+   * left too: the page, which would, may be asleep.
    */
   private fun endOthers(key: String, keep: Call? = null) {
     val others = calls.values.filter { it !== keep && it.phase != Phase.RINGING }
@@ -456,6 +512,7 @@ class CallCoordinator(
       exp.declined = true
       system.ended(k, EndCause.LOCAL)
     }
+    for (g in groups.values) backend.leaveGroup(g.acc, g.jid)
     heldForFocus.retainAll(calls.keys)
     heldBySystem.retainAll(calls.keys)
   }
@@ -763,6 +820,10 @@ interface CallUi {
   fun hideIncoming(key: String)
   fun showOngoing(call: CallCoordinator.Ongoing)
   fun hideOngoing()
+  /** The group call we are in: its notice, and the service that keeps its microphone. */
+  fun showGroup(call: CallCoordinator.Group) {}
+  /** In no group call any more. */
+  fun hideGroup() {}
   fun showMissed(acc: String, peer: String, sid: String)
   /** The missed call's notice of `peer` goes: the backend turned them away. */
   fun hideMissed(acc: String, peer: String) {}
@@ -788,6 +849,8 @@ interface CallBackend {
   fun accept(acc: String, sid: String)
   fun reject(acc: String, sid: String)
   fun hangup(acc: String, sid: String)
+  /** Out of the group call held in `jid` (`groupcall leave`). */
+  fun leaveGroup(acc: String, jid: String) {}
   /** A push rang: a hibernated stream dials now (`conn network_changed`). */
   fun poke()
   /** Our microphone off or on again, for every call (`audio set_volume capture`). */

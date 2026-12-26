@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * The notifications' Decline, Hang up and Mute (CallNotifier): straight to the
+ * The notifications' Decline, Hang up, Mute and a group call's Leave (CallNotifier): straight to the
  * coordinator, which tells the backend off the main thread. No activity is
  * started, so neither needs the app in front.
  */
@@ -29,6 +29,7 @@ class CallActionReceiver : BroadcastReceiver() {
         // yet: hanging it up is declining what is expected.
         if (sid.isNotEmpty()) shell.coordinator.hangup(acc, sid) else shell.coordinator.decline(key)
       }
+      ACTION_LEAVE -> shell.coordinator.leaveGroup(intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: "", intent.getStringExtra(CallNotifier.EXTRA_JID) ?: "")
       ACTION_MUTE -> shell.coordinator.setMuted(intent.getBooleanExtra(CallNotifier.EXTRA_MUTE, true))
     }
   }
@@ -36,6 +37,7 @@ class CallActionReceiver : BroadcastReceiver() {
   companion object {
     const val ACTION_DECLINE = "im.another.messenger.DECLINE_CALL"
     const val ACTION_HANGUP = "im.another.messenger.HANGUP_CALL"
+    const val ACTION_LEAVE = "im.another.messenger.LEAVE_GROUP_CALL"
     const val ACTION_MUTE = "im.another.messenger.MUTE_CALL"
   }
 }
