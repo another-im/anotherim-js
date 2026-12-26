@@ -32,7 +32,8 @@ export function minimizedGridCalls(store: Store, sheets: readonly SheetSpec[] = 
  */
 export function gridCallTitle(store: Store, c: GridCall): string {
     const chat = c.chat || c.jid;
-    const entry = store.state.chats.find((x) => sameChat(x, c.acc, chat));
+    // A Muji call held in a room names its chat by the bare address, the list by `?join`.
+    const entry = store.state.chats.find((x) => sameChat(x, c.acc, chat) || sameChat(x, c.acc, `${chat}?join`));
     if (c.kind === 'muxvoice') return muxVoice(store).info(c.acc, c.jid)?.name || entry?.name || t('Voice channel');
     return entry?.name || t('Group call');
 }

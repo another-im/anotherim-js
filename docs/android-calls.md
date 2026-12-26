@@ -44,12 +44,14 @@ everywhere, the Android app in front included.
 | `FullScreenOffer.kt` | | a call that rang while Android 14+ withheld `USE_FULL_SCREEN_INTENT` makes a one-time offer due; the next resume of the app, unlocked and with no call, asks once (Allow opens the system's setting) |
 | `CallFaces.kt` | | the caller's face for the notices' Person: their picture cut round, or their initial on its colour |
 | `CallService.kt` | | the ongoing call's foreground service, `phoneCall` (+ `microphone`, + `camera` for video, where granted); holds `CallAudio` for its life; an update the system refuses from the background keeps the types the service has and changes only its notice |
+| `GroupCallService.kt` | | the same for a group call or voice channel we are in, a service and a notice (with Leave) of its own; "Group calls" below |
 | `CallAudio.kt` | | audio focus for voice communication (lost to another app's call: the call is held, and resumed when it comes back), `MODE_IN_COMMUNICATION`, the route picked (`earpiece`, `speaker`, `wired`, `bluetooth`) and the routes there are, reported to the page, and the proximity wake lock on the earpiece of a voice call |
 | `IncomingCallActivity.kt` | | the full-screen incoming call over a locked or dark screen, drawn as the page's call screen (`call-view.ts`): name and status line on top, the face in the middle, Decline (red, left) and Answer (green, right) as round buttons; needs no backend and no page |
-| `CallActionReceiver.kt` | | Decline, Hang up and Mute from the notifications' buttons |
+| `CallActionReceiver.kt` | | Decline, Hang up, Mute and a group call's Leave from the notifications' buttons |
 | `MainActivity.kt` | | `NativeCalls.attach()` before the backend starts; `inFront` to the coordinator; `ACTION_ANSWER` (permissions, then answer, shown over the lock screen) and `ACTION_OPEN_CALL`; the bridge's call half |
 | `PushServiceImpl.kt` | | a `voip` push with a caller rings through the coordinator instead of a plain notice |
 | `state/native-calls.ts` | `ui/src/` | the page's end: `callAccepted`, the microphone request, `__anotherCallOpen`, the audio route; a null object outside the Android app |
+| `state/group-call-shell.ts` | `ui/src/` | the page's end for group calls: the name for the notice, the camera out of sight, the calls a new page finds up |
 | `state/android-shell.ts` | `ui/src/` | the bridge's call methods and callbacks; `callShell()` answers null unless every one is there |
 | `views/call-view.ts` | `ui/src/` | the speaker button, drawn only where `nativeCalls(store).available` |
 | `views/notifications-sheet.ts` | `ui/src/` | the "Allow calls over the lock screen" row, only where Android 14 withholds the permission |
@@ -78,6 +80,33 @@ libtacky open the camera afresh (`apply_preferred_camera`); the peer's
 and our own frame streams are asked for afresh (`call-media.ts`
 `resumeSinks`, `NativeVideo.restart`). The sound is the backend's and
 goes on throughout. A picture-in-picture window is not there yet.
+
+## Group calls
+
+A group call (Muji, MatrixRTC) or a voice channel rings nothing and is not
+in Telecom, but Android cuts its microphone too once the app is out of
+sight. So Rust hands Kotlin `groupcall <State>` as well (`call_events.rs`
+`group_event`), and while its phase is `joining` or `live`
+`CallCoordinator.groupState` holds `GroupCallService`: `phoneCall`,
+`microphone` and, once the call had video, `camera`, where granted. It
+starts at the join, with the app in front, as Android asks of a service
+that uses the microphone; what changes later out of sight changes the
+notice alone, never a second `startForeground`. The notice says the
+call's name and time; Leave asks `groupcall leave`, and notice and service
+go when the backend says we are out. A tap shows the call.
+
+It is a service of its own, so a one-to-one call that ends beside it (on
+another account; on the same one libtacky leaves the group call itself)
+takes nothing away. Answer on the native surface leaves the group calls, as
+the page does. The call outlives the page: swiped from Recents or loaded
+anew, the page reads the calls we are in (`groupcall get`). Our camera goes
+off out of sight and comes back, as in a one-to-one call.
+
+Not there: audio focus, the communication mode and the routes (`CallAudio`
+is the one-to-one calls'). And libtacky holds the close of the messages back
+only for calls with legs: a call through a server (MatrixRTC, a voice
+channel) still ends when an encrypted store closes, as the phone locks, the
+app is swiped away, or, with no screen lock set, the app leaves the screen.
 
 ## The JNI contract (and the crash it once caused)
 

@@ -50,6 +50,8 @@ import java.util.concurrent.Executors
  * - **Notifications off**: nothing can ring by notification, so a ringing
  *   call starts [IncomingCallActivity] directly, which then rings itself.
  *
+ * - **A group call's**: [GroupCallService]'s, a plain ongoing one with Leave.
+ *
  * - **Missed**: a plain notification that opens the chat.
  */
 class CallNotifier(private val context: Context) : CallUi {
@@ -280,6 +282,76 @@ class CallNotifier(private val context: Context) : CallUi {
     CallsShell.get(context).audio.end()
   }
 
+  /**
+   * A group call's notice, for its service to hold up: its name, how long
+   * we have been in it, and Leave; a tap opens the app on it. No CallStyle:
+   * its one button is the system's Hang up.
+   */
+  fun groupNotification(call: CallCoordinator.Group): Notification {
+    channels()
+    val open = activity(
+      GROUP_ID + 1,
+      ShellIntents.stamp(
+        context,
+        Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_GROUP).putExtra(EXTRA_JID, call.jid).putExtra(EXTRA_ACC, call.acc)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      ),
+    )
+    val leave = broadcast(
+      GROUP_ID + 2,
+      Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_LEAVE).putExtra(EXTRA_JID, call.jid).putExtra(EXTRA_ACC, call.acc),
+    )
+    val up = call.startedAt > 0
+    val text = when {
+      !up -> R.string.call_connecting
+      call.video -> R.string.call_ongoing_video
+      else -> R.string.call_ongoing
+    }
+    return NotificationCompat.Builder(context, CHANNEL_ONGOING)
+      .setSmallIcon(R.drawable.ic_stat_notify)
+      .setAllowSystemGeneratedContextualActions(false)
+      .setContentTitle(call.name.ifEmpty { NoticeWho.address(call.chat.ifEmpty { call.jid }) })
+      .setContentText(context.getString(text))
+      .setCategory(NotificationCompat.CATEGORY_CALL)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setContentIntent(open)
+      .setShowWhen(up)
+      .setWhen(if (up) call.startedAt else System.currentTimeMillis())
+      .setUsesChronometer(up)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setColor(CALL_COLOR)
+      .addAction(NotificationCompat.Action.Builder(null, context.getString(R.string.call_leave), leave).build())
+      .build()
+  }
+
+  override fun showGroup(call: CallCoordinator.Group) {
+    GroupCallService.wanted = true
+    if (!GroupCallService.holds(context, call)) {
+      val intent = GroupCallService.intent(context, call)
+      try {
+        if (GroupCallService.running) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
+        return
+      } catch (e: Exception) {
+        // As in showOngoing: the notice alone, till the app is in front again.
+        Log.w(NativeCalls.TAG, "the group call's service could not be started: ${e.message}")
+      }
+    }
+    if (ShellNotifications.allowed(context)) NotificationManagerCompat.from(context).notify(GROUP_ID, groupNotification(call))
+  }
+
+  override fun hideGroup() {
+    GroupCallService.wanted = false
+    // One still coming up stops itself, as in hideOngoing.
+    if (GroupCallService.running) {
+      GroupCallService.running = false
+      runCatching { context.stopService(Intent(context, GroupCallService::class.java)) }
+    }
+    NotificationManagerCompat.from(context).cancel(GROUP_ID)
+  }
+
   override fun showMissed(acc: String, peer: String, sid: String) = MissedCalls.rang(context, acc, peer, sid)
 
   /** The missed calls' notice of one caller (MissedCalls): `name` who, `count` how many, `last` when the newest was missed. */
@@ -381,13 +453,20 @@ class CallNotifier(private val context: Context) : CallUi {
     /** The ongoing notification's id, the service's too. */
     const val ONGOING_ID = 0x0CA11
 
+    /** A group call's notice and its service's (its intents take the two after it). */
+    const val GROUP_ID = 0x0CA21
+
     /** MainActivity: answer the call `EXTRA_KEY` (`EXTRA_VIDEO`: a video call), and show it. */
     const val ACTION_ANSWER = "im.another.messenger.ANSWER_CALL"
 
     /** MainActivity: show the call `EXTRA_SID` of `EXTRA_ACC`. */
     const val ACTION_OPEN_CALL = "im.another.messenger.OPEN_CALL"
 
+    /** MainActivity: show the group call held in `EXTRA_JID` of `EXTRA_ACC`. */
+    const val ACTION_OPEN_GROUP = "im.another.messenger.OPEN_GROUP_CALL"
+
     const val EXTRA_KEY = "key"
+    const val EXTRA_JID = "jid"
     const val EXTRA_SID = "sid"
     const val EXTRA_ACC = "acc"
     const val EXTRA_PEER = "peer"

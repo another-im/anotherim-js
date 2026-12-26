@@ -15,7 +15,9 @@
 //!   <Notify>` as `notify.Notify` (`call_events::notify_event`), which the
 //!   shell tells itself while the activity is out of sight (LiveNotices.kt);
 //!   someone turned away, `message <Blocked>` (`call_events::blocked_event`),
-//!   whose push may be ringing here;
+//!   whose push may be ringing here; a group call or voice channel as it
+//!   stands, `groupcall <State>` (`call_events::group_event`), for the
+//!   service that keeps its microphone in the background;
 //!   and the store's own
 //!   `storage <Unlocked>`, `<Locked>` and `<MigrationComplete>`
 //!   (`call_events::storage_event`), on which the window kept over the
@@ -28,7 +30,8 @@
 //!
 //! - **Kotlin → backend.** `request` sends the backend a frame of the shell's
 //!   own (`app::shell_request`, `shell_frames.rs`) and waits for its reply:
-//!   `calls accept`, `reject` and `hangup` for the notification's buttons,
+//!   `calls accept`, `reject` and `hangup` and `groupcall leave` for the
+//!   notifications' buttons,
 //!   `conn network_changed` to wake a hibernated stream when a push rings,
 //!   and `conn set_online` / `network_changed` from `NetworkWatch.kt` as
 //!   the app's network comes, goes or is blocked in the background.
@@ -64,8 +67,8 @@ use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 
 use crate::call_events::{
-    blocked_event, missed_event, notify_event, read_event, sealed_event, storage_event, up_event, wanted_call_event, BLOCKED, CONN_UP, MISSED,
-    NOTIFY, SEALED,
+    blocked_event, group_event, missed_event, notify_event, read_event, sealed_event, storage_event, up_event, wanted_call_event, BLOCKED, CONN_UP, GROUP,
+    MISSED, NOTIFY, SEALED,
 };
 use crate::jni_util::{ret, string};
 
@@ -137,6 +140,7 @@ pub fn on_frame(frame: &str) {
         .or_else(|| read_event(frame))
         .or_else(|| blocked_event(frame).map(|o| (BLOCKED, o)))
         .or_else(|| storage_event(frame))
+        .or_else(|| group_event(frame).map(|o| (GROUP, o)))
         .or_else(|| up_event(frame).map(|o| (CONN_UP, o)))
     else {
         return;

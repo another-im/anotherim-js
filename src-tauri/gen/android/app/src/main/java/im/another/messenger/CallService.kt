@@ -1,6 +1,7 @@
 package im.another.messenger
 
 import android.Manifest
+import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -32,8 +33,7 @@ import androidx.core.content.ContextCompat
  * service and its CallStyle notice stay, as core-telecom asks of an app.
  */
 class CallService : Service() {
-  /** The types the service is in the foreground with, 0 before its first startForeground. */
-  private var foregroundTypes = 0
+  private val front = CallForeground(this, CallNotifier.ONGOING_ID)
 
   override fun onCreate() {
     super.onCreate()
@@ -48,7 +48,7 @@ class CallService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    foreground(call)
+    front.hold(CallNotifier(this).ongoingNotification(call), call.video)
     running = true
     if (!wanted) {
       // The call ended while the service came up.
@@ -58,39 +58,6 @@ class CallService : Service() {
     }
     return START_NOT_STICKY
   }
-
-  /** The call's notice as this service's own, with the types the system grants now. */
-  private fun foreground(call: CallCoordinator.Ongoing) {
-    val n = CallNotifier(this).ongoingNotification(call)
-    var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-    if (granted(Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-    if (call.video && granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-    try {
-      ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, types)
-      foregroundTypes = types
-    } catch (e: Exception) {
-      Log.w(NativeCalls.TAG, "startForeground($types) refused: ${e.message}")
-      if (foregroundTypes != 0) {
-        // An update while the app is in the background (Android 14 refuses
-        // the camera and microphone types from there): the service stays
-        // in the foreground with the types it has, camera and microphone
-        // included, and only its notice changes. Falling back to phoneCall
-        // here took them away mid-call (#211).
-        NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)
-        return
-      }
-      try {
-        ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
-        foregroundTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
-      } catch (e2: Exception) {
-        Log.w(NativeCalls.TAG, "startForeground(phoneCall) refused too: ${e2.message}")
-        NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)
-      }
-    }
-  }
-
-  private fun granted(permission: String): Boolean =
-    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
   override fun onDestroy() {
     running = false
@@ -150,6 +117,55 @@ class CallService : Service() {
         intent.getLongExtra(EXTRA_STARTED, 0L),
         intent.getBooleanExtra(EXTRA_MUTED, false),
       )
+    }
+  }
+}
+
+/**
+ * A call's service in the foreground ([CallService], [GroupCallService]),
+ * under its notice `id`: of type `phoneCall`, with `microphone`, and
+ * `camera` for video, where the person granted them.
+ */
+internal class CallForeground(private val service: Service, private val id: Int) {
+  /** The types the service is in the foreground with, 0 before its first startForeground. */
+  var types = 0
+    private set
+
+  /** `n` as the service's own notice, with the types the system grants now. */
+  fun hold(n: Notification, video: Boolean) {
+    val wants = wanted(service, video)
+    try {
+      ServiceCompat.startForeground(service, id, n, wants)
+      types = wants
+    } catch (e: Exception) {
+      Log.w(NativeCalls.TAG, "startForeground($wants) refused: ${e.message}")
+      if (types != 0) {
+        // An update while the app is in the background (Android 14 refuses
+        // the camera and microphone types from there): the service stays
+        // in the foreground with the types it has, camera and microphone
+        // included, and only its notice changes. Falling back to phoneCall
+        // here took them away mid-call (#211).
+        NotificationManagerCompat.from(service).notify(id, n)
+        return
+      }
+      try {
+        ServiceCompat.startForeground(service, id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+      } catch (e2: Exception) {
+        Log.w(NativeCalls.TAG, "startForeground(phoneCall) refused too: ${e2.message}")
+        NotificationManagerCompat.from(service).notify(id, n)
+      }
+    }
+  }
+
+  companion object {
+    /** The types a call wants, of those the person allows now. */
+    fun wanted(context: Context, video: Boolean): Int {
+      fun granted(permission: String) = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+      var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+      if (granted(Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+      if (video && granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+      return types
     }
   }
 }

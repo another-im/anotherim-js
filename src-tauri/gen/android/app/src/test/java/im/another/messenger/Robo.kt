@@ -120,6 +120,9 @@ object Robo {
     setStatic(PushServiceImpl::class.java, "registeredHere", null)
     CallService.running = false
     CallService.wanted = false
+    GroupCallService.running = false
+    GroupCallService.wanted = false
+    setStatic(GroupCallService::class.java, "types", 0)
     // The lock-screen activity's picture comes from the backend on a thread
     // of its own; a test that wants one puts its loader in.
     IncomingCallActivity.loadAvatar = { _, _ -> null }

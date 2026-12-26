@@ -10,6 +10,7 @@
     <string name="call_unknown">Tundmatu helistaja</string>
     <string name="call_mute">Vaigista</string>
     <string name="call_unmute">Tühista vaigistus</string>
+    <string name="call_leave">Lahku</string>
     <string name="channel_calls">Sissetulevad kõned</string>
     <string name="channel_calls_description">Helisev kõne: helin ja värin</string>
     <string name="channel_call">Käimasolev kõne</string>

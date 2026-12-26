@@ -126,6 +126,18 @@ pub fn blocked_event(frame: &str) -> Option<&str> {
     module_event(frame, "message").filter(|(name, _)| *name == "Blocked").map(|(_, object)| object)
 }
 
+/// The name Kotlin hears a `groupcall <State>` by.
+pub const GROUP: &str = "groupcall.State";
+
+/// libtacky's `groupcall <State>`, the argument object's JSON: a group call,
+/// a MatrixRTC call or a voice channel as it stands. While we are joining
+/// or in one the shell holds a service for its microphone
+/// (`CallCoordinator.groupState`); the page, paused out of sight, could not
+/// say that it is over.
+pub fn group_event(frame: &str) -> Option<&str> {
+    module_event(frame, "groupcall").filter(|(name, _)| *name == "State").map(|(_, object)| object)
+}
+
 /// The names Kotlin hears the store's own word by: the messages' tier
 /// opened or closed (`storage <Unlocked>`, `<Locked>`) or a migration done
 /// (`<MigrationComplete>`), the events the page's store re-asks the status
@@ -257,6 +269,19 @@ mod tests {
         assert_eq!(blocked_event(r#"["event","message","OwnRead",{"acc":"a@x"}]"#), None);
         assert_eq!(blocked_event(r#"["event","block","Blocked",{}]"#), None);
         assert_eq!(read_event(r#"["event","message","Blocked",{}]"#), None);
+    }
+
+    #[test]
+    fn a_group_calls_state_is_its_object_and_nothing_else_is() {
+        let state = r#"{"acc":"a@x","jid":"r@y","phase":"live","participants":[{"nick":"b"}]}"#;
+        assert_eq!(group_event(&format!(r#"["event","groupcall","State",{state}]"#)), Some(state));
+        assert_eq!(group_event(r#"["event","groupcall","AudioLevels",{"acc":"a@x"}]"#), None);
+        assert_eq!(group_event(r#"["event","groupcall","Changed",{}]"#), None);
+        assert_eq!(group_event(r#"["event","conn","State",{"state":"connected"}]"#), None);
+        assert_eq!(group_event(r#"["result","t",{}]"#), None);
+        // and it is none of the others
+        assert_eq!(up_event(r#"["event","groupcall","State",{"state":"connected"}]"#), None);
+        assert_eq!(wanted_call_event(r#"["event","groupcall","State",{}]"#), None);
     }
 
     #[test]
