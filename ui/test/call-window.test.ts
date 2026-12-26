@@ -15,8 +15,10 @@ import {
     callWindowsOf,
     closeStep,
     fullscreenKey,
+    inOrder,
     raisesWindow,
     snapshotOf,
+    stampSync,
     useCallWindows,
     type CallSync,
     type CallWindowGuestShell,
@@ -1044,5 +1046,35 @@ describe("the call window's own title bar (the user, 2026-10-31: \"call window d
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('aim-call-view')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('header.titlebar')).toBeNull();
+    });
+});
+
+describe('what the shell carries to the call window', () => {
+    afterEach(() => vi.useRealTimers());
+    const sync = (peerScreenName: string): CallSync => ({ key: 'k1', call: { peerScreenMid: '3', peerScreenName } as CallSync['call'], engine: 'native' });
+
+    it('one overtaken by a later one is not taken: a shared screen keeps its picture', () => {
+        const got: CallSync[] = [];
+        const stamp = stampSync();
+        const take = inOrder((s) => got.push(s));
+        // Both said in the same millisecond, the second heard first.
+        const [named, shown] = [stamp(sync('')), stamp(sync('/c/peer-screen.sock'))];
+        take(shown);
+        take(named);
+        expect(got).toEqual([sync('/c/peer-screen.sock')]);
+        take(stamp(sync('')));
+        expect(got).toHaveLength(2);
+    });
+
+    it('a main window that loaded again is heard, and so is one whose clock was set back', () => {
+        vi.useFakeTimers({ now: 1_000_000 });
+        const got: string[] = [];
+        const take = inOrder((s) => got.push(s.call!.peerScreenName!));
+        take(stampSync()(sync('a')));
+        vi.setSystemTime(1_000_500);
+        take(stampSync()(sync('b')));
+        vi.setSystemTime(400_000);
+        take(stampSync()(sync('c')));
+        expect(got).toEqual(['a', 'b', 'c']);
     });
 });

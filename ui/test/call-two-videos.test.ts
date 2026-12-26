@@ -5,7 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { MediaEngine } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal } from '../src/state/call-video.js';
+import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal, withOurLines } from '../src/state/call-video.js';
 import { snapshotOf } from '../src/state/call-window.js';
 
 /*
@@ -770,6 +770,23 @@ describe('the peer\'s screen beside its camera, on the page', () => {
         expect(out.endsWith('\r\n')).toBe(true);
     });
 
+    it('the peer\'s offer has its lines where the pc has them, though ours that gave way took the place of one over before', () => {
+        const at = (sdp: string) => sdp.split(/\r\n(?=m=)/).slice(1).map((x) => [/^m=\w+ (\d+)/.exec(x)![1], /a=mid:(\S+)/.exec(x)![1]].join(' '));
+        const dead = (mid: string) => slides(mid, 0).replace('sendonly', 'inactive');
+        // Both shared before (2 and 3, over); then both at once, and either names its new line 4.
+        const theirs = offerOf(camera('1'), dead('3'), slides('4'));
+        expect(at(withOurLines(theirs, offerOf(camera('1'), dead('4'))))).toEqual(['9 m0', '9 1', '9 4']);
+        // Two of ours lost, one in the old place.
+        expect(at(withOurLines(theirs, offerOf(camera('1'), dead('4'), dead('5'))))).toEqual(['9 m0', '9 1', '9 4', '0 5']);
+        // Of two over before the other keeps its place.
+        expect(at(withOurLines(offerOf(camera('1'), dead('2'), dead('3'), slides('4')), offerOf(camera('1'), dead('4'), dead('3'))))).toEqual(['9 m0', '9 1', '9 4', '0 3']);
+        // Named otherwise it keeps its place, and ours is the one over; with nothing of ours lost it stays as it came.
+        expect(at(withOurLines(offerOf(camera('1'), dead('3'), slides('5')), offerOf(camera('1'), dead('4'))))).toEqual(['9 m0', '9 1', '0 4', '9 5']);
+        expect(withOurLines(theirs, offerOf(camera('1'), dead('3')))).toBe(theirs);
+        // A line in use never moves.
+        expect(at(withOurLines(offerOf(camera('1'), slides('4')), offerOf(slides('4'), camera('1'))))).toEqual(['9 m0', '9 1', '9 4']);
+    });
+
     it('reads the mark by line', () => {
         expect(markedScreens(offerOf(camera('c1'), slides('s1')))).toEqual(['s1']);
         // One video for both ways is the camera's, whatever it shows.
@@ -837,6 +854,27 @@ describe('the native engine', () => {
         // The peer takes its yes back: the camera goes, the screen stays.
         await r.over(false, false);
         expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
+    });
+
+    it.each([
+        ['in a video call', true],
+        ['in a voice call', false],
+    ])('a camera that does not go on leaves the shared screen shared, %s', async (_name, video) => {
+        const r = await rig({ engine: 'native', video });
+        if (video) r.eng.toggleCamera(SID);
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('VideoPreview', { direction: 'preview', name: '/c/self-screen.sock', source: 'screen' });
+        await r.over(video, video);
+        r.transport.refuse.add('set_video');
+        r.eng.toggleCamera(SID);
+        await settle();
+        expect(r.call()).toMatchObject({ cameraOff: true, screen: true, beside: true });
+        // And the button still ends it.
+        r.eng.shareScreen(SID, false);
+        await settle();
+        expect(r.transport.to('set_screen_share').at(-1)).toEqual({ acc: ACC, sid: SID, enabled: 0 });
+        expect(r.call()).toMatchObject({ screen: false, beside: false });
     });
 
     it('the peer\'s screen has a stream of its own, told a second time once it has one', async () => {
