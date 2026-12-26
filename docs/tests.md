@@ -29,9 +29,7 @@ Counted on 2026-12-26 for 1.5.0-beta1 (libtacky ba76ec59, 1.5-rc3). The runs of 
   over every `ui/src` file but the generated API: 129,199 of 134,620 lines,
   92.2% of branches. `make coverage-shell-all` (in the build image) runs all of
   `src-tauri/src` on Linux under LLVM, with libtacky faked (feature
-  `fake-tacky`): 20,026 of 21,888 source lines (91.5%),
-  the tests of `presence_key.rs` in a process of their own (in one with the
-  others five of them fail: they share one random source).
+  `fake-tacky`): 20,026 of 21,888 source lines (91.5%).
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
   Robolectric: 8,690 of 9,428 lines (92.2%). `make coverage-worker` runs the
   worker's node suites: 975 of 992 lines.
