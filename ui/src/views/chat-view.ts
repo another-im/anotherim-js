@@ -4209,7 +4209,7 @@ export class AimChatView extends LitElement {
             // A Matrix message whose room key has not come yet: a pill that
             // waits for it, and turns into the message itself when the key
             // arrives (libtacky decrypts the row in place, an <Edited>).
-            if (m.unreadable === 'matrix_key' && matrixOn) {
+            if (m.unreadable === 'matrix_key') {
                 put(
                     `m:${m.timestamp}`,
                     html`<aim-matrix-utd-row
@@ -6571,6 +6571,8 @@ export class AimChatView extends LitElement {
         // A Matrix chat is Matrix's encryption, never OMEMO's.
         const mx = this.#matrix();
         if (mx) return mx.encrypted;
+        // Encrypted there, and Megolm off here: OMEMO has no word in it, and no row of it is "Not encrypted".
+        if (buildProtocols(store).gone(this.acc, chat.jid) === 'olm') return null;
         // A Megolm channel on a device with Megolm off: no OMEMO padlock (its composer says "Needs Megolm.").
         if (chat.mux_room && megolmMode(chat)) return null;
         // Not said yet, or a way we do not know: the composer's line says it (views/room-mode.ts).

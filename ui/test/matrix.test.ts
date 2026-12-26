@@ -802,10 +802,14 @@ describe('switched off (olm_enabled 0)', () => {
         const lock = () => root.querySelector<HTMLButtonElement>('.tool.lock');
         expect(lock()?.querySelector('.matrix-shield') ?? null).toBeNull();
         expect(lock()?.getAttribute('title') ?? '').not.toContain('Matrix');
-        expect(root.querySelector('aim-matrix-utd-row')).toBeNull();
+        // The one whose key never came asks for nothing.
+        const utd = () => root.querySelector('aim-matrix-utd-row')!.shadowRoot!;
+        expect(utd().querySelector('button')).toBeNull();
+        expect(utd().textContent!.trim()).toBe("Encrypted message you can't read on this device");
         const rows = [...root.querySelectorAll<AimMessageRow>('aim-message-row')];
         for (const r of rows) await r.updateComplete;
         expect(rows.some((r) => !!r.shadowRoot!.querySelector('.omemo.matrix'))).toBe(false);
+        expect(rows.some((r) => r.exposed)).toBe(false);
         // Known as encrypted all the same (libtacky 1.5): nothing can be written.
         expect(root.querySelector('aim-composer')).toBeNull();
         await expect(store.api.wire.message.send({ acc: store.state.activeAccount, chat: MATRIX_BOB, body: 'x' })).rejects.toThrow('Off in Advanced settings');
@@ -815,7 +819,7 @@ describe('switched off (olm_enabled 0)', () => {
         await redraw();
         await until(() => !!lock()?.querySelector('.matrix-shield'));
         expect(lock()!.getAttribute('title')).toContain('Via Matrix, end-to-end encrypted');
-        expect(root.querySelector('aim-matrix-utd-row')).not.toBeNull();
+        await until(() => !!utd().querySelector('button'));
     });
 
     it('opens no Matrix keys window, takes in no verification request, and keeps Location', async () => {
