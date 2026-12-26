@@ -23,9 +23,10 @@ function bare(jid: string): string {
  * the network's return ends it (LIVENESS.md §9).
  *
  * What is left is a sign-in that was refused, and one a linked device cannot
- * make on this network (`token-waits`), though it goes on trying. A disabled account has nothing to say: Disconnect in the
- * account menu (accounts.ts `disconnect`) is the user's own offline mode,
- * and that menu's Reconnect ends it.
+ * make on this network (`token-waits`), though it goes on trying. A disabled
+ * account has nothing to say: Disconnect in the account menu (accounts.ts
+ * `disconnect`) is the user's own offline mode, and that menu's Reconnect
+ * ends it.
  */
 /**
  * `auth-error`: refused, and over until something changes. `token-waits`

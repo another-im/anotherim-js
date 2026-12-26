@@ -329,8 +329,8 @@ export class OmemoChats extends Observable {
         const read = this.#read(acc, jid);
         const s = read.known ? read : (this.#before.get(k) ?? read);
         if (!unproven(s) || this.#rooms.has(k)) return s;
-        if (lastClear(this.#store, acc, jid)) return LAST_CLEAR;
         if (this.#again.has(k)) return LOOKING_AGAIN;
+        if (lastClear(this.#store, acc, jid)) return LAST_CLEAR;
         // Its messages are still being read: they may tell in a moment.
         const st = this.#store.state;
         const coming = acc === st.activeAccount && jid === st.openChat && !st.messages.length && !!st.chats.find((c) => sameChat(c, acc, jid))?.last_message;
