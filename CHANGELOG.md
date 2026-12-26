@@ -15,6 +15,13 @@ new words: the end-to-end tests find controls by their English labels.
 - a server that takes new accounts by invitation only says so in the sign-up,
   with a field for one; "I have an invitation" is there on every server
 - a link to make an account asks before the app connects to its server
+- a new installation starts with OTR secret chats, Telegram secret chats and
+  Megolm encryption off; switch them on in Advanced settings. After an update
+  or a restore from a backup they stay as they were; OMEMO is always on
+- Advanced settings: a switch for OTR secret chats
+- a chat whose encryption is switched off can only be read, and says where the
+  switch is: "Megolm encryption is off in Settings. …" is now "Megolm
+  encryption is off in Advanced settings. …"
 - the cross on a file of an unsent message takes it off all your devices and
   deletes it from the server at once, where the server offers that; a file
   you sent stays

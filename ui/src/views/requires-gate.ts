@@ -12,7 +12,7 @@ import { sharedStyles } from './shared-styles.js';
 registerComposerGate(({ store, acc, chat }) => {
     const lacks = missingFeatures(store, acc, chat);
     return lacks.length
-        ? html`<div class="composer-gate needs-gate" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">${needsAppText(buildProtocols(store).lacks('olm') ? lacks : [])}</div>`
+        ? html`<div class="composer-gate needs-gate" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">${needsAppText(buildProtocols(store).shut('olm') ? lacks : [])}</div>`
         : null;
 });
 

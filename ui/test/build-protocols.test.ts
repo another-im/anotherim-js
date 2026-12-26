@@ -5,7 +5,7 @@ import { MATRIX_BOB } from '../src/protocol/mock/matrix.js';
 import { MIRA_SECRET } from '../src/protocol/mock/otr.js';
 import { MUX_ROOM, MUX_VOICE } from '../src/protocol/mock/mux.js';
 import { MOCK_PROTOCOLS } from '../src/protocol/mock/preferences.js';
-import { sameChat, type ChatEntry, type Message } from '../src/protocol/model.js';
+import { messageBody, sameChat, type ChatEntry, type Message } from '../src/protocol/model.js';
 import { buildProtocols, type BuildProtocol } from '../src/state/build-protocols.js';
 import { matrixChats } from '../src/state/matrix.js';
 import { mtproto } from '../src/state/mtproto.js';
@@ -38,6 +38,7 @@ import { ANN, mount, page, settle, until, world } from './sealed-rig.js';
 
 const ALL = MOCK_PROTOCOLS as BuildProtocol[];
 const GONE = 'Not available in this app';
+const OFF = 'Off in Advanced settings';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -67,6 +68,7 @@ async function offered(store: Store): Promise<string[]> {
     await settle(50);
     const has = (cls: string) => !!prefs.shadowRoot!.querySelector(`.${cls}`);
     expect(has('mtproto-enabled')).toBe(out.includes('mtproto'));
+    expect(has('otr-enabled')).toBe(out.includes('otr'));
     expect(has('matrix-e2e-enabled')).toBe(out.includes('olm'));
     prefs.remove();
     return out.sort();
@@ -197,11 +199,93 @@ describe('a chat sealed with what the build lacks', () => {
         store.settings.set('matrix_e2e_enabled', '0');
         expect(b.gone(ANN, MATRIX_BOB)).toBe('olm');
         const { words } = await drawn(store, MATRIX_BOB);
-        expect(words).toBe('Megolm encryption is off in Settings. You can only read this chat.');
-        await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(GONE);
+        expect(words).toBe('Megolm encryption is off in Advanced settings. You can only read this chat.');
+        await expect(store.api.messageSend(ANN, MATRIX_BOB, 'in the clear?')).rejects.toThrow(OFF);
         expect(transport.sent.filter((f) => f[0] === 'message' && f[1] === 'send')).toEqual([]);
         store.settings.set('matrix_e2e_enabled', '1');
         expect(b.gone(ANN, MATRIX_BOB)).toBe('');
+    });
+
+    it('Matrix, off since the first start: a message sealed there closes the chat, which nothing else calls a Matrix one', async () => {
+        const { store, transport } = await world({});
+        await until(() => buildProtocols(store).told);
+        store.settings.set('matrix_e2e_enabled', '0');
+        const NEW = `new%matrix.org@${MATRIX_BOB.split('@')[1]}`;
+        const last = { timestamp: 9, from_jid: NEW, encryption: 'unreadable:https://ns.another.im/matrix-e2e/0', content: { type: 'text', body: '[Matrix] This message is encrypted in a way this client cannot read.' } };
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: NEW, last_message: last as unknown as Message }) as never });
+        await until(() => store.state.chats.some((c) => c.jid === NEW));
+        await until(() => buildProtocols(store).gone(ANN, NEW) === 'olm');
+        await expect(store.api.messageSend(ANN, NEW, 'in the clear?')).rejects.toThrow(OFF);
+        expect(messageBody(last as unknown as Message)).toBe('A Megolm message. Megolm encryption is off in Advanced settings.');
+    });
+
+    it('OTR off: not offered; its chat is read, says where the switch is, can be deleted, and no dead button', async () => {
+        const { store, transport } = await world({});
+        await until(() => buildProtocols(store).told);
+        store.settings.set('otr_enabled', '0');
+        const zoe = chatRow({ jid: 'zoe@example.net', source: 'roster', presence: 'available', acc: ANN, otr_capable: true } as never);
+        expect(secretOptions(store, ANN, zoe).options).toEqual([]);
+        expect(menuItems('chat-header', { acc: ANN, chat: zoe } as never, store).map((i) => i.label)).not.toContain('Start secret chat');
+        const { p, words } = await drawn(store, MIRA_SECRET);
+        expect(words).toBe('OTR secret chats are off in Advanced settings. You can only read this chat.');
+        expect(p.root.querySelector('aim-secret-bar, aim-secret-gate, .secret-verify, aim-composer')).toBeNull();
+        expect(p.root.querySelector('.secret-line')!.textContent).toContain(OFF);
+        await expect(store.api.messageSend(ANN, MIRA_SECRET, 'in the clear?')).rejects.toThrow(OFF);
+        expect(transport.sent.filter((f) => f[0] === 'message' && f[1] === 'send')).toEqual([]);
+        const secret = store.state.chats.find((c) => c.jid === MIRA_SECRET)!;
+        const labels = () => menuItems('chat-header', { acc: ANN, chat: secret } as never, store).map((i) => i.label);
+        expect(labels().filter((l) => /secret|Verify|Start|Accept/i.test(l))).toEqual(['Delete secret chat…']);
+        // On again: written in as before.
+        store.settings.set('otr_enabled', '1');
+        expect(buildProtocols(store).gone(ANN, MIRA_SECRET)).toBe('');
+        expect(labels()).not.toEqual(['Delete secret chat…']);
+    });
+
+    it('OTR off: a sealed message and a bare invitation say so in one line, words beside one stay', async () => {
+        const { store } = await world({});
+        const body = (text: string, more = {}) => messageBody({ timestamp: 1, from_jid: 'zoe@example.net', content: { type: 'text', body: text }, ...more } as unknown as Message);
+        const sealed = { encryption: 'unreadable:urn:xmpp:otr:0' };
+        await until(() => buildProtocols(store).told);
+        expect(body('?OTRv3?')).toBe('?OTRv3?');
+        store.settings.set('otr_enabled', '0');
+        expect(body('[OTR] This message is encrypted in a way this client cannot read.', sealed)).toBe('An OTR message. OTR secret chats are off in Advanced settings.');
+        for (const q of ['?OTRv3?', '?OTR?', '?OTR?v23?']) expect(body(q)).toBe('Invites you to an OTR secret chat. They are off in Advanced settings.');
+        for (const q of ['?OTRv3? are you there?', '?OTR', 'hello']) expect(body(q)).toBe(q);
+        expect(body('?OTRv3?', { is_outgoing: true })).toBe('?OTRv3?');
+        store.settings.set('otr_enabled', '1');
+        expect(body('?OTRv3?')).toBe('?OTRv3?');
+    });
+
+    it('Telegram secret chats off: the chat is read, says where the switch is, and no dead button', async () => {
+        const { store } = await world({});
+        await until(() => buildProtocols(store).told);
+        store.settings.set('mtproto_enabled', '0');
+        const chat = store.state.chats.find((c) => c.kind === 'mtproto')!;
+        const { p, words } = await drawn(store, chat.jid);
+        expect(words).toBe('Telegram secret chats are off in Advanced settings. You can only read this chat.');
+        expect(p.root.querySelector('aim-composer, aim-e2e-gate')).toBeNull();
+        expect(p.root.querySelector('aim-e2e-bar')!.shadowRoot!.textContent).toContain(OFF);
+        const labels = menuItems('chat-header', { acc: ANN, chat } as never, store).map((i) => i.label);
+        expect(labels.filter((l) => /secret|Accept|key|timer/i.test(l))).toEqual(['Delete secret chat…']);
+    });
+
+    it('the chat list: an invitation whose kind is off has no buttons and says why', async () => {
+        const { store, transport } = await world({});
+        await until(() => buildProtocols(store).told);
+        const rows = [
+            chatRow({ jid: 'zoe@example.net/phone', kind: 'secret', peer: 'zoe@example.net', otr_state: 'pending', acc: ANN } as never),
+            chatRow({ jid: '100200300+e2e-9@telegram.example.org', kind: 'mtproto', mtproto_state: 'offered', acc: ANN } as never),
+        ];
+        for (const item of rows) transport.event('chatlist', 'Item', { acc: ANN, item: item as never });
+        await until(() => rows.every((r) => store.state.chats.some((c) => c.jid === r.jid)));
+        const chats = store.state.chats.filter((c) => rows.some((r) => r.jid === c.jid));
+        const list = await mount('aim-chat-list', { store, acc: ANN, chats });
+        await until(() => list.shadowRoot!.querySelectorAll('.secret-offer .accept').length === 2);
+        store.settings.set('otr_enabled', '0');
+        store.settings.set('mtproto_enabled', '0');
+        (list as unknown as { requestUpdate(): void }).requestUpdate();
+        await until(() => list.shadowRoot!.querySelectorAll('.secret-offer').length === 0);
+        expect([...list.shadowRoot!.querySelectorAll('.secret-state')].map((x) => x.textContent!.trim())).toEqual([OFF, OFF]);
     });
 
     it('nothing at all goes into it, whoever asks: a reaction, a vote, an app by itself, an upload begun before; a retraction does', async () => {

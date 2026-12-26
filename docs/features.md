@@ -85,6 +85,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
   remove unused keys; chat encryption and key trust sync only with an own
   device you marked Verified, which the list says while none is
 - Telegram secret chats through the gateway
+- OTR secret chats, Telegram secret chats and Megolm each have a switch in
+  Advanced settings, all three off in a new installation; an installation
+  updated or restored from a backup keeps what it had. While one is off its
+  chats can be read and deleted, and say where the switch is
 - Megolm between XMPP accounts (megolm/0): a 1:1 chat or a members-only
   room switched to Megolm from the padlock, Megolm channels in MUX rooms
   (chosen in New channel, their key's rotation shown) with Megolm voice

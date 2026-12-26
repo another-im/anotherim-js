@@ -85,9 +85,16 @@ export async function endSecretChat(store: Store, acc: string, chat: ChatEntry):
 /** What a secret chat's row and header menus offer. */
 function secretVerbs(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
     // Nothing of the session is here: the chat is read, and its history cleared, as any other's.
-    if (buildProtocols(store).lacks('otr')) return [];
+    const built = buildProtocols(store);
+    if (built.lacks('otr')) return [];
     const ctl = secretChats(store);
     const s = ctl.session(acc, chat.jid);
+    // Switched off: it can be turned down or deleted, nothing else.
+    if (built.off('otr')) {
+        return s.state === 'pending'
+            ? [{ label: t('Decline'), icon: 'close', separator: true, run: () => ctl.decline(acc, chat.jid) }]
+            : [{ label: t('Delete secret chat…'), icon: 'trash', danger: true, separator: true, run: () => void endAndWipe(store, acc, chat.jid) }];
+    }
     if (s.state === 'pending') {
         return [
             { label: t('Accept secret chat'), icon: 'check', separator: true, run: () => ctl.accept(acc, chat.jid) },
@@ -141,7 +148,7 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * every kind of contact. OTR is announced by the caps of a device of theirs
  * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
  * of theirs (`otr_tagged`), and needs a device online; a Telegram secret chat by a Telegram contact whose gateway relays them
- * (`mtproto_capable`), listed for no one else. A kind this build has not is not listed. Nothing announced, nothing is
+ * (`mtproto_capable`), listed for no one else. A kind this build has not, or Settings has switched off, is not listed. Nothing announced, nothing is
  * preferred: the entry is inactive. The browser build carries both, as the desktop. With Expert settings' "Telegram
  * secret chats" off (`mtprotoEnabled`, on by default) it is not listed, and a contact through a
  * gateway, whom OTR does not reach, has no kind at all: no entry.
@@ -163,7 +170,7 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
     const capable = relayed && mtprotoEnabled(store.settings);
     if (gateway && !capable) return { options: [], preferred: null };
     const options: SecretOption[] = [
-        ...(buildProtocols(store).has('otr') ? [{ kind: 'otr' as const, available: !otr, reason: otr }] : []),
+        ...(buildProtocols(store).offers('otr') ? [{ kind: 'otr' as const, available: !otr, reason: otr }] : []),
         ...(capable ? [{ kind: 'telegram' as const, available: true, reason: '' }] : []),
     ];
     return { options, preferred: options.find((o) => o.available)?.kind ?? null };
@@ -269,7 +276,7 @@ contribute('contact-info', 90, ({ acc, jid, chat, kind }, store) => {
  * send then, so the field would only fill failed rows.
  */
 registerComposerGate(({ store, acc, chat }) => {
-    if (!isSecret(chat) || buildProtocols(store).lacks('otr')) return null;
+    if (!isSecret(chat) || buildProtocols(store).shut('otr')) return null;
     const s = secretChats(store).session(acc, chat.jid);
     if (s.state === 'encrypted' && !s.fingerprintChanged) return null;
     return html`<aim-secret-gate .store=${store} .acc=${acc} .chat=${chat}></aim-secret-gate>`;

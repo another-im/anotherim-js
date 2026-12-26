@@ -11,7 +11,7 @@ import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
 import type { BackupFormat, ConnState, LinkMetadata, MatrixChatEntry, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
-import { isMissing } from './missing.js';
+import { isMissing, isOff } from './missing.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -587,6 +587,8 @@ export function isDark(m: Pick<Message, 'unreadable'>): boolean {
  */
 export function placeholderWords(m: Message): string {
     const body = m.content?.body ?? '';
+    const off = offWords(m, body);
+    if (off) return off;
     // A warning, whatever encryption refused it: another key than the one known.
     if (m.unreadable === 'key_changed') return keyChangedWords();
     // Still to come, the key or (a mail's) the content, which libtacky does not tell apart: read in place too.
@@ -597,6 +599,18 @@ export function placeholderWords(m: Message): string {
     if (!body.startsWith('[OMEMO] ')) return '';
     if (m.unreadable === 'sealed' || m.unreadable === 'waiting') return isMissing('omemo') ? unreadableWords() : t('Waiting for the key to this message.');
     if (m.unreadable === 'not_for_us' || (m.unreadable === 'crypto' && /^\[OMEMO\] Could not (?:decrypt message|read message payload)$/.test(body))) return unreadableWords();
+    return '';
+}
+
+/** A message of an encryption that Settings has switched off, or the request for one: what it is and where the switch is; '' for any other. */
+function offWords(m: Message, body: string): string {
+    const sealed = m.encryption ?? '';
+    if (isOff('otr')) {
+        if (sealed === 'unreadable:urn:xmpp:otr:0') return t('An OTR message. OTR secret chats are off in Advanced settings.');
+        // OTR's query alone on its line (`?OTRv3?`), nothing written beside it.
+        if (!m.is_outgoing && !sealed && /^\s*\?OTR(?:\?|\??v\d*\?)\s*$/.test(body)) return t('Invites you to an OTR secret chat. They are off in Advanced settings.');
+    }
+    if (isOff('olm') && /^unreadable:https:\/\/ns\.another\.im\/(?:megolm|matrix-e2e)\/0$/.test(sealed)) return t('A Megolm message. Megolm encryption is off in Advanced settings.');
     return '';
 }
 
@@ -835,7 +849,7 @@ export function messageBody(m: Message): string {
     const c = m.content;
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
     if (isTooLarge(m)) return tooLargeWords();
-    if (m.unreadable) {
+    if (m.unreadable || offWords(m, c.body ?? '')) {
         const words = placeholderWords(m);
         if (words) return words;
     }

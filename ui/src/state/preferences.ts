@@ -366,6 +366,18 @@ export function mtprotoEnabled(settings: { get(key: string, dflt?: string): stri
 }
 
 /**
+ * "OTR secret chats" beside it: libtacky's installation setting, `0` or `1`,
+ * unset is `1`. At `0` libtacky neither announces OTR nor reads it, and live
+ * sessions end as it is written (otr.tcl OnSetting).
+ */
+export const OTR_ENABLED = 'otr_enabled';
+
+/** Whether OTR secret chats are on in libtacky (unset is on). */
+export function otrEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(OTR_ENABLED, '1') !== '0';
+}
+
+/**
  * Privacy's "Keep metadata for legacy clients" (libtacky's
  * installation setting, `1` or `0`; unset is `0`): on, a file sent with OMEMO also carries its
  * name and type where a device with only the old OMEMO (0.3) reads them,
@@ -425,6 +437,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_LEVEL]: 'warning',
     [MATRIX_E2E_ENABLED]: '1',
     [MTPROTO_ENABLED]: '1',
+    [OTR_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',
     [FOLLOW_ROOMS]: '1',
 };

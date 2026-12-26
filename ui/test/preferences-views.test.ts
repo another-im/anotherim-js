@@ -1676,7 +1676,7 @@ describe('Data and storage', () => {
         // The log, off: its switch alone. The experimental switches that are
         // no other page's (no foreign E2EE in XMPP any more: removed upstream).
         expect(rows('logs')).toEqual(['Enable logging']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Megolm encryption', 'Raw settings editor', 'Use custom CSS', 'Edit custom CSS']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Megolm encryption', 'OTR secret chats', 'Raw settings editor', 'Use custom CSS', 'Edit custom CSS']);
         expect(root.querySelector('.secret-foreign-mtproto')).toBeNull();
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
@@ -1717,6 +1717,19 @@ describe('Data and storage', () => {
         }, WAIT);
         sw('mtproto-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('1'), WAIT);
+        await backend.stop();
+    });
+
+    it('OTR secret chats: on while otr_enabled is unset, and writes it', async () => {
+        const { backend, store, el, root } = await page({}, 'expert');
+        const sw = () => root.querySelector<HTMLButtonElement>('.experimental .switch.otr-enabled')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        for (const v of ['0', '1']) {
+            sw().click();
+            await vi.waitFor(async () => expect(await store.api.settingGet('otr_enabled')).toBe(v), WAIT);
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe(v === '1' ? 'true' : 'false');
+        }
         await backend.stop();
     });
 
