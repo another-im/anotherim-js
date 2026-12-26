@@ -85,4 +85,14 @@ class LeavingTest {
     pushWorkDone()
     assertFalse(PushServiceImpl.fcmPrefs(app).contains("token"))
   }
+
+  @Test fun aReplyStillWaitingGoesWithItsAccount() {
+    val waits = { for (acc in listOf(ann, eve)) NoticeActions.queue(app, NoticeActions.Errand(NoticeActions.Kind.REPLY, PushNotices.keyOf(acc, "bob@x"), acc, "bob@x", "on my way", title = "Bob")) }
+    waits()
+    Shell().bridge.accountGone("Ann@x")
+    assertEquals(listOf(eve), NoticeActions.take(app).map { it.acc })
+    waits()
+    Shell().bridge.storeGone()
+    assertFalse(NoticeActions.waiting(app))
+  }
 }
