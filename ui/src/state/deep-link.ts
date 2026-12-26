@@ -1,5 +1,6 @@
 import { normJid } from '../protocol/jid.js';
 import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { linkTaken } from './boot-failure.js';
 import { parseMailInvite } from './chatmail.js';
 import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './guest-link.js';
 
@@ -15,7 +16,8 @@ import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './
  *
  * `uriFromHash` reads it; `classify` says what the app should do with it,
  * in the shell's terms; the shell drops the fragment once it has taken it,
- * so a reload does not do it twice.
+ * so a reload does not do it twice. A start that fails puts it back
+ * (state/boot-failure.ts), so the reload after it does.
  */
 
 /**
@@ -133,11 +135,13 @@ export function takeDeepLink(loc: Location = location, hist: History = history):
     // A conference link's short form with the room left out (`/m/TOKEN`,
     // which the web servers send here as `#m/TOKEN`): nothing to join, and said so.
     if (/^#m\/[^/]*$/.test(loc.hash)) {
+        linkTaken(loc);
         hist.replaceState(null, '', loc.pathname + loc.search);
         return { kind: 'no-room', uri: loc.hash.slice(1) };
     }
     const uri = uriFromHash(loc.hash) ?? uriFromPath(loc.pathname);
     if (!uri) return null;
+    linkTaken(loc);
     hist.replaceState(null, '', pathWithoutGuestLink(loc.pathname) + loc.search);
     return classify(uri);
 }

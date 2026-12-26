@@ -1,7 +1,7 @@
 import { accountAppearance } from './state/account-appearance.js';
 import { workspaceAppearance } from './state/workspace-appearance.js';
 import { Backend, onNewerStore } from './protocol/backend.js';
-import { showNewerStore } from './state/boot-failure.js';
+import { linkTaken, showNewerStore } from './state/boot-failure.js';
 import { gateHttp, routeHttpThroughBackend } from './protocol/http.js';
 import { serveWorkerHttp } from './protocol/worker-http.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
@@ -237,6 +237,7 @@ export function takeNoticeChat(loc: Location = location, hist: History = history
     const rest = new URLSearchParams(loc.search);
     if (!inHash) for (const k of ['acc', 'chat']) rest.delete(k);
     const search = rest.toString();
+    linkTaken(loc);
     hist.replaceState(hist.state, '', `${loc.pathname}${search ? `?${search}` : ''}${inHash ? '' : loc.hash}`);
     return { acc: from.get('acc') ?? '', chat };
 }
