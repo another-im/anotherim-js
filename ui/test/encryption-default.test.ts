@@ -163,6 +163,7 @@ describe('the first start on the desktop', () => {
         expect(sent.map(([m]) => m)).not.toContain('encrypt');
         expect(store.state.storageStatus).toBe('plaintext');
         expect(storageControl(store).keyStoreMissing).toBe(true);
+        await until(() => !!store.ui.state.dialog, 'the notice');
         const dialog = store.ui.state.dialog!;
         expect(dialog).toMatchObject({ type: 'confirm', title: 'Your data is not encrypted', confirm: 'OK' });
         expect((dialog as { text?: string }).text).toContain('stays in plain files until one does');
@@ -176,6 +177,19 @@ describe('the first start on the desktop', () => {
         // Said once: a later start with the flag kept says nothing more.
         await storageControl(store).autoEncrypt();
         expect(store.ui.state.dialog).toBeNull();
+        await stop(backend);
+    });
+
+    it('a notice answered at an earlier start is not said again: the store is asked, not what this start has read', async () => {
+        const shell = keyShell({ device_key_probe: false });
+        const { backend, store, begun } = await start({ accounts: [], settings: { plain_warned: '1' } }, shell.load);
+        const said: string[] = [];
+        store.ui.subscribe((s) => s.dialog && said.push((s.dialog as { title: string }).title));
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        await until(() => store.settings.get('plain_warned') === '1', 'the setting read');
+        await new Promise((r) => setTimeout(r, 20));
+        expect(said).toEqual([]);
         await stop(backend);
     });
 

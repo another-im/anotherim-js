@@ -976,7 +976,7 @@ export class StorageControl extends Observable {
             this.release();
             if (chosen && found) void this.#askFound().catch(() => undefined);
         }
-        if (this.keyStoreMissing && !this.plainChosen) this.#warnPlain();
+        if (this.keyStoreMissing && !this.plainChosen) void this.#warnPlain();
     }
 
     /** Whether this start found the store plaintext: the event's word, else `storage info` asked now. */
@@ -1018,34 +1018,36 @@ export class StorageControl extends Observable {
      * has answered it, not again at later starts (`plain_warned`), where Preferences keeps saying it; a keyring
      * that answers at a later start has the store encrypted then.
      */
-    #warnPlain(): void {
+    async #warnPlain(): Promise<void> {
         const { settings, ui } = this.#store;
-        if (this.#warningPlain || settings.get('plain_warned') === '1') return;
+        if (this.#warningPlain) return;
         this.#warningPlain = true;
-        void ui
-            .confirm({
+        // Read, not only looked up: nothing else asks for it at a start.
+        const warned = await settings.read('plain_warned').catch(() => '');
+        if (warned !== '1') {
+            await ui.confirm({
                 title: t('Your data is not encrypted'),
                 text: t(
                     'No keyring (GNOME Keyring or KWallet) answered, so your data stays in plain files until one does.',
                 ),
                 confirm: t('OK'),
-            })
-            .then(() => {
-                this.#warningPlain = false;
-                // Another question took its place before it was answered (a
-                // link's, at a first start): said again after that one.
-                if (!ui.state.dialog) return settings.set('plain_warned', '1');
-                const again = (): void => {
-                    if (!ui.state.dialog) return this.#warnPlain();
-                    const off = ui.subscribe((s) => {
-                        if (s.dialog) return;
-                        off();
-                        // Later, not here: this may be one question making way for the next.
-                        setTimeout(again);
-                    });
-                };
-                again();
             });
+        }
+        this.#warningPlain = false;
+        if (warned === '1') return;
+        // Another question took its place before it was answered (a link's,
+        // at a first start): said again after that one.
+        if (!ui.state.dialog) return settings.set('plain_warned', '1');
+        const again = (): void => {
+            if (!ui.state.dialog) return void this.#warnPlain();
+            const off = ui.subscribe((s) => {
+                if (s.dialog) return;
+                off();
+                // Later, not here: this may be one question making way for the next.
+                setTimeout(again);
+            });
+        };
+        again();
     }
 
     /** The store is being started over (`startOver`). */
