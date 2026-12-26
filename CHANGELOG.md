@@ -17,6 +17,10 @@ new words: the end-to-end tests find controls by their English labels.
   fingerprint
 - android: at the first start "Don't encrypt the database" is now "Don't use
   database encryption", with one question
+- telegram: t.me and tg: links open in the app while an account is linked to
+  Telegram: a person, a group, a channel, a message, a topic, an invite. After
+  linking, the app can be offered for tg: links from other programs, on Android,
+  Windows and Linux, not in the Flatpak (#318)
 - android: a group call or a voice channel keeps its microphone when you leave
   the app, with a notification to return or leave
 - calls: camera and shared screen at the same time in the Linux app, and shown
