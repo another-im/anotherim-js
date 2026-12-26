@@ -447,6 +447,15 @@ const TELEGRAM_PEOPLE = [
     { username: 'bob_builds', name: 'Bob', jid: `100200301@${TELEGRAM}` },
 ];
 
+/** Public Telegram groups the account is not in: their name, an invite, the address the gateway gives them. */
+const TELEGRAM_GROUPS = [{ username: 'tallinn_open', hash: 'TallinnOpen1', title: 'Tallinn Open', members: 214, jid: `-1001700100200@${TELEGRAM}` }];
+
+/** The group a t.me address, an @name or an invite leads to, as such a gateway reads one. */
+function telegramGroup(link: string): (typeof TELEGRAM_GROUPS)[number] | undefined {
+    const said = link.replace(/^(?:https?:\/\/)?t\.me\//i, '').replace(/^@/, '');
+    return TELEGRAM_GROUPS.find((g) => g.username === said.toLowerCase() || `+${g.hash}` === said);
+}
+
 // -- jabber:iq:gateway: what each gateway asks for, and the address it answers --
 
 mockHandler('gateway.prompt', (args) => {
@@ -468,6 +477,9 @@ mockHandler('gateway.translate', (args, ctx) => {
         const want = address.replace(/^@/, '').toLowerCase();
         const p = TELEGRAM_PEOPLE.find((x) => x.username.toLowerCase() === want);
         if (p) return p.jid;
+        const group = telegramGroup(address);
+        if (group) return group.jid;
+        if (want === 'nobody_here') throw new Error('item-not-found');
         // Any other @username: its name at the gateway, as it answers one it has not met.
         if (/^@?[a-z][a-z0-9_]{2,31}$/.test(want)) return `${want}@${TELEGRAM}`;
         throw new Error(`No Telegram user ${address} (item-not-found)`);
@@ -486,6 +498,7 @@ mockHandler('gateway.translate', (args, ctx) => {
 const TELEGRAM_COMMANDS = [
     { node: 'register', name: 'Link Telegram account', jid: TELEGRAM },
     { node: 'unregister', name: 'Unlink Telegram account', jid: TELEGRAM },
+    { node: 'join', name: 'Join a Telegram group', jid: TELEGRAM },
     { node: 'status', name: 'Telegram status', jid: TELEGRAM },
 ];
 
@@ -516,6 +529,8 @@ function qrImage(text: string): string {
 }
 
 let sessions = 0;
+/** The gateway's `join` sessions waiting for their yes. */
+const joins = new Map<string, (typeof TELEGRAM_GROUPS)[number]>();
 
 mockHandler('adhoc.execute', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
@@ -578,6 +593,21 @@ mockHandler('adhoc.execute', (args, ctx) => {
             if (!tg.linked) return completed('info', 'No Telegram account is linked.');
             tgUnlink(ctx);
             return completed('info', 'Unlinking… the result follows as a chat message.');
+        // The gateway's join: the link, then what it leads to, joined on the last step.
+        case 'join': {
+            if (!tg.linked) return completed('error', 'Link your Telegram account first.');
+            const link = [values.link].flat()[0] ?? '';
+            const known = joins.get(sessionid);
+            if (action === 'complete' && known) {
+                joins.delete(sessionid);
+                return completed('info', `Joined “${known.title}”: xmpp:${known.jid}?join`);
+            }
+            if (!link) return stage({ actions: ['next'], default: 'next', form: { type: 'form', instructions: 'Join a Telegram group by its invite link or its public name.', fields: [{ var: 'link', type: 'text-single', label: 'Invite link or name', required: true, value: [] }] } });
+            const group = telegramGroup(link);
+            if (!group) return completed('error', 'That invite link is not valid any more.');
+            joins.set(sessionid, group);
+            return stage({ actions: ['complete'], default: 'complete', form: { type: 'form', instructions: `Join the Telegram group “${group.title}” (${group.members} members)?`, fields: [] } });
+        }
         case 'status':
             return completed('info', tg.linked ? 'Linked to Telegram as Ann Tamm.' : 'No Telegram account is linked.');
         default:

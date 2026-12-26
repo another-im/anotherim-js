@@ -156,6 +156,39 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+        <!-- Telegram's links (tg:), off in every install: MainActivity.telegramLinks
+             turns it on while an account is linked to Telegram and the user said
+             yes, so that an app with no Telegram in it is in no chooser. -->
+        <activity-alias
+            android:name=".TelegramLinks"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tg" />
+            </intent-filter>
+        </activity-alias>
+        <!-- t.me's pages, likewise, and only from Android 12: not verified, so
+             the browser keeps them until the user adds them under the app's
+             "Open by default" in the system's settings. -->
+        <activity-alias
+            android:name=".TelegramWebLinks"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="t.me" />
+                <data android:host="telegram.me" />
+                <data android:host="telegram.dog" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- An app (webxdc, AppHostActivity): its own WebView, never the main one's bridge; not
              exported, in the app's task, closed with the messages (DeviceLock, AppHosts.closeAll). -->

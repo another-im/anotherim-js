@@ -1,12 +1,14 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
+import { isTg, parseTelegramLink, telegramHere } from '../state/telegram-link.js';
 import { touchWords } from './pointer-words.js';
 
 /**
  * Addresses in a message's words, made into links the reader can follow.
  *
  * What is found: `http://` and `https://` URLs, a bare `www.` host (linked
- * as https), `mailto:` and `xmpp:` URIs, and a scheme-less address that
+ * as https), `mailto:` and `xmpp:` URIs, while Telegram is
+ * linked a `tg://` one the app can open (state/telegram-link.ts), and a scheme-less address that
  * plainly names a site (`web.telegram.org`, linked as https; see `BARE`
  * for how little that takes in). Nothing else -- a `javascript:`, `data:`,
  * `file:` or `geo:` (there is no map in the app) stays text, since the
@@ -45,6 +47,7 @@ export interface LinkRange {
     start: number;
     end: number;
     href: string;
+    /** `xmpp` is any address the app opens itself, a `tg:` one too. */
     kind: 'web' | 'mailto' | 'xmpp' | 'mention' | 'spoiler';
     nick?: string;
     occupantId?: string;
@@ -66,10 +69,10 @@ export interface LinkRange {
 }
 
 /** The schemes a link may have once built. */
-const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'xmpp:']);
+const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'xmpp:', 'tg:']);
 
 /** Where an address may begin, case-insensitively. */
-const START = /(?:https?:\/\/|www\.|mailto:|xmpp:)/giu;
+const START = /(?:https?:\/\/|www\.|mailto:|xmpp:|tg:\/\/)/giu;
 
 /**
  * A character no address in prose runs through: space of any kind (a line
@@ -325,6 +328,7 @@ function build(raw: string, prefix: string): Omit<LinkRange, 'start' | 'end'> | 
         if (!/^xmpp:(?:[^@/?#\s]+@)?[^@/?#\s.]+(?:\.[^@/?#\s.]+)+(?:[/?#]\S*)?$/iu.test(raw)) return null;
         return checked(raw, 'xmpp');
     }
+    if (prefix === 'tg://') return checked(raw, 'xmpp');
     const href = prefix === 'www.' ? `https://${raw}` : raw;
     let url: URL;
     try {
@@ -345,6 +349,9 @@ function checked(raw: string, kind: 'mailto' | 'xmpp'): Omit<LinkRange, 'start' 
 
 /** Whether `href` is one this module would ever have built: what the click path checks again. */
 function isSafeHref(href: string): boolean {
+    // Telegram's own links beyond a chat's (a login code, a proxy) stay
+    // words, and all of them while no account here is linked to it.
+    if (isTg(href)) return telegramHere() && !!parseTelegramLink(href);
     try {
         return SAFE_PROTOCOLS.has(new URL(href).protocol);
     } catch {
@@ -445,7 +452,7 @@ export interface SpanLike {
  * The hidden links and spoilers of https://ns.another.im/spans/0, as
  * ranges `cut` takes: `spans` count code points into `text`, as the row's
  * `spans` do. A link whose address is not one `link` would ever build
- * (anything but http, https, mailto and xmpp) stays words; a range outside
+ * (anything but http, https, mailto, xmpp and a chat's tg) stays words; a range outside
  * the text, empty, or overlapping one before it is left out.
  */
 export function spanRanges(text: string, spans: ReadonlyArray<SpanLike>): LinkRange[] {
@@ -463,7 +470,7 @@ export function spanRanges(text: string, spans: ReadonlyArray<SpanLike>): LinkRa
         if (s.kind === 'spoiler') out.push({ start, end: at[e]!, href: '', kind: 'spoiler' });
         else if (s.kind === 'link' && s.href && isSafeHref(s.href)) {
             const scheme = s.href.slice(0, s.href.indexOf(':')).toLowerCase();
-            const kind = scheme === 'xmpp' ? 'xmpp' : scheme === 'mailto' ? 'mailto' : 'web';
+            const kind = scheme === 'xmpp' || scheme === 'tg' ? 'xmpp' : scheme === 'mailto' ? 'mailto' : 'web';
             out.push({ start, end: at[e]!, href: s.href, kind, hidden: true });
         }
     }

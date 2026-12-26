@@ -101,6 +101,8 @@ const COMMANDS: &[&str] = &[
     "unread_badge",
     "link_open",
     "deep_link_take",
+    "telegram_links_available",
+    "telegram_links_set",
     "build_kind",
     "build_target",
     "debug_given",

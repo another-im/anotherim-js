@@ -99,7 +99,7 @@ built apart in [docs/packaging.md](docs/packaging.md).
 
 - For the person: [features](docs/features.md), [rooms with channels](docs/mux.md),
   [windows](docs/multi-window.md), [your own CSS](docs/customization.md),
-  [the PIN on Android](docs/android-pin.md)
+  [Telegram links](docs/telegram-links.md), [the PIN on Android](docs/android-pin.md)
 - For whoever runs a server: [push](docs/push.md), [discovery and
   gateways](docs/discovery.md), [serving the browser client](docs/building.md#serving-the-browser-client)
 - For whoever changes the code: [how features are added](docs/porting-from-qt.md), [tests](docs/tests.md),

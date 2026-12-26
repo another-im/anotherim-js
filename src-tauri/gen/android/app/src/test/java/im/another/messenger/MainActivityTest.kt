@@ -244,6 +244,39 @@ class MainActivityTest {
     assertEquals("", s.bridge.takeDeepLink())
   }
 
+  @Test fun aTelegramLinkWaitsForThePageToo() {
+    val s = Shell(Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=durov")))
+    assertEquals("tg://resolve?domain=durov", s.bridge.takeDeepLink())
+    s.intent(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/durov/5")))
+    assertEquals("https://t.me/durov/5", s.bridge.takeDeepLink())
+  }
+
+  /** Issue #318: in no chooser until the page says so, and out of it again. */
+  @Test @Config(sdk = [34]) fun telegramLinksAreOfferedOnlyWhileThePageSaysSo() {
+    val s = Shell()
+    val pm = s.activity.packageManager
+    fun taken(uri: String) = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE), 0)
+      .any { it.activityInfo.packageName == s.activity.packageName }
+    assertFalse(taken("tg://resolve?domain=durov"))
+    assertFalse(taken("https://t.me/durov"))
+    assertEquals("ok", s.bridge.telegramLinks(true))
+    assertTrue(taken("tg://resolve?domain=durov"))
+    assertTrue(taken("https://t.me/durov"))
+    assertFalse(taken("https://example.com/"))
+    assertEquals("ok", s.bridge.telegramLinks(false))
+    assertFalse(taken("tg://resolve?domain=durov"))
+    assertFalse(taken("https://t.me/durov"))
+  }
+
+  @Test @Config(sdk = [30]) fun telegramsPagesAreLeftAloneBeforeAndroid12() {
+    val s = Shell()
+    assertEquals("ok", s.bridge.telegramLinks(true))
+    val pm = s.activity.packageManager
+    fun state(name: String) = pm.getComponentEnabledSetting(android.content.ComponentName(s.activity.packageName, "im.another.messenger.$name"))
+    assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, state("TelegramLinks"))
+    assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, state("TelegramWebLinks"))
+  }
+
   @Test fun theOAuthRedirectComesBackToThePage() {
     val s = Shell()
     val back = MainActivity.OAUTH_REDIRECT + "?state=s&code=c"

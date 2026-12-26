@@ -280,6 +280,10 @@ pub fn forget_autostart(app: &AppHandle) {
     bg.save();
 }
 
+/// The program that starts this app the way the user does (telegram_links.rs names it too).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub use autostart::launcher;
+
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod autostart {
     use crate::autostart_entry::{self, State};
@@ -346,7 +350,7 @@ mod autostart {
     /// What the entry starts (autostart_entry::launcher): the AppImage, else
     /// the launcher a package's wrapper names, else the launcher on PATH
     /// that is this binary, else this binary.
-    fn launcher() -> Result<PathBuf, String> {
+    pub fn launcher() -> Result<PathBuf, String> {
         let exe = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
         let appimage = crate::build_info::own_appimage();
         let named = std::env::var_os("ANOTHERIM_LAUNCHER");

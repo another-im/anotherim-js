@@ -121,7 +121,7 @@ describe('addresses', () => {
 
 describe('commands', () => {
     it('lists each service\'s commands, Pavel\'s from his desk, and none for anyone else', async () => {
-        await expect(rig.call('adhoc', 'list', { acc, jid: TG })).resolves.toHaveLength(3);
+        await expect(rig.call('adhoc', 'list', { acc, jid: TG })).resolves.toHaveLength(4);
         const server = await rig.call<Array<{ node: string }>>('adhoc', 'list', { acc, jid: 'another.im' });
         expect(server.map((c) => c.node)).toContain('ping');
         await expect(rig.call('adhoc', 'list', { acc, jid: 'pavel@another.im' })).resolves.toEqual([

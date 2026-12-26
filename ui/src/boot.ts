@@ -72,6 +72,9 @@ import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
+import { linkSystem, telegramHandler, useLinkSystem } from './state/telegram-handler.js';
+import { telegramLinked } from './state/telegram-linked.js';
+import { telegramLinks } from './state/telegram-open.js';
 import { installInsertEmoji, windowListen } from './views/insert-emoji.js';
 import { installPictureEdit } from './state/picture-edit.js';
 import { installShareIn } from './state/share-in.js';
@@ -599,10 +602,22 @@ export async function main(): Promise<void> {
         // On the account whose chat holds the link: the open chat is always the account in front's.
         onXmpp: (uri) => shell.followUri(uri, store.state.activeAccount),
         ask: (url) => askToOpen(store, url),
-        // A Delta Chat invite, while an account has it on; else the browser's, as any link.
-        takes: (url) => !!parseMailInvite(url) && !!mailChats(store).account(store.state.activeAccount),
+        // A Delta Chat invite, while an account has it on, and a Telegram link, while one is linked; else the browser's, as any link.
+        takes: (url) => (!!parseMailInvite(url) && !!mailChats(store).account(store.state.activeAccount)) || telegramLinks(store).takes(url),
     });
-    // An xmpp: link the system opened the app with goes the same way.
+    // Which accounts are linked to Telegram, and this app among those the
+    // system offers for its links while one is (state/telegram-handler.ts).
+    // The mock has no system to tell, but with `?tglinks` one that keeps what it was told on `window`.
+    const told: boolean[] = [];
+    if (mockBuild && mockPage && params.has('tglinks')) (window as unknown as { __tgLinks: boolean[] }).__tgLinks = told;
+    const mockLinks = params.has('tglinks') ? { available: async () => true, set: async (on: boolean) => void told.push(on) } : null;
+    useLinkSystem(mockBuild && mockPage ? mockLinks : linkSystem(inTauri && !android, android));
+    telegramHandler(store);
+    if (!beside) {
+        telegramLinked(store).watch();
+        telegramHandler(store).watch();
+    }
+    // An xmpp: or tg: link the system opened the app with goes the same way.
     // The main window's alone.
     if (!beside) installOsLinks({ tauri: inTauri && !android ? tauriOsLinks : null, android }, (uri) => shell.followUri(uri));
     // A text field menu's Insert Emoji: the app's own picker (WebKitGTK's

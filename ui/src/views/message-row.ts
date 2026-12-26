@@ -5736,7 +5736,7 @@ export function linkAt(e: Event): string | undefined {
     for (const n of e.composedPath()) {
         if (n instanceof HTMLAnchorElement) {
             const href = n.getAttribute('href') ?? '';
-            return /^(?:https?|mailto|xmpp):/i.test(href) ? href : undefined;
+            return /^(?:https?|mailto|xmpp|tg):/i.test(href) ? href : undefined;
         }
         if (n instanceof HTMLElement && n.localName === 'aim-message-row') return undefined;
     }

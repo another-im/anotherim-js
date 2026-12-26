@@ -47,6 +47,8 @@ export interface Gateway extends Service {
     registered?: boolean;
     /** The link and unlink commands its command list has, for one that does not register; undefined until read. */
     linkNodes?: string[];
+    /** Its presence was read, so an empty `show` is one that is there and free, not one not known yet. */
+    present?: boolean;
     /** Its presence: `show` as the server has it, and the status text ("locked", "linked"). */
     show: string;
     status: string;
@@ -199,7 +201,7 @@ export class Gateways extends Observable {
             const acc = String(args.acc ?? '');
             if (String(args.action ?? '') === 'clear') {
                 const rows = this.#byAcc.get(acc);
-                if (rows?.length) this.#set(acc, rows.map((g) => ({ ...g, show: 'offline', status: '' })));
+                if (rows?.length) this.#set(acc, rows.map((g) => ({ ...g, present: false, show: 'offline', status: '' })));
                 return;
             }
             const jid = String(args.jid ?? '').toLowerCase();
@@ -239,7 +241,7 @@ export class Gateways extends Observable {
     }
 
     /** One gateway's address for what was typed, sent as it was typed (XEP-0100 6.3); rejects with the gateway's words. */
-    async translate(acc: string, g: Gateway, address: string): Promise<string> {
+    async translate(acc: string, g: Pick<Gateway, 'jid'>, address: string): Promise<string> {
         return String((await this.#store.backend.request<JsonValue>('gateway', 'translate', { acc, jid: g.jid, address })) ?? '');
     }
 
@@ -285,6 +287,7 @@ export class Gateways extends Observable {
                 registers: s.features.includes(REGISTER_NS),
                 registered: old?.registered,
                 linkNodes: old?.linkNodes,
+                present: old?.present,
                 show: old?.show ?? '',
                 status: old?.status ?? '',
             });
@@ -375,8 +378,8 @@ export class Gateways extends Observable {
                 const show = String(p?.show ?? '');
                 const status = String(p?.status ?? '');
                 const g = rows[at]!;
-                if (g.show === show && g.status === status) return;
-                this.#set(acc, rows.with(at, { ...g, show, status }));
+                if (g.present && g.show === show && g.status === status) return;
+                this.#set(acc, rows.with(at, { ...g, present: true, show, status }));
             })
             .catch(() => {
                 // A gateway with no presence to tell of keeps its blank line.

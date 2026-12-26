@@ -184,8 +184,18 @@ fn platform_command(target: &OsStr, _token: Option<&str>) -> Command {
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn platform_command(target: &OsStr, token: Option<&str>) -> Command {
-    let mut c = Command::new("xdg-open");
+    let mut c = tool("xdg-open");
     c.arg(target);
+    if let Some(t) = token.filter(|t| !t.is_empty()) {
+        c.env("XDG_ACTIVATION_TOKEN", t);
+    }
+    c
+}
+
+/// A program of the desktop's, with the session's own environment.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn tool(program: &str) -> Command {
+    let mut c = Command::new(program);
     let env: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     let here = SET_HERE.lock().map(|v| v.clone()).unwrap_or_default();
     for change in child_env(&env, &here) {
@@ -197,9 +207,6 @@ fn platform_command(target: &OsStr, token: Option<&str>) -> Command {
                 c.env_remove(k);
             }
         }
-    }
-    if let Some(t) = token.filter(|t| !t.is_empty()) {
-        c.env("XDG_ACTIVATION_TOKEN", t);
     }
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
         c.current_dir(home);

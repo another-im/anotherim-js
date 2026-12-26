@@ -204,6 +204,9 @@ the commands by name, each opening the command sheet straight into it,
 then the Nodes, each a level down. Commands is greyed, its reason on hover
 ("<jid> offers no commands."), where the entity has neither.
 
+Under the Telegram gateway's row, while the account is linked, stands "Open
+Telegram links here" ([telegram-links.md](telegram-links.md)).
+
 Still custom in this flow: the multi-round linking (XEP-0077 has one form
 and one answer; the next form in the refusal follows its 3.3 password
 change), the form's hidden `step`, whose names tell a waited-on stage from

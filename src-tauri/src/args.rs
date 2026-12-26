@@ -90,18 +90,19 @@ pub fn debug_given(own: &[String], env: impl Fn(&str) -> Option<String>) -> (boo
 /// so nothing a link carries is ever read as a flag.
 pub const URL_FLAG: &str = "--url";
 
-fn is_xmpp_uri(arg: &str) -> bool {
-    arg.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("xmpp:"))
+/// A link's scheme (deep_link.rs `has_link_scheme`, which this file cannot name).
+fn is_link(arg: &str) -> bool {
+    ["xmpp:", "tg:"].iter().any(|scheme| arg.get(..scheme.len()).is_some_and(|s| s.eq_ignore_ascii_case(scheme)))
 }
 
 /// Of a command line (the program left out), the part that may hold flags:
-/// everything before `--url` and before the first `xmpp:` URI. A link
+/// everything before `--url` and before the first `xmpp:` or `tg:` URI. A link
 /// clicked in a program that hands Windows a raw quote
 /// (`xmpp:a@b" --webrtc-lib \\host\x.dll "`, the handler once being
 /// `"exe" "%1"`) splits into more arguments, all after the URI: none of
 /// them is a flag, for the shell or for the backend.
 pub fn flags_part<S: AsRef<str>>(args: &[S]) -> &[S] {
-    let end = args.iter().position(|a| a.as_ref() == URL_FLAG || is_xmpp_uri(a.as_ref())).unwrap_or(args.len());
+    let end = args.iter().position(|a| a.as_ref() == URL_FLAG || is_link(a.as_ref())).unwrap_or(args.len());
     &args[..end]
 }
 
@@ -219,6 +220,8 @@ mod tests {
         assert!(flags_part(&injected).is_empty());
         let new = v(&["--url", "xmpp:a@b", "--webrtc-lib", "x.dll"]);
         assert!(flags_part(&new).is_empty());
+        let tg = v(&["--debug-level", "info", "tg://resolve?domain=a", "--config-dir", "/x"]);
+        assert_eq!(flags_part(&tg), &tg[..2]);
         let upper = v(&["--debug-level", "info", "XMPP:a@b", "--config-dir", "/x"]);
         assert_eq!(flags_part(&upper), &v(&["--debug-level", "info"])[..]);
         let plain = v(&["--profile", "work", "--background"]);

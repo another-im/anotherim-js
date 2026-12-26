@@ -4049,5 +4049,17 @@
   "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "Esto reduce la seguridad: quien acceda al sistema de archivos del dispositivo podrá leer tus mensajes y archivos.",
   "You will be asked to create a PIN again at the next start.": "Al próximo inicio se te pedirá de nuevo crear un PIN.",
   "Your fingerprint, face or screen lock is needed once to set the PIN.": "Para definir el PIN se necesita una vez tu huella, tu cara o el bloqueo de pantalla.",
-  "Not shown: this message could not be checked or opened": "No se muestra: este mensaje no se pudo comprobar o abrir"
+  "Not shown: this message could not be checked or opened": "No se muestra: este mensaje no se pudo comprobar o abrir",
+  "This link opens only in Telegram.": "Este enlace solo se abre en Telegram.",
+  "Telegram did not find it.": "Telegram no lo encontró.",
+  "You are not in this Telegram chat.": "No estás en este chat de Telegram.",
+  "Join this Telegram chat?": "¿Unirse a este chat de Telegram?",
+  "The message was not found.": "No se encontró el mensaje.",
+  "Telegram is not linked": "Telegram no está vinculado",
+  "Open in browser": "Abrir en el navegador",
+  "Open Telegram links in another.im?": "¿Abrir los enlaces de Telegram en another.im?",
+  "Open Telegram links here": "Abrir aquí los enlaces de Telegram",
+  "Links from other apps": "Enlaces de otras aplicaciones",
+  "Could not open Telegram links here: {reason}": "No se pudieron abrir aquí los enlaces de Telegram: {reason}",
+  "Telegram did not open it.": "Telegram no lo abrió."
 }

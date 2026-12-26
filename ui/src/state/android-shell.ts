@@ -170,6 +170,8 @@ export interface AndroidShell {
      * scheme).
      */
     openLink(url: string): string;
+    /** This app offered for `tg:` links, or no more (state/telegram-handler.ts): `ok`, or `error:<why>`. Newer shells. */
+    telegramLinks?(on: boolean): string;
     // -- calls (state/native-calls.ts, docs/android-calls.md) --
     // The call's life reaches the shell from the backend itself, so the page
     // says only what the backend does not.

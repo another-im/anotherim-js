@@ -3,6 +3,7 @@ import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUr
 import { linkTaken } from './boot-failure.js';
 import { parseMailInvite } from './chatmail.js';
 import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './guest-link.js';
+import { isTg, parseTelegramLink } from './telegram-link.js';
 
 /**
  * The page's deep link: `https://<domain>/app#xmpp:<jid>?<query>`.
@@ -37,7 +38,9 @@ import { guestLinkOfPath, guestUri, pathWithoutGuestLink, voiceOfRoom } from './
  * - `verify`: OMEMO keys as Conversations and Dino put them in a code
  *   (`?omemo-sid-<device>=<fingerprint>`), to verify against the contact's;
  * - `mail-invite`: no `xmpp:` URI but a Delta Chat invite (`OPENPGP4FPR:…` or
- *   its https link), clicked in a message (state/links.ts `takes`).
+ *   its https link), clicked in a message (state/links.ts `takes`);
+ * - `telegram`: a t.me address or a `tg:` URI, clicked in a message or
+ *   handed over by the system; telegram-open.ts follows it.
  */
 export type DeepLink =
     | { kind: 'login'; uri: string; login: DeviceLoginUri }
@@ -49,6 +52,7 @@ export type DeepLink =
     | { kind: 'register'; uri: string; host: string; user?: string }
     | { kind: 'verify'; uri: string; jid: string; keys: number }
     | { kind: 'mail-invite'; uri: string }
+    | { kind: 'telegram'; uri: string }
     | { kind: 'unknown'; uri: string }
     | { kind: 'no-room'; uri: string };
 
@@ -86,6 +90,7 @@ export function uriInText(text: string): string {
 /** What to do with the URI, by XEP-0147 query type. */
 export function classify(uri: string): DeepLink {
     if (parseMailInvite(uri)) return { kind: 'mail-invite', uri };
+    if (isTg(uri) || parseTelegramLink(uri)) return { kind: 'telegram', uri };
     const login = deviceLoginFromUri(uri);
     if (login) return { kind: 'login', uri, login };
     if (invitationFromUri(uri)) return { kind: 'invite', uri };

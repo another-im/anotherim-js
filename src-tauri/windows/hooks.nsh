@@ -12,7 +12,7 @@
 ;   the toasts' AppUserModelId removed, since the Start Menu shortcut made
 ;   here registers the ID from now on (src-tauri/src/aumid.rs);
 ; - after an uninstall (not an update's), those again when they still name
-;   this exe, and every autostart value (Software\Microsoft\Windows\
+;   this exe, the entry the app itself wrote for tg: links, and every autostart value (Software\Microsoft\Windows\
 ;   CurrentVersion\Run, the default profile's and each --profile's) that
 ;   starts this exe, with Task Manager's word on it. Not when a newer
 ;   setup.exe run by hand uninstalls this copy before installing (its
@@ -50,6 +50,7 @@
 ;   nor in a silent or a passive run, which show no page.
 
 !define ANOTHERIM_PROGID "Software\Classes\im.another.messenger.xmpp"
+!define ANOTHERIM_TG_PROGID "Software\Classes\im.another.messenger.tg"
 !define ANOTHERIM_CAPS "Software\im.another.messenger\Capabilities"
 !define ANOTHERIM_REGAPPS "Software\RegisteredApplications"
 !define ANOTHERIM_RUN "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -129,6 +130,12 @@ Var AnotherimAutostartState
       DeleteRegKey HKCU "${ANOTHERIM_PROGID}"
       DeleteRegKey HKCU "Software\im.another.messenger"
       DeleteRegValue HKCU "${ANOTHERIM_REGAPPS}" "another.im"
+    ${EndIf}
+    ; What the app wrote for Telegram's links (src-tauri/src/telegram_links.rs).
+    ReadRegStr $R7 HKCU "${ANOTHERIM_TG_PROGID}\shell\open\command" ""
+    ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --url $\"%1$\""
+      DeleteRegKey HKCU "${ANOTHERIM_TG_PROGID}"
+      DeleteRegValue HKCU "${ANOTHERIM_CAPS}\URLAssociations" "tg"
     ${EndIf}
     ; Every Run value whose command starts with this exe, quoted.
     StrLen $R6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""

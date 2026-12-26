@@ -509,6 +509,29 @@ export class ChatHistory {
     }
 
     /**
+     * Land on a message by its archive id (a room's stanza-id), which a link
+     * into the chat names: from the store, else asked of the archive once
+     * (`message fetch`). Whether it was found; the window stays as it is
+     * where it was not.
+     */
+    gotoId(id: string): Promise<boolean> {
+        const { acc, chat } = this.#state;
+        const scope = this.#state.thread === GENERAL_SCOPE ? { thread: '' } : this.#scope();
+        return new Promise((resolve) => {
+            this.#goto((tag) => {
+                const look = () => this.#api.messageGotoReply(acc, chat, { reply_id: id, limit: PAGE, tag, ...scope });
+                const found = look().then(async (r) => {
+                    if (Number(r?.anchor)) return r;
+                    return Number(await this.#api.wire.message.fetch({ acc, jid: chat, id }).catch(() => 0)) ? look() : r;
+                });
+                found.then((r) => resolve(!!Number(r?.anchor)), () => resolve(false));
+                return found;
+            });
+            if (!acc || !chat) resolve(false);
+        });
+    }
+
+    /**
      * Light up a row held now for a moment, as a jump does, without moving
      * the window: the reply target Ctrl+Up picked. The page scrolls to it.
      */

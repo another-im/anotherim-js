@@ -214,6 +214,9 @@ pub mod log_mask;
 pub mod startup_text;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 mod log_windows;
+// This app offered for tg: links while an account is linked to Telegram.
+#[cfg(feature = "desktop")]
+mod telegram_links;
 // The xmpp: scheme and the Default apps entry on Windows: plain std
 // (`make test-shell`), written at start by url_scheme_windows.rs.
 pub mod url_scheme;

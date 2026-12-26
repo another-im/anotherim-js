@@ -4180,5 +4180,17 @@
   "This lowers security and lets anyone who gets access to the device's file system read your messages and files.": "Это снизит безопасность и позволит получить доступ к сообщениям и файлам при получении доступа к ФС устройства",
   "You will be asked to create a PIN again at the next start.": "При следующем запуске приложение снова попросит создать ПИН-код.",
   "Your fingerprint, face or screen lock is needed once to set the PIN.": "Чтобы задать ПИН-код, один раз нужен отпечаток, лицо или блокировка экрана.",
-  "Not shown: this message could not be checked or opened": "Не показано: сообщение не удалось проверить или открыть"
+  "Not shown: this message could not be checked or opened": "Не показано: сообщение не удалось проверить или открыть",
+  "This link opens only in Telegram.": "Эта ссылка открывается только в Telegram.",
+  "Telegram did not find it.": "Telegram этого не нашёл.",
+  "You are not in this Telegram chat.": "Вас нет в этом чате Telegram.",
+  "Join this Telegram chat?": "Вступить в этот чат Telegram?",
+  "The message was not found.": "Сообщение не найдено.",
+  "Telegram is not linked": "Telegram не привязан",
+  "Open in browser": "Открыть в браузере",
+  "Open Telegram links in another.im?": "Открывать ссылки Telegram в another.im?",
+  "Open Telegram links here": "Открывать ссылки Telegram здесь",
+  "Links from other apps": "Ссылки из других приложений",
+  "Could not open Telegram links here: {reason}": "Не удалось открывать ссылки Telegram здесь: {reason}",
+  "Telegram did not open it.": "Telegram не открыл это."
 }
