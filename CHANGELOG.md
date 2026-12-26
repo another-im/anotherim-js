@@ -99,9 +99,10 @@ Notifications:
 
 - a message a push told you of does not ring again when you open the app; it
   stays unread
-- Android, and other apps locked with the device: a missed call is told by the
-  caller's name while your messages are locked, one notice a caller with the
-  count and the last time
+- Android, and other apps locked with the device: a missed call is told
+  while your messages are locked, by the caller's name while the app still
+  knows it, else by the address; one notice a caller with the count and the
+  last time
 - Android: a group set to all messages also rings while your messages are
   locked with the phone
 - an encrypted group set to mentions only also rings for a mention that its
