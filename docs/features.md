@@ -138,7 +138,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Link and unlink Telegram and other networks
 - Network mark on a gateway contact's picture
 - Bot commands from a gateway contact
-- A Telegram group with topics as a room with channels (gateway 0.7): the topics lately active are joined by themselves and ring for mentions and replies, one made while the app was off too; the unread of the others is counted, and what was written before the first join is as Telegram has it, read or unread; "@" finds any member by name (tried against a scripted Telegram only)
+- A Telegram group with topics as a room with channels (gateway 0.7): the topics lately active are joined by themselves and ring for mentions and replies, one made while the app was off too; the unread of the others is counted, and what was written before this device first came into the group is no news: a topic shows Telegram's own number for it, General none; "@" finds any member by name (tried against a scripted Telegram only)
 
 ## Notifications
 

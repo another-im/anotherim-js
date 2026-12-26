@@ -280,7 +280,7 @@ export class Mux extends Observable {
         store.backend.on('muc', 'Joined', (a: Record<string, JsonValue>) => {
             const acc = String(a.acc ?? '');
             const ch = low(String(a.jid ?? ''));
-            if (this.#begunAt(acc, ch) !== undefined) return;
+            if (this.#begunAt(acc, ch) !== undefined || this.#starting.has(foldKey(acc, ch))) return;
             for (const said of this.#accounts.get(acc)?.said.values() ?? []) said.delete(ch);
         });
         store.backend.on('message', 'OwnRead', (a: Record<string, JsonValue>) => {
@@ -1711,10 +1711,9 @@ export class Mux extends Observable {
             let old = false;
             for (const r of rows) {
                 const ch = low(String(r.channel ?? ''));
+                if (ch === k) continue;
                 const row = mine.get(ch);
-                const begun = foldKey(acc, ch) in begunHere;
-                // The lobby's own count is right but where it started read.
-                if (ch === k && !begun) continue;
+                const begun = foldKey(acc, ch) in begunHere || this.#starting.has(foldKey(acc, ch));
                 const last = String(r.last ?? '');
                 if (!begun && (row?.room_state === 'joined' || (row?.last_message && !row.unread && row.last_message.server_id === last))) continue;
                 // The room had not seen the newest line here yet when it counted, or had more: its number is of another moment.
@@ -1747,20 +1746,25 @@ export class Mux extends Observable {
         return numbers(BEGUN_KEY)[foldKey(acc, ch)];
     }
 
-    /** A channel joined by itself starts read up to AT (mux-named.ts): the room's number stands for it until it is read here. */
-    begin(acc: string, channel: string, at: number): void {
+    /**
+     * A channel joined by itself started read up to AT (mux-named.ts): the
+     * room's number stands for it until it is read here. Asked for again:
+     * a line may have come between the last count and the join.
+     */
+    begin(acc: string, room: string, channel: string, at: number): void {
         localSetJson(BEGUN_KEY, { ...numbers(BEGUN_KEY), [foldKey(acc, low(channel))]: at });
+        this.#recount(acc, room);
     }
 
-    /** Whether a channel started read here and was not read since. */
-    begun(acc: string, channel: string): boolean {
-        return this.#begunAt(acc, low(channel)) !== undefined;
+    /** All of a channel's first page is news: its row counts alone. */
+    alone(acc: string, channel: string): void {
+        this.#begunOver(acc, channel);
     }
 
-    /** Channels whose first page is on its way into the store and not read yet, `acc jid`: their rows count nothing. */
+    /** Channels whose first page is on its way into the store and not judged yet, `acc jid`: their rows count nothing. */
     #starting = new Set<string>();
 
-    /** A channel's first page is asked for (ON), and read. */
+    /** A channel's first page is asked for (ON), and in. */
     starting(acc: string, channel: string, on: boolean): void {
         if (on) this.#starting.add(foldKey(acc, low(channel)));
         else this.#starting.delete(foldKey(acc, low(channel)));
@@ -1797,7 +1801,7 @@ export class Mux extends Observable {
     #withSaid(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): readonly ChatEntry[] {
         let out: ChatEntry[] | null = null;
         rows.forEach((c, i) => {
-            if (!c.mux_room) return;
+            if (!c.mux_room || low(c.jid) === low(c.mux_room)) return;
             // One that was left counts no more.
             if (c.source === 'bookmarks' && !c.autojoin) return;
             const u = this.#said(accOf(c), c.mux_room).get(low(c.jid));
