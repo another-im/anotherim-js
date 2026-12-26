@@ -36,6 +36,8 @@ new words: the end-to-end tests find controls by their English labels.
   again when turned on
 - topics: "General" no longer shows old messages as unread on the first join; a
   mention in a topic made while the app was off is told under the topic's name
+- topics: what was written while you were away in a topic that had been empty
+  counts as unread, and its mention rings
 - matrix: a chat that is encrypted there says so while Megolm encryption is off,
   with the way to the switch
 - matrix: a device of yours only marked as trusted can be compared by emoji, for
