@@ -137,6 +137,9 @@ export class AimBehindGate extends LitElement {
     @property({ type: Boolean }) inline = false;
     @property({ attribute: false }) content: () => TemplateResult = () => html``;
 
+    /** Puts the dialog away while the gate stands in its place. */
+    @property({ attribute: false }) close: () => void = () => undefined;
+
     @state() private rev = 0;
 
     #off: (() => void)[] = [];
@@ -160,7 +163,15 @@ export class AimBehindGate extends LitElement {
     override render() {
         void this.rev;
         if (!settingsGate(this.store).locked) return this.content();
-        return html`<aim-sheet data-sheet=${GATE_SHEET} heading=${this.heading} ?inline=${this.inline}>
+        return html`<aim-sheet
+            data-sheet=${GATE_SHEET}
+            heading=${this.heading}
+            ?inline=${this.inline}
+            @close=${(e: Event) => {
+                e.stopPropagation();
+                this.close();
+            }}
+        >
             <aim-settings-lock .store=${this.store}></aim-settings-lock>
         </aim-sheet>`;
     }
@@ -179,7 +190,7 @@ export function behindGate(
 ): SheetRenderer {
     return (props: Record<string, unknown>, ctx: SheetContext) =>
         storageControl(ctx.store).pinShell && when(props, ctx.store)
-            ? html`<aim-behind-gate .store=${ctx.store} .heading=${heading()} ?inline=${ctx.mode === 'attached'} .content=${() => render(props, ctx)}></aim-behind-gate>`
+            ? html`<aim-behind-gate .store=${ctx.store} .heading=${heading()} ?inline=${ctx.mode === 'attached'} .content=${() => render(props, ctx)} .close=${ctx.close}></aim-behind-gate>`
             : render(props, ctx);
 }
 

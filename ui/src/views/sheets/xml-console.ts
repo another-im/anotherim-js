@@ -16,6 +16,7 @@ import { formatXml } from './message-xml.js';
 import { windowFrame } from '../../state/window-frame.js';
 import { titleBarStyles, windowTitleBar } from '../window-controls.js';
 import { XML_CONSOLE_META, consoleFullScreen, xmlConsoleDock } from '../../state/xml-console-dock.js';
+import { behindGate } from '../settings-lock.js';
 import { registerDialog } from './registry.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { canPopOut, popOutXmlConsole } from '../../state/xml-console-window.js';
@@ -881,11 +882,11 @@ export class AimXmlConsole extends LitElement {
  * capture: the dock's `open` makes one. Its own window is Pop out's
  * (state/xml-console-window.ts), never this renderer's.
  */
-registerDialog('xml-console', XML_CONSOLE_META, (_props, { store, mode }) => {
+registerDialog('xml-console', XML_CONSOLE_META, behindGate((_props, { store, mode }) => {
     const c = xmlConsoleDock(store).console;
     if (!c) return html``;
     return html`${keyed(c, html`<aim-xml-console ?docked=${mode === 'attached'} .store=${store} .capture=${c}></aim-xml-console>`)}`;
-});
+}, () => t('XML console')));
 
 declare global {
     interface HTMLElementTagNameMap {

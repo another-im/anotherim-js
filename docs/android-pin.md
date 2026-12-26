@@ -165,12 +165,15 @@ did, and before the chats show the gate asks for a new PIN, the same steps
 with no Later and no plain store. A "Later" pressed in 1.5.0-beta1 counts
 for nothing. The key is released once more, by the fingerprint or the
 screen lock; if that prompt fails or is left, the PIN typed is kept and the
-card offers "Try again" and "Use screen lock". Nobody is shut out by it:
-when the screen lock does not release the key either, or the PIN cannot be
-made at all (a full disk, the Keystore), the messages open for this run,
-one line says why, and the next start asks again. So someone who cancels
-both prompts at every start can go without a PIN; that is the price of not
-locking a person out. A call rings and is answered over the step, and a
+card offers "Try again" and "Use screen lock". A prompt closed, or left with
+Home or the screen off, is no failure: the card stays, however often. Nobody
+is shut out by a fault, though: when the screen lock fails too (its service
+does not answer or never shows, it is locked out, there is none), or the PIN
+cannot be made at all (a full disk, the Keystore), the messages open for
+this run, one line says why, and the next start asks again. The system's own
+cancel of a prompt that was never seen over the app counts as such a fault;
+of one that was seen it does not, and a phone that shows its prompt and then
+takes it down by itself each time cannot be told from a person leaving it. A call rings and is answered over the step, and a
 share, a link or a notice's tap that started the app waits behind it as it
 does behind an unlock.
 
@@ -199,7 +202,10 @@ keypad where it is on, and draw nothing of themselves before:
 - one's own keys and devices, wherever they are opened from, also under a
   contact's keys;
 - making a backup, and a code that links a new device (the owner,
-  2026-12-26). Not signing in on this phone, nor restoring a backup.
+  2026-12-26). Not signing in on this phone, nor restoring a backup;
+- the XML console, and a server's commands (Service discovery, ad-hoc),
+  which could change the password round the gate. A bot's or a gateway's
+  commands are free.
 
 Passed once, it holds until Settings (or the window that asked) is closed,
 the app leaves the screen, the page is reloaded or the messages close. A

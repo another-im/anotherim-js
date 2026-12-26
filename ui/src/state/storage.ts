@@ -1402,14 +1402,15 @@ export class StorageControl extends Observable {
             this.release();
             return false;
         } else if (!plain && this.#pinAnswer !== 'pin:length') {
-            // The key was not released, but may be: the prompt again, or the screen lock alone.
+            // The key was not released, but may be: the prompt again, or the screen lock alone. A prompt
+            // the person closed or left (`interrupted`: Home, the screen off) is no failure, however often.
             const failure = presenceFailure(this.#pinAnswer);
-            const again = cancelled(this.#pinAnswer) || credentialHelps(failure) || failure === 'interrupted' || failure === 'not-confirmed';
-            if (again && !credentialOnly) {
+            const left = cancelled(this.#pinAnswer) || failure === 'interrupted';
+            if (left || (!credentialOnly && (credentialHelps(failure) || failure === 'not-confirmed'))) {
                 this.#pinUnreleased = true;
                 this.changed();
             } else if (this.#step === 'pin') {
-                // Neither, or something else is in the way: never shut out for it.
+                // The screen lock failed too, or something else did: never shut out for it.
                 this.#putOffPin();
                 this.#pinAsked?.(false);
             }
@@ -1452,7 +1453,7 @@ export class StorageControl extends Observable {
         } catch {
             // Asked again at the next reload then.
         }
-        const why = this.pinErrorText(this.#pinAnswer) || t("The phone didn't confirm it's you. Try again.");
+        const why = this.pinErrorText(this.#pinAnswer);
         this.#pinWhy = '';
         this.#store.ui.toast(`${why} ${t('You will be asked to create a PIN again at the next start.')}`, 10_000);
     }

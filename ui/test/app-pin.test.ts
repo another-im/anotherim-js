@@ -5,6 +5,11 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { withAppPin } from '../src/protocol/mock/app-pin.js';
 import { Store, onStoreOpen } from '../src/state/store.js';
 import { dismissTopLayer } from '../src/state/shell.js';
+import { render } from 'lit';
+import { sheetRenderer } from '../src/views/sheets/registry.js';
+import { serverCommand } from '../src/views/command-sheet.js';
+import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
+import { gateways } from '../src/state/gateways.js';
 import { ShareIn } from '../src/state/share-in.js';
 import { settingsGate } from '../src/state/settings-gate.js';
 import { desktopKey } from '../src/state/desktop-key.js';
@@ -519,9 +524,31 @@ describe('an install from before the PIN', () => {
         await until(() => !store.state.storageBlocked, 'the gate let go');
     });
 
+    for (const word of ['cancelled', 'unlock:interrupted']) {
+        it(`prompts closed or left (${word}), the screen lock's too, however often: still on the step, and the PIN is made in the end`, async () => {
+            let shut = true;
+            const { store, control, asked, s } = await before({ canBiometrics: false, answers: (a) => (shut && a.startsWith('create') ? word : undefined) });
+            const toast = vi.spyOn(store.ui, 'toast');
+            await twice(s);
+            await s.at("Confirm it's you");
+            for (const [i, button] of ['.credential', '.credential', '.again', '.credential'].entries()) {
+                s.click(button);
+                // a second tap before the first is answered asks nothing and loses nothing
+                s.click(button);
+                await until(() => asked.length === i + 2 && !control.busy && s.root().querySelector('.credential:not([disabled])') && s.root().querySelector('.again:not([disabled])'), 'the step again');
+                expect([s.title(), store.state.storageBlocked]).toEqual(["Confirm it's you", true]);
+            }
+            expect(asked.map(([a]) => a)).toEqual(['create', 'create-credential', 'create-credential', 'create', 'create-credential']);
+            expect([toast.mock.calls, sessionStorage.getItem(PIN_PUT_OFF)]).toEqual([[], null]);
+            shut = false;
+            s.click('.credential');
+            await until(() => !store.state.storageBlocked, 'the gate let go');
+            expect(asked.at(-1)).toEqual(['create-credential', PIN, '']);
+        });
+    }
+
     for (const [what, first, second, why] of [
         ['neither the fingerprint nor the screen lock', 'unlock:stuck', 'unlock:stuck', "The phone's fingerprint service isn't responding."],
-        ['the screen lock cancelled as well', 'cancelled', 'cancelled', "The phone didn't confirm it's you. Try again."],
         ['a Keystore error', 'unlock:keystore', '', "The phone's key store isn't responding. Try again, or restart the phone."],
         ['a full disk', 'write failed: ENOSPC', '', "Couldn't set the PIN. Try again."],
     ] as const) {
@@ -946,6 +973,53 @@ describe('the gate in Settings', () => {
             await until(() => !a.slot(kind)!.querySelector(inside), 'gone again');
         });
     }
+
+    it("a server's commands are behind it, a bot's and a gateway's not", async () => {
+        const a = await app({ answers: never });
+        gateways(a.store).apply(ME, [{ jid: 'tg.example.org', identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] }] as never);
+        const open = (p: Record<string, unknown>) => serverCommand({ acc: ME, ...p }, a.store);
+        expect(open({ jid: 'example.org' })).toBe(true);
+        expect(open({ jid: 'EXAMPLE.org/x', node: 'change' })).toBe(true);
+        expect(open({ jid: 'bot@example.org', target: 'example.org' })).toBe(true);
+        expect(open({ jid: ME })).toBe(true);
+        expect(open({ jid: 'other.host' })).toBe(true);
+        expect(open({ jid: 'bot@example.org' })).toBe(false);
+        expect(open({ jid: 'tg.example.org' })).toBe(false);
+        a.store.ui.open('adhoc', { acc: ME, jid: 'example.org' });
+        await until(a.lock, 'the gate');
+        expect(a.slot('adhoc')!.querySelector('aim-command-sheet')).toBeNull();
+        await enter(a.lock()!, OLD);
+        await until(() => a.slot('adhoc')!.querySelector('aim-command-sheet'), 'the commands');
+    });
+
+    it('the XML console: asked for before it takes the stream, and again over one left recording', async () => {
+        const a = await app({ answers: never });
+        const dock = xmlConsoleDock(a.store);
+        dock.toggle(ME);
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        expect(dock.console).toBeNull();
+        a.store.ui.back();
+        await wait(20);
+        expect(dock.console).toBeNull();
+        // drawn over the window as the shell does, as soon as it is up
+        const host = document.createElement('div');
+        document.body.append(host);
+        const close = vi.fn(() => dock.hide());
+        const off = a.store.ui.subscribe((u) => u.attached.some((x) => x.kind === 'xml-console') && render(sheetRenderer('xml-console')!({ acc: ME }, { store: a.store, id: 1, mode: 'modal', close }), host));
+        dock.toggle(ME);
+        await until(() => a.slot('settings-lock') && a.lock(), 'the sheet');
+        await enter(a.lock()!, OLD);
+        await until(() => host.querySelector('aim-xml-console'), 'drawn');
+        hide('hidden');
+        await until(() => !host.querySelector('aim-xml-console') && host.querySelector('aim-settings-lock'), 'the gate in its place');
+        expect(dock.recording).toBe(true);
+        host.querySelector('aim-sheet')!.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+        expect(close).toHaveBeenCalledTimes(1);
+        expect(dock.shown).toBe(false);
+        off();
+        host.remove();
+        await dock.stop();
+    });
 
     it("a contact's keys are not behind it; our own under them are", async () => {
         const a = await app({ answers: never });

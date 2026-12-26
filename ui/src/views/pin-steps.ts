@@ -175,6 +175,7 @@ export class AimPinSteps extends LitElement {
 
     /** Make the PIN held; `credential`: an open store's key by the phone's screen lock alone. */
     #create(biometrics: boolean, credential = false) {
+        if (this.#control.busy) return;
         this.#bioWanted = biometrics;
         void this.#run(this.#control.createPin(this.#pin, biometrics, credential));
     }

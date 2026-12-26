@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { XmlConsole } from './xml-console.js';
 import { androidShell } from './android-shell.js';
+import { settingsGate } from './settings-gate.js';
 import { registerDialogMeta, type DialogMeta } from './dialogs.js';
 import { localGet, localSet } from './local.js';
 
@@ -103,6 +104,12 @@ export class XmlConsoleDock extends Observable {
     /** Show the account's console, capturing from now if it was not already (another account's stopped). */
     open(acc: string): void {
         if (!acc) return;
+        // Every stanza is read and written here, a new password too: behind the app's PIN on Android.
+        const gate = settingsGate(this.#store);
+        if (gate.locked) {
+            void gate.ask().then((ok) => ok && this.open(acc));
+            return;
+        }
         if (this.#console && this.#console.acc !== acc) void this.stop();
         if (!this.#console) {
             const c = new XmlConsole(this.#store.api, acc);
