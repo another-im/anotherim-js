@@ -1,6 +1,7 @@
 import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
+import { ROSTER } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { MOCK_OTHER_DOMAIN, MOCK_OTHER_SERVICE, mockRoomExists } from './rooms.js';
 import { plausibleDomain } from '../../views/jid.js';
@@ -90,6 +91,16 @@ export function addMockService(s: MockService): MockService[] {
         SERVICES.splice(sip < 0 ? SERVICES.length : sip, 0, s);
     }
     return SERVICES;
+}
+
+/** A server without gateways from now on (`?plain`): neither the services nor whoever is behind them. */
+export function dropMockGateways(): void {
+    for (const list of [SERVICES, ROSTER]) for (let i = list.length - 1; i >= 0; i--) if (behindMockGateway(list[i]!.jid)) (list as unknown[]).splice(i, 1);
+}
+
+/** Whether an address is one of the mock's gateways, or behind one. */
+export function behindMockGateway(jid: string): boolean {
+    return [TELEGRAM, SIP].includes(jid.slice(jid.indexOf('@') + 1).toLowerCase());
 }
 
 /*
@@ -355,7 +366,7 @@ export function mockTelegramChats(): Array<{ jid: string; name: string; node: st
 
 /** The gateway subscribes back once linked: the knock the requests card tells apart. */
 mockStartup((ctx) => {
-    if (mockWorld.showcase) return;
+    if (mockWorld.showcase || mockWorld.plain) return;
     ctx.later(() => {
         ctx.emit('roster', 'Subscribe', {
             acc: ctx.acc,
@@ -383,6 +394,7 @@ mockHandler('gateway.resolve', (args) => {
     // search.tcl's words: "<as typed> by telephone", "<digits> on Telegram",
     // the bare JID itself; unknown text is not-an-address.
     const number = e164(address);
+    if (number && mockWorld.plain) return no('unknown', 'not-an-address');
     if (number) return { kind: 'sip', jid: `${number}@${SIP}`, gateway: SIP, label: `${address} by telephone`, ok: true, error: '' };
     const bare = address.toLowerCase().replace(/[/?].*$/, '');
     // A domain alone is a component, a bot or a gateway (search.tcl PlausibleDomain).

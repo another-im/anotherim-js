@@ -29,6 +29,13 @@ new words: the end-to-end tests find controls by their English labels.
 - a room pinned in another app while this one was closed is pinned here at the
   next start (#311)
 - forward and share: pinned chats come right after Saved messages
+- why a message was not sent is readable at night
+- a server without gateways: Add contact asks for "Address", not "Address,
+  @username or phone number", and "Telegram secret chats" is not in Advanced
+  settings
+- Threads: "Cancel" is "Close"
+- "Preferences" is "Settings", as the menu calls it
+- Russian and Ukrainian: a person's About is no longer called the app's
 - a video the phone's decoder gives up on is started again, then offered to
   another player
 - About names the holder of the rights, Another Foundation MTÜ
@@ -62,7 +69,6 @@ new words: the end-to-end tests find controls by their English labels.
   count and the last time
 - a stranger's notice shows their address beside the name they give, or the
   address alone; on a phone the end of the address stays in sight
-- a link that creates an account asks before it connects to the server
 - one more account starts on the route your others use: Tor, I2P or a proxy
 - a contact link, a contact request and Add contact spell out a domain that
   has letters outside the English alphabet

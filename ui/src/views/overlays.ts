@@ -655,6 +655,8 @@ export class AimOverlays extends LitElement {
                 margin: 0;
                 color: var(--text-dim);
                 overflow-wrap: anywhere;
+                /* A line for each file named. */
+                white-space: pre-line;
             }
 
             /* A warning on what the prompt's field holds (a nick some servers refuse): it stops nothing. */

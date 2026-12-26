@@ -18,7 +18,7 @@ import { asciiDomain, domainOf, spelledJid } from '../protocol/jid.js';
 
 /**
  * "Add contact", from the Contacts window (contacts-sheet.ts): one field,
- * "Address, @username or phone number", with a line under it saying what
+ * "Address, @username or phone number" ("Address" where the server has no gateway), with a line under it saying what
  * the server reaches (its own addresses, and the networks its gateways
  * reach, each once linked), and what the text
  * resolves to as it is typed, a row each with Add (state/add-contact.ts).
@@ -132,6 +132,8 @@ export class AimAddContactSheet extends LitElement {
     override render() {
         const a = this.adding;
         const reach = reachWords(domainOf(this.acc), this.#adder!.gateways, a.prompts).join(' · ');
+        // A username or a number is a gateway's to find.
+        const what = this.#adder!.gateways.length ? t('Address, @username or phone number') : t('Address');
         const shown = shownCandidates(a.candidates);
         const reached = shown.some((c) => c.state === 'ready');
         return html`<aim-sheet data-sheet="add-contact" heading=${t('Add contact')}>
@@ -142,8 +144,8 @@ export class AimAddContactSheet extends LitElement {
                     autocomplete="off"
                     autocapitalize="off"
                     spellcheck="false"
-                    placeholder=${t('Address, @username or phone number')}
-                    aria-label=${t('Address, @username or phone number')}
+                    placeholder=${what}
+                    aria-label=${what}
                     .value=${this.text}
                     @input=${(e: Event) => {
                         this.typed = (e.target as HTMLInputElement).value;

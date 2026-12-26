@@ -94,6 +94,7 @@ export function mockStartups(): ReadonlyArray<(ctx: MockContext) => void> {
 /**
  * Which world the mock is: `showcase` once showcase.ts swapped the fixtures
  * for the README's, when the startups that knock (a contact request, the
- * gateway's) keep still.
+ * gateway's) keep still; `plain` a server of chats and ordinary rooms alone
+ * (`MockTransport.plainServer`): no gateway, no MUX service.
  */
-export const mockWorld = { showcase: false };
+export const mockWorld = { showcase: false, plain: false };

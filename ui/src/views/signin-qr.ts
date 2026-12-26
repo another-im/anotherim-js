@@ -159,7 +159,7 @@ export class AimSignInQr extends LitElement {
                               : preview
                           : html`<p class="caption no-scanner">${t('This browser cannot scan codes. Paste the link instead.')}</p>`}`}
             <form class="field paste" @submit=${this.#onPaste}>
-                <label class="top" for="scan-paste">${this.invitation ? t('Invitation link') : t('Or paste the link')}</label>
+                <label class="top" for="scan-paste">${this.invitation ? t('Invitation link') : this.canScan ? t('Or paste the link') : t('Link')}</label>
                 <span class="row-inline">
                     <input
                         id="scan-paste"

@@ -681,7 +681,7 @@ export class AimCallView extends LitElement {
                 padding: 4px 12px;
                 border-radius: 999px;
                 font-size: var(--font-size-small);
-                color: var(--warning);
+                color: var(--text-primary);
                 background: color-mix(in srgb, var(--surface) 80%, transparent);
                 text-shadow: none;
             }

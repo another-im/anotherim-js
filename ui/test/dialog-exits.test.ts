@@ -317,7 +317,7 @@ describe('Esc and the back gesture', () => {
         const into = async (el: HTMLElement & { updateComplete: Promise<unknown> }, id: string) => {
             el.shadowRoot!.querySelector<HTMLButtonElement>(`.category[data-section="${id}"]`)!.click();
             await el.updateComplete;
-            expect(heading(el)).not.toBe('Preferences');
+            expect(heading(el)).not.toBe('Settings');
         };
         const kinds = () => store.ui.state.sheets.map((s) => s.kind);
 
@@ -328,7 +328,7 @@ describe('Esc and the back gesture', () => {
         expect(back()).toBe(true);
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
-        expect(heading(el)).toBe('Preferences');
+        expect(heading(el)).toBe('Settings');
         expect(back()).toBe(true);
         expect(kinds()).toEqual([]);
         expect(back()).toBe(false);
@@ -340,7 +340,7 @@ describe('Esc and the back gesture', () => {
         el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
-        expect(heading(el)).toBe('Preferences');
+        expect(heading(el)).toBe('Settings');
         el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
         await drawn(overlays);
         expect(kinds()).toEqual([]);
@@ -352,7 +352,7 @@ describe('Esc and the back gesture', () => {
         document.body.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
-        expect(heading(el)).toBe('Preferences');
+        expect(heading(el)).toBe('Settings');
         document.body.dispatchEvent(escape());
         expect(kinds()).toEqual([]);
 
@@ -365,7 +365,7 @@ describe('Esc and the back gesture', () => {
         expect(back()).toBe(true);
         expect(kinds()).toEqual(['preferences']);
         await el.updateComplete;
-        expect(heading(el)).not.toBe('Preferences');
+        expect(heading(el)).not.toBe('Settings');
         el.shadowRoot!.querySelector('aim-sheet')!.shadowRoot!.querySelector<HTMLButtonElement>('header .x')!.click();
         expect(kinds()).toEqual([]);
         vi.unstubAllGlobals();

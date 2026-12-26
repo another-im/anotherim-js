@@ -6076,7 +6076,7 @@ SCREENS = [
         *OPEN_KEYS,
         ("the list is headed Their keys", f"{sheet('aim-encryption-info')}.querySelector('.card.keys h3').textContent.trim() === 'Their keys'"),
         ('a shield and a trust word per key, the word a button opening a menu', f"(() => {{ const r = {KEYS}; const d = [...r.querySelectorAll('.devices:not(.inactive-devices) .device')]; return d.length === 3 && d.every((x) => x.querySelector('.shield svg') && x.querySelector('.trust')) && r.querySelectorAll('button.trust[aria-haspopup=menu]').length === 2; }})()"),
-        ('line one says the versions: OMEMO 0.9, OMEMO 0.3 (axolotl), none for a key that says none', f"(() => {{ const m = [...{KEYS}.querySelectorAll('.device .name')].map((x) => x.querySelector('.mode')?.textContent.trim() ?? ''); return m.join('|') === '|· OMEMO 0.9|· OMEMO 0.3 (axolotl)'; }})()"),
+        ('line one says the versions: OMEMO 0.9, OMEMO 0.3 (axolotl), none for a key that says none', f"(() => {{ const m = [...{KEYS}.querySelectorAll('.device .name')].map((x) => x.querySelector('.mode')?.textContent.trim() ?? ''); return m.join('|') === '|OMEMO 0.9|OMEMO 0.3 (axolotl)'; }})()"),
         ('line two says when it was last seen', f"[...{KEYS}.querySelectorAll('.device .seen')].length > 0 && [...{KEYS}.querySelectorAll('.device .seen')].every((x) => /^(Last seen|Not seen yet)/.test(x.textContent.trim()))"),
         ('every fingerprint group in its own colour, two rows of four', f"(() => {{ const f = {KEYS}.querySelector('.device.trust--undecided aim-fingerprint'); const g = [...f.shadowRoot.querySelectorAll('.groups span')]; const colours = new Set(g.map((x) => getComputedStyle(x).color)); const tops = new Set(g.map((x) => Math.round(x.getBoundingClientRect().top))); return f.hasAttribute('colored') && g.length === 8 && colours.size >= 4 && tops.size === 2; }})()"),
         ('the trust word at the end of the name\'s line (dialogs-1214); a changed key\'s under its key', f"[...{KEYS}.querySelectorAll('.devices:not(.inactive-devices) .device:not(.trust--compromised)')].every((d) => {{ const c = d.querySelector('.controls').getBoundingClientRect(), r = d.getBoundingClientRect(), n = d.querySelector('.name').getBoundingClientRect(); return c.top <= n.top + 6 && c.left >= n.left + 100 && c.right <= r.right + 1; }}) && (() => {{ const d = {KEYS}.querySelector('.device.trust--compromised'); return d.querySelector('.controls').getBoundingClientRect().top >= d.querySelector('aim-fingerprint').getBoundingClientRect().bottom - 1; }})()"),
@@ -7238,7 +7238,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .ice-relay-only')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Settings'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -19564,6 +19564,72 @@ SCREENS += [
     ], '', None, theme)
     for theme in ('night', 'day') for form, w in (('desk', 1100), ('phone', 390))
 ]
+
+# Words that were there and could not be read (the review of 1.5.0-beta1):
+# why a message of ours did not go, on its own filled bubble; the files a
+# question names, each on its line; the foot of Members in a room with
+# channels, two buttons in the people's column; a call's warning by day.
+RV_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+OWN_REFUSED = (f"(() => {{ const r = {ROWS}.findLast((x) => x.message?.is_outgoing); r.message = {{ ...r.message, server_status: 'failed', remote_status: '', error: 'the chat is encrypted now: x' }}; r.performUpdate(); }})()")
+MUX_FOOT = f"{SHELL}.querySelector('aim-chat-view > aside.details.lobby aim-mux-lobby').shadowRoot.querySelector('aim-sheet')"
+MUX_MANAGE_RU = 'mux lobby foot ru'
+PRE_BOOT[MUX_MANAGE_RU] = "try { localStorage.setItem('anotherim.language', 'ru') } catch (e) {}"
+FOOT_STEPS = ["anotherim.backend.notify('mock', 'mux_room', {})", '', MUX_LOBBY_OPEN, '', '',
+              ("the two buttons clear of the foot's edges", f"(() => {{ const a = {MUX_FOOT}.shadowRoot.querySelector('.actions').getBoundingClientRect(); const b = [...{MUX_FOOT}.querySelectorAll('.action')].map((x) => x.getBoundingClientRect()); if (b.length !== 2) return false; const by = [b[0].top - a.top, a.bottom - b[1].bottom]; if (Math.min(...by) < 6) throw new Error(by.join()); return true; }})()"),
+              ('each on one line, its icon under the faces', f"(() => {{ const face = {MUX_FOOT}.querySelector('.occupant aim-avatar').getBoundingClientRect().left; for (const x of {MUX_FOOT}.querySelectorAll('.action')) {{ const l = x.querySelector('.label').getBoundingClientRect().height; const i = x.querySelector('svg').getBoundingClientRect().left; if (l > 24 || Math.abs(i - face) > 1) throw new Error([l, i, face].join()); }} return true; }})()")]
+SCREENS += [
+    *[(f'own refused words {theme}', 380, 760, [
+        PAL_JS, OPEN_PAVEL, '', '', OWN_REFUSED, '',
+        ('why it did not go, 4.5:1 off its bubble', f"(() => {{ const r = {ROWS}.find((x) => x.shadowRoot?.querySelector('.failed-line .why')).shadowRoot; const c = __pal.ratio(r.querySelector('.failed-line .why'), r.querySelector('.bubble')); if (c < 4.5) throw new Error(c.toFixed(2)); return true; }})()"),
+    ], '', None, theme) for theme in ('night', 'day')],
+    ('files question lines', 380, 760, [
+        OPEN_PAVEL, TRAY_CLOUD, '',
+        f"(() => {{ const a = {RV_COMPOSER}.querySelector('textarea'); a.value = 'the trip'; a.dispatchEvent(new Event('input')); }})()",
+        f"{RV_COMPOSER}.querySelector('.send').click()", '',
+        ('each file begins a line of its own', f"(() => {{ const text = [...{OVERLAYS}.querySelector('.dialog p').childNodes].find((x) => x.nodeType === 3 && x.data.trim()); const left = {OVERLAYS}.querySelector('.dialog p').getBoundingClientRect().left; const at = [...text.data.matchAll(/^./gm)].map((m) => {{ const r = document.createRange(); r.setStart(text, m.index); r.setEnd(text, m.index + 1); return Math.round(r.getBoundingClientRect().left - left); }}); if (at.length < 3 || at.some((x) => x > 1)) throw new Error(at.join()); return true; }})()"),
+    ], '', None, 'night'),
+    ('mux lobby foot', 1280, 800, FOOT_STEPS, '', None, 'day'),
+    (MUX_MANAGE_RU, 1280, 800, FOOT_STEPS, '', None, 'night'),
+    ('call no longer sealed day', 1280, 800, [
+        PAL_JS, *CALL_CONNECTED, CALL_EVENT.format(name='Warning', extra=", reason: 'unsealed:x'"), '',
+        ('the warning is read by day', f"(() => {{ const w = {CALLVIEW}.querySelector('.band .why'); const c = __pal.cr(__pal.css(w, 'color'), 'rgb(255,255,255)'); if (c < 4.5) throw new Error(c.toFixed(2)); return true; }})()"),
+    ], '', None, 'day'),
+]
+
+# A server with chats and ordinary rooms alone, as a new one is by default
+# (`?plain`): no gateway, no MUX service. Nothing offers what is not there.
+PLAIN_TYPE = "(() => { const i = %s.querySelector('%s'); i.value = '+372 5551234'; i.dispatchEvent(new Event('input')); })()"
+SCREENS += [(f'plain server {what}{sfx}', w, h, steps, '&plain', None, theme) for what, steps in {
+    'add contact': ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })", '', '',
+                    ('the field asks for an address, no @username, no number', f"{AC}.querySelector('#add-text').placeholder === 'Address' && {AC}.querySelector('.reach').textContent.trim() === 'another.im address'")],
+    'new chat number': ["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })", '', PLAIN_TYPE % (sheet('aim-chat-picker'), 'input'), '', '',
+                        ('a number is no address here, and none is asked for, the words whole', f"(() => {{ const go = (r) => [...r.querySelectorAll('*')].flatMap((e) => [e, ...(e.shadowRoot ? go(e.shadowRoot) : [])]); const e = go({sheet('aim-chat-picker')}).filter((x) => x.childElementCount === 0 && x.textContent.trim() === 'Type an address like name@server.'); return e.length === 1 && e[0].scrollWidth <= e[0].clientWidth + 1; }})()")],
+    'expert': ["anotherim.store.ui.open('preferences', { section: 'expert' })", '', '',
+               ('no Telegram secret chats, Megolm there', f"!{PREFS}.querySelector('.mtproto-enabled') && !!{PREFS}.querySelector('.matrix-e2e-enabled')")],
+    'new room': ["anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })", '', '',
+                 ('an ordinary room, its members picked here', f"{sheet('aim-room-sheet')}.textContent.includes('Only the people you add can join')")],
+    'services': ["anotherim.store.ui.open('disco', { acc: 'ann@another.im', section: 'gateways' })", '', '',
+                 ('no empty gateways card', f"!{DISCO}.textContent.includes('Gateways to external networks')")],
+}.items() for sfx, w, h, theme in (('', 1280, 800, 'night'), (' phone', 360, 760, 'day'))]
+
+# Words a language cut or put wrong on a phone (Russian the longest).
+RU_PHONE = {
+    'count of the picked': ([OPEN_PAVEL, '', *(f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages.filter((m) => !m.retracted)[{n}])" for n in range(5)), ''],
+                            ('the count whole', f"(() => {{ const p = {CHAT}.querySelector('.pick-float .count'); if (p.scrollWidth > p.clientWidth) throw new Error(p.textContent + ' ' + p.scrollWidth + ' > ' + p.clientWidth); return p.textContent.trim() === 'Выбрано 5'; }})()")),
+    'about a person': (["anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", '', ''],
+                       ("their About is not the app's", f"{CI}.textContent.includes('О себе') && !{CI}.textContent.includes('О программе')")),
+    'connection info': (["anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })", '', ''],
+                        ('its buttons inside the window', f"(() => {{ const b = [...{SI}.querySelectorAll('.foot button')].map((x) => x.getBoundingClientRect()); if (b.some((r) => r.left < 8 || r.right > innerWidth - 8)) throw new Error(b.map((r) => r.left + '-' + r.right).join()); return b.length === 3; }})()")),
+    'log level': (["anotherim.store.ui.open('preferences', { section: 'expert' })", '', ''],
+                  ('its value whole', f"(() => {{ const s = {PREFS}.querySelector('select[data-group=log-level]'); const m = document.createElement('canvas').getContext('2d'); m.font = getComputedStyle(s).font; const w = m.measureText(s.selectedOptions[0].textContent).width; if (w > s.clientWidth - 40) throw new Error(w + ' in ' + (s.clientWidth - 40)); return s.getBoundingClientRect().right <= innerWidth; }})()")),
+}
+for _what, (_steps, _check) in RU_PHONE.items():
+    PRE_BOOT[f'phone ru {_what}'] = "try { localStorage.setItem('anotherim.language', 'ru') } catch (e) {}"
+    SCREENS.append((f'phone ru {_what}', 360, 760, [*_steps, _check], '', None, 'night'))
+# A linked gateway's arrow stays on its row beside Unlink… (Ukrainian the longest).
+PRE_BOOT['phone uk gateways'] = "try { localStorage.setItem('anotherim.language', 'uk') } catch (e) {}"
+SCREENS.append(('phone uk gateways', 360, 760, ["anotherim.store.ui.open('disco', { acc: 'ann@another.im' })", '', '',
+    ('the arrow on the row', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-standing=linked]'); const a = r.querySelector('.in').getBoundingClientRect(), b = r.querySelector('.look').getBoundingClientRect(); return a.left >= b.right && a.top < b.bottom; }})()")], '', None, 'day'))
 
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,

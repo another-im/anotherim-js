@@ -297,7 +297,7 @@ describe('one trust flow', () => {
         document.body.append(list);
         await list.updateComplete;
         await waitUntil(() => !!list.shadowRoot!.querySelector(`.device[data-device="${MEGOLM_PEER_OMEMO}"] .megolm`));
-        expect(list.shadowRoot!.querySelector(`.device[data-device="${MEGOLM_PEER_OMEMO}"] .megolm`)!.textContent!.trim()).toBe(`· Megolm ${MEGOLM_PEER_DEVICE}`);
+        expect(list.shadowRoot!.querySelector(`.device[data-device="${MEGOLM_PEER_OMEMO}"] .megolm`)!.textContent!.trim()).toBe(`Megolm ${MEGOLM_PEER_DEVICE}`);
     });
 });
 

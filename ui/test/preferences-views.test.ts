@@ -8,6 +8,7 @@ import { tags } from '../src/state/tags.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { gateways } from '../src/state/gateways.js';
 import { Store } from '../src/state/store.js';
 import { CLEAN_PHOTO_METADATA, FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, cleansPhotos, directFallback, legacyFileMetadata, neverPlainFiles } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
@@ -571,7 +572,7 @@ describe('the preferences sheet', () => {
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
-        expect(heading()).toBe('Preferences');
+        expect(heading()).toBe('Settings');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
         // Seven in a browser tab: no System page where there is no tray.
         expect(rows).toHaveLength(7);
@@ -591,13 +592,13 @@ describe('the preferences sheet', () => {
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
-        expect(heading()).toBe('Preferences');
+        expect(heading()).toBe('Settings');
         expect(root.querySelectorAll('.category')).toHaveLength(7);
         // An old link to Advanced opens Expert settings; to About, the list,
         // whose foot has the version lines (2026-11-22).
         for (const [old, title] of [
             ['advanced', 'Advanced settings'],
-            ['about', 'Preferences'],
+            ['about', 'Settings'],
         ]) {
             store.ui.closeAll();
             store.ui.open('preferences', { section: old });
@@ -614,7 +615,7 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         const frame = root.querySelector('aim-sheet')!;
         expect(frame.hasAttribute('bare')).toBe(true);
-        expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
+        expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Settings');
         const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item.category')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
             'Accounts',
@@ -1318,6 +1319,16 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.mtproto-enabled')).toBeTruthy();
         expect(root.querySelector('.matrix-e2e-enabled')).toBeTruthy();
         expect(root.querySelector('.file-transfer-p2p, .follow-rooms')).toBeNull();
+        // A server that lists no Telegram gateway: no switch for what none carries; back once one is listed.
+        const acc = store.state.accounts[0]!;
+        const rooms2 = { jid: 'conference.x', name: 'Rooms', category: 'conference', type: 'text', features: [], identities: [] };
+        gateways(store).apply(acc, [rooms2]);
+        await el.updateComplete;
+        expect(root.querySelector('.mtproto-enabled')).toBeNull();
+        expect(root.querySelector('.matrix-e2e-enabled')).toBeTruthy();
+        gateways(store).apply(acc, [rooms2, { ...rooms2, jid: 'tg.x', category: 'gateway', type: 'telegram', identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] }]);
+        await el.updateComplete;
+        expect(root.querySelector('.mtproto-enabled')).toBeTruthy();
         await backend.stop();
     });
 
@@ -2000,7 +2011,7 @@ describe('the settings categories', () => {
             // The step back from a page the sheet opened on is the list, then nothing.
             expect(store.ui.back()).toBe(true);
             await el.updateComplete;
-            expect(heading(el)).toBe('Preferences');
+            expect(heading(el)).toBe('Settings');
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
             expect(store.ui.back()).toBe(true);
             expect(store.ui.state.sheets).toEqual([]);
@@ -2008,7 +2019,7 @@ describe('the settings categories', () => {
         // An id that names nothing opens the list.
         store.ui.open('preferences', { section: 'calls-and-more' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        expect(heading(el)).toBe('Preferences');
+        expect(heading(el)).toBe('Settings');
         await backend.stop();
     });
 

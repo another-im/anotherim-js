@@ -210,7 +210,7 @@ describe('the trust list’s versions', () => {
         document.body.appendChild(list);
         await list.updateComplete;
         const rows = [...list.shadowRoot!.querySelectorAll<HTMLElement>('.device')];
-        expect(rows.map((r) => r.querySelector('.mode')?.textContent ?? '')).toEqual(['· OMEMO 0.9', '· Both', '']);
+        expect(rows.map((r) => r.querySelector('.mode')?.textContent ?? '')).toEqual(['OMEMO 0.9', 'Both', '']);
         expect(rows[0]!.querySelector('.label')!.textContent).toBe('Kaidan');
     });
 });

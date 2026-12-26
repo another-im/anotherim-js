@@ -1207,7 +1207,8 @@ export class AimMessageRow extends LitElement {
             .failed-line.too-long {
                 flex-wrap: wrap;
             }
-            .failed-line.waits {
+            .failed-line.waits,
+            .failed-line.waits .why {
                 color: var(--text-dim);
             }
             .danger-line .show-keys {
@@ -1219,8 +1220,10 @@ export class AimMessageRow extends LitElement {
                 text-decoration: underline;
                 cursor: pointer;
             }
+            /* The bubble's own words: the red of the line is not read on a filled bubble (Night, an accent). */
             .failed-line .why {
                 min-width: 0;
+                color: var(--text-primary);
                 overflow-wrap: anywhere;
             }
             .failed-line .retry-send {

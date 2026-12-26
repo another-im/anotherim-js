@@ -60,7 +60,7 @@ describe('a key row', () => {
         await flush();
         await el.updateComplete;
         const lines = [...el.shadowRoot!.querySelectorAll('.device .name')].map((n) => n.textContent!.replace(/\s+/g, ' ').trim());
-        expect(lines).toEqual(['Pixel 8 #1 · Both', 'Unnamed device #2 · OMEMO 0.9', 'Conversations #3 · OMEMO 0.3 (axolotl)', 'Unnamed device #4']);
+        expect(lines).toEqual(['Pixel 8 #1 Both', 'Unnamed device #2 OMEMO 0.9', 'Conversations #3 OMEMO 0.3 (axolotl)', 'Unnamed device #4']);
     });
 });
 

@@ -244,7 +244,7 @@ export class AccountSettings extends Observable {
     async changePassword(current: string, next: string): Promise<boolean> {
         if (this.#pwBusy) return false;
         if (this.#password !== '' && current !== this.#password) {
-            this.#setPasswordStatus(t('The current password is not right.'), true);
+            this.#setPasswordStatus(current ? t('The current password is not right.') : t('Type the current password.'), true);
             return false;
         }
         this.#pwBusy = true;

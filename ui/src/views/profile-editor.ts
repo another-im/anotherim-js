@@ -7,7 +7,7 @@ import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
-import { formatLocale, t } from '../i18n/index.js';
+import { formatLocale, t, tc } from '../i18n/index.js';
 import { covers } from '../state/covers.js';
 import { encodeCover } from '../state/account-settings.js';
 import './sheet.js';
@@ -386,7 +386,7 @@ export class AimProfileEditor extends LitElement {
                 ])}
                 ${card({ title: t('About you'), cls: 'pf-about' }, [
                     fieldRow({
-                        label: t('About'),
+                        label: tc('profile', 'About'),
                         htmlFor: 'pf-note',
                         cls: 'pf pf-note',
                         control: html`<textarea

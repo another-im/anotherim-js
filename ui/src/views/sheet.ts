@@ -99,7 +99,8 @@ export class AimSheet extends LitElement {
 
             :host([inline]) .actions {
                 min-height: var(--footer-height);
-                padding-block: 0;
+                /* One row of buttons is the footer's height, two stand clear of its edges. */
+                padding-block: 7px;
             }
 
             h2 {
