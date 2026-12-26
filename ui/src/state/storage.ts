@@ -256,6 +256,8 @@ export class StorageControl extends Observable {
     #overLockSeen = false;
     /** The store was started over (`startOver`) and is being made again. */
     #startingOver = false;
+    /** The notice that the data stays plain stands (`#warnPlain`). */
+    #warningPlain = false;
     /** The shell said the silent reopen opened the messages; the status is being read again. */
     #reopened = false;
     /** `decryptStore` is out: the store's reopen in its course is not a decrypt that never finished. */
@@ -1012,21 +1014,38 @@ export class StorageControl extends Observable {
 
     /**
      * Said once per installation, at the first start that found no keyring
-     * (the database stays plain): a dialog over the opened app. Not again at later
-     * starts (`plain_warned`), where Preferences keeps saying it; a keyring
+     * (the database stays plain): a dialog over the opened app. Once the person
+     * has answered it, not again at later starts (`plain_warned`), where Preferences keeps saying it; a keyring
      * that answers at a later start has the store encrypted then.
      */
     #warnPlain(): void {
-        const settings = this.#store.settings;
-        if (settings.get('plain_warned') === '1') return;
-        settings.set('plain_warned', '1');
-        void this.#store.ui.confirm({
-            title: t('Your data is not encrypted'),
-            text: t(
-                'No keyring (GNOME Keyring or KWallet) answered, so your data stays in plain files until one does.',
-            ),
-            confirm: t('OK'),
-        });
+        const { settings, ui } = this.#store;
+        if (this.#warningPlain || settings.get('plain_warned') === '1') return;
+        this.#warningPlain = true;
+        void ui
+            .confirm({
+                title: t('Your data is not encrypted'),
+                text: t(
+                    'No keyring (GNOME Keyring or KWallet) answered, so your data stays in plain files until one does.',
+                ),
+                confirm: t('OK'),
+            })
+            .then(() => {
+                this.#warningPlain = false;
+                // Another question took its place before it was answered (a
+                // link's, at a first start): said again after that one.
+                if (!ui.state.dialog) return settings.set('plain_warned', '1');
+                const again = (): void => {
+                    if (!ui.state.dialog) return this.#warnPlain();
+                    const off = ui.subscribe((s) => {
+                        if (s.dialog) return;
+                        off();
+                        // Later, not here: this may be one question making way for the next.
+                        setTimeout(again);
+                    });
+                };
+                again();
+            });
     }
 
     /** The store is being started over (`startOver`). */

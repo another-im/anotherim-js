@@ -169,11 +169,37 @@ describe('the first start on the desktop', () => {
         // No passphrase offered (the user, 2026-10-25: "Remove it fully"; again 2026-11-02).
         expect((dialog as { text?: string }).text).toContain('until one does');
         expect((dialog as { text?: string }).text).not.toMatch(/passphrase/i);
-        expect(store.settings.get('plain_warned')).toBe('1');
+        expect(store.settings.get('plain_warned')).toBe('');
         (dialog as { resolve: (ok: boolean) => void }).resolve(true);
         expect(store.ui.state.dialog).toBeNull();
+        await until(() => store.settings.get('plain_warned') === '1', 'the notice counted as read');
         // Said once: a later start with the flag kept says nothing more.
         await storageControl(store).autoEncrypt();
+        expect(store.ui.state.dialog).toBeNull();
+        await stop(backend);
+    });
+
+    it('a notice another question took the place of is no notice read: it comes again after that one', async () => {
+        const shell = keyShell({ device_key_probe: false });
+        const { backend, store, begun } = await start({ accounts: [] }, shell.load);
+        await begun;
+        const title = () => (store.ui.state.dialog as { title?: string } | null)?.title;
+        const notice = 'Your data is not encrypted';
+        await until(() => title() === notice, 'the notice');
+        // A link's question, and one more after it.
+        const link = store.ui.confirm({ title: 'Create an account?' }).then(() => store.ui.confirm({ title: 'And this?' }));
+        expect(title()).toBe('Create an account?');
+        await new Promise((r) => setTimeout(r, 5));
+        store.ui.cancelDialog();
+        await until(() => title() === 'And this?' || title() === notice, 'the next question');
+        expect(store.settings.get('plain_warned')).toBe('');
+        store.ui.cancelDialog();
+        await link;
+        await until(() => title() === notice, 'the notice again');
+        expect(store.settings.get('plain_warned')).toBe('');
+        store.ui.cancelDialog();
+        await until(() => store.settings.get('plain_warned') === '1', 'the notice counted as read');
+        await new Promise((r) => setTimeout(r, 20));
         expect(store.ui.state.dialog).toBeNull();
         await stop(backend);
     });
