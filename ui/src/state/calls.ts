@@ -289,9 +289,6 @@ export const DATA_LOW_MARK = 65536;
 /** How many calls taken down are remembered as over (`Calls.#buried`). */
 const BURIED_KEPT = 256;
 
-/** libtacky asks an SFU publisher to restart its ICE, the session resumed after a loss (after 1.5-rc4, and not in the wire's types yet). */
-export const MEDIA_RESTART_ICE = 'MediaRestartIce';
-
 /** The events a card that is over still takes: how it ended, and the close of what is left of its media. */
 const OVER_TAKES = new Set(['Ended', 'Failed', 'MediaClose', 'MediaDataClose']);
 
@@ -2009,7 +2006,7 @@ export class Calls {
             case 'MediaAddVideo':
                 this.#addVideo(key, acc, sid);
                 return;
-            case MEDIA_RESTART_ICE:
+            case 'MediaRestartIce':
                 this.#restartPublisher(key, acc, sid);
                 return;
             case 'MediaAddScreen':

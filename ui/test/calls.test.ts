@@ -4,7 +4,7 @@ import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
 import type { EncodedStreams, FrameTransformOptions } from '../src/protocol/frame-e2ee.js';
-import { Calls, MEDIA_RESTART_ICE, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
+import { Calls, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
 import type { CallRow } from '../src/protocol/model.js';
 
@@ -695,7 +695,7 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         for (const [sid, role, sfu] of [['pub', 'offer', 'publisher'], ['sub', 'answer', 'subscriber']]) {
             transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role, video: false, ice_servers: [], sfu });
             await settle();
-            transport.emit('calls', MEDIA_RESTART_ICE, { acc: ACC, sid });
+            transport.emit('calls', 'MediaRestartIce', { acc: ACC, sid });
             await settle();
         }
         const [pub, sub] = FakePeerConnection.made;
