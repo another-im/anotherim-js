@@ -4192,5 +4192,7 @@
   "Open Telegram links here": "Відкривати посилання Telegram тут",
   "Links from other apps": "Посилання з інших застосунків",
   "Could not open Telegram links here: {reason}": "Не вдалося відкривати посилання Telegram тут: {reason}",
-  "Telegram did not open it.": "Telegram не відкрив це."
+  "Telegram did not open it.": "Telegram не відкрив це.",
+  "Can't join: this chat is not encrypted": "Не приєднатися: чат не зашифровано",
+  "You are not allowed to join calls here": "Вам не можна приєднуватися до дзвінків у цьому чаті"
 }

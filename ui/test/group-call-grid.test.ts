@@ -367,6 +367,31 @@ describe('GroupCallGrid', () => {
         ]);
     });
 
+    it('says why a MatrixRTC call was not joined, once: the room does not let us, or it is not encrypted; our own Leave says nothing', async () => {
+        const { transport, store } = await booted();
+        const toast = vi.spyOn(store.ui, 'toast');
+        // As libtacky fails a join: a <Warning>, the last <State>, then <Left>.
+        const fail = async (reason: string, code = '') => {
+            transport.event('groupcall', 'State', state({ kind: 'matrixrtc', phase: 'joining', participants: [] }));
+            if (reason !== 'left') transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind: 'matrixrtc', reason, ...(code ? { code } : {}) });
+            transport.event('groupcall', 'State', state({ kind: 'matrixrtc', phase: 'ended', reason: reason === 'left' ? '' : reason, participants: [] }));
+            transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, kind: 'matrixrtc', reason });
+            await flush();
+            const said = toast.mock.calls.map(([text]) => text);
+            toast.mockClear();
+            return said;
+        };
+        expect(await fail('the room does not let you join its calls')).toEqual(['You are not allowed to join calls here']);
+        expect(await fail('the room is not encrypted', 'room-unencrypted')).toEqual(["Can't join: this chat is not encrypted"]);
+        expect(await fail("the call's media could not start")).toEqual(["Could not join the call: the call's media could not start"]);
+        expect(await fail('left')).toEqual([]);
+        // Up already: an end is no failed join.
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', participants: [] }));
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', phase: 'ended', reason: 'the session ended', participants: [] }));
+        await flush();
+        expect(toast.mock.calls).toEqual([]);
+    });
+
     it('says a MatrixRTC call left for want of a relay under "Hide my IP address" (relay-unavailable, libtacky 1.3.5)', async () => {
         const { transport, store } = await booted();
         const toast = vi.spyOn(store.ui, 'toast');

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { roomCalls } from '../src/state/group-calls.js';
+import { clearMatrixChat, joinRoomCall, roomCalls } from '../src/state/group-calls.js';
+import { matrixChats } from '../src/state/matrix.js';
 import { groupCallGrid, gridKey } from '../src/state/group-call-grid.js';
 import type { AimRoomCallBar } from '../src/views/room-call-bar.js';
 import '../src/views/room-call-bar.js';
@@ -71,7 +72,7 @@ describe("a room's call announced by presence alone", () => {
         await r.stop();
     });
 
-    it('goes when the call ends, and leaves MUX voice and MatrixRTC calls to their own screens', async () => {
+    it("goes when the call ends, and leaves a MUX voice channel's to its own screens", async () => {
         const r = await rig();
         const el = await bar(r);
         await r.backend.request('mock', 'roomCall', { jid: ROOM, n: 1 });
@@ -89,6 +90,45 @@ describe("a room's call announced by presence alone", () => {
         await new Promise((res) => setTimeout(res, 20));
         expect(roomCalls(r.store).joinable(r.acc, 'voice@mux.another.im')).toBe(false);
         await r.stop();
+    });
+
+    describe("a Matrix room's call (MatrixRTC)", () => {
+        const MX = '!726f6f6d%%mx.example@matrix.another.im';
+        const started = (r: Rig, count = 1) =>
+            r.backend.request('mock', 'emit', { module: 'groupcall', name: 'Changed', args: { acc: r.acc, jid: MX, active: count > 0, count, joined: false, kind: 'matrixrtc' } });
+        const state = (r: Rig, encrypted: number) => r.answer('matrix', 'state', () => ({ encrypted, gateway: 1, members: [], own_device: '', room_id: '!room:mx.example' }));
+
+        it('has the bar and Join as well: Element rings nobody in a room', async () => {
+            const r = await rig();
+            state(r, 1);
+            const el = await bar(r, `${MX}?join`);
+            await started(r);
+            await until(() => !!shown(el));
+            shown(el)!.querySelector<HTMLButtonElement>('.join')!.click();
+            await until(() => calls(r, 'groupcall', 'join').length > 0);
+            expect(calls(r, 'groupcall', 'join').map((c) => c.a)).toEqual([{ acc: r.acc, jid: MX, video: false }]);
+            await started(r, 0);
+            await until(() => !shown(el));
+            await r.stop();
+        });
+
+        it('says so in place of Join where the room is not encrypted, and joins nothing', async () => {
+            const r = await rig();
+            state(r, 0);
+            const toasts: string[] = [];
+            r.store.ui.toast = ((text: string) => void toasts.push(text)) as typeof r.store.ui.toast;
+            matrixChats(r.store).refresh(r.acc, MX);
+            await until(() => clearMatrixChat(r.store, r.acc, MX));
+            const el = await bar(r, `${MX}?join`);
+            await started(r);
+            await until(() => !!shown(el));
+            expect(shown(el)!.textContent).toContain("Can't join: this chat is not encrypted");
+            expect(shown(el)!.querySelector('.join')).toBeNull();
+            await joinRoomCall(r.store, r.acc, MX);
+            expect(toasts).toEqual(["Can't join: this chat is not encrypted"]);
+            expect(calls(r, 'groupcall', 'join')).toEqual([]);
+            await r.stop();
+        });
     });
 
     it('is forgotten when the account goes offline', async () => {

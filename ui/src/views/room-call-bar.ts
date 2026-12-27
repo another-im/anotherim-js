@@ -3,7 +3,8 @@ import { customElement, property } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import { roomOf } from '../protocol/model.js';
 import { groupCallGrid, gridKey } from '../state/group-call-grid.js';
-import { joinRoomCall, roomCalls } from '../state/group-calls.js';
+import { clearMatrixChat, joinRoomCall, notEncryptedCallText, roomCalls } from '../state/group-calls.js';
+import { matrixChats } from '../state/matrix.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import { chatBarStyles } from './chat-bar-styles.js';
 import { icon } from './icon.js';
@@ -16,7 +17,8 @@ import { sharedStyles } from './shared-styles.js';
  * how many are in it and Join (state/group-calls.ts `roomCalls`,
  * `joinRoomCall`). Nothing while no call is on, while we are in it (the
  * call's own screen and bar take over), or for a call the grid holds.
- * interop#88 bug 12.
+ * interop#88 bug 12. A Matrix room's call (MatrixRTC) stands here too; in a
+ * room that is not encrypted the bar says so in Join's place.
  */
 
 // Made when a store opens, so a room's call told before its chat is drawn is kept.
@@ -45,8 +47,12 @@ export class AimRoomCallBar extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            .count {
+            .count,
+            .why {
                 color: var(--text-dim);
+            }
+
+            .count {
                 margin-inline-start: 6px;
             }
         `,
@@ -61,7 +67,7 @@ export class AimRoomCallBar extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const bump = () => this.requestUpdate();
-        this.#offs = [roomCalls(this.store).subscribe(bump), groupCallGrid(this.store).subscribe(bump)];
+        this.#offs = [roomCalls(this.store).subscribe(bump), groupCallGrid(this.store).subscribe(bump), matrixChats(this.store).subscribe(bump)];
     }
 
     override disconnectedCallback() {
@@ -87,13 +93,16 @@ export class AimRoomCallBar extends LitElement {
         if (!rc.joinable(this.acc, room)) return nothing;
         // A call the grid holds (we are joining it) has its own screen.
         if (groupCallGrid(this.store).call(gridKey(this.acc, room))) return nothing;
+        const clear = clearMatrixChat(this.store, this.acc, room);
         const n = rc.call(this.acc, room)?.count ?? 0;
         return html`<div class="bar room-call" role="status">
             <span class="glyph">${icon('call', 16)}</span>
             <span class="line">${t('Group call in progress')}${n > 0 ? html`<span class="count">${tn('{n} person', '{n} people', n)}</span>` : nothing}</span>
-            <span class="buttons">
-                <button class="btn join" ?disabled=${this.#joining} @click=${() => void this.#join()}>${t('Join')}</button>
-            </span>
+            ${clear
+                ? html`<span class="why">${notEncryptedCallText()}</span>`
+                : html`<span class="buttons">
+                      <button class="btn join" ?disabled=${this.#joining} @click=${() => void this.#join()}>${t('Join')}</button>
+                  </span>`}
         </div>`;
     }
 }
