@@ -5,7 +5,7 @@
 #   ./run.sh stop       ends a run that is going, by the process numbers it kept, and takes the three containers away
 #   APK=... WEBDIR=...    another debug apk, another built web client (a folder; served by a container of ours). KEEP=1 leaves the three running, WARM=1 takes them so.
 # Exit 0 only when every cell and every control is as it must be. Needs the stand (stand/STAND.md): its up.sh is run only when check.sh says it is down.
-RUN=${RUN:-${WORK:-/storage/claude-work/goal2027/app}/run/$(date +%m%d-%H%M)}; export RUN; . "$(dirname "$0")/lib.sh"; cd "$K"; only=${1:-all}; bad=0 hangs=0 tones=0; SUM=$RUN/TABLE.txt
+RUN=${RUN:-${WORK:?set WORK, a folder for the runs}/run/$(date +%m%d-%H%M)}; export RUN; . "$(dirname "$0")/lib.sh"; cd "$K"; only=${1:-all}; bad=0 hangs=0 tones=0; SUM=$RUN/TABLE.txt
 PIDF=$A/run/run.pid; mine() { [ -e "$PIDF" ] && [ "$(readlink "/proc/$(cat "$PIDF")/cwd" 2>/dev/null)" = "$K" ]; }
 tree() { local c; for c in $(pgrep -P "$1"); do tree "$c"; done; echo "$1"; } # a process and all it started, by their numbers
 if [ "$only" = stop ]; then rmdir "$RUN" 2>/dev/null; mine && kill $(tree "$(cat "$PIDF")") 2>/dev/null; podman rm -f -t 3 b3g-droid b3g-vera b3g-mona b3g-web >/dev/null 2>&1; echo stopped; exit 0; fi

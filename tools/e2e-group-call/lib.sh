@@ -1,7 +1,7 @@
 # lib.sh: sourced. Containers b3g-vera, b3g-mona, b3g-droid on the stand's network; the stand's own files are read, never written.
 # STAND: the stand's folder. WORK: where the runs, the test pictures and tones and our certificate go.
-K=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); STAND=${STAND:-/storage/claude-work/goal2027/stand}; WORK=${WORK:-/storage/claude-work/goal2027/app}; export STAND WORK; A=$WORK ST=$STAND/state
-export CONTAINERS_STORAGE_CONF=${CONTAINERS_STORAGE_CONF:-/storage/claude-work/srv1224/podman2/storage.conf} # the stand's podman store
+K=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); STAND=${STAND:?set STAND, the folder of the stand}; WORK=${WORK:?set WORK, a folder for the runs}; export STAND WORK; A=$WORK ST=$STAND/state
+# CONTAINERS_STORAGE_CONF: the stand's podman store, where it is not the default one.
 images() { local n; for n in browser droid; do podman image exists localhost/b3g/$n:kit || podman build -q -t localhost/b3g/$n:kit -f "$K/$n.Dockerfile" "$K" >/dev/null || return 1; done
     [ -e "$A/tls/web3.crt" ] || { mkdir -p "$A/tls"; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 400 -subj /CN=web3.rtc4.test -addext 'subjectAltName=DNS:web3.rtc4.test' -keyout "$A/tls/web3.key" -out "$A/tls/web3.crt" 2>/dev/null; chmod 644 "$A/tls/web3.key"; }; }
 LIVE=$A/run/live; RUN=${RUN:-$LIVE}; mkdir -p "$RUN" "$LIVE" "$A/media" # LIVE: what the containers write; RUN: what is kept

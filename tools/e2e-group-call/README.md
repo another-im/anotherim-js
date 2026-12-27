@@ -20,7 +20,7 @@ It needs the MatrixRTC stand (its STAND.md): Synapse, LiveKit, Element Web and a
 
 - `APK`: a debug build (`ANOTHER_IM_ANDROID_DEBUG=1 make bundle-android`); left out, the newest in `dist/`. `WEBDIR`: a `make web`; left out, what
   the stand serves at `app.rtc4.test`.
-- `STAND`, `WORK`: the stand's folder; where the runs go (`WORK/run/DATE/TABLE.txt`, with the sounds and pictures of each measuring).
+- `STAND`, `WORK` (both must be set): the stand's folder; where the runs go (`WORK/run/DATE/TABLE.txt`, with the sounds and pictures of each measuring).
 - `KEEP=1` leaves the three running, `WARM=1` takes them so. `NOTE="..."` is a line for the table.
 
 `./run.sh stop` ends a run that is going: by the numbers of the processes it started, which it keeps in `WORK/run/run.pid`, and by the names of its own
