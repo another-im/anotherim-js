@@ -16075,7 +16075,7 @@ def content_screens(theme, width=1100):
             ('the hidden link is a link over its words, the spoiler veiled', f"(() => {{ const r = {ROW_WITH('.spoiler')}.shadowRoot; return r.querySelector('a.link--hidden').textContent === 'the manual' && !r.querySelector('.spoiler').classList.contains('revealed') && getComputedStyle(r.querySelector('.spoiler')).filter.includes('blur'); }})()"),
             f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').click()",
             ('a tap shows the spoiler', f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').classList.contains('revealed')"),
-            ('a share this app cannot open: its whole name and why, no Download, inside its bubble', f"(() => {{ const r = {ROW_WITH('.attachment--unreadable')}.shadowRoot; const c = r.querySelector('.attachment--unreadable'); const b = r.querySelector('.bubble').getBoundingClientRect(); const x = c.getBoundingClientRect(); const n = c.querySelector('.grow'); return n.textContent === 'minutes.pdf' && n.scrollWidth <= n.clientWidth && c.querySelector('.why').textContent === 'Encrypted in a way this app cannot open' && !c.querySelector('button') && x.left >= b.left - 0.5 && x.right <= b.right + 0.5 && x.right <= innerWidth; }})()"),
+            ('a share this app cannot open: its whole name and why, no Download, inside its bubble', f"(() => {{ const r = {ROW_WITH('.attachment--unreadable')}.shadowRoot; const c = r.querySelector('.attachment--unreadable'); const b = r.querySelector('.bubble').getBoundingClientRect(); const x = c.getBoundingClientRect(); const n = c.querySelector('.grow'); return n.textContent === 'minutes.pdf' && n.scrollWidth <= n.clientWidth && n.querySelector('.stem').scrollWidth <= n.querySelector('.stem').clientWidth && c.querySelector('.why').textContent === 'Encrypted in a way this app cannot open' && !c.querySelector('button') && x.left >= b.left - 0.5 && x.right <= b.right + 0.5 && x.right <= innerWidth; }})()"),
         ], '', None, theme),
         (f'attach menu {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
@@ -17424,7 +17424,7 @@ SAY_FILE = ("anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.i
             "content: { type: 'media', caption: '', attachments: [{ type: 'file', url: location.origin + '/none/rental.pdf', name: 'Rental agreement 2026.pdf', mime: 'application/pdf', size: 1258291, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } })")
 # How much of a one-line text is on screen, of its whole width (1: all of it).
 SHOWN_OF = "((el) => { const r = document.createRange(); r.selectNodeContents(el); return el.getBoundingClientRect().width / Math.max(1, r.getBoundingClientRect().width); })"
-NAME_READ = f"(() => {{ const n = {FILE_ROW}?.querySelector('.attachment .grow'); if (!n) return false; const v = {SHOWN_OF}(n); if (v < 0.7) throw new Error('shown ' + v.toFixed(2)); return true; }})()"
+NAME_READ = f"(() => {{ const n = {FILE_ROW}?.querySelector('.attachment .grow'); if (!n) return false; const st = n.querySelector('.stem'), ext = n.querySelector('.ext').offsetWidth; const v = (st.clientWidth + ext) / (st.scrollWidth + ext); if (v < 0.7) throw new Error('shown ' + v.toFixed(2)); return true; }})()"
 PLAIN_ON = lambda jid: ["localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('" + jid + "')", '',
                         f"void anotherim.store.api.omemoSetEnabled('ann@another.im', '{jid}', false)", '']
 PLAIN_TEXT = f"{CHAT}.querySelector('.tops > .plain-card .text')"
@@ -19831,6 +19831,37 @@ for _what, (_steps, _check) in RU_PHONE.items():
 PRE_BOOT['phone uk gateways'] = "try { localStorage.setItem('anotherim.language', 'uk') } catch (e) {}"
 SCREENS.append(('phone uk gateways', 360, 760, ["anotherim.store.ui.open('disco', { acc: 'ann@another.im' })", '', '',
     ('the arrow on the row', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-standing=linked]'); const a = r.querySelector('.in').getBoundingClientRect(), b = r.querySelector('.look').getBoundingClientRect(); return a.left >= b.right && a.top < b.bottom; }})()")], '', None, 'day'))
+
+# A picture and a file in one message (issue #322): the file in a card of its
+# own, clear of the picture, its extension on screen, Save (or Download) in
+# that card. Theirs with a caption, ours, an album with two files, a file
+# before a picture.
+MIX_SAY = ("window.__mixUp = false; (async () => { const put = async (name, body) => { const u = `${location.origin}/mock-upload/${name}`; await fetch(u, { method: 'PUT', body }); return u; }; "
+           "const pic = async (n, a, b, w = 640, h = 400) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillRect(0, 0, w, h); "
+           "const body = await new Promise((r) => c.toBlob(r, 'image/png')); return { type: 'image', url: await put(n, body), name: n, mime: 'image/png', size: body.size, path: '', thumb: c.toDataURL('image/jpeg', 0.5), thumb_width: 160, thumb_height: Math.round(160 * h / w) }; }; "
+           "const doc = async (name, mime = 'application/pdf') => ({ type: 'file', url: await put(name, 'x'.repeat(66000)), name, mime, size: 66000, path: '' }); "
+           "const say = (id, mine, caption, attachments) => anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { id, own_id: id, encryption: 'omemo', timestamp: Date.now() * 1000, is_outgoing: mine, from_jid: mine ? 'ann@another.im' : 'pavel@another.im', ...(mine ? { server_status: 'acked', remote_status: 'read' } : {}), content: { type: 'media', caption, attachments } } }); "
+           "say('mix-a', false, '', [await pic('mix-1.png', '#24324a', '#5f7ea8'), await doc('application_form_autumn_semester_2026_final.pdf')]); "
+           "say('mix-b', true, 'The form and how it looks filled in', [await pic('mix-2.png', '#2a4a3a', '#7ab890'), await doc('application_form_filled_in_and_signed.pdf')]); "
+           "say('mix-c', false, '', [await pic('mix-3.png', '#4a2a3a', '#c07a98'), await pic('mix-4.png', '#3a3a5a', '#8a8ad0'), await doc('timetable.xlsx', 'application/vnd.ms-excel'), await doc('map.pdf')]); "
+           "say('mix-d', true, '', [await doc('notes_of_the_meeting_on_the_twenty_seventh.txt', 'text/plain'), await pic('mix-5.png', '#5a4a2a', '#d0b070')]); "
+           "window.__mixUp = true; })()")
+MIX = lambda i: f"{ROWS}.find((r) => r.message?.own_id === '{i}')"
+MIX_LOAD = f"['mix-a', 'mix-b', 'mix-c', 'mix-d'].forEach((id) => {ROWS}.find((r) => r.message?.own_id === id)?.shadowRoot.querySelectorAll('.attachment button.link').forEach((b) => /Download/.test(b.textContent) && b.click()))"
+MIX_APART = (f"['mix-a', 'mix-b', 'mix-c', 'mix-d'].every((id) => {{ const r = {ROWS}.find((x) => x.message?.own_id === id)?.shadowRoot; if (!r) throw new Error('no ' + id); "
+             "const cards = [...r.querySelectorAll('.bubble > .file > .attachment')], pics = [...r.querySelectorAll('img.shot, .shot-frame')]; if (!cards.length || !pics.length) throw new Error(id + ' not drawn'); "
+             "return cards.every((c) => { const b = c.getBoundingClientRect(); const gap = Math.min(...pics.map((p) => p.getBoundingClientRect()).map((p) => (p.bottom <= b.top ? b.top - p.bottom : b.bottom <= p.top ? p.top - b.bottom : -1))); "
+             "if (gap < 8) throw new Error(id + ' gap ' + gap); return parseFloat(getComputedStyle(c).borderTopWidth) > 0 && c.querySelectorAll('button.link').length === 1; }); })")
+MIX_EXT = (f"['mix-a', 'mix-b', 'mix-c', 'mix-d'].every((id) => [...{ROWS}.find((x) => x.message?.own_id === id).shadowRoot.querySelectorAll('.attachment')].every((c) => {{ const b = c.getBoundingClientRect(), g = c.querySelector('.grow').getBoundingClientRect(), e = c.querySelector('.ext').getBoundingClientRect(); "
+           "if (e.width < 10 || e.right > g.right + 0.5 || g.right > b.right || b.right > innerWidth) throw new Error(id + ' ' + e.right + ' ' + g.right); return /\\.(pdf|xlsx|txt)$/.test(c.querySelector('.ext').textContent); }))")
+SCREENS += [(f'picture and file {part}{suffix} {theme}', w, 900, [
+    OPEN_PAVEL, '', MIX_SAY, ('the four messages are here', 'window.__mixUp === true'), '', MIX_LOAD, '', '',
+    f"{MIX(at)}.scrollIntoView({{ block: 'end' }})", '',
+    ('each file in a card of its own, clear of the picture, with its one button', MIX_APART),
+    ("each file's extension is on screen", MIX_EXT),
+    ('the files are here: Save in their cards', f"[...{MIX(at)}.shadowRoot.querySelectorAll('.attachment button.link')].every((b) => b.textContent.trim() === 'Save')"),
+    ('nothing sideways', 'document.documentElement.scrollWidth <= window.innerWidth'),
+], '', None, theme) for part, at in (('single', 'mix-b'), ('album', 'mix-d')) for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('night', 'day')]
 
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
