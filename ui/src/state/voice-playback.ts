@@ -3,7 +3,8 @@
  * (issue #181), as Conversations and Telegram play them.
  *
  * Every player that makes a sound -- a voice note, a round video note
- * played with its sound -- says here when it starts (`started`); whatever
+ * played with its sound, a video in its bubble, the media viewer's video or
+ * sound -- says here when it starts (`started`); whatever
  * was sounding before is hushed, in any chat and column of this page, and
  * through a BroadcastChannel in any other window or tab of the app.
  *
@@ -36,9 +37,9 @@ export interface Sounding {
     hush(): void;
 }
 
-/** The player another one hushes for a plain media element (the media viewer's sound or video): the same one each time. */
+/** The player another one hushes for a plain media element (the media viewer's sound or video, a video in a bubble): the same one each time. */
 const elementPlayers = new WeakMap<HTMLMediaElement, Sounding>();
-export function soundingOf(el: HTMLMediaElement): Sounding {
+function soundingOf(el: HTMLMediaElement): Sounding {
     let p = elementPlayers.get(el);
     if (!p) {
         p = { hush: () => el.pause() };
@@ -307,6 +308,19 @@ export class VoicePlayback {
 
 /** The page's one controller. */
 export const voicePlayback = new VoicePlayback();
+
+/**
+ * `@play` and `@pause` of a plain media element with sound (the media
+ * viewer's, a bubble's video): one starting hushes whatever else sounds, and
+ * is hushed by what starts later.
+ */
+export function soundStarted(e: Event): void {
+    voicePlayback.started(soundingOf(e.currentTarget as HTMLMediaElement));
+}
+
+export function soundStopped(e: Event): void {
+    voicePlayback.stopped(soundingOf(e.currentTarget as HTMLMediaElement));
+}
 
 /**
  * The store's salt, made on its first open; a chat's marks go with its
