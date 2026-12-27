@@ -235,6 +235,9 @@ What webxdc.org's spec asks and this client does not do:
 - `update.notify` is not among what `setUpdateListener` gives the app.
 - `href` has no element in XEP-0491, so it goes in one of libtacky's
   (docs/protocol/webxdc-0.md there): other clients neither send nor read it.
+- Monocles Chat encrypts under a namespace of its own
+  (`urn:monocles:omemo-pq:1`), so apps are shared with it in unencrypted chats;
+  encrypted ones were not tried.
 - An app's `notify` that comes while the app is not connected is not told.
 
 ## Saved apps
