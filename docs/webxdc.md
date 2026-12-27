@@ -229,8 +229,8 @@ What webxdc.org's spec asks and this client does not do:
   pages, ES modules, Workers ("A browser tab").
 - `selfAddr` in a one-to-one chat is `xmpp:` and our address, as XEP-0491
   says, so it is the same in every app; the spec wants another for each. In a
-  room with neither occupant ids nor visible addresses it is the room's
-  address with our nick, and changes with the nick.
+  room without occupant ids an account that has no OMEMO has another id on
+  each of its devices.
 - An app that runs already does not go to the `href` of a line pressed.
 - `update.notify` is not among what `setUpdateListener` gives the app.
 - `href` has no element in XEP-0491, so it goes in one of libtacky's
