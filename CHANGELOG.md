@@ -26,6 +26,9 @@ new words: the end-to-end tests find controls by their English labels.
   was; a video playing in its bubble stops when another one starts (#320)
 - web: a picture from an encrypted chat can be forwarded into one that is not
 - files: a photo cleaned of place and time says its right size
+- messages: a file sent with a picture has a card of its own, and a long file name
+  keeps its extension (#322)
+- rooms: the details show the room's description (#321)
 - forward: an author who is not named is "hidden author" in your language (#319)
 - sign-up: a wrong or late answer to the picture brings a new one at once and says
   so; a refusal stands at the button, in view on small screens
