@@ -9,6 +9,7 @@ import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.
 import './voice-note.js';
 import type { AimVoiceNote } from './voice-note.js';
 import './video-note.js';
+import type { AimVideoNote } from './video-note.js';
 import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
@@ -55,6 +56,7 @@ import './avatar.js';
 import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import type { PlayFrom } from './media-viewer.js';
+import { soundStarted, soundStopped } from '../state/voice-playback.js';
 import { readTickLabel, type SeenFace } from './room-views.js';
 import { hatPills, hatStyles } from './hats.js';
 import type { OccupantHat } from '../protocol/model.js';
@@ -162,6 +164,8 @@ function handOver(player: HTMLElement | null): PlayFrom | undefined {
     // A sound's own player (a voice note, a song) is the note's element.
     const note = player?.querySelector<AimVoiceNote>(':scope > aim-voice-note');
     if (note) return note.handOff();
+    const circle = player?.querySelector<AimVideoNote>(':scope > aim-video-note');
+    if (circle) return circle.handOff();
     const video = player?.querySelector<HTMLVideoElement>(':scope > video.clip');
     if (!video || video.ended || (video.paused && !(video.currentTime > 0))) return undefined;
     const playing = !video.paused;
@@ -4140,6 +4144,8 @@ export class AimMessageRow extends LitElement {
                     playsinline
                     preload="metadata"
                     title=${a.name || t('Video')}
+                    @play=${soundStarted}
+                    @pause=${soundStopped}
                 ></video>
                 ${this.#expand(a, 'video')}
             </div>`;

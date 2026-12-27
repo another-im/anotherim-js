@@ -8,7 +8,7 @@ import { attachmentMediaKind, isAnimation, messageAttachments, sameChat } from '
 import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { ownLocalUrl, safeBlobType } from '../state/attachments.js';
-import { soundingOf, voicePlayback } from '../state/voice-playback.js';
+import { soundStarted, soundStopped } from '../state/voice-playback.js';
 import { forwardProps } from '../state/forward.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
@@ -1551,8 +1551,8 @@ export class AimMediaViewer extends LitElement {
                     controlslist=${androidShell() ? 'nofullscreen' : nothing}
                     @loadedmetadata=${from ? (e: Event) => this.#goOn(e.target as HTMLVideoElement, from) : nothing}
                     @timeupdate=${this.#isFromItem(item) ? (e: Event) => (this.#fromAt = (e.target as HTMLVideoElement).currentTime) : nothing}
-                    @play=${sounding}
-                    @pause=${silent}
+                    @play=${soundStarted}
+                    @pause=${soundStopped}
                     @error=${(e: Event) => this.#undecodable(item, e)}
                 ></video>`;
             }
@@ -1575,27 +1575,14 @@ export class AimMediaViewer extends LitElement {
                             if (from) this.#goOn(e.target as HTMLAudioElement, from);
                         }}
                         @timeupdate=${this.#isFromItem(item) ? (e: Event) => (this.#fromAt = (e.target as HTMLAudioElement).currentTime) : nothing}
-                        @play=${sounding}
-                        @pause=${silent}
+                        @play=${soundStarted}
+                        @pause=${soundStopped}
                         @error=${(e: Event) => this.#undecodable(item, e)}
                     ></audio>
                 </div>`;
             }
         }
     }
-}
-
-/**
- * The viewer's sound and video are players as the bubbles' are
- * (state/voice-playback.ts): one starting hushes whatever else sounds, a
- * voice note in a chat included, and a note started later hushes them.
- */
-function sounding(e: Event): void {
-    voicePlayback.started(soundingOf(e.currentTarget as HTMLMediaElement));
-}
-
-function silent(e: Event): void {
-    voicePlayback.stopped(soundingOf(e.currentTarget as HTMLMediaElement));
 }
 
 /** A GIF at its end: from the start again. */

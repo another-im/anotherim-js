@@ -4,6 +4,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { clock } from './voice-note.js';
 import { t } from '../i18n/index.js';
+import type { PlayFrom } from './media-viewer.js';
 import { voicePlayback, type Sounding } from '../state/voice-playback.js';
 
 /**
@@ -24,7 +25,7 @@ import { voicePlayback, type Sounding } from '../state/voice-playback.js';
  *
  * Played with its sound it is one of the players of which one sounds at a
  * time (`state/voice-playback.ts`): it stops the voice note playing, and a
- * voice note started pauses it.
+ * voice note started, or the media viewer playing, pauses it.
  */
 @customElement('aim-video-note')
 export class AimVideoNote extends LitElement implements Sounding {
@@ -182,9 +183,45 @@ export class AimVideoNote extends LitElement implements Sounding {
         voicePlayback.stopped(this);
     }
 
-    /** Another player started: the note with its sound pauses; the silent loop is no sound. */
+    /**
+     * Another player started: the note with its sound pauses, and one waiting
+     * for its bytes no longer sounds when they land; the silent loop is no sound.
+     */
     hush() {
+        if (this.#wantSound) {
+            this.#wantSound = false;
+            this.requestUpdate();
+        }
         if (this.sound) this.video?.pause();
+    }
+
+    /**
+     * The full screen button over the circle: played with its sound it stops
+     * here, and where it stood goes to the viewer to go on from, as a voice
+     * note's does (`AimVoiceNote.handOff`). As the viewer closes the circle
+     * stands, paused, at the viewer's last moment, or is back to its silent
+     * loop when that was the end. The silent loop hands nothing: the viewer
+     * plays the note from the start.
+     */
+    handOff(): PlayFrom | undefined {
+        const v = this.video;
+        if (!v || !this.sound || v.ended || (v.paused && !(v.currentTime > 0))) return undefined;
+        const playing = !v.paused;
+        v.pause();
+        return {
+            at: v.currentTime,
+            playing,
+            back: (at) => {
+                if (!this.isConnected || !this.sound || !Number.isFinite(at)) return;
+                v.pause();
+                if (at >= v.duration - 0.05) {
+                    this.#ended();
+                    return;
+                }
+                v.currentTime = at;
+                this.position = at * 1000;
+            },
+        };
     }
 
     override updated(changed: Map<string, unknown>) {
@@ -289,6 +326,8 @@ export class AimVideoNote extends LitElement implements Sounding {
         }
         if (this.state === 'failed' || !this.src) {
             this.broken = false;
+            // What sounds stops now, not when these bytes land.
+            voicePlayback.started(this);
             this.#wantSound = true;
             this.dispatchEvent(new CustomEvent('want-load', { bubbles: true, composed: true }));
             this.requestUpdate();
@@ -317,10 +356,16 @@ export class AimVideoNote extends LitElement implements Sounding {
             // Not seekable yet; it starts where it is.
         }
         this.position = 0;
+        // Said here and not left to `play`: the silent loop is playing
+        // already, and an engine fires no `play` for one that is.
+        voicePlayback.started(this);
         try {
             await v.play();
-        } catch {
+        } catch (e) {
+            // Paused before it began (another player started): not broken.
+            if ((e as { name?: string } | null)?.name === 'AbortError') return;
             // Refused (a codec the engine has not): say so, and offer the retry.
+            voicePlayback.stopped(this);
             this.sound = false;
             this.broken = true;
         }
