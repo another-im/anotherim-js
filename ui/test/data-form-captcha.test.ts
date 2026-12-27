@@ -30,6 +30,18 @@ async function draw(f: DataForm, media: Record<string, string> = {}): Promise<Ai
 afterEach(() => document.body.replaceChildren());
 
 describe("a picture CAPTCHA's fallback fields", () => {
+    it('come and go beside the same answer box: the caret in it stays when the picture arrives', async () => {
+        const el = await draw(form());
+        const box = el.shadowRoot!.querySelector<HTMLInputElement>('#f-ocr')!;
+        el.reveal('ocr', true);
+        expect(el.shadowRoot!.activeElement).toBe(box);
+        el.media = { ocr: 'data:image/png;base64,AA==' };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.fallback')).toBeNull();
+        expect(el.shadowRoot!.querySelector('#f-ocr')).toBe(box);
+        expect(el.shadowRoot!.activeElement).toBe(box);
+    });
+
     it('are not drawn beside the picture, by its field or its cid, and stay in the answers', async () => {
         for (const key of ['ocr', 'sha1+x@bob.xmpp.org']) {
             const el = await draw(form(), { [key]: 'data:image/png;base64,AA==' });

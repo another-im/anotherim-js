@@ -45,6 +45,8 @@ export interface MockContext {
     roomStatusTold?(room: string): void;
     /** Whether a send to the chat goes out OMEMO-encrypted (`omemo is_enabled`; never through a gateway). */
     encrypts?(jid: string): boolean;
+    /** Whether the page puts files up itself, as in a browser (`Transport.hostUploads` off). */
+    pageUploads?: boolean;
 }
 
 export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void | Promise<JsonValue>;

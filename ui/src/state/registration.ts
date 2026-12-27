@@ -3,6 +3,7 @@ import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { certificates } from './certificates.js';
+import { captchaRefused } from './reason.js';
 import { DIRECT, routeFields, type Route } from './route.js';
 import { site } from './site.js';
 
@@ -100,6 +101,8 @@ export class Registration extends Observable {
     #spent = false;
     /** A submit waiting for the fresh form a spent one asked for. */
     #resend = false;
+    /** What to say of the picture (`pictureNote`), till the next press. */
+    #note: '' | 'wrong' | 'new' = '';
     #off: Array<() => void> = [];
 
     constructor(store: Store) {
@@ -125,6 +128,13 @@ export class Registration extends Observable {
                         this.#set('registered');
                         return;
                     case 'Error':
+                        // Once per refusal, which only a press of the person's brings: a
+                        // form that does not come is this same event, not `submitting`.
+                        if (this.#state === 'submitting' && this.pictureVar && captchaRefused(String(args.condition ?? ''), String(args.text || (args.condition ? '' : args.message) || '').trim())) {
+                            this.#note = 'wrong';
+                            this.#connect();
+                            return;
+                        }
                         this.#error = String(args.message ?? '');
                         this.#condition = String(args.condition ?? '');
                         this.#said = String(args.text ?? '').trim();
@@ -196,6 +206,21 @@ export class Registration extends Observable {
         return this.#media;
     }
 
+    /** The field whose picture is to be read, '' in a form without one. */
+    get pictureVar(): string {
+        return pictures(this.#form)[0]?.var ?? '';
+    }
+
+    /**
+     * What to say at the picture's box after Create account: `wrong`, its
+     * answer was refused (a new form is asked for at once, the old
+     * picture being spent), or `new`, another picture took its place (the
+     * server had closed the connection, or the form was spent).
+     */
+    get pictureNote(): '' | 'wrong' | 'new' {
+        return this.#note;
+    }
+
     /** The challenges the server's form offers: `pow`, `captcha`, both or none. */
     get challenges(): readonly string[] {
         return this.#challenges;
@@ -248,7 +273,15 @@ export class Registration extends Observable {
     retry(answers?: Record<string, string[]>): void {
         if (!this.#host) return;
         if (answers) this.#entered = { ...this.#entered, ...answers };
+        this.#note = '';
         this.#connect();
+    }
+
+    /** What is typed while a fresh form is on its way, for it to take: all but the old picture's answer. */
+    keep(answers: Record<string, string[]>): void {
+        if (this.#state !== 'connecting') return;
+        const old = new Set(pictures(this.#form).map((p) => p.var));
+        for (const [v, given] of Object.entries(answers)) if (!old.has(v)) this.#entered[v] = given;
     }
 
     /**
@@ -264,6 +297,7 @@ export class Registration extends Observable {
     submit(answers: Record<string, string[]>): void {
         if (this.busy || !this.#form) return;
         this.#entered = { ...this.#entered, ...answers };
+        this.#note = '';
         if (this.#spent) {
             this.#connect();
             this.#resend = true;
@@ -293,6 +327,7 @@ export class Registration extends Observable {
         this.#said = '';
         this.#spent = false;
         this.#resend = false;
+        this.#note = '';
         this.#challenges = [];
         this.#challenge = '';
         this.#set('idle');
@@ -339,14 +374,10 @@ export class Registration extends Observable {
         this.#said = '';
         this.#formAsked++;
         this.#formCame = false;
-        this.#media = {};
         this.#spent = false;
         this.#resend = false;
         // A picture's answer belongs to the challenge going away.
-        for (const f of this.#form?.fields ?? []) {
-            const v = fieldVar(f);
-            if (v && f.media) delete this.#entered[v];
-        }
+        for (const p of pictures(this.#form)) delete this.#entered[p.var];
         this.#store.api.registerConnect(this.token, this.#host, {
             ...(this.#url ? { url: this.#url } : {}),
             ...routeFields(this.#route),
@@ -369,6 +400,8 @@ export class Registration extends Observable {
             (form) => {
                 if (asked !== this.#formAsked) return;
                 if (this.invitedName) this.#entered.username = [this.invitedName];
+                this.#newPictures(form);
+                this.#media = {};
                 this.#form = visible(form, this.#entered);
                 this.#set('ready');
                 if (this.#resend) {
@@ -385,6 +418,20 @@ export class Registration extends Observable {
                 this.#set('failed');
             },
         );
+    }
+
+    /**
+     * Another picture than the one answered (libtacky dialled again by
+     * itself in a submit, or once a certificate was trusted): the old
+     * one's answer goes. Said when the form comes in answer to Create account.
+     */
+    #newPictures(form: DataForm): void {
+        const pressed = this.#state === 'submitting' || this.#resend;
+        const before = new Map(pictures(this.#form).map((p) => [p.var, p.cid]));
+        for (const p of pictures(form)) {
+            if (pressed || (before.has(p.var) && before.get(p.var) !== p.cid)) delete this.#entered[p.var];
+            if (pressed) this.#note = 'new';
+        }
     }
 
     #askMedia(v: string): void {
@@ -409,6 +456,11 @@ export class Registration extends Observable {
         this.#state = state;
         this.changed();
     }
+}
+
+/** The fields with a picture to read, not one that is only shown. */
+function pictures(form: DataForm | null): Array<{ var: string; cid: string }> {
+    return (form?.fields ?? []).filter((f) => f.media && f.type !== 'fixed' && f.type !== 'hidden' && fieldVar(f)).map((f) => ({ var: fieldVar(f), cid: f.media!.cid }));
 }
 
 /**

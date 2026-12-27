@@ -79,6 +79,8 @@ export interface ComposerBanner {
      */
     forward?: boolean;
     thumb?: string;
+    /** A second line, of a forward into a room: under which name its author goes there (state/forward-names.ts). */
+    note?: string;
     /** Set: the words are a button, titled so, that goes to the target (`banner-goto`). */
     goto?: string;
 }
@@ -2057,7 +2059,8 @@ export class AimComposer extends LitElement {
     /** The banner's title over its one line, with a file's glyph ahead of it. */
     #bannerWords(b: ComposerBanner) {
         return html`<strong>${b.title}</strong>
-            ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}`;
+            ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}
+            ${b.note ? html`<span class="note" title=${b.note}>${b.note}</span>` : nothing}`;
     }
 
     /** The link preview going with the words: the picture, the site and the title, and a cross. */

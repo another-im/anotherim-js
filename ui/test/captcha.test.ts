@@ -140,11 +140,11 @@ describe('a room asks a CAPTCHA on our join', () => {
         const { el, root, type, button, form, closed } = await sheet(store);
         await type('duck');
         button('submit')!.click();
-        transport.fail('captcha', 'answer', 'The answer was not accepted');
+        transport.fail('captcha', 'answer', 'No such challenge (it expired or was answered)');
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.refused')!.textContent).toContain('Wrong answer.');
-        expect(root.querySelector('.refused small')!.textContent).toBe('The answer was not accepted');
+        expect(root.querySelector('.refused small')!.textContent).toBe('No such challenge (it expired or was answered)');
         expect(form()).toBeNull();
         expect(button('submit')).toBeNull();
         expect(ctl.waiting(ACC, ROOM)).toBe(false);
@@ -162,6 +162,30 @@ describe('a room asks a CAPTCHA on our join', () => {
         button('submit')!.click();
         expect(transport.calls('captcha', 'answer').at(-1)![0]).toEqual({ acc: ACC, id: 'c2', values: { ocr: 'quack' } });
         expect(closed).not.toHaveBeenCalled();
+        el.remove();
+    });
+
+    it('a wrong answer is said in our words, not the server\'s; the picture Try again brings has its box empty and focused', async () => {
+        const { transport, store } = await rig();
+        transport.event('captcha', 'Challenge', challenge());
+        const { el, root, type, button, form } = await sheet(store);
+        await type('duck');
+        button('submit')!.click();
+        const why = 'The CAPTCHA verification has failed';
+        transport.fail('captcha', 'answer', why, { condition: 'not-allowed', type: 'cancel', text: why });
+        await flush();
+        await el.updateComplete;
+        const said = () => root.querySelector('.refused')!.textContent!.replace(/\s+/g, ' ').trim();
+        expect(said()).toBe('The answer was wrong or came too late.');
+        button('again')!.click();
+        await el.updateComplete;
+        transport.event('captcha', 'Challenge', challenge({ id: 'c2' }));
+        await el.updateComplete;
+        await form()!.updateComplete;
+        expect(said()).toBe('The answer was wrong or came too late.');
+        const box = form()!.shadowRoot!.querySelector<HTMLInputElement>('input[name="ocr"]')!;
+        expect(box.value).toBe('');
+        await vi.waitFor(() => expect(form()!.shadowRoot!.activeElement).toBe(box));
         el.remove();
     });
 

@@ -7297,8 +7297,12 @@ export type MessageUploadedArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
+    /** Since 1.5.0. The SHA-256 (base64) of the file as it went up, before any encryption: the message tells it; without it the message has no hash. */
+    hash?: string;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
+    /** Since 1.5.0. The size of the file as it went up, before any encryption, for a host that changed it (a photo without its metadata). Without it the row's stands. */
+    size?: number;
     /** The GET URL of the uploaded file. */
     url: string;
 };
@@ -12505,7 +12509,7 @@ export type MessageThreadsEvent = {
     jid: Jid;
 };
 
-/** The host should upload a file itself (browser). */
+/** The host should upload a file itself (browser), and answer with `uploaded`. Since 1.5.0 also for a forward of an encrypted file into a chat in the clear, its file never on the wire with its key: the file at `path`, or else at `source`, goes up again for `chat` as upload_slot says, unencrypted. Later sends to the chat wait for the answer. */
 export type MessageUploadNeededEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12513,7 +12517,10 @@ export type MessageUploadNeededEvent = {
     /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
+    /** The file as the host named it; empty for a forward of a file it has only the link of. */
     path?: string;
+    /** Since 1.5.0. For a forward, the original's link, to fetch and open the file by: it holds the file's key and goes to nobody. */
+    source?: string;
     timestamp?: number;
 };
 
@@ -16001,7 +16008,7 @@ export class MessageWire {
         this.#backend.notify('message', 'retry', args);
     }
 
-    /** Upload a failed attachment again from its local file, one whose upload the user stopped (fail_reason `cancelled`) too. Since 1.5-rc3 it goes up encrypted where the chat is encrypted by now, whatever it was when the file was sent, and a forward stays one. Since 1.2.14 a file the contact declined (fail_reason `declined`) is never uploaded: it is offered to a device of theirs directly again (a new XEP-0234 session; the row `uploading` until they accept, and `failed` with `declined` again if they decline, the offer fails or a restart cuts it off, the words beside it as `error`); refused (an error, the row left declined) when no device of theirs can take it now. */
+    /** Upload a failed attachment again from its local file (since 1.5.0 a forward with none from the original message's file, while that is here), one whose upload the user stopped (fail_reason `cancelled`) too. Since 1.5-rc3 it goes up encrypted where the chat is encrypted by now, whatever it was when the file was sent, and a forward stays one. Since 1.2.14 a file the contact declined (fail_reason `declined`) is never uploaded: it is offered to a device of theirs directly again (a new XEP-0234 session; the row `uploading` until they accept, and `failed` with `declined` again if they decline, the offer fails or a restart cuts it off, the words beside it as `error`); refused (an error, the row left declined) when no device of theirs can take it now. */
     retry_upload<T = string>(args: MessageRetryUploadArgs): Promise<T> {
         return this.#backend.request<T>('message', 'retry_upload', args);
     }
@@ -16081,7 +16088,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_slot', args);
     }
 
-    /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL. A secret chat's row (OTR, MTProto) is its module's own upload and is refused with errorcode {OTR REFUSED secret} or {MTPROTO REFUSED file} (since 1.1.3): nothing of it is sent in clear. */
+    /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL; since 1.5.0 one that could not do it says so with an empty `url`, and the row fails (`upload`). A secret chat's row (OTR, MTProto) is its module's own upload and is refused with errorcode {OTR REFUSED secret} or {MTPROTO REFUSED file} (since 1.1.3): nothing of it is sent in clear. */
     uploaded<T = string>(args: MessageUploadedArgs): Promise<T> {
         return this.#backend.request<T>('message', 'uploaded', args);
     }

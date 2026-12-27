@@ -1669,6 +1669,8 @@ export class AimSignInCard extends LitElement {
         const server = this.chosenServer;
         const invite = this.store ? accountInvites(this.store).for(server) : null;
         const refused = reg.invitation === 'refused';
+        // Over the button that was pressed once there is a form: over the form it is out of sight on a small screen.
+        const refusal = reg.refusal ? html`<p class="banner register-error" role="alert">${this.#refusal(reg)}</p>` : nothing;
         return html`<div class="card register">
             ${this.#providerRow()}
             ${invite && !refused ? html`<p class="status invited">${invite.inviter ? t('Invited by {jid}', { jid: invite.inviter }) : t('With an invitation')}</p>` : nothing}
@@ -1680,25 +1682,27 @@ export class AimSignInCard extends LitElement {
                                 ${t('Try again')}
                             </button>`
                           : nothing}`}
-            ${reg.refusal ? html`<p class="banner register-error" role="alert">${this.#refusal(reg)}</p>` : nothing}
+            ${reg.form ? nothing : refusal}
             ${!this.#routeKnown && this.store && accountsState(this.store).routeUnread
                 ? html`<p class="banner route-unread" role="alert">${t('Could not read how your accounts connect.')}</p>
                       <button type="button" class="btn go read-routes" @click=${() => this.store && accountsState(this.store).readRoutes()}>${t('Try again')}</button>`
                 : nothing}
             ${reg.form
-                ? html`${this.formProblem ? html`<p class="banner" role="alert">${this.formProblem}</p>` : nothing}
-                      <aim-data-form
+                ? html`<aim-data-form
                           .form=${this.#formFor(reg)}
                           .media=${reg.media}
                           .locked=${reg.invitedName ? ['username'] : []}
-                          .problems=${reg.nameRefused
-                              ? { username: reg.nameRefused === 'forbidden' ? t('This name is reserved or not allowed. Try another.') : t('The server did not accept this name. Try another.') }
-                              : {}}
+                          .problems=${this.#problems(reg)}
+                          .notes=${reg.pictureNote === 'new' ? { [reg.pictureVar]: t('This picture is new: type what it shows.') } : {}}
                           ?busy=${busy}
                           bare
                           @answers-change=${(e: CustomEvent<{ complete: boolean }>) => {
                               this.formComplete = e.detail.complete;
                               this.formProblem = '';
+                              // Typed while a fresh form is on its way: that one takes it.
+                              if (reg.state !== 'connecting') return;
+                              this.#typing = true;
+                              reg.keep(this.#answers() ?? {});
                           }}
                           @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) => this.#onSubmitForm(reg, e)}
                           @incomplete=${(e: CustomEvent<{ fields: Array<{ label: string }> }>) =>
@@ -1708,6 +1712,8 @@ export class AimSignInCard extends LitElement {
                           @cancel-form=${this.#back}
                       ></aim-data-form>
                       ${this.#challengeNote(reg)}
+                      ${this.formProblem ? html`<p class="banner form-problem" role="alert">${this.formProblem}</p>` : nothing}
+                      ${refusal}
                       <button
                           type="button"
                           class="btn go register-go"
@@ -1723,6 +1729,40 @@ export class AimSignInCard extends LitElement {
                 : nothing}
             ${busy || (invite && !refused) || reg.state === 'registered' ? nothing : this.#inviteField(reg)}
         </div>`;
+    }
+
+    /** What is wrong with an answer, for its box: the name's, or the picture's, whose new one is on its way or here. */
+    #problems(reg: Registration): Record<string, string> {
+        if (reg.nameRefused) return { username: reg.nameRefused === 'forbidden' ? t('This name is reserved or not allowed. Try another.') : t('The server did not accept this name. Try another.') };
+        if (reg.pictureNote !== 'wrong') return {};
+        const late = t('The answer was wrong or came too late.');
+        return { [reg.pictureVar]: reg.state === 'ready' ? `${late} ${t('This picture is new: type what it shows.')}` : late };
+    }
+
+    /** What the last render said of the answers, and whether something was typed since the fresh form was asked for. */
+    #told = '';
+    #typing = false;
+
+    /**
+     * What came of Create account, brought into view: the refusal over the
+     * button, or the field it is about. A new picture's box gets the caret,
+     * unless something else is being typed.
+     */
+    #tell(reg: Registration | null) {
+        const picture = reg?.form && reg.state === 'ready' ? reg.pictureNote : '';
+        const told = reg?.form ? [picture, reg.nameRefused, reg.refusal, this.formProblem].join('\n') : '';
+        if (told === this.#told) return;
+        this.#told = told;
+        const typing = this.#typing;
+        if (!reg?.form || !told.trim()) {
+            this.#typing = false;
+            return;
+        }
+        const form = this.renderRoot.querySelector<AimDataForm>('aim-data-form');
+        const field = picture ? reg.pictureVar : reg.nameRefused ? 'username' : '';
+        this.#typing = false;
+        if (field) void form?.updateComplete.then(() => form.reveal(field, !!picture && !typing));
+        else this.renderRoot.querySelector('.register-error, .form-problem')?.scrollIntoView?.({ block: 'nearest' });
     }
 
     /** Why the server refused, an invitation missing or not taken in our words. */
@@ -1862,6 +1902,7 @@ export class AimSignInCard extends LitElement {
         if (!this.isConnected) return;
         const reg = this.stage === 'register' ? this.#registration : null;
         if (reg && this.#routeKnown && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
+        this.#tell(reg);
         this.#focusPassword();
     }
 

@@ -16,7 +16,13 @@ interface SignUp {
     challenge: string;
     /** A submit went: ejabberd deletes the form's challenge on every one, whatever the verdict. */
     spent?: boolean;
+    /** The server closed the connection while the form was open (`mock.register_lapse`). */
+    lapsed?: boolean;
+    /** The form's number: each has a picture of its own (its cid). */
+    form: number;
 }
+
+let pictures = 0;
 
 function signUps(ctx: MockContext): Map<string, SignUp> {
     let m = ctx.state.get('register') as Map<string, SignUp> | undefined;
@@ -62,7 +68,7 @@ function sendForm(ctx: MockContext, token: string, s: SignUp) {
 mockHandler('register.connect', (args, ctx) => {
     const token = String(args.token ?? '');
     // `domain`; `host` alone is its old spelling.
-    const s = { host: String(args.domain ?? args.host ?? ''), challenge: String(args.challenge ?? 'pow') };
+    const s = { host: String(args.domain ?? args.host ?? ''), challenge: String(args.challenge ?? 'pow'), form: ++pictures };
     signUps(ctx).set(token, s);
     ctx.later(() => {
         if (!signUps(ctx).has(token)) return;
@@ -93,7 +99,8 @@ mockHandler('register.form', (args, ctx) => {
     const s = session(ctx, String(args.token ?? ''));
     if (s.host === 'legacy.example') return LEGACY_FORM as unknown as JsonValue;
     const picture = answered(s) === 'captcha';
-    return { ...REGISTER_FORM, fields: REGISTER_FORM.fields.filter((f) => picture || f.var !== 'ocr') } as unknown as JsonValue;
+    const fields = REGISTER_FORM.fields.filter((f) => picture || !(f.var === 'ocr' || f.var?.startsWith('captcha-fallback'))).map((f) => (f.media ? { ...f, media: { ...f.media, cid: `sha1+mock${s.form}@bob.xmpp.org` } } : f));
+    return { ...REGISTER_FORM, fields } as unknown as JsonValue;
 });
 
 mockHandler('register.media', (args, ctx) => {
@@ -101,29 +108,48 @@ mockHandler('register.media', (args, ctx) => {
     return args.var === 'ocr' ? CAPTCHA_PNG : '';
 });
 
+/** A stanza error as `<Error>` tells it. */
+function refusal(condition: string, text: string) {
+    return { message: text, condition, type: 'cancel', text };
+}
+
 /*
  * The verdict, as an event. `taken` is a username the server already has,
  * and a wrong CAPTCHA is refused the way ejabberd refuses one -- as is a
- * second submit of a form with a challenge, which the first spent.
+ * second submit of a form with a challenge, which the first spent. After
+ * `mock.register_lapse` the next submit finds the connection closed: a form
+ * with a picture comes back new, asking the user again, as libtacky's does.
  */
 mockHandler('register.submit', (args, ctx) => {
     const token = String(args.token ?? '');
     const s = session(ctx, token);
     const values = (args.values ?? {}) as Record<string, JsonValue>;
     if (answered(s) === 'pow') ctx.emit('register', 'Progress', { token, message: "Solving the server's proof of work" });
+    if (s.lapsed && answered(s) === 'captcha') {
+        s.lapsed = false;
+        s.spent = false;
+        s.form = ++pictures;
+        ctx.later(() => sendForm(ctx, token, s), 300);
+        return;
+    }
     const spent = !!s.spent;
     if (offered(s.host).length) s.spent = true;
     ctx.later(() => {
         if (spent) {
-            ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });
+            ctx.emit('register', 'Error', { token, ...refusal('not-allowed', 'The CAPTCHA verification has failed') });
         } else if (values.username === 'taken') {
-            ctx.emit('register', 'Error', { token, message: 'The requested username already exists' });
+            ctx.emit('register', 'Error', { token, ...refusal('conflict', 'The requested username already exists') });
         } else if (answered(s) === 'captcha' && values.ocr !== 'quack') {
-            ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });
+            ctx.emit('register', 'Error', { token, ...refusal('not-allowed', 'The CAPTCHA verification has failed') });
         } else {
             ctx.emit('register', 'Success', { token });
         }
     }, 300);
+});
+
+mockHandler('mock.register_lapse', (_args, ctx) => {
+    for (const s of signUps(ctx).values()) s.lapsed = true;
+    return null;
 });
 
 mockHandler('register.cancel', (args, ctx) => {
@@ -222,6 +248,8 @@ const REGISTER_FORM: DataForm = {
             options: [],
             media: { cid: 'sha1+mock@bob.xmpp.org', type: 'image/png' },
         },
+        { var: 'captcha-fallback-text', type: 'fixed', label: '', required: false, value: ["If you don't see the CAPTCHA image here, visit the web page."], options: [] },
+        { var: 'captcha-fallback-url', type: 'text-single', label: 'CAPTCHA web page', required: false, value: ['https://captcha.example/captcha/1/image'], options: [] },
         { var: 'tos', type: 'boolean', label: 'I accept the terms', required: true, value: ['0'], options: [] },
     ],
 };

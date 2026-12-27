@@ -82,6 +82,8 @@ export class AimCaptchaSheet extends LitElement {
     @state() private retrying = false;
 
     #off: (() => void) | undefined;
+    /** A challenge came after Try again: its answer box is to get the caret. */
+    #anew = false;
     #display = displayFormCache();
     #form: CaptchaChallenge['form'] | undefined;
     #shown: CaptchaChallenge['form'] | undefined;
@@ -93,7 +95,10 @@ export class AimCaptchaSheet extends LitElement {
         this.#off = ctl.subscribe(() => {
             const was = this.challenge;
             this.challenge = ctl.get(this.acc, this.key);
-            if (this.challenge?.id !== was?.id) this.retrying = false;
+            if (this.challenge?.id !== was?.id) {
+                this.#anew = this.retrying;
+                this.retrying = false;
+            }
             // Answered, cancelled, joined anyway or expired.
             if (!this.challenge) this.#close();
         });
@@ -103,6 +108,14 @@ export class AimCaptchaSheet extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#off?.();
+    }
+
+    override updated() {
+        if (!this.#anew) return;
+        this.#anew = false;
+        const form = this.renderRoot.querySelector<AimDataForm>('aim-data-form');
+        const picture = this.#shown?.fields.find((f) => f.media && f.type !== 'fixed');
+        if (picture?.var) void form?.updateComplete.then(() => form.reveal(picture.var!, true));
     }
 
     override render() {
@@ -141,7 +154,9 @@ export class AimCaptchaSheet extends LitElement {
                     ? html`<p class="note caption">${t('{server} asks you to prove you are a person before it passes on what you sent.', { server: c.key })}</p>`
                     : nothing}
             ${c.text ? html`<p class="note caption text">${c.text}</p>` : nothing}
-            ${c.error
+            ${c.wrong
+                ? html`<p class="refused" role="alert">${t('The answer was wrong or came too late.')}</p>`
+                : c.error
                 ? html`<p class="refused" role="alert">
                       ${t('Wrong answer.')}<small>${c.error}</small>
                   </p>`

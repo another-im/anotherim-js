@@ -2,13 +2,16 @@ import { t, tn } from '../i18n/index.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
 import { inlineThumb } from '../protocol/thumbs.js';
-import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
+import { hiddenAuthor, messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
-import { neverPlainFiles } from './preferences.js';
+import { accChatKey } from './per-account.js';
+import { FILE_NEVER_PLAIN, neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { chatNameOf, personNameOf } from './person-name.js';
+import { sentAs, type SentAs } from './forward-names.js';
+import { PlainForwardRefused } from './row-uploads.js';
 import { wireBool } from '../protocol/coerce.js';
 
 /**
@@ -121,6 +124,51 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
     });
 }
 
+/** The chats a sealed file was let go into unencrypted, "acc\nchat", while this page runs. */
+const letPlain = new WeakMap<Store, Set<string>>();
+const asking = new WeakMap<Store, Map<string, Promise<boolean>>>();
+/** When the question was last answered with a no, by chat. */
+const refusedAt = new WeakMap<Store, Map<string, number>>();
+
+/** The question was answered with a yes for these. */
+export function plainForwardAsked(store: Store, acc: string, targets: readonly Pick<ForwardTarget, 'jid'>[]): void {
+    const to = letPlain.get(store) ?? new Set();
+    letPlain.set(store, to);
+    for (const r of targets) to.add(accChatKey(acc, roomOf(r.jid)));
+}
+
+/**
+ * Asked right before the page puts a forwarded file up unencrypted, where
+ * the forward itself is libtacky's: true where the user was asked for the
+ * chat before, else once they say so now. The chat was encrypted as it was
+ * picked and is not any more, or the page was loaded anew since. Throws
+ * `PlainForwardRefused` on a no, which is one for every file that was on its
+ * way by then (`since`, when this one was asked for); a Retry asks again.
+ */
+export async function plainForwardGoes(store: Store, acc: string, chat: string, signal: AbortSignal, since: number): Promise<boolean> {
+    const key = accChatKey(acc, roomOf(chat));
+    if (letPlain.get(store)?.has(key)) return true;
+    await store.settings.load([FILE_NEVER_PLAIN]).catch(() => undefined);
+    const noes = refusedAt.get(store) ?? new Map<string, number>();
+    refusedAt.set(store, noes);
+    if (signal.aborted || (noes.get(key) ?? -1) >= since) throw new PlainForwardRefused();
+    const open = asking.get(store) ?? new Map<string, Promise<boolean>>();
+    asking.set(store, open);
+    // One question for the files waiting together.
+    let ask = open.get(key);
+    if (!ask) {
+        const target = { jid: chat, name: chatNameOf(store, acc, chat), groupchat: /\?join$/.test(chat) };
+        ask = confirmPlainForward(store, [target], 1).finally(() => open.delete(key));
+        open.set(key, ask);
+    }
+    if (!(await ask)) {
+        noes.set(key, performance.now());
+        throw new PlainForwardRefused();
+    }
+    plainForwardAsked(store, acc, [{ jid: chat }]);
+    return true;
+}
+
 /**
  * Forward with a comment, as Telegram has it.
  *
@@ -159,6 +207,8 @@ export interface PendingForward {
     kind: PreviewKind;
     /** A picture for the bar: the thumbnail's data: URI, or an object URL of our own; '' for none. */
     thumb: string;
+    /** How each message names its author where addresses are not shown (state/forward-names.ts). */
+    as?: SentAs[];
 }
 
 /** What the bar shows of a forward: `PendingForward` without where it comes from. */
@@ -174,6 +224,7 @@ export type ForwardPreview = Omit<PendingForward, 'chat' | 'keys' | 'files'> & {
  * or the address's node.
  */
 export function forwardAuthor(store: Store, acc: string, chat: string, m: Message): string {
+    if (hiddenAuthor(m)) return t('Hidden author');
     if (m.forward_author) return m.forward_author;
     if (m.forward_from) return m.forward_from === acc ? t('You') : authorOf(authors(store).names(acc, chat), m.forward_from);
     if (m.is_outgoing) return t('You');
@@ -195,6 +246,7 @@ export function forwardAuthor(store: Store, acc: string, chat: string, m: Messag
  * holds it is left).
  */
 export function forwardPreview(store: Store, acc: string, chat: string, messages: readonly Message[]): ForwardPreview {
+    const as = messages.map((m) => sentAs(store, acc, chat, m));
     const names: string[] = [];
     for (const m of messages) {
         const who = forwardAuthor(store, acc, chat, m);
@@ -212,12 +264,12 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
         break;
     }
     if (messages.length !== 1) {
-        return { author, body: tn('{n} message', '{n} messages', messages.length), kind: '', thumb, ...(src ? { src } : {}) };
+        return { author, body: tn('{n} message', '{n} messages', messages.length), kind: '', thumb, as, ...(src ? { src } : {}) };
     }
     const m = messages[0]!;
     const words = m.sticker && !m.retracted ? stickerWord(m) : messageBody(m) || messageAttachments(m)[0]?.name || '';
     const q = quoteParts(words, m, '', author);
-    return { author, body: q.words.replace(/\s+/g, ' ').trim(), kind: q.kind, thumb, ...(src ? { src } : {}) };
+    return { author, body: q.words.replace(/\s+/g, ' ').trim(), kind: q.kind, thumb, as, ...(src ? { src } : {}) };
 }
 
 /**
@@ -260,7 +312,7 @@ export function forwardWithComment(
 export function forwardedFrom(store: Store | null | undefined, acc: string, m: Pick<Message, 'forward_from' | 'forward_author'>, names: Record<string, string>): string {
     const jid = m.forward_from ?? '';
     const given = m.forward_author ?? '';
-    if (!jid) return given;
+    if (!jid) return hiddenAuthor(m) ? t('Hidden author') : given;
     const slash = jid.indexOf('/');
     const bare = bareJid(jid);
     if (slash >= 0) return knownName(names, jid) || jid.slice(slash + 1) || given || bare;

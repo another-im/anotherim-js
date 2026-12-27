@@ -211,15 +211,15 @@ describe('sign-up', () => {
         expect(rig.seen('register', 'MediaReady')).toEqual([{ token: 't3', var: 'ocr' }]);
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'taken', ocr: 'quack' } });
         await rig.after(300);
-        expect(rig.seen('register', 'Error').at(-1)).toEqual({ token: 't3', message: 'The requested username already exists' });
+        expect(rig.seen('register', 'Error').at(-1)).toMatchObject({ token: 't3', message: 'The requested username already exists', condition: 'conflict' });
         // The first submit spent the challenge, as ejabberd deletes it whatever the verdict.
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'ann2', ocr: 'quack' } });
         await rig.after(300);
-        expect(rig.seen('register', 'Error').at(-1)).toEqual({ token: 't3', message: 'The CAPTCHA verification has failed' });
+        expect(rig.seen('register', 'Error').at(-1)).toMatchObject({ token: 't3', message: 'The CAPTCHA verification has failed', condition: 'not-allowed' });
         await fresh();
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'ann2', ocr: 'moo' } });
         await rig.after(300);
-        expect(rig.seen('register', 'Error').at(-1)).toEqual({ token: 't3', message: 'The CAPTCHA verification has failed' });
+        expect(rig.seen('register', 'Error').at(-1)).toMatchObject({ token: 't3', message: 'The CAPTCHA verification has failed', condition: 'not-allowed' });
         await fresh();
         await rig.tell('register', 'submit', { token: 't3', values: { username: 'ann2', ocr: 'quack' } });
         await rig.after(300);

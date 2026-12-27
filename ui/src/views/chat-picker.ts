@@ -15,7 +15,7 @@ import type { DialogMeta } from '../state/dialogs.js';
 import { onStatusDots, presenceDot, type DotSource } from '../state/presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { shareIn, shareInto } from '../state/share-in.js';
-import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
+import { confirmPlainForward, forwardWithComment, plainForwardAsked, plainTargets, type ForwardPreview } from '../state/forward.js';
 import { drafts } from '../state/drafts.js';
 import { isMtproto } from '../state/mtproto.js';
 import { sharedStyles } from './shared-styles.js';
@@ -1115,7 +1115,12 @@ export class AimChatPicker extends LitElement {
             // leaves the picker as it was.
             this.#asking = true;
             void plainTargets(this.store, this.acc, targets)
-                .then((plain) => (plain.length ? confirmPlainForward(this.store, plain, this.encryptedFiles) : true))
+                .then(async (plain) => {
+                    if (!plain.length) return true;
+                    const ok = await confirmPlainForward(this.store, plain, this.encryptedFiles);
+                    if (ok) plainForwardAsked(this.store, this.acc, plain);
+                    return ok;
+                })
                 .then((ok) => {
                     if (ok) this.#forwardTo(targets);
                 })

@@ -7,6 +7,7 @@ import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { gateways, localResolution } from '../src/state/gateways.js';
 import { drafts } from '../src/state/drafts.js';
+import { plainForwardGoes } from '../src/state/forward.js';
 import { bookmarks } from '../src/state/bookmarks.js';
 import { gatewayContacts } from '../src/state/gateway-contacts.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
@@ -351,6 +352,9 @@ describe('the forward picker with a file that came encrypted', () => {
         expect(confirm).toHaveBeenCalledTimes(2);
         expect(forward).not.toHaveBeenCalled();
         expect(pending(store, MIRA)).toEqual({ chat: PAVEL, keys: ['@1234'] });
+        // The page that puts the file up for libtacky does not ask a third time.
+        expect(await plainForwardGoes(store, ACC, MIRA, new AbortController().signal, 0)).toBe(true);
+        expect(confirm).toHaveBeenCalledTimes(2);
         expect(closed()).toBe(1);
         el.remove();
     });

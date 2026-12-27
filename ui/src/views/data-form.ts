@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../i18n/index.js';
 import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
@@ -218,6 +219,12 @@ export class AimDataForm extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            .note {
+                margin: 4px 0 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
             .fallback {
                 overflow-wrap: anywhere;
             }
@@ -266,6 +273,9 @@ export class AimDataForm extends LitElement {
     /** What is wrong with an answer, by the field's `var`: said under its box. */
     @property({ attribute: false }) problems: Record<string, string> = {};
 
+    /** What to know of a field that is no fault of the answer's, by its `var`: said under its box, where no problem is. */
+    @property({ attribute: false }) notes: Record<string, string> = {};
+
     /** Fields whose answer is given and not to be changed, by `var`. */
     @property({ attribute: false }) locked: readonly string[] = [];
 
@@ -300,6 +310,18 @@ export class AimDataForm extends LitElement {
         if (changed.has('values')) this.dispatchEvent(new CustomEvent('answers-change', { detail: { complete: this.complete } }));
     }
 
+    /** The field `reveal` brought into view, till something is typed: its picture, loaded later, pushes it down. */
+    #revealed = '';
+
+    /** Bring a field into view, its picture and words with it; `focus`: the caret too. */
+    reveal(name: string, focus = false): void {
+        const box = this.renderRoot.querySelector<HTMLElement>(`#${CSS.escape(`f-${name}`)}`);
+        if (!box) return;
+        this.#revealed = name;
+        if (focus) box.focus({ preventScroll: true });
+        box.closest('.field')?.scrollIntoView?.({ block: 'nearest' });
+    }
+
     /** Submit as the button would: `incomplete` with what is missing, else `submit-form`. */
     submit(): void {
         if (this.isReadOnly) return;
@@ -326,7 +348,14 @@ export class AimDataForm extends LitElement {
                 ${this.form.title ? html`<h2 class="title">${this.form.title}</h2>` : nothing}
                 ${this.form.instructions ? html`<p class="instructions">${this.form.instructions}</p>` : nothing}
                 ${this.form.reported?.length ? this.#table(this.form.reported, this.form.items ?? []) : nothing}
-                ${fields.map((f) => (this.isReadOnly ? this.#answer(f) : this.#field(f)))}
+                ${
+                    // By name: the fallback fields go as the picture comes, and the box being typed in stays the same one.
+                    repeat(
+                        fields,
+                        (f, i) => (fields.findIndex((x) => fieldVar(x) === fieldVar(f)) === i && fieldVar(f)) || i,
+                        (f) => (this.isReadOnly ? this.#answer(f) : this.#field(f)),
+                    )
+                }
                 ${this.bare || this.isReadOnly
                     ? html`<button type="submit" hidden ?disabled=${this.isReadOnly}></button>`
                     : html`<div class="actions">
@@ -484,9 +513,10 @@ export class AimDataForm extends LitElement {
             default: {
                 const media = this.#picture(f);
                 const problem = this.problems[fieldVar(f)] ?? '';
+                const note = problem ? '' : (this.notes[fieldVar(f)] ?? '');
                 return html`<div class="field">
                     ${this.#label(f)}
-                    ${media ? html`<img class="media" src=${media} alt=${f.label || t('CAPTCHA')} />` : nothing}
+                    ${media ? html`<img class="media" src=${media} alt=${f.label || t('CAPTCHA')} @load=${() => this.#revealed === fieldVar(f) && this.reveal(fieldVar(f))} />` : nothing}
                     <input
                         type=${inputType(f.type)}
                         id=${id(f)}
@@ -495,11 +525,12 @@ export class AimDataForm extends LitElement {
                         ?required=${f.required}
                         ?readonly=${this.locked.includes(fieldVar(f))}
                         aria-invalid=${problem ? 'true' : nothing}
-                        aria-describedby=${problem ? `${id(f)}-problem` : nothing}
+                        aria-describedby=${problem ? `${id(f)}-problem` : note ? `${id(f)}-note` : nothing}
                         .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value)[0] ?? ''}
                         @input=${(e: Event) => this.#set(f, [(e.target as HTMLInputElement).value])}
                     />
                     ${problem ? html`<p class="problem" id="${id(f)}-problem" role="alert">${problem}</p>` : nothing}
+                    ${note ? html`<p class="note" id="${id(f)}-note" role="status">${note}</p>` : nothing}
                 </div>`;
             }
         }
@@ -522,6 +553,7 @@ export class AimDataForm extends LitElement {
     #set(f: FormField, value: string[]) {
         const v = fieldVar(f);
         if (!v) return;
+        this.#revealed = '';
         this.values = { ...this.values, [v]: value };
     }
 
