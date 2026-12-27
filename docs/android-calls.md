@@ -103,10 +103,8 @@ anew, the page reads the calls we are in (`groupcall get`). Our camera goes
 off out of sight and comes back, as in a one-to-one call.
 
 Not there: audio focus, the communication mode and the routes (`CallAudio`
-is the one-to-one calls'). And libtacky holds the close of the messages back
-only for calls with legs: a call through a server (MatrixRTC, a voice
-channel) still ends when an encrypted store closes, as the phone locks, the
-app is swiped away, or, with no screen lock set, the app leaves the screen.
+is the one-to-one calls'). libtacky holds the close of the messages back for
+these calls too, through a server or not, as for a one-to-one call.
 
 ## The JNI contract (and the crash it once caused)
 

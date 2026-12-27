@@ -4,7 +4,7 @@ Another IM, an XMPP messenger: one interface in TypeScript for the browser,
 Linux, Windows, macOS and Android. The protocol, the local store, encryption
 and calls come from [libtacky](https://dev.another.im/another-im/libtacky).
 
-Version 1.5.0-beta1, a beta; the release is 0.10.6. Licence MPL-2.0.
+Version 1.5.0-beta2, a beta; the release is 0.10.6. Licence MPL-2.0.
 
 ![A chat on the desktop in the Night theme](docs/screenshots/desktop-chat.png)
 

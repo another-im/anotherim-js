@@ -6,64 +6,90 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 1.5.0-beta2 — unreleased
 
-### New
+Built on libtacky 1.5-rc4. A beta, for testing; 0.10.6 is the release. It lists
+what changed since 1.5.0-beta1.
 
-- android: after an update the app asks you to create a PIN; the fingerprint
-  goes only together with a PIN
-- android: privacy and security settings, passwords, your keys, a backup, linking
-  a device, logging out and deleting an account ask for the PIN or the
-  fingerprint
-- android: at the first start "Don't encrypt the database" is now "Don't use
-  database encryption", with one question
-- telegram: t.me and tg: links open in the app while an account is linked to
-  Telegram: a person, a group, a channel, a message, a topic, an invite. After
-  linking, the app can be offered for tg: links from other programs, on Android,
-  Windows and Linux, not in the Flatpak (#318)
-- android: a group call or a voice channel keeps its microphone when you leave
-  the app, with a notification to return or leave
-- calls: camera and shared screen at the same time in the Linux app, and shown
-  so in the Windows and macOS apps, with a peer that takes both
-- photos: HEIC, AVIF and TIFF go without place, time and camera data too, also
-  where the browser names no type; for a raw or an animated AVIF the app says
-  that it may still hold them (#308)
+### Upgrading
 
-### Fixes
+- update every device of an account
+- android: after the update the app asks you to create a PIN before it shows the
+  chats; the fingerprint goes only together with a PIN
+- a device of yours that was only marked as trusted has to be compared once
+  before it gets older Matrix messages and the account's own keys
+
+### Closed issues
 
 - push: an account whose server lists push.another.im but runs no mod_apush
   registers through the public way (#316)
 - calls: a participant not connected keeps the name on a small tile of a group
   call (#317)
-- calls: both sharing at once after an earlier share no longer leaves both
-  unseen in a browser
-- calls: a screen stopped and shared again at once goes on
-- calls: a screen shared from Firefox is shown as a screen, and Firefox can add
-  its camera or screen in a call it was called into
-- calls: in the apps the camera button follows the last press
+- telegram: t.me and tg: links open in the app while an account is linked to
+  Telegram: a person, group, channel, message, topic or invite; after linking,
+  the app offers itself for tg: links from other programs on Android, Windows
+  and Linux, not in the Flatpak (#318)
+
+### New
+
+- android: privacy and security settings, passwords, your keys, a backup,
+  linking a device, logging out and deleting an account ask for the PIN or the
+  fingerprint
+- android: at the first start "Don't encrypt the database" is now "Don't use
+  database encryption", with one question
+- android: a group call or a voice channel keeps its microphone when you leave
+  the app, with a notification to return or leave
+- calls: camera and shared screen at the same time in the Linux app, and shown
+  so in the Windows and macOS apps, with a peer that takes both
+- photos: HEIC, AVIF and TIFF are cleaned too (#308); of a raw or an animated
+  AVIF the app says that it may still hold place and time
+
+### Fixes
+
+Calls:
+
+- the camera button follows the last press in the apps
+- a screen shared from Firefox is shown as one, and Firefox can add its camera
+  or screen in a call it was called into
+- a screen stopped and shared again at once goes on; both sharing at once after
+  an earlier share is seen on both sides
 - web: a camera or a screen turned on while a call's connection is gone comes
   when it is back
-- web: a camera turned off in a call is let go, its light with it, and opened
-  again when turned on
-- topics: "General" no longer shows old messages as unread on the first join; a
-  mention in a topic made while the app was off is told under the topic's name
-- topics: what was written while you were away in a topic that had been empty
-  counts as unread, and its mention rings
-- matrix: a chat that is encrypted there says so while Megolm encryption is off,
-  with the way to the switch
+- web: a camera turned off is let go, its light with it, and opened again when
+  turned on
+
+Rooms and topics:
+
+- in a room that takes messages only so fast, several sent or forwarded at once
+  wait and go by themselves, in order
+- "General" no longer shows old messages as unread on the first join; a mention
+  in a topic made while the app was off is told under the topic's name
+- what was written while you were away in a topic that had been empty counts as
+  unread, and its mention rings
+- a room that somebody else signed you up for comes as an invitation; one you
+  follow without joining is bookmarked, so your other devices know it
+
+Encryption:
+
+- a device of yours that was trusted without comparing codes is offered the
+  comparison in My keys
 - matrix: a device of yours only marked as trusted can be compared by emoji, for
   the older messages
-- encryption: a device of yours that was trusted without comparing codes is
-  offered the comparison in My keys
-- rooms: one that somebody else signed you up for comes as an invitation; one you
-  follow without joining is bookmarked, so your other devices know it
+- matrix: a chat that is encrypted there says so while Megolm encryption is off,
+  with the way to the switch
+- matrix: Retry works for a forwarded file or a sticker whose upload failed
 - delta chat: a contact's messages lose the "not trusted" mark once you wrote to
   them; a mail that could not be checked says so
-- matrix: Retry works for a forwarded file or a sticker whose upload failed
-- accounts: a sign-up with a picture to read no longer shows two fields meant for
-  apps that cannot show it
-- accounts: a linked device on a network that blocks it is offered the password
-  while it goes on trying
+
+Signing in:
+
+- a sign-up with a picture to read no longer shows two fields meant for apps
+  that cannot show it
+- a linked device on a network that blocks it is offered the password while it
+  goes on trying
+
+Other:
+
 - android: a secret chat is told in your language while the app is closed
 - web: a tab that leaves the page and comes back at once opens, instead of
   "already open in another tab"; a link in the address is kept when a start

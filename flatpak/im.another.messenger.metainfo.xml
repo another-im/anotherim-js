@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="1.5.0~beta2" date="2026-12-27" type="development">
+      <description>
+        <p>
+          The second beta of 1.5, on libtacky 1.5-rc4, for testing.
+          Camera and shared screen go together in the Linux app.
+          Telegram links open in the app while an account is linked to
+          Telegram. HEIC, AVIF and TIFF photos are cleaned of place,
+          time and camera data too. A topic's old messages no longer
+          count as unread on the first join.
+        </p>
+      </description>
+    </release>
     <release version="1.5.0~beta1" date="2026-12-26" type="development">
       <description>
         <p>
