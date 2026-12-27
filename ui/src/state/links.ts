@@ -222,9 +222,10 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
  * The question before a message's web address is opened: the whole address,
  * since the text of a link and the place it goes are the same here, but the
  * host is what a reader checks, so it is named apart. `here` for one the
- * app opens itself.
+ * app opens itself. `fromApp`: a WebXDC app's link, which leaves the app's
+ * seal: the webxdc spec has the question warn of that.
  */
-export function askToOpen(store: Pick<Store, 'ui'>, url: string, here = false): Promise<boolean> {
+export function askToOpen(store: Pick<Store, 'ui'>, url: string, here = false, fromApp = false): Promise<boolean> {
     // A Telegram link from outside, by its https form, opened here (telegram-open.ts).
     if (here) return store.ui.confirm({ title: t('Open link?'), text: t('This opens {uri} in this app.', { uri: url }), confirm: t('Open') });
     if (/^xmpp:/iu.test(url)) {
@@ -259,7 +260,9 @@ export function askToOpen(store: Pick<Store, 'ui'>, url: string, here = false): 
     }
     return store.ui.confirm({
         title: t('Open link?'),
-        text: t('This opens {url} on {host} in your browser.', { url, host }),
+        text: fromApp
+            ? t('This opens {url} on {host}, an external website. It may compromise your privacy.', { url, host })
+            : t('This opens {url} on {host} in your browser.', { url, host }),
         confirm: t('Open'),
     });
 }

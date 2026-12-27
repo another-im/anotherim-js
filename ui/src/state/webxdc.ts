@@ -784,7 +784,8 @@ export class WebxdcHost {
 
     /** A link out of an app: the whole address asked about, then the system's opener; an xmpp: one is the app's own deep link. */
     async #openLink(url: string, s?: Session): Promise<void> {
-        const yes = s ? await this.#ask(s, () => askToOpen(this.#store, url)) : await askToOpen(this.#store, url);
+        const ask = () => askToOpen(this.#store, url, false, true);
+        const yes = s ? await this.#ask(s, ask) : await ask();
         if (!yes) return;
         if (/^xmpp:/i.test(url)) {
             // The page's link guard (boot.ts installLinkGuard) takes an xmpp:

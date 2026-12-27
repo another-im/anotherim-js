@@ -62,6 +62,17 @@ describe('askToOpen', () => {
         expect(confirm).toHaveBeenCalledTimes(1);
     });
 
+    it('warns of an external site where the link is a WebXDC app’s', async () => {
+        const confirm = vi.fn(async () => true);
+        const store = { ui: { confirm } } as unknown as Parameters<typeof askToOpen>[0];
+        await expect(askToOpen(store, 'https://example.com/a?b=1', false, true)).resolves.toBe(true);
+        expect(confirm).toHaveBeenCalledWith({
+            title: 'Open link?',
+            text: 'This opens https://example.com/a?b=1 on example.com, an external website. It may compromise your privacy.',
+            confirm: 'Open',
+        });
+    });
+
     it('asks before a tel: link calls, the number in the question', async () => {
         const confirm = vi.fn(async () => false);
         const store = { ui: { confirm } } as unknown as Parameters<typeof askToOpen>[0];

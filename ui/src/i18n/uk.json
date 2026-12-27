@@ -2674,6 +2674,7 @@
   "This opens {uri} in this app.": "Буде відкрито {uri} у цьому застосунку.",
   "This opens {url} in your mail app.": "Буде відкрито {url} у вашому поштовому застосунку.",
   "This opens {url} on {host} in your browser.": "Буде відкрито {url} на {host} у вашому браузері.",
+  "This opens {url} on {host}, an external website. It may compromise your privacy.": "Буде відкрито {url} на {host}, зовнішньому сайті. Це може порушити вашу приватність.",
   "This pack cannot be added.": "Цей набір не можна додати.",
   "This poll cannot be voted in yet": "У цьому опитуванні ще не можна голосувати",
   "This room asks you to verify before it lets you in.": "Ця кімната просить пройти перевірку, перш ніж впустити вас.",

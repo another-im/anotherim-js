@@ -2847,6 +2847,7 @@
   "This opens {uri} in this app.": "",
   "This opens {url} in your mail app.": "",
   "This opens {url} on {host} in your browser.": "",
+  "This opens {url} on {host}, an external website. It may compromise your privacy.": "",
   "This pack cannot be added.": "",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "",
   "This phone's key no longer opens your data.": "",

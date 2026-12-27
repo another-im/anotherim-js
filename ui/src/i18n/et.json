@@ -2586,6 +2586,7 @@
   "This opens {uri} in this app.": "See avab {uri} selles rakenduses.",
   "This opens {url} in your mail app.": "See avab {url} sinu e-posti rakenduses.",
   "This opens {url} on {host} in your browser.": "See avab {url} hostis {host} sinu brauseris.",
+  "This opens {url} on {host}, an external website. It may compromise your privacy.": "See avab {url} hostis {host}, mis on väline veebisait. See võib ohustada sinu privaatsust.",
   "This pack cannot be added.": "Seda pakki ei saa lisada.",
   "This poll cannot be voted in yet": "Selles küsitluses ei saa veel hääletada",
   "This room asks you to verify before it lets you in.": "See ruum palub enne sisselaskmist kontrolli läbida.",

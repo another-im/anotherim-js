@@ -188,7 +188,9 @@ content of the app, until the account is logged out. The shells do not ask.
 - `importFiles`: the system's file picker. On Linux its filters are the
   shell's (src-tauri/src/file_chooser.rs): the types asked, then every file.
 - A link (http, https, mailto, xmpp): the whole address is asked about
-  first, then it opens outside (an xmpp: link in the app itself).
+  first, then it opens outside (an xmpp: link in the app itself). For a web
+  link the question warns that the site is an external one and may compromise
+  the reader's privacy, as the webxdc spec asks.
 
 In an OMEMO chat that reads only OMEMO 0.3 libtacky refuses updates
 (`WEBXDC ENCRYPTED`) rather than send them in the clear: the app says so

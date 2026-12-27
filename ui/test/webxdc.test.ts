@@ -716,6 +716,17 @@ describe('the controller', () => {
         expect(f.last('sent')).toMatchObject({ id: 4, ok: true });
     });
 
+    it('warns that a link the app opens leads to an external website', async () => {
+        const { store, m, a } = await onMock();
+        const f = fakeLink();
+        const host = new WebxdcHost(store, f.link);
+        await host.open(ACC, PAVEL, m, a);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        f.chrome('app-1', { t: 'link', url: 'https://example.org/x?y=1' });
+        await waitUntil(() => confirm.mock.calls.length === 1);
+        expect(confirm.mock.calls[0]![0].text).toBe('This opens https://example.org/x?y=1 on example.org, an external website. It may compromise your privacy.');
+    });
+
     it('keeps a browser tab’s app storage per instance', async () => {
         const { store, m, a } = await onMock();
         const f = fakeLink('direct');
