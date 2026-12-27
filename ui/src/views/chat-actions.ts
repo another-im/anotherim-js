@@ -272,7 +272,9 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
     }
     // A file forwarded into an encrypted Matrix chat, or a sticker there, has no path of its own (libtacky 1.5): it has where its bytes came from.
     const matrixUpload = m.encryption === 'matrix' && m.fail_reason === 'upload';
-    if (first && ((first.path && !first.url) || matrixUpload)) store.api.messageRetryUpload(acc, chat, keyOf(m));
+    // Nor has one forwarded out of an encrypted chat into one that is not, by a page: libtacky asks for it again (`<UploadNeeded>`).
+    const forwarded = !store.backend.hostUploads && !!first && !first.url && !!(m.forward_author || m.forward_from);
+    if (first && ((first.path && !first.url) || matrixUpload || forwarded)) store.api.messageRetryUpload(acc, chat, keyOf(m));
     else if (sealedFiles(m) && (m.fail_reason === 'encrypt' || !m.encryption)) void once(store, m, () => retrySealed(store, acc, chat, m));
     else store.api.messageResend(acc, chat, keyOf(m), false);
 }

@@ -583,7 +583,7 @@ function barMap(raw: string): Record<string, DraftBar> {
     for (const [k, v] of Object.entries(secretMap(raw) as Record<string, unknown>)) {
         const { reply, forward } = (v ?? {}) as DraftBar;
         if (reply && typeof reply.key === 'string' && typeof reply.body === 'string') out[k] = { reply };
-        else if (forward && typeof forward.chat === 'string' && Array.isArray(forward.keys) && typeof forward.thumb === 'string') out[k] = { forward };
+        else if (forward && typeof forward.chat === 'string' && Array.isArray(forward.keys) && typeof forward.thumb === 'string') out[k] = { forward: Array.isArray(forward.as) ? forward : { ...forward, as: undefined } };
     }
     return out;
 }

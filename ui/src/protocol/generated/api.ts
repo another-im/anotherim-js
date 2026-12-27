@@ -1289,7 +1289,7 @@ export type GroupcallStateParticipant = {
     stream: string;
     /** Since 1.0.7. With `omemo`, that device's trust (calls <Security> trust); `""` with `none`. */
     trust?: string;
-    /** They announced a video content. */
+    /** They announced a video content. Since 1.5.0 true also for a member of a MatrixRTC or MUX voice call who turned their camera on after joining, once we are in the call. */
     video: boolean;
     /** Since 1.3.0. They turned their camera off, as audio_muted says it of the microphone. */
     video_muted?: boolean;
@@ -1803,12 +1803,12 @@ export type Message = {
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
-    /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original (the name the sender gave, else its JID; since 1.1.5 a name alone, from a XEP-0172 <nick/> on an inner message with no from: a gateway network's hidden author or a channel's signature), and when -- in seconds, unlike every other stamp here. */
+    /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original (the name the sender gave, else its JID; since 1.1.5 a name alone, from a XEP-0172 <nick/> on an inner message with no from: a gateway network's hidden author or a channel's signature; `someone` when there is no name to give, `message forward`), and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
     /** On a forward of ours, the chat the original is kept in on this device, for a view to go back to it; absent on a forward received. */
     forward_chat?: Jid;
     forward_date?: number;
-    /** The original author's bare JID on its own; '' when the forward named only a name. */
+    /** The original author's bare JID on its own; '' when the forward named only a name, as one into a room whose members do not see each other's JIDs does since 1.5.0 (`message forward`), ours too. */
     forward_from?: Jid;
     /** On a forward of ours, the original's stamp in `forward_chat`. */
     forward_timestamp?: TimestampUs;
@@ -11088,6 +11088,18 @@ export type CallsMediaRemoveScreenEvent = {
     sid: string;
 };
 
+/** An SFU call's publisher, its session resumed after a loss of the network (the remote media backend): make a new offer under new ICE credentials (createOffer with iceRestart) and report it with calls local_description as ever. Told once a resume. A page that does not know it makes none, and the call joins the SFU anew when the pc is not connected again 10 s later. */
+export type CallsMediaRestartIceEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** For a group-call leg, the participant's full JID; absent otherwise. */
+    participant?: string;
+    /** For a group-call leg, the call's room; absent otherwise. */
+    room?: Jid;
+    /** The pc's session: what the page's reports (`calls local_description`, ...) name it by. */
+    sid: string;
+};
+
 /** The SFU's trailer for frames it injects in the clear: such a frame is passed, never decrypted. */
 export type CallsMediaSifTrailerEvent = {
     /** The account the event is about. */
@@ -11872,7 +11884,7 @@ export type GroupcallVideoPreviewEvent = {
 export type GroupcallWarningEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined), and since 1.3.0-rc9 `sfu-unreachable` (a member publishes on another SFU, Element Call's multi_sfu, and that SFU could not be reached within the resume budget: their sound and picture are missing, the call goes on). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet or, since 1.5.0, not at all: `reason` says which), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: megolm > pairwise (a 1.3 beta's `mls` pin reads as pairwise; `none` is no-e2ee since 1.5.0); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). Since 1.3.5: `relay-unavailable` (kind matrixrtc or muxvoice; ice_relay_only is set and the SFU lists no TURN service: the call leaves rather than dial direct). Since 1.5.0: `track-refused` (kind matrixrtc or muxvoice; the call's server did not take our track `track` for another reason than our permission to publish, `reason` says which: nobody gets it, the call goes on). */
+    /** Since 1.3.0-rc9, a Muji call's `unencrypted`: something of the call went unencrypted because the user allowed it (allow_clear on start, invite, join or decline), `reason` says what (an invite or answer sent in the clear, a leg whose participant sent its fingerprint without OMEMO); the state's `unencrypted` stays set. Since 1.3.0-rc9, a Muji call's `unsealed`: the leg with `nick` failed closed because it could not be encrypted (their client announced an OMEMO device but sent its DTLS fingerprint unsealed, as Dino 0.5 before any OMEMO session with us, or one of us announced no OMEMO device, as Movim); ask the user, and `join` with `jid` (the call we are in) and `allow_clear` dials it again unencrypted -- of use in a call of three or more, since the other side of a two-person call may have left. Since 1.3.0-rc9, a Muji call's `call-large`: the mesh has grown to six people (four in a call we joined with video), each of whom sends a stream to every other, so sound and video may suffer; said once per join, the call going on (at eight it is full: a join gives up with <Left> `the call is full`, a newcomer's leg is refused). Since 1.3.0, a MatrixRTC call's warning in one word: `no-focus` (nobody is in the call and the gateway names no server to hold one), `no-e2ee` (this device's media cannot encrypt the call's frames), `room-unencrypted` (since 1.5.0: the Matrix room is not encrypted, Element Call sends its media in the clear there, and no call of ours goes so: nothing was sent, <Left> follows; the room's `matrix state` says `encrypted` 0 before), `focus-untrusted` (the call's server is not one this device dials: not https or wss, credentials in its URL, or a private address while matrix_rtc_private_focus is not 1), `call-crossed` (a legacy Matrix call and a MatrixRTC call met in one DM: the second was turned away, or our unanswered legacy call gave way to the peer's MatrixRTC call, which is joined), and since 1.3.0-rc9 `sfu-unreachable` (a member publishes on another SFU, Element Call's multi_sfu, and that SFU could not be reached within the resume budget: their sound and picture are missing, the call goes on). Since 1.3.0-beta6, a MUX voice channel's (kind muxvoice): `not-member`, `banned`, `channel-full`, `sfu-down` (the service has no media server or it did not answer), `resource-constraint` (too many joins), `no-e2ee` (the channel encrypts in a way this device cannot yet or, since 1.5.0, not at all: `reason` says which), `focus-untrusted` (the SFU named is no address this device dials), else the stanza error's condition. Since 1.3.0-rc7: `e2ee-downgrade` (kind muxvoice; the channel now says a weaker voice#e2ee than the strongest it was seen with, kept per channel in the account's store: megolm > pairwise (a 1.3 beta's `mls` pin reads as pairwise; `none` is no-e2ee since 1.5.0); nothing was sent to it, `pinned` names the mode it had; join it anyway only on the user's explicit choice, with join's `allow_downgrade`), `e2ee-track` (kind matrixrtc or muxvoice; a track added in a call under way, the camera, a shared screen or its sound, could not be encrypted: that track alone was never sent, `track` names it, and the call goes on encrypted). Since 1.3.5: `relay-unavailable` (kind matrixrtc or muxvoice; ice_relay_only is set and the SFU lists no TURN service: the call leaves rather than dial direct). Since 1.5.0: `track-refused` (kind matrixrtc or muxvoice; the call's server did not take our track `track` for another reason than our permission to publish, `reason` says which: nobody gets it, the call goes on). */
     code?: string;
     /** The call's room. */
     jid: Jid;
@@ -12493,7 +12505,7 @@ export type MessageThreadsEvent = {
     jid: Jid;
 };
 
-/** The host should upload a file itself (browser). */
+/** The host should upload a file itself (browser), and answer with `uploaded`. Since 1.5.0 also for a forward of an encrypted file into a chat in the clear, its file never on the wire with its key: the file at `path`, or else at `source`, goes up again for `chat` as upload_slot says, unencrypted. Later sends to the chat wait for the answer. */
 export type MessageUploadNeededEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12501,7 +12513,10 @@ export type MessageUploadNeededEvent = {
     /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
+    /** The file as the host named it; empty for a forward of a file it has only the link of. */
     path?: string;
+    /** Since 1.5.0. For a forward, the original's link, to fetch and open the file by: it holds the file's key and goes to nobody. */
+    source?: string;
     timestamp?: number;
 };
 
@@ -13952,6 +13967,7 @@ export interface TackyEvents {
     'calls.MediaPreviewOpen': CallsMediaPreviewOpenEvent;
     'calls.MediaRemote': CallsMediaRemoteEvent;
     'calls.MediaRemoveScreen': CallsMediaRemoveScreenEvent;
+    'calls.MediaRestartIce': CallsMediaRestartIceEvent;
     'calls.MediaSifTrailer': CallsMediaSifTrailerEvent;
     'calls.Outgoing': CallsOutgoingEvent;
     'calls.PeerState': CallsPeerStateEvent;
@@ -15893,7 +15909,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'fetch', args);
     }
 
-    /** Forward a message to another chat. Answers the forwarded row's timestamp in the target chat (the key its <New> carries), as send does; since 1.2.1, before which the answer meant nothing. Since 1.3.0 a file's attached caption (XEP-0367, Message.caption_ts) goes with it as the original's words, and a row of several files (an album) goes as one forward per file in their order, the caption with the last; the answer is then the last one's stamp. */
+    /** Forward a message to another chat. Answers the forwarded row's timestamp in the target chat (the key its <New> carries), as send does; since 1.2.1, before which the answer meant nothing. Since 1.3.0 a file's attached caption (XEP-0367, Message.caption_ts) goes with it as the original's words, and a row of several files (an album) goes as one forward per file in their order, the caption with the last; the answer is then the last one's stamp. Since 1.5.0 a forward into a room, or a private chat in one, tells no person's JID unless the room said on this connection that its members see each other's (non-anonymous): the author goes by a name alone, the roster's for a contact, else the one the forward came with; `someone` when there is none or it is itself an address or a phone number. The row says the same (`forward_author`, `forward_from` ''), `forward_chat` still leads to the original. An author who is a room's occupant stays room/nick. */
     forward<T = TimestampUs>(args: MessageForwardArgs): Promise<T> {
         return this.#backend.request<T>('message', 'forward', args);
     }
@@ -15988,7 +16004,7 @@ export class MessageWire {
         this.#backend.notify('message', 'retry', args);
     }
 
-    /** Upload a failed attachment again from its local file, one whose upload the user stopped (fail_reason `cancelled`) too. Since 1.5-rc3 it goes up encrypted where the chat is encrypted by now, whatever it was when the file was sent, and a forward stays one. Since 1.2.14 a file the contact declined (fail_reason `declined`) is never uploaded: it is offered to a device of theirs directly again (a new XEP-0234 session; the row `uploading` until they accept, and `failed` with `declined` again if they decline, the offer fails or a restart cuts it off, the words beside it as `error`); refused (an error, the row left declined) when no device of theirs can take it now. */
+    /** Upload a failed attachment again from its local file (since 1.5.0 a forward with none from the original message's file, while that is here), one whose upload the user stopped (fail_reason `cancelled`) too. Since 1.5-rc3 it goes up encrypted where the chat is encrypted by now, whatever it was when the file was sent, and a forward stays one. Since 1.2.14 a file the contact declined (fail_reason `declined`) is never uploaded: it is offered to a device of theirs directly again (a new XEP-0234 session; the row `uploading` until they accept, and `failed` with `declined` again if they decline, the offer fails or a restart cuts it off, the words beside it as `error`); refused (an error, the row left declined) when no device of theirs can take it now. */
     retry_upload<T = string>(args: MessageRetryUploadArgs): Promise<T> {
         return this.#backend.request<T>('message', 'retry_upload', args);
     }
@@ -16068,7 +16084,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_slot', args);
     }
 
-    /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL. A secret chat's row (OTR, MTProto) is its module's own upload and is refused with errorcode {OTR REFUSED secret} or {MTPROTO REFUSED file} (since 1.1.3): nothing of it is sent in clear. */
+    /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL; since 1.5.0 one that could not do it says so with an empty `url`, and the row fails (`upload`). A secret chat's row (OTR, MTProto) is its module's own upload and is refused with errorcode {OTR REFUSED secret} or {MTPROTO REFUSED file} (since 1.1.3): nothing of it is sent in clear. */
     uploaded<T = string>(args: MessageUploadedArgs): Promise<T> {
         return this.#backend.request<T>('message', 'uploaded', args);
     }

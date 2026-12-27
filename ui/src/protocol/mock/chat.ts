@@ -3,7 +3,8 @@ import type { Message } from '../model.js';
 import { messageBody } from '../model.js';
 import { ACCOUNT, ROSTER, attachment, nowUs } from './fixtures.js';
 import { MOCK_LINK_PREVIEWS, TRAIL_URL } from './link-previews.js';
-import { mockHandler, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
+import { isAesgcmUrl } from '../media.js';
 import { rowId } from './ids.js';
 import { mockAnonymous } from './guests.js';
 import { mockThreadTitle, mockThreadUnread } from './room-threads.js';
@@ -572,7 +573,36 @@ function sentAgain(args: Record<string, unknown>, ctx: MockContext) {
     return null;
 }
 mockHandler('message.resend', sentAgain);
-mockHandler('message.retry_upload', sentAgain);
+mockHandler('message.retry_upload', (args, ctx) => {
+    const m = row(ctx, args.timestamp);
+    const source = m && sources(ctx).get(m.timestamp);
+    if (!m || !source || m.content?.attachments?.[0]?.url) return sentAgain(args, ctx);
+    m.server_status = 'uploading';
+    m.fail_reason = '';
+    ctx.emit('message', 'Status', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, server_status: 'uploading', fail_reason: '' });
+    uploadNeeded(ctx, ctx.jid, m, source);
+    return null;
+});
+
+/** The originals' links of the forwards the page was asked to put up, by the row's stamp: never on the row. */
+function sources(ctx: MockContext): Map<number, string> {
+    let all = ctx.state.get('forwardSources') as Map<number, string> | undefined;
+    if (!all) ctx.state.set('forwardSources', (all = new Map()));
+    return all;
+}
+
+/** `<UploadNeeded>` of a sealed file forwarded into the clear (libtacky 1.5.0): `source` is the original's link with its key. */
+function uploadNeeded(ctx: MockContext, chat: string, m: Message, source: string): void {
+    ctx.emit('message', 'UploadNeeded', { acc: ctx.acc, jid: chat, chat, timestamp: m.timestamp, path: '', source });
+}
+
+/** Whether the members of the chat's room do not see each other's addresses. */
+function hidesAddresses(ctx: MockContext, chat: string): boolean {
+    if (!/\?join$/.test(chat) && !chat.includes('/')) return false;
+    const room = chat.replace(/\?join$/, '').split('/')[0]!;
+    const info = findMockHandler('muc.room_info')?.({ acc: ctx.acc, jid: room }, { ...ctx, jid: room }) as { non_anonymous?: boolean } | null;
+    return !info?.non_anonymous;
+}
 
 function forwardName(jid: string): string {
     return ROSTER.find((r) => r.jid === jid)?.name || jid;
@@ -608,6 +638,12 @@ function forwardCopy(ctx: MockContext, m: Message, to: string, timestamp: number
     // tacky's does: its author, its date and where it is kept.
     const again = !!(m.forward_author || m.forward_from);
     const from = m.is_outgoing ? ctx.acc : (m.from_jid ?? ctx.jid).split('/')[0]!;
+    const author = again ? m.forward_from ?? '' : from;
+    // Into a room that hides its members' addresses, a name alone, `someone` for none (libtacky 1.5.0).
+    const hide = !author.includes('/') && hidesAddresses(ctx, to);
+    const name = again ? m.forward_author || m.forward_from || '' : forwardName(from);
+    const share = m.content?.attachments?.[0];
+    const anew = !!ctx.pageUploads && !!share?.url && isAesgcmUrl(share.url) && !ctx.encrypts?.(to);
     const copy: Message = {
         timestamp,
         is_outgoing: true,
@@ -616,14 +652,14 @@ function forwardCopy(ctx: MockContext, m: Message, to: string, timestamp: number
         retracted: false,
         reply_to_ts: 0,
         reactions: {},
-        server_status: '',
+        server_status: anew ? 'uploading' : '',
         // As tacky flattens the header: the roster name when it has one,
         // else the JID again, with the JID on its own beside it.
-        forward_author: again ? m.forward_author || m.forward_from || '' : forwardName(from),
-        forward_from: again ? m.forward_from ?? '' : from,
+        forward_author: hide && (!name || name.includes('@')) ? 'someone' : name,
+        forward_from: hide ? '' : author,
         forward_date: again && m.forward_date ? m.forward_date : Math.floor(m.timestamp / 1_000_000),
         ...(again && m.forward_chat && m.forward_timestamp ? { forward_chat: m.forward_chat, forward_timestamp: m.forward_timestamp } : {}),
-        content: m.content,
+        content: anew ? { ...m.content!, attachments: [{ ...share!, url: '', path: '' }] } : m.content,
     };
     (ctx.history[to] ??= []).push(copy);
     const chat = ctx.chats.find((c) => c.jid === to);
@@ -634,6 +670,10 @@ function forwardCopy(ctx: MockContext, m: Message, to: string, timestamp: number
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
     ctx.emit('message', 'New', { acc: ctx.acc, jid: to, timestamp, message: copy as unknown as JsonValue });
+    if (anew) {
+        sources(ctx).set(timestamp, share!.url);
+        uploadNeeded(ctx, to, copy, share!.url);
+    }
 }
 
 /**

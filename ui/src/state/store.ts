@@ -54,7 +54,9 @@ import type { MailChats } from './chatmail.js';
 import type { GatewayChats } from './gateway-chat.js';
 import type { OmemoChats } from './omemo-chat.js';
 import type { OpenPgp } from './openpgp.js';
-import { handOver } from './link-guard.js';
+import { handOver, linkGoes } from './link-guard.js';
+import { PlainForwardRefused, RowUploads, type RowUpload } from './row-uploads.js';
+import { HttpError } from '../protocol/http.js';
 import { uploadDeletes } from './upload-delete.js';
 import { isAesgcmUrl } from '../protocol/media.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
@@ -2255,55 +2257,136 @@ export class Store {
     }
 
     /**
-     * `message <UploadNeeded>`: a direct transfer the backend gave up on, in
-     * a browser, where the HTTP upload is the page's to make. The same
-     * slot-encrypt-PUT as a fresh send, but the row exists and keeps its
-     * key: the url goes back as `message uploaded`.
+     * `message <UploadNeeded>`: libtacky has a row whose file only the page
+     * can put up, in a browser. Two kinds. A direct transfer it gave up on:
+     * the page still holds the file, by its `path`. And (libtacky 1.5.0) a
+     * forward of an encrypted file into a chat that is not encrypted: the
+     * file is had from `source`, the original's link, which holds its key and
+     * so goes nowhere from here: into no log, state or error's words.
+     *
+     * The same slot, encryption and PUT as a fresh send's, but the row exists
+     * and keeps its key: the url goes back as `message uploaded`, an empty
+     * one for a failure, always (state/row-uploads.ts).
      */
-    #uploadNeeded(acc: string, chat: string, key: MsgKey, path: string): void {
-        const file = this.#uploadFiles.get(path);
-        if (!file) {
-            // Reloaded since: the bytes are gone from the page. The backend's
-            // row stays failed, and its retry re-asks with the same path.
-            console.warn('anotherim: upload needed for a file this page no longer holds', path);
+    #uploadNeeded(row: RowUpload, path: string, source: string): void {
+        const { acc, chat, key } = row;
+        const held = path ? this.#uploadFiles.get(path) : undefined;
+        const tell = (url: string) => this.api.messageUploaded(acc, chat, key, url);
+        if (!held && !source) {
+            // Reloaded since: the bytes are gone from the page. The row fails;
+            // its Retry asks again.
+            console.warn('anotherim: upload needed for a file this page no longer holds');
+            tell('');
             return;
         }
+        const since = performance.now();
         detach(
-            this.#outgoing(file).then((out) => uploadForRow(this.api, acc, chat, out, {
-                ...this.#notes.get(file),
-                noClear: this.#noClear(acc, chat),
-                mayClear: this.#mayClear(acc, chat),
-                gateway: this.#behindGateway(acc, chat),
-                onUploaded: (url, sent) => detach(this.#attachments.adopt(acc, url, out, sent), 'attachment.adopt'),
-            })).then(
-                async (url) => {
-                    const done = () => this.api.messageUploaded(acc, chat, key, url);
-                    // The row goes as it was written, whatever the chat is now: a sealed file's link only into a sealed one.
-                    if (!isAesgcmUrl(url)) done();
-                    else if (!(await handOver(this, acc, chat, done, undefined, () => this.#rowSealed(acc, chat, key)))) {
-                        this.ui.toast(new NotEncrypted().message, 5000);
-                        // No address: the row fails, and its Retry finds the file here.
-                        this.api.messageUploaded(acc, chat, key, '');
+            this.#rowUploads
+                .run(row, tell, async (signal, answer) => {
+                    if (held) {
+                        await this.#uploadForRow(row, held, signal, answer);
+                        this.#uploadFiles.delete(path);
                         return;
                     }
-                    this.#uploadFiles.delete(path);
-                },
-                (err: unknown) => {
+                    const done = await this.#rowUploads.turn(signal);
+                    try {
+                        await this.#forwardAnew(row, source, since, signal, answer);
+                    } finally {
+                        done();
+                    }
+                })
+                .catch((err: unknown) => {
                     // Not the network's doing.
                     if (err instanceof NotEncrypted) this.ui.toast(err.message, 5000);
-                    // No address: the row fails, and its Retry finds the file here.
-                    this.api.messageUploaded(acc, chat, key, '');
                     throw err;
-                },
-            ),
+                }),
             'message.uploaded',
         );
     }
 
+    #rowUploads = new RowUploads();
+
+    /** A row's file up, and its url to `answer`. */
+    async #uploadForRow(row: RowUpload, file: File, signal: AbortSignal, answer: (url: string) => void, forward?: { since: number; onProgress: (p: { loaded: number }) => void }): Promise<void> {
+        const { acc, chat, key } = row;
+        const out = await this.#outgoing(file);
+        const mayClear = this.#mayClear(acc, chat);
+        const url = await uploadForRow(this.api, acc, chat, out, {
+            ...this.#notes.get(file),
+            noClear: this.#noClear(acc, chat),
+            mayClear: forward ? async () => (!mayClear || (await mayClear())) && (await (await import('./forward.js')).plainForwardGoes(this, acc, chat, signal, forward.since)) : mayClear,
+            gateway: this.#behindGateway(acc, chat),
+            saved: this.#selfChat(acc, chat),
+            signal,
+            onProgress: forward?.onProgress,
+            onUploaded: (up, sent) => detach(this.#attachments.adopt(acc, up, out, sent), 'attachment.adopt'),
+        });
+        if (!isAesgcmUrl(url)) return answer(url);
+        // The row goes as it was written, whatever the chat is now: a sealed file's link only into a sealed one.
+        // A forward's was written in the clear, and libtacky seals it where the chat is encrypted by now.
+        const goes = async () => (await this.#rowSealed(acc, chat, key)) || (!!forward && (await linkGoes(this, acc, chat)));
+        if (!(await handOver(this, acc, chat, () => answer(url), () => !signal.aborted, goes))) throw new NotEncrypted();
+    }
+
+    /** The file of a forward fetched and opened from `source`, and put up as its chat goes. Its row's ring: the first half the way here, the second the way up. */
+    async #forwardAnew(row: RowUpload, source: string, since: number, signal: AbortSignal, answer: (url: string) => void): Promise<void> {
+        const { acc, chat, key, ts } = row;
+        const m = await this.#rowOf(acc, chat, key);
+        const a = m ? messageAttachments(m)[0] : undefined;
+        const name = a?.name?.split(/[\\/]/).pop() || 'file';
+        const size = Number(a?.size) || 0;
+        let shown = -1;
+        let here = false;
+        const ring = (state: string, loaded: number, total: number) => {
+            const at = total > 0 ? Math.min(100, Math.floor((loaded / total) * 100)) : 0;
+            // Not once it was stopped or its row is gone, and nothing of an account that is not in front.
+            if (!ts || acc !== this.#state.activeAccount || (state === 'active' && (signal.aborted || at === shown))) return;
+            shown = at;
+            this.#direct.handle({ acc, id: ts, message: ts, ...(key.startsWith('@') ? {} : { message_id: key }), direction: 'upload', transport: 'http', state, loaded, total });
+        };
+        try {
+            // Known before a byte moves; what came is asked about again, its size being the sender's word.
+            const over = this.#overLimit(acc, chat, { size });
+            if (over) throw new Error(over);
+            ring('active', 0, size);
+            const plain = await this.#attachments.bytes(source, {
+                acc,
+                signal,
+                onProgress: (p) => ring('active', Math.min(p.loaded, p.total || size) / 2, p.total || size),
+            });
+            here = true;
+            if (signal.aborted) return;
+            const file = new File([plain as BlobPart], name, { type: a?.mime ?? '' });
+            const why = this.#overLimit(acc, chat, file);
+            if (why) throw new Error(why);
+            await this.#uploadForRow(row, file, signal, answer, { since, onProgress: (p) => ring('active', (file.size + Math.min(p.loaded, file.size)) / 2, file.size) });
+            ring('done', file.size, file.size);
+        } catch (err) {
+            ring('failed', 0, size);
+            // Stopped, or the question answered with a no: nothing to tell.
+            if (signal.aborted || err instanceof PlainForwardRefused) return;
+            if (err instanceof NotEncrypted) throw err;
+            // `source` has the file's key: words that name a link are not repeated.
+            const gone = !here && err instanceof HttpError && (err.status === 404 || err.status === 410);
+            const raw = uploadError(err, NO_FILE);
+            const over = /\bfile exceeds server limit \((\d+) > (\d+)\)/.exec(raw);
+            const reason = over ? t('Too large: {size}, the server allows {max}', { size: shortSize(Number(over[1])), max: shortSize(Number(over[2])) }) : raw.replace(/\.$/, '');
+            const said = gone ? t('{name} is no longer on the server.', { name }) : t('Upload failed: {reason}.', { reason });
+            const words = /[a-z+]:\/\/|#[0-9a-f]{32}/i.test(said) ? t('Upload failed') : said;
+            this.ui.toast(words, 5000);
+            throw new Error(words);
+        }
+    }
+
+    /** A row by its key: on screen, or among its chat's newest. */
+    async #rowOf(acc: string, chat: string, key: MsgKey): Promise<Message | undefined> {
+        const is = (m: Message) => keyOf(m) === key;
+        return this.#state.messages.find(is) ?? (await this.api.messageHistory(acc, chat, { limit: 100 }).catch(() => [])).find(is);
+    }
+
     /** Whether libtacky wrote the row to go encrypted; one that cannot be read is not. */
     async #rowSealed(acc: string, chat: string, key: MsgKey): Promise<boolean> {
-        const is = (m: Message) => keyOf(m) === key;
-        const m = this.#state.messages.find(is) ?? (await this.api.messageHistory(acc, chat, { limit: 100 }).catch(() => [])).find(is);
+        const m = await this.#rowOf(acc, chat, key);
         return m?.encryption === 'omemo' || m?.encryption === 'openpgp';
     }
 
@@ -2321,6 +2404,8 @@ export class Store {
 
     /** Stop a direct transfer in flight, either way. */
     cancelTransfer(key: MsgKey, ts = 0): void {
+        // One the page makes itself for the row (`#uploadNeeded`) is the page's to stop.
+        if (this.#rowUploads.cancel(this.#state.activeAccount, key, ts)) return;
         this.#direct.cancel(key, ts);
     }
 
@@ -2335,7 +2420,7 @@ export class Store {
      * (`UploadLimits`), unless the chat is behind a gateway, whose own
      * service has its own limit (libtacky checks that one). '' when it can.
      */
-    #overLimit(acc: string, chat: string, file: File): string {
+    #overLimit(acc: string, chat: string, file: Pick<File, 'size'>): string {
         if (!acc || !chat || this.#behindGateway(acc, chat)) return '';
         this.#limits.warm(acc);
         return this.#limits.refusal(acc, file.size);
@@ -2460,7 +2545,7 @@ export class Store {
      * order, and libtacky ends the cancelled one before it reads the next.
      */
     restartTransfer(acc: string, chat: string, key: MsgKey, ts = 0): void {
-        this.#direct.cancel(key, ts);
+        if (!this.#rowUploads.cancel(acc, key, ts)) this.#direct.cancel(key, ts);
         this.api.messageRetryUpload(acc, chat, key);
     }
 
@@ -2478,6 +2563,7 @@ export class Store {
 
     /** An account going, logged out here or removed anywhere: none of its files may go later, into a new login of it. */
     dropUploadsOf(acc: string): void {
+        this.#rowUploads.drop(acc);
         for (const u of this.#state.uploads) {
             if (u.acc !== acc) continue;
             // Nobody to give them back to.
@@ -3574,11 +3660,19 @@ export class Store {
                 this.#fileGone(wireStr(args.localpath));
             }
         });
-        // A direct transfer that could not be made: the page uploads for the row.
+        // A direct transfer that could not be made, or a sealed file forwarded into the clear: the page uploads for the row.
         this.#backend.on('message', 'UploadNeeded', (args) => {
             // The row by its id, else its stamp (`eventKey`); never by a stanza
             // id, which is a UUID and no stamp.
-            this.#uploadNeeded(wireStr(args.acc), wireStr(args.chat), eventKey(args), wireStr(args.path));
+            this.#uploadNeeded(
+                { acc: wireStr(args.acc), chat: wireStr(args.chat) || wireStr(args.jid), key: eventKey(args), ts: Number(args.timestamp) || 0 },
+                wireStr(args.path),
+                wireStr(args.source),
+            );
+        });
+        // A row deleted while the page fetches or puts up its file: nothing more is done for it.
+        this.#backend.on('message', 'Deleted', (args) => {
+            if (Array.isArray(args.ids)) this.#rowUploads.drop(wireStr(args.acc), args.ids.map(String));
         });
 
         // A correction (a retraction, a reaction) of ours refused after it went, or that never could: the

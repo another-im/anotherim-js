@@ -4,7 +4,7 @@ import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-clo
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, QuickAction, QuickResponse, TextRange, Transfer } from '../protocol/model.js';
-import { attachmentMediaKind, isAnimation, isAudio, isCard, isReply, isSpoiler, isTooLarge, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
+import { attachmentMediaKind, hiddenAuthor, isAnimation, isAudio, isCard, isReply, isSpoiler, isTooLarge, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import type { AimVoiceNote } from './voice-note.js';
@@ -3213,8 +3213,11 @@ export class AimMessageRow extends LitElement {
      */
     #forwarded(m: Message) {
         const when = m.forward_date ? readAt(m.forward_date * 1_000_000) : '';
+        // An author who is not told: a sentence of its own, no name in it to decline, and no face.
+        const hidden = hiddenAuthor(m);
         const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
-        const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
+        const named = () => (when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who }));
+        const line = !hidden ? named() : when ? t('Forwarded from a hidden author, {when}', { when }) : t('Forwarded from a hidden author');
         // The author's picture just before their name: the sentence is cut where the name goes, so each
         // language keeps its own words and order around it. Their picture, else the initial in a circle.
         const mark = '\u0000';
@@ -3225,7 +3228,7 @@ export class AimMessageRow extends LitElement {
         const face = this.noForwardFaces
             ? nothing
             : html`<aim-avatar class="fwd-face" nobadge aria-hidden="true" .acc=${this.avatarAcc} .jid=${from} .nick=${nickOf(from)} .name=${who}></aim-avatar>`;
-        const words = html`${before}${face}${who}${after}`;
+        const words = hidden ? line : html`${before}${face}${who}${after}`;
         // Our own forward can go back to its original, as Dino's header does.
         if (m.forward_chat && m.forward_timestamp) {
             return html`<button class="forwarded linked" title=${`${line}\n${t('Go to the original message')}`} @click=${this.#gotoForwarded}>

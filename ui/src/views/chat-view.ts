@@ -12,6 +12,7 @@ import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
 import { isMailNotice, isNotice, isService, isTooLarge, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview, forwardedFrom } from '../state/forward.js';
+import { forwardRooms } from '../state/forward-names.js';
 import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
 import { type Call, callOver } from '../state/calls.js';
@@ -2341,6 +2342,7 @@ export class AimChatView extends LitElement {
             lastActivity(store).subscribe(bump),
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
+            forwardRooms(store).subscribe(bump),
             // This room's authors' hats (XEP-0317) moved; another room's, or a
             // presence that moved no hats, redraws nothing here.
             mentionRooms(store).onHats((acc, room) => {
@@ -5803,6 +5805,7 @@ export class AimChatView extends LitElement {
                 cancel: t('Cancel forward'),
                 forward: true,
                 ...(f.thumb ? { thumb: f.thumb } : {}),
+                note: forwardRooms(store).line(this.acc, chat.jid, f.as),
             };
         }
         if (!d.reply) return null;
