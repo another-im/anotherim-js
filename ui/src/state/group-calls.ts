@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { refusedAs, type RefusalSigns } from './reason.js';
+import { refusedAs, roomSilentLine, type RefusalSigns } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { roomOf, type CallInvite } from '../protocol/model.js';
@@ -80,13 +80,45 @@ async function refusedAsClear(store: Store, acc: string, jid: string): Promise<b
     return true;
 }
 
+/** How long a call's join waits for its room to let us in, and how often it looks (tests shorten it). */
+export const ROOM_WAIT = { ms: 15_000, every: 300 };
+
+/**
+ * A call in a group chat is entered from inside the room alone: after a
+ * start or a reconnect the room may still be on its way in, and a call asked
+ * for before that stands in it alone, unheard and unseen (libtacky 1.5-rc4;
+ * its gateway or its occupants know no such member). So the room first, and
+ * its answer waited for (`muc is_joined`), then the call. True for a chat
+ * that is no group chat of ours: the call's own room is libtacky's to enter.
+ */
+async function roomFirst(store: Store, acc: string, chat: string): Promise<boolean> {
+    const room = roomOf(chat).toLowerCase();
+    const row = store.state?.chats?.find((c) => (!c.acc || c.acc === acc) && roomOf(c.jid).toLowerCase() === room);
+    if (!row?.groupchat) return true;
+    const inside = async () => isTrue((await store.api.wire.muc.is_joined({ acc, jid: room })) as JsonValue);
+    try {
+        if (await inside()) return true;
+        // A room kept joined comes by itself; one that is not is asked for.
+        if (!row.autojoin) await store.backend.request('muc', 'join', { acc, jid: room, ...(row.nick ? { nick: row.nick } : {}) });
+        for (const end = Date.now() + ROOM_WAIT.ms; Date.now() < end; ) {
+            await new Promise((r) => setTimeout(r, ROOM_WAIT.every));
+            if (await inside()) return true;
+        }
+    } catch (err) {
+        store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 4000);
+        return false;
+    }
+    store.ui.toast(t('Could not join the call: {why}', { why: roomSilentLine() }), 4000);
+    return false;
+}
+
 /**
  * Join the call of the invite `key` in `chat`, the camera off. A call
  * libtacky can tell would not be encrypted (the contact's app has no
  * OMEMO) is refused until the user says yes, asked here, before joining.
  */
 export async function joinGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
-    if (await refusedAsClear(store, acc, chat)) return;
+    if ((await refusedAsClear(store, acc, chat)) || !(await roomFirst(store, acc, chat))) return;
     // One call at a time: the call we are in is left first, once the user agrees.
     if (!(await oneCallAtATime(store))) return;
     await joinAsking(store, (clear) =>
@@ -100,7 +132,7 @@ export async function joinGroupCall(store: Store, acc: string, chat: string, key
  * invite's join is, should libtacky say it would not be encrypted.
  */
 export async function joinRoomCall(store: Store, acc: string, room: string): Promise<void> {
-    if (await refusedAsClear(store, acc, room)) return;
+    if ((await refusedAsClear(store, acc, room)) || !(await roomFirst(store, acc, room))) return;
     if (!(await oneCallAtATime(store))) return;
     const jid = roomOf(room).toLowerCase();
     await joinAsking(store, (clear) => store.api.wire.groupcall.join({ acc, jid, video: false, ...(clear ? { allow_clear: true } : {}) }));

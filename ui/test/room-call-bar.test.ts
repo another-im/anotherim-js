@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearMatrixChat, joinRoomCall, roomCalls } from '../src/state/group-calls.js';
+import { clearMatrixChat, joinRoomCall, ROOM_WAIT, roomCalls } from '../src/state/group-calls.js';
 import { matrixChats } from '../src/state/matrix.js';
 import { groupCallGrid, gridKey } from '../src/state/group-call-grid.js';
 import type { AimRoomCallBar } from '../src/views/room-call-bar.js';
@@ -127,6 +127,34 @@ describe("a room's call announced by presence alone", () => {
             await joinRoomCall(r.store, r.acc, MX);
             expect(toasts).toEqual(["Can't join: this chat is not encrypted"]);
             expect(calls(r, 'groupcall', 'join')).toEqual([]);
+            await r.stop();
+        });
+    });
+
+    describe('the room first, then its call', () => {
+        const wait = { ...ROOM_WAIT };
+        afterEach(() => void Object.assign(ROOM_WAIT, wait));
+
+        it('waits for a room still on its way in, and asks for the call only then', async () => {
+            const r = await rig();
+            ROOM_WAIT.every = 5;
+            let looks = 0;
+            r.answer('muc', 'is_joined', () => ++looks > 3);
+            await joinRoomCall(r.store, r.acc, `${ROOM}?join`);
+            expect(looks).toBe(4);
+            expect(calls(r, 'groupcall', 'join').map((c) => c.a)).toEqual([{ acc: r.acc, jid: ROOM, video: false }]);
+            await r.stop();
+        });
+
+        it('joins no call of a room that never lets us in, and says so', async () => {
+            const r = await rig();
+            Object.assign(ROOM_WAIT, { ms: 30, every: 5 });
+            r.answer('muc', 'is_joined', () => false);
+            const toasts: string[] = [];
+            r.store.ui.toast = ((text: string) => void toasts.push(text)) as typeof r.store.ui.toast;
+            await joinRoomCall(r.store, r.acc, ROOM);
+            expect(calls(r, 'groupcall', 'join')).toEqual([]);
+            expect(toasts).toEqual(['Could not join the call: The room did not answer.']);
             await r.stop();
         });
     });
