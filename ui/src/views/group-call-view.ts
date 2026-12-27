@@ -514,7 +514,7 @@ export class AimGroupCallView extends LitElement {
             .name=${this.#name(c, p)}
             .stream=${native ? (screen ? p.screen : p.stream) : ''}
             .media=${media}
-            ?video=${screen || ((p.video || !!voice?.camera) && !p.videoMuted)}
+            ?video=${screen || cameraOn(c, p)}
             ?muted=${p.audioMuted}
             ?deaf=${!!voice?.self_deaf || !!voice?.server_deaf}
             ?hand=${!!voice?.hand}
@@ -622,6 +622,15 @@ function watchedScreens(c: GridCall): GridParticipant[] {
 }
 
 /**
+ * Whether `p` sends their camera. `video` is what they announced as they
+ * joined: a member of a MatrixRTC call who came with sound alone and turned
+ * the camera on later has only the picture itself (`stream`) to tell it.
+ */
+function cameraOn(c: GridCall, p: GridParticipant): boolean {
+    return (p.video || !!p.voice?.camera || (c.kind === 'matrixrtc' && !!p.stream)) && !p.videoMuted;
+}
+
+/**
  * Whether the screen we watch of `p` stands beside their camera's tile: always
  * a voice channel's; a MatrixRTC call's while their camera is on too, where
  * camera and screen go together, else it is their one tile's picture. A Muji
@@ -630,7 +639,7 @@ function watchedScreens(c: GridCall): GridParticipant[] {
  */
 function ownScreenTile(c: GridCall, p: GridParticipant): boolean {
     if (c.kind === 'muji') return !!p.screen;
-    return c.kind === 'muxvoice' || (c.kind === 'matrixrtc' && c.both && !!p.screen && !!p.stream && p.video && !p.videoMuted);
+    return c.kind === 'muxvoice' || (c.kind === 'matrixrtc' && c.both && !!p.screen && !!p.stream && cameraOn(c, p));
 }
 
 /** The stream when it carries a picture, else null: a tile shows its picture only then. */

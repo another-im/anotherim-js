@@ -587,6 +587,21 @@ describe('<aim-group-call-view>', () => {
     }
     const tiles = (el: AimGroupCallView) => [...el.shadowRoot!.querySelectorAll('aim-call-tile')] as AimCallTile[];
 
+    it("shows the camera a MatrixRTC call's member turned on after joining with sound alone, and hides it as it goes off", async () => {
+        const { el, transport } = await view();
+        const they = async (extra: Record<string, JsonValue>) => {
+            const vera = { nick: '@vera:mx.example', jid: 'vera%mx.example@matrix.example', joined: true, leg: 'active', video: false, stream: '', video_muted: false, occupant_id: '@vera:mx.example|D', ...extra };
+            transport.event('groupcall', 'State', state({ kind: 'matrixrtc', participants: [vera] }));
+            await flush();
+            await el.updateComplete;
+            return tiles(el)[0]!;
+        };
+        expect((await they({})).video).toBe(false);
+        const on = await they({ stream: 'vera-frames' });
+        expect([on.video, on.stream]).toEqual([true, 'vera-frames']);
+        expect((await they({ stream: 'vera-frames', video_muted: true })).video).toBe(false);
+    });
+
     it('draws a tile per participant and ours, with their pictures, marks and the buttons', async () => {
         const { el } = await view();
         const list = tiles(el);
