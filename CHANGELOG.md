@@ -6,6 +6,28 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+### New
+
+- calls: a running call of a Matrix room has a bar with Join; where the chat is
+  not encrypted it says that one cannot join
+- forward: in a room that hides its members' addresses the bar says under which
+  name the author will be shown (#319)
+
+### Fixes
+
+- calls: after a short loss of the network the others hear and see you again in a
+  call through a media server
+- calls: a camera turned on during a Matrix call is shown
+- calls: a Matrix call that could not be joined says why
+- calls: a room's call is joined only once you are in the room
+- web: a picture from an encrypted chat can be forwarded into one that is not
+- files: a photo cleaned of place and time says its right size
+- forward: an author who is not named is "hidden author" in your language (#319)
+- sign-up: a wrong or late answer to the picture brings a new one at once and says
+  so; a refusal stands at the button, in view on small screens
+
 ## 1.5.0-beta2 — 2026-12-27
 
 Built on libtacky 1.5-rc4 (725374e5b). A beta, for testing; 0.10.6 is the release. It lists
