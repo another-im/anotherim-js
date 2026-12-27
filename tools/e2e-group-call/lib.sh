@@ -42,7 +42,8 @@ see() { # RECEIVER: four pictures of its window and what each tile shows, to $RU
 calm() { # WHO: the first questions of a fresh app answered, so that they stand over no picture
     ours $1 "(async()=>{const all=(r,o=[])=>{o.push(...r.querySelectorAll('button,[role=button],a'));for(const e of r.querySelectorAll('*'))if(e.shadowRoot)all(e.shadowRoot,o);return o};const did=[];let quiet=0;
       for(let i=0;i<30&&quiet<5;i++){let b;for(const w of ['Yes','Later','Not now','Cancel','Don\\'t use database encryption']){b=all(document).find(b=>b.getClientRects().length&&b.textContent.trim()===w);if(b)break}if(b){did.push(b.textContent.trim());b.click();quiet=0}else quiet++;await new Promise(r=>setTimeout(r,700))}return did.join(', ')||'nothing asked'})()"; }
-pulse() { dr adb shell "ps -A -o ARGS | grep -v grep | grep -q sensor_privacy" || podman exec -d b3g-droid bash /kit/droid.sh pulse >/dev/null; }
+pulse() { podman exec b3g-droid sh -c 'kill -0 $(cat /tmp/tone.pid 2>/dev/null) 2>/dev/null' || { podman exec -d b3g-droid bash /kit/droid.sh pulse >/dev/null; sleep 5; }; } # only while something is measured: each switch of the
+hush() { podman exec b3g-droid sh -c 'kill $(cat /tmp/tone.pid 2>/dev/null) 2>/dev/null; rm -f /tmp/tone.pid'; dr adb shell cmd sensor_privacy enable 0 microphone; } # microphone is work for the emulator's sound card, which hangs the sooner. In between Android's microphone is off, so that the noise suppression does not learn the tone
 say() { echo "$(date +%T) $*"; }
 warm() { # WHO, on tap; the way in by the app's own buttons: the room opened, Join in its bar, then Camera. Prints which way it went.
     ours $1 "(async()=>{const s=$S,acc='$1@rtc4.test',all=(q,r=document,o=[])=>{o.push(...r.querySelectorAll(q));for(const e of r.querySelectorAll('*'))if(e.shadowRoot)all(q,e.shadowRoot,o);return o},nap=(m)=>new Promise(r=>setTimeout(r,m)),
@@ -69,3 +70,4 @@ verify_mona() { # a new device of mona's is confirmed by emoji with the stand's 
     local e ok=1; for e in $(echo "$theirs" | grep -o '"[^"]*"' | tr -d '"' | tr ' ' '_'); do case $mine in *"${e//_/ }"*) ;; *) ok=0;; esac; done
     [ $ok = 1 ] && [ -n "$theirs" ] || { say "mona's emoji do not agree: not confirmed"; return 1; }
     k '/^They match$/' >/dev/null; ( . $el2; el mona js:"(window.__b3sas.confirm(),1)" >/dev/null ); sleep 6; k '/^Got it$/' >/dev/null; say "mona's new device confirmed by emoji"; }
+micpower() { dr adb shell dumpsys media.audio_flinger | tr -d '\r' | awk '/type 3 \(RECORD\)/{r=1} r&&/Signal power history/{f=1;next} f&&/[0-9]:/{l=$0; n=split(l, a, " "); if (n > 9) k=l} f&&/^ *$/{exit} END{print (k != "" ? k : l)}' | sed 's/^.*[0-9]: *\[* *//; s/  */ /g' | cut -c1-80; } # Android's own record of the sound that came in for the app

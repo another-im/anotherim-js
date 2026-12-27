@@ -32,7 +32,7 @@ signin)
   js "(() => { document.querySelector('aim-app-shell').store.signIn('bob@rtc4.test', '$P', '', {host: 'rtc4.test', port: '5222'}); return 1; })()" >/dev/null; fi
   for _ in $(seq 1 90); do [ "$(js "document.querySelector('aim-app-shell').store.state.connState['bob@rtc4.test'] === 'connected'")" = true ] && { say "signed in"; exit 0; }; sleep 1; done; say "not signed in"; exit 1;;
 page) page;;
-pulse) adb shell pkill -f sensor_privacy >/dev/null 2>&1; adb shell "while :; do cmd sensor_privacy disable 0 microphone; sleep 1; cmd sensor_privacy enable 0 microphone; sleep 1; done" </dev/null >/dev/null 2>&1;;
+pulse) echo $$ > /tmp/tone.pid; while :; do adb shell cmd sensor_privacy disable 0 microphone; sleep 1; adb shell cmd sensor_privacy enable 0 microphone; sleep 1; done >/dev/null 2>&1;; # from here, not in Android: a loop there died now and then
 halt) adb emu kill >/dev/null 2>&1; for _ in $(seq 20); do pgrep qemu-system >/dev/null || break; sleep 1; done; pkill -9 qemu-system; pkill paplay; true;;
 start) adb shell am start -W -n $pkg/.MainActivity >/dev/null; page;;
 js) fwd; js "$2";;
