@@ -1289,7 +1289,7 @@ export type GroupcallStateParticipant = {
     stream: string;
     /** Since 1.0.7. With `omemo`, that device's trust (calls <Security> trust); `""` with `none`. */
     trust?: string;
-    /** They announced a video content. */
+    /** They announced a video content. Since 1.5.0 true also for a member of a MatrixRTC or MUX voice call who turned their camera on after joining, once we are in the call. */
     video: boolean;
     /** Since 1.3.0. They turned their camera off, as audio_muted says it of the microphone. */
     video_muted?: boolean;
@@ -11088,6 +11088,18 @@ export type CallsMediaRemoveScreenEvent = {
     sid: string;
 };
 
+/** An SFU call's publisher, its session resumed after a loss of the network (the remote media backend): make a new offer under new ICE credentials (createOffer with iceRestart) and report it with calls local_description as ever. Told once a resume. A page that does not know it makes none, and the call joins the SFU anew when the pc is not connected again 10 s later. */
+export type CallsMediaRestartIceEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** For a group-call leg, the participant's full JID; absent otherwise. */
+    participant?: string;
+    /** For a group-call leg, the call's room; absent otherwise. */
+    room?: Jid;
+    /** The pc's session: what the page's reports (`calls local_description`, ...) name it by. */
+    sid: string;
+};
+
 /** The SFU's trailer for frames it injects in the clear: such a frame is passed, never decrypted. */
 export type CallsMediaSifTrailerEvent = {
     /** The account the event is about. */
@@ -13952,6 +13964,7 @@ export interface TackyEvents {
     'calls.MediaPreviewOpen': CallsMediaPreviewOpenEvent;
     'calls.MediaRemote': CallsMediaRemoteEvent;
     'calls.MediaRemoveScreen': CallsMediaRemoveScreenEvent;
+    'calls.MediaRestartIce': CallsMediaRestartIceEvent;
     'calls.MediaSifTrailer': CallsMediaSifTrailerEvent;
     'calls.Outgoing': CallsOutgoingEvent;
     'calls.PeerState': CallsPeerStateEvent;
