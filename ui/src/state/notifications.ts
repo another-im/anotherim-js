@@ -16,6 +16,8 @@ import { addressText, chatTitle, plainName, titleWithAddress } from './stranger-
 import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf, isMtprotoJid, mtprotoPeerOfJid } from './secret-chat.js';
 import { drafts } from './drafts.js';
+import { webxdc } from './webxdc.js';
+import { appName } from './webxdc-cards.js';
 import { errorText } from './observable.js';
 import { orAfter } from './or-after.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
@@ -264,6 +266,12 @@ export interface Alert {
      * the lock, and there is no text to show.
      */
     sealed?: boolean;
+    /**
+     * An app's words (`notify <Notify>` `app_id`), which no row of the chat
+     * holds: any read of the chat withdraws the notice, there being no
+     * message to read up to, and `at` is left out.
+     */
+    app?: boolean;
     /** Sent quietly (`notify <Notify>`/`<Sealed>` `silent`): shown without sound, vibration or banner. */
     silent?: boolean;
     /** News of a message told of before (`notify <Notify>` `edited`): what a push told says nothing of it. */
@@ -468,6 +476,9 @@ export class Notifications {
             // (`onNew`). Not the chat under a media viewer (chat-screen.ts's
             // `mediaOver`): it is not on screen, and its notice goes up.
             if (focused() && this.#onScreen(acc, jid) && this.#screen(acc, jid)) return;
+            // What an app of the chat says to the reader (XEP-0491, `app_id`): not while they look at that app.
+            const app = wireStr(args.app_id);
+            if (app && webxdc(this.#store).inSight(acc, jid, app, focused())) return;
             const mention = flag(args.mention);
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
             // no notice -- but a mention in a chat muted "mentions only" (a
@@ -533,7 +544,7 @@ export class Notifications {
             // `room?join`: a room's notice, led by the nick, never a stranger's 1:1.
             const room = row ? !!row.groupchat : jid.endsWith('?join');
             // Someone the reader hid in this room (state/hidden-senders.ts): no notice, a mention neither.
-            if (room && fromHidden(this.#store, acc, jid, this.#rowOf(acc, jid, Number(args.timestamp), row) ?? { is_outgoing: false, nick, live: true })) return;
+            if (room && fromHidden(this.#store, acc, jid, (app ? undefined : this.#rowOf(acc, jid, Number(args.timestamp), row)) ?? { is_outgoing: false, nick, live: true })) return;
             // A name its person chose and nobody vouched for comes with the
             // address: "Alice (alice@evil.example)" (state/stranger-name.ts)
             // -- the row's, else, with no row yet, the nick a 1:1 message
@@ -554,7 +565,10 @@ export class Notifications {
             const said = wireStr(args.body);
             // One this device cannot read (`unreadable`): said so, never
             // libtacky's "[OMEMO] ..." placeholder.
-            const words = wireStr(args.unreadable)
+            const words = app
+                ? // The app's own words, led by its name: nobody in the chat wrote them.
+                  `${wireStr(args.app_name) || appName(acc, jid, app) || t('App')}: ${said.replace(/\s+/g, ' ').trim()}`
+                : wireStr(args.unreadable)
                 ? noticeUnreadable(args.unreadable)
                 : flag(args.spoiler)
                   ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
@@ -583,7 +597,7 @@ export class Notifications {
                 ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                 ...(flag(args.edited) ? { edited: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
-                ...stampOf(args),
+                ...(app ? { app: true } : stampOf(args)),
                 ...(wireStr(args.message_id) ? { row: wireStr(args.message_id) } : {}),
             };
             if (room && !row) return this.#deliverNamed(alert);
@@ -933,6 +947,20 @@ export class Notifications {
         return roomOf(jid) === roomOf(st.openChat);
     }
 
+    /** What a read of the chat must reach to withdraw this notice (`#told`). */
+    #tells(key: string, alert: Alert): void {
+        this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.app ? 0 : (alert.at ?? this.#clock.now())));
+    }
+
+    /**
+     * The chat is on screen: where nothing of it is unread no read will
+     * come, and a notice still up says what is no message there (an app's).
+     */
+    onScreen(acc: string, jid: string): void {
+        const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
+        if (row && !(Number(row.unread) > 0)) this.#notifier.withdraw(keyFor(acc, jid));
+    }
+
     /**
      * A room's notice whose row is not here yet: a topic made while the app
      * was off, told as the archive is read. libtacky has the name by then
@@ -940,7 +968,7 @@ export class Notifications {
      */
     #deliverNamed(alert: Alert): void {
         const key = keyFor(alert.acc, alert.jid);
-        this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
+        this.#tells(key, alert);
         const asked = this.#store.backend.request<{ name?: string }>('muc', 'room_info', { acc: alert.acc, jid: roomOf(alert.jid) }).catch(() => null);
         void orAfter(asked, NAME_MS, null).then((info) => {
             // Read meanwhile: `#told` went with it.
@@ -950,7 +978,7 @@ export class Notifications {
 
     /** A notice that passed every rule: shown, or held back by the throttle. `pushed`: a push may have told of it, as of a message. */
     #deliver(key: string, alert: Alert, pushed = true): void {
-        this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
+        this.#tells(key, alert);
         const reading = this.#pushTold?.reading;
         if (reading) {
             // Read elsewhere meanwhile: `#told` went with it.

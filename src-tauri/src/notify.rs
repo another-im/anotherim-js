@@ -1004,14 +1004,24 @@ mod mac {
                 }
             }
             ("notify", "Notify") => {
+                // An app's words (`app_id`) are no message a read could reach: any read of the chat withdraws them.
+                let app = !s("app_id").is_empty();
                 let ms = args.get("timestamp").and_then(|t| t.as_i64()).unwrap_or(0) / 1000;
-                note_newest(&crate::push_notice::notice_key(&s("acc"), &s("jid")), if ms > 0 { ms } else { crate::push_mutes::now_ms() });
+                if !app {
+                    note_newest(&crate::push_notice::notice_key(&s("acc"), &s("jid")), if ms > 0 { ms } else { crate::push_mutes::now_ms() });
+                }
                 let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
                 let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
                 // One this device cannot read: the page's words, not libtacky's "[OMEMO] ..." placeholder.
                 let ms = args.get("file_duration").and_then(|d| d.as_i64()).unwrap_or(0);
                 let body = if !s("unreadable").is_empty() {
                     unreadable_words()
+                } else if app {
+                    // Led by the page's word for an app; without it the notice is the page's to post.
+                    match file_words("app", 0) {
+                        w if w.is_empty() => w,
+                        w => format!("{w}: {}", s("body")),
+                    }
                 } else if s("body").trim().is_empty() {
                     file_words(&s("file_kind"), ms)
                 } else {

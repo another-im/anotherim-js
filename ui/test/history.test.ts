@@ -37,6 +37,15 @@ async function opened(groupchat = false, first: Message[] = [row(100), row(200),
 const ts = (h: ChatHistory) => h.state.messages.map((m) => m.timestamp);
 
 describe('ChatHistory paging', () => {
+    it("puts an app's line of an old update where its stamp says, and leaves one from before the window to its page", async () => {
+        const { transport, history } = await opened();
+        const line = (at: number) => transport.event('message', 'New', { acc: ACC, jid: CHAT, message: row(at, { id: `i${at}`, from_jid: '', content: { type: 'webxdc_info', app_id: 'a', body: 'Due', href: '' } }) as unknown as JsonValue });
+        line(250);
+        line(50);
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 250, 300]);
+    });
+
     it('opens on the newest page, tagged <chat>/init, and pulls the connection state', async () => {
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));

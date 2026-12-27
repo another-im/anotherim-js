@@ -22,6 +22,7 @@ interface Update {
     is_own: boolean;
     payload: string;
     info: string;
+    href: string;
     document: string;
     summary: string;
     app_id: string;
@@ -50,12 +51,42 @@ function updatesOf(ctx: MockContext, jid: string, appId: string): Update[] {
     return list;
 }
 
-function file(ctx: MockContext, jid: string, appId: string, u: Omit<Update, 'serial' | 'timestamp' | 'app_id'>): Update {
+function file(ctx: MockContext, jid: string, appId: string, u: Omit<Update, 'serial' | 'timestamp' | 'app_id' | 'href'> & { href?: string; notify?: string; timestamp?: number }): Update {
     const list = updatesOf(ctx, jid, appId);
-    const row: Update = { ...u, serial: list.length + 1, timestamp: nowUs(), app_id: appId };
+    const { notify = '', ...said } = u;
+    const row: Update = { href: '', timestamp: nowUs(), ...said, serial: list.length + 1, app_id: appId };
     list.push(row);
     ctx.emit('webxdc', 'Update', { acc: ctx.acc, jid, app_id: appId, serial: row.serial });
+    if (row.info) infoRow(ctx, jid, appId, row);
+    if (notify && !row.is_own) notifyUs(ctx, jid, appId, row, notify);
     return row;
+}
+
+/** An update's info as a line of the chat: libtacky's notice row `webxdc_info`, nobody's message. */
+function infoRow(ctx: MockContext, jid: string, appId: string, u: Update): void {
+    const row = {
+        id: `mock-info-${appId}-${u.serial}`,
+        timestamp: u.timestamp,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        from_jid: '',
+        content: { type: 'webxdc_info', app_id: appId, body: u.info, href: u.href },
+    } as Message;
+    (ctx.history[jid] ??= []).push(row);
+    ctx.history[jid]!.sort((a, b) => a.timestamp - b.timestamp);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
+}
+
+/** An update's `notify`: the text for our selfAddr (a mention), else everybody's (`*`), as an ordinary `notify <Notify>`. */
+function notifyUs(ctx: MockContext, jid: string, appId: string, u: Update, notify: string): void {
+    const texts = JSON.parse(notify) as Record<string, string>;
+    const mine = texts[isRoom(ctx, jid) ? 'occ-ann-0001' : `xmpp:${ctx.acc}`];
+    const body = mine || texts['*'];
+    if (body) ctx.emit('notify', 'Notify', { acc: ctx.acc, jid, nick: 'Pavel', body, timestamp: u.timestamp, unread: 0, mention: !!mine, app_id: appId });
 }
 
 /**
@@ -127,11 +158,15 @@ mockHandler('webxdc.updates', (args, ctx) => {
 mockHandler('webxdc.send_update', (args, ctx) => {
     const jid = str(args.jid);
     if ((str(args.payload) || '').length > 128_000) throw new Error('WEBXDC TOO_LARGE');
+    // As libtacky, which sends nothing of an update with either wrong.
+    if (/^\/|[\s\\]|^[^?#]*(:|\.\.)/.test(str(args.href)) || str(args.href).length > 2048) throw new Error('webxdc send_update: the href is no place inside the app');
+    if (args.notify && (str(args.notify).length > 16_384 || !str(args.notify).startsWith('{'))) throw new Error('webxdc send_update: the notify is no JSON object of address and text');
     file(ctx, jid, str(args.app_id), {
         sender: `xmpp:${ctx.acc}`,
         is_own: true,
         payload: str(args.payload),
         info: str(args.info),
+        href: str(args.href),
         document: str(args.document),
         summary: str(args.summary),
     });
@@ -144,6 +179,13 @@ mockHandler('webxdc.send_realtime', (args, ctx) => {
     const data = str(args.data);
     ctx.later(() => ctx.emit('webxdc', 'Realtime', { acc: ctx.acc, jid, app_id: str(args.app_id), from: 'pavel@another.im', data }), 50);
     return `mock-rt-${Date.now()}`;
+});
+
+/** `mock webxdc_update {jid, app_id, info?, href?, notify?, timestamp?}`: an update of the peer's (an archive's, with an old stamp). */
+mockHandler('mock.webxdc_update', (args, ctx) => {
+    const jid = str(args.jid);
+    file(ctx, jid, str(args.app_id), { sender: `xmpp:${jid}`, is_own: false, payload: 'null', info: str(args.info), href: str(args.href), document: '', summary: '', notify: str(args.notify), ...(typeof args.timestamp === 'number' ? { timestamp: args.timestamp } : {}) });
+    return true;
 });
 
 let appSerial = 0;

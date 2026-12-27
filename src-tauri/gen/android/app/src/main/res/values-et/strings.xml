@@ -47,6 +47,7 @@
     <string name="notice_audio">Heli</string>
     <string name="notice_file">Fail</string>
     <string name="notice_sticker">Kleeps</string>
+    <string name="notice_app">Rakendus</string>
     <plurals name="notice_attachments">
         <item quantity="one">%d manus</item>
         <item quantity="other">%d manust</item>

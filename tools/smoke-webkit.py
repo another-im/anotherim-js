@@ -18971,6 +18971,37 @@ SCREENS += [('webxdc packed app in a room', 1100, 720, [
     ("its index.html ran as far as its webxdc API: the entry its loader added loaded", f"{XDC_CHROME}?.getAttribute('data-frame') === 'listening'"),
 ], '', None, 'night')]
 
+# An info line of an app (XEP-0491's info with an href): pressed, it opens
+# the app at the line's place, which the app reads in its own address.
+PLACE_XDC = {'name': 'Calendar', 'icon': '', 'files': {
+    'index.html': _b64('<!doctype html><html><head><script src="webxdc.js"></script></head><body><script>'
+                       "webxdc.sendUpdate({ payload: null, info: 'opened at ' + location.search + location.hash });"
+                       'webxdc.setUpdateListener(function () {}, 0);</script></body></html>'),
+}}
+XDC_LINE = f"[...{CHAT}.querySelectorAll('aim-service-row')].map((r) => r.shadowRoot.querySelector('button.pill')).filter((b) => b)"
+SCREENS += [('webxdc info line', 1100, 720, [
+    OPEN_PAVEL,
+    "",
+    f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'calendar', app: {json.dumps(PLACE_XDC)} }})",
+    "",
+    "anotherim.backend.request('mock', 'webxdc_update', { jid: 'pavel@another.im', app_id: 'calendar', info: 'Lunch was added', href: 'index.html?day=5#lunch' })",
+    "",
+    f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+    "",
+    ('the line is a small centred button in the chat', f"(() => {{ const b = {XDC_LINE}.at(-1); if (b?.textContent.trim() !== 'Lunch was added') return false; const p = b.getBoundingClientRect(); const h = b.getRootNode().host.getBoundingClientRect(); return p.height < 40 && Math.abs((p.left - h.left) - (h.right - p.right)) <= 2; }})()"),
+    # One of an archive's update, with an old stamp: in its place, the chat not moved.
+    f"window.__at = [{CHAT}.querySelector('.scroll').scrollTop, {XDC_LINE}.length]",
+    "anotherim.backend.request('mock', 'webxdc_update', { jid: 'pavel@another.im', app_id: 'calendar', info: 'Long ago', timestamp: anotherim.store.state.messages.at(-8).timestamp + 1 })",
+    "",
+    ('an old line goes in where its stamp says', f"{XDC_LINE}.length === window.__at[1] + 1 && {XDC_LINE}[0].textContent.trim() === 'Long ago' && {XDC_LINE}.at(-1).textContent.trim() === 'Lunch was added'"),
+    ('the chat stays at its end, nothing counted as new', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight - s.clientHeight - s.scrollTop < 2 && !{CHAT}.querySelector('button.to-latest .badge, .latest .badge'); }})()"),
+    f"{XDC_LINE}.at(-1).click()",
+    "",
+    'anotherim.store.ui.state.dialog.resolve(true)',
+    "",
+    ("the app started at the line's place", f"{XDC_LINE}.at(-1).textContent.trim() === 'opened at ?day=5#lunch'"),
+], '', None, 'night')]
+
 
 # A gateway bot's web apps (docs/webapps.md): the mock's Demo Shop (`mock
 # webapps`, a bot behind the Telegram gateway) with an inline web-app button

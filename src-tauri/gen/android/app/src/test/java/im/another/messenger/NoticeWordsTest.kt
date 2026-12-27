@@ -45,7 +45,7 @@ class NoticeWordsTest {
     assertEquals(en.unreadable(), res.unreadable())
     assertEquals(en.secretChat(), res.secretChat())
     assertEquals(en.secretMessage(), res.secretMessage())
-    val files = listOf(NoticeWords::picture, NoticeWords::video, NoticeWords::videoMessage, NoticeWords::voiceMessage, NoticeWords::audio, NoticeWords::file, NoticeWords::sticker)
+    val files = listOf(NoticeWords::picture, NoticeWords::video, NoticeWords::videoMessage, NoticeWords::voiceMessage, NoticeWords::audio, NoticeWords::file, NoticeWords::sticker, NoticeWords::app)
     for (f in files) assertEquals(f(en), f(res))
     for (c in listOf(1, 2, 5)) assertEquals(en.attachments(c), res.attachments(c))
     assertEquals(en.incomingCall(), res.incomingCall())

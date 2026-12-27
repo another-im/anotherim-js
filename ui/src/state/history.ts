@@ -939,6 +939,9 @@ export class ChatHistory {
                 // during a bracket does not move `#synced`.
                 if (!this.#state.atTail) return;
                 if (m && !this.#runFits(m)) return;
+                // An app's line comes with its update's stamp, an archive's too: one from before
+                // this window is its page's to bring, or what lies between would never be asked for.
+                if (m?.content?.type === 'webxdc_info' && !this.#state.olderExhausted && m.timestamp < (this.#state.messages[0]?.timestamp ?? 0)) return;
                 if (m?.unreadable && this.#inflight.has('fresh')) this.#liveUnreadable.add(keyOf(m));
                 if (m) this.#apply([m], !this.#state.catchupBusy);
                 return;

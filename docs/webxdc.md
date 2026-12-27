@@ -194,6 +194,47 @@ In an OMEMO chat that reads only OMEMO 0.3 libtacky refuses updates
 (`WEBXDC ENCRYPTED`) rather than send them in the clear: the app says so
 in one line. A secret chat (OTR, Telegram's) takes no apps.
 
+## An update's info, href and notify
+
+- `info` is a line of the chat (libtacky's notice row `webxdc_info`,
+  `views/rows/service-row.ts`): nobody's message, never unread, no notice.
+  Pressed, it opens the app at the update's `href`
+  (`WebxdcHost.openAt`); an app not on this device is shown by its card.
+- `href` is a place inside the app (`appHref`): a file of its own with a
+  query and a fragment. Anything else, and Open on the card, is index.html.
+  The shells' frame loads that address, which the chrome has from the init,
+  so it draws no frame before it. A browser tab has the one document: the
+  query and the fragment are put into its address by `webxdc.js` before the
+  app runs, and another page of the app is index.html there. An app that
+  runs already is brought to the front as it is.
+- `notify` goes out as the app gave it, texts cut to one line of 200
+  characters. libtacky picks the one for us (our `selfAddr`, else `*`) and
+  tells it as an ordinary `notify <Notify>` with `app_id`, a mention when it
+  was for us by name, so the chat's mute and the rest hold, and only when the
+  update came live. The notice is the chat's, the words led by the app's name;
+  none while that app is in sight (`WebxdcHost.inSight`; Android
+  `AppHosts.front`). No message stands behind it, so any read of the chat
+  withdraws it, and so does the chat shown with nothing unread.
+- An `href` or `notify` libtacky would refuse is left out
+  (`apphost/protocol.ts`); the rest of the update goes.
+- Updates filed before libtacky 1.5 have no line in the chat.
+
+## Against the spec
+
+What webxdc.org's spec asks and this client does not do:
+
+- In a browser tab: IndexedDB, a page of the app opening another of its
+  pages, ES modules, Workers ("A browser tab").
+- `selfAddr` in a one-to-one chat is `xmpp:` and our address, as XEP-0491
+  says, so it is the same in every app; the spec wants another for each. In a
+  room with neither occupant ids nor visible addresses it is the room's
+  address with our nick, and changes with the nick.
+- An app that runs already does not go to the `href` of a line pressed.
+- `update.notify` is not among what `setUpdateListener` gives the app.
+- `href` has no element in XEP-0491, so it goes in one of libtacky's
+  (docs/protocol/webxdc-0.md there): other clients neither send nor read it.
+- An app's `notify` that comes while the app is not connected is not told.
+
 ## Saved apps
 
 The Media sheet's Apps tab keeps apps as the GIFs tab keeps GIFs
@@ -232,4 +273,5 @@ account clear the cache. Nothing is fetched from any catalogue.
 
 `mock webxdc {jid?, here?}` puts the mock's own Counter app
 (`ui/src/protocol/mock/webxdc-demo.ts`) in a chat with three presses
-filed; the WebKit smoke's `webxdc …` screens open it.
+filed; `mock webxdc_update {jid, app_id, info?, href?, notify?}` is an update
+of the peer's; the WebKit smoke's `webxdc …` screens open it.

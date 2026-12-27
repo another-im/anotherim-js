@@ -11,14 +11,18 @@
  */
 
 import { MAX_WEB_DATA, knownBridge, readTheme, utf8Bytes, type Bridge, type ThemeParams } from '../protocol/webapp.js';
-import { MAX_CHAT_FILE, MAX_CHAT_TEXT, MAX_DOCUMENT, MAX_INFO, MAX_PAYLOAD, MAX_REALTIME, MAX_STORAGE, MAX_SUMMARY } from '../protocol/webxdc.js';
+import { MAX_CHAT_FILE, MAX_CHAT_TEXT, MAX_DOCUMENT, MAX_INFO, MAX_NOTICE, MAX_NOTIFY, MAX_PAYLOAD, MAX_REALTIME, MAX_STORAGE, MAX_SUMMARY, appHref } from '../protocol/webxdc.js';
 
 /** An update as the chrome passes it on: the payload JSON text, the words cut to their bounds. */
 export interface UpdateOut {
     payload: string;
     info: string;
+    /** Where in the app the info leads, '' for none. */
+    href: string;
     document: string;
     summary: string;
+    /** Whom to notify with what, `{address: text}` as JSON text; '' for nobody. */
+    notify: string;
 }
 
 /** What the frame may ask of the chrome, checked (`readFrameMessage`). */
@@ -73,6 +77,38 @@ export function line(v: unknown, max: number): string {
     return cut(clean, max);
 }
 
+/** An update's `notify`, an object or its JSON text: the texts by address, each one line; '' for none, or too many. */
+function notices(v: unknown): string {
+    let o = v;
+    if (typeof v === 'string') {
+        if (!v || v.length > MAX_NOTIFY) return '';
+        try {
+            o = JSON.parse(v);
+        } catch {
+            return '';
+        }
+    }
+    if (!isObj(o)) return '';
+    const out = Object.entries(o)
+        .map(([addr, text]) => [addr, typeof text === 'string' ? line(text.replace(/\s+/g, ' ').trim(), MAX_NOTICE) : ''])
+        .filter(([addr, text]) => addr && text);
+    const json = JSON.stringify(Object.fromEntries(out));
+    return out.length && json.length <= MAX_NOTIFY ? json : '';
+}
+
+/**
+ * An update's words beside its payload, each checked and bounded. A `href`
+ * or `notify` that is none is left out, for libtacky refuses the whole
+ * update over one, and the rest of it is to go.
+ */
+const words = (m: Record<string, unknown>): Omit<UpdateOut, 'payload'> => ({
+    info: line(m.info, MAX_INFO),
+    href: typeof m.href === 'string' ? appHref(m.href) : '',
+    document: line(m.document, MAX_DOCUMENT),
+    summary: line(m.summary, MAX_SUMMARY),
+    notify: notices(m.notify),
+});
+
 /** Whether a value is a Uint8Array, whichever window made it. */
 function isBytes(v: unknown): v is Uint8Array {
     return Object.prototype.toString.call(v) === '[object Uint8Array]';
@@ -115,13 +151,7 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
             } catch {
                 return null;
             }
-            return {
-                kind: 'update',
-                payload: m.payload,
-                info: line(m.info, MAX_INFO),
-                document: line(m.document, MAX_DOCUMENT),
-                summary: line(m.summary, MAX_SUMMARY),
-            };
+            return { kind: 'update', payload: m.payload, ...words(m) };
         }
         case 'realtime-join':
             return { kind: 'realtime-join' };
@@ -188,6 +218,7 @@ export interface UpdateIn {
     max_serial: number;
     payload: string;
     info: string;
+    href: string;
     document: string;
     summary: string;
 }
@@ -237,6 +268,8 @@ export type ToChrome =
           labels: ChromeLabels;
           /** Where the frame loads, when the chrome was not told in its address. */
           frame?: string;
+          /** Kind xdc: where under the app's root its frame starts (`appHref`), '' for index.html. */
+          href?: string;
           /** The main page's colours, CSS custom properties by name. */
           theme?: Record<string, string>;
           /** A window of its own that can go back into the pane. */
@@ -278,7 +311,7 @@ export function readToMain(text: string): ToMain | null {
             return { t: 'listen', serial: int(m.serial) };
         case 'update': {
             if (typeof m.payload !== 'string' || utf8Length(m.payload) > MAX_PAYLOAD) return null;
-            return { t: 'update', payload: m.payload, info: line(m.info, MAX_INFO), document: line(m.document, MAX_DOCUMENT), summary: line(m.summary, MAX_SUMMARY) };
+            return { t: 'update', payload: m.payload, ...words(m) };
         }
         case 'realtime':
             return typeof m.data === 'string' && m.data.length <= Math.ceil(MAX_REALTIME / 3) * 4 ? { t: 'realtime', data: m.data } : null;
@@ -362,6 +395,7 @@ export function readToChrome(text: string): ToChrome | null {
                     ? { web: { bridge: m.web.bridge, data: m.web.data === true, sameOrigin: m.web.sameOrigin === true, theme: readTheme(m.web.theme) } }
                     : {}),
                 ...(typeof m.frame === 'string' && m.frame ? { frame: str(m.frame, 2048) } : {}),
+                ...(typeof m.href === 'string' && appHref(m.href) ? { href: appHref(m.href) } : {}),
                 theme,
             };
         }
@@ -371,7 +405,7 @@ export function readToChrome(text: string): ToChrome | null {
             const list: UpdateIn[] = [];
             for (const u of Array.isArray(m.list) ? m.list : []) {
                 if (!isObj(u) || !int(u.serial)) continue;
-                list.push({ serial: int(u.serial), max_serial: int(u.max_serial), payload: str(u.payload, MAX_PAYLOAD * 4), info: str(u.info), document: str(u.document), summary: str(u.summary) });
+                list.push({ serial: int(u.serial), max_serial: int(u.max_serial), payload: str(u.payload, MAX_PAYLOAD * 4), info: str(u.info), href: str(u.href), document: str(u.document), summary: str(u.summary) });
             }
             return { t: 'updates', list, backlog: m.backlog === true };
         }

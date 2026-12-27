@@ -1,9 +1,9 @@
 import { t } from '../i18n/index.js';
 import { reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { Attachment, Message } from '../protocol/model.js';
+import { messageAttachments, type Attachment, type Message } from '../protocol/model.js';
 import { writeFile } from '../protocol/transport.js';
-import { MAX_APP_BYTES, MAX_APP_FILES, MAX_STORAGE, chatKey, instanceId, mimeOf, webxdcScript } from '../protocol/webxdc.js';
+import { MAX_APP_BYTES, MAX_APP_FILES, MAX_STORAGE, appHref, chatKey, instanceId, isWebxdc, mimeOf, webxdcScript } from '../protocol/webxdc.js';
 import type { WebxdcApp } from '../protocol/generated/api.js';
 import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type UpdateIn } from '../apphost/protocol.js';
 import { platformLink, type AppFile, type AppHostLink } from './apphost-link.js';
@@ -16,6 +16,7 @@ import { wireBool } from '../protocol/coerce.js';
 import { omemoChats } from './omemo-chat.js';
 import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
+import { windowAttention } from './window-attention.js';
 import { allowApp, appAllowed, appDigest } from './webxdc-consent.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -51,6 +52,8 @@ interface Session extends Docked {
     /** That message's key (`keyOf`): its retraction closes the app. */
     msgKey: string;
     app: WebxdcApp;
+    /** Where in the app it starts (`appHref`), '' for its index.html. */
+    href: string;
     icon: string;
     sender: string;
     /** Sent by this account. */
@@ -443,19 +446,52 @@ export class WebxdcHost {
     /**
      * Run an app: describe it, read its files out of libtacky, hand them
      * with our `webxdc.js` to a chrome, and keep the chrome's traffic going.
-     * An instance already open is brought to the front instead.
+     * An instance already open is brought to the front instead, as it is.
+     * `href`: the place in the app to start at (an update's), else index.html.
      */
-    async open(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
+    async open(acc: string, chat: string, m: Message, a: Attachment, href = ''): Promise<void> {
         const coming: Coming = { acc, chat };
         this.#coming.add(coming);
         try {
-            await this.#open(acc, chat, m, a, coming);
+            await this.#open(acc, chat, m, a, coming, href);
         } finally {
             this.#coming.delete(coming);
         }
     }
 
-    async #open(acc: string, chat: string, m: Message, a: Attachment, coming: Coming): Promise<void> {
+    /**
+     * An info line pressed: its app opened at the line's `href`. An app not
+     * on this device, or one that cannot be read, is shown by its card,
+     * which offers what there is to do.
+     */
+    async openAt(acc: string, chat: string, appId: string, href: string): Promise<void> {
+        const isIt = (m: Message) => m.thread === appId && !m.retracted && messageAttachments(m).some((x) => isWebxdc(m, x));
+        let m = this.#store.state.messages.find(isIt);
+        if (!m) {
+            const rows = await this.#store.api.wire.message.media<Message[]>({ acc, chat, kind: 'webxdc', limit: 500 }).catch(() => []);
+            // Newest first: the one that began the instance is the last.
+            m = [...rows].reverse().find(isIt);
+        }
+        const a = m && messageAttachments(m).find((x) => isWebxdc(m, x));
+        if (!m || !a) {
+            this.#store.ui.toast(t('This app cannot be opened here.'), 4000);
+            return;
+        }
+        try {
+            await this.#describeFor(acc, chat, appId, m, a, false);
+        } catch {
+            this.#store.history.gotoTimestamp(m.timestamp);
+            return;
+        }
+        await this.open(acc, chat, m, a, href);
+    }
+
+    /** Whether an app of the chat is in front of the reader: in its pane of this window, or in a window of its own that has the focus. */
+    inSight(acc: string, chat: string, appId: string, focused: boolean): boolean {
+        return focused && this.#matching({ acc, jid: chat, app_id: appId }).some((s) => s.mode === 'pane' || windowAttention.withOwn());
+    }
+
+    async #open(acc: string, chat: string, m: Message, a: Attachment, coming: Coming, href: string): Promise<void> {
         const appId = m.thread ?? '';
         if (!appId) return;
         const key = cardKey(acc, chat, appId, keyOf(m));
@@ -497,12 +533,15 @@ export class WebxdcHost {
             if (direct && !(await this.#allowed(acc, app.name || a.name, files))) return;
             if (coming.off) return;
             const logging = webappLogging();
+            const start = appHref(href, new Set(entries.map((f) => f.name)));
             const script = webxdcScript({
                 ...(logging ? { log: true } : {}),
                 selfAddr: app.self_addr ?? '',
                 selfName: app.self_name ?? '',
                 isAppSender: !!m.is_outgoing,
                 ...(direct ? { storage: this.#storage(instance) } : {}),
+                // A tab has the one document: a place in another page of the app is its index.html there.
+                ...(direct && /^index\.html[?#]/.test(start) ? { start: start.slice('index.html'.length) } : {}),
             });
             files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
             const name = app.name || a.name.replace(/\.xdc$/i, '');
@@ -516,6 +555,7 @@ export class WebxdcHost {
                 msgId: m.id ?? '',
                 msgKey: keyOf(m),
                 app: { ...app, name },
+                href: start,
                 icon: iconUrl(app),
                 sender: this.#senderOf(acc, chat, m),
                 own: !!m.is_outgoing,
@@ -655,6 +695,7 @@ export class WebxdcHost {
                     source: /^https?:\/\//i.test(s.app.source_code_url ?? '') ? s.app.source_code_url : '',
                     labels: this.#labels(s),
                     ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
+                    ...(s.href ? { href: s.href } : {}),
                     theme: themeOf(typeof document === 'undefined' ? undefined : document),
                     attachable: this.#dock.attachable(s),
                     ...(s.log ? { log: true } : {}),
@@ -679,6 +720,8 @@ export class WebxdcHost {
                     app_id: appId,
                     payload: m.payload,
                     ...(m.info ? { info: m.info } : {}),
+                    ...(m.href ? { href: m.href } : {}),
+                    ...(m.notify ? { notify: m.notify } : {}),
                     ...(m.document ? { document: m.document } : {}),
                     ...(m.summary ? { summary: m.summary } : {}),
                 };
@@ -722,7 +765,7 @@ export class WebxdcHost {
     #pump(s: Session, backlog: boolean): void {
         s.pumping = s.pumping.then(async () => {
             if (this.#sessions.get(s.instance) !== s || !s.listening) return;
-            let list: Array<{ serial: number; payload: string; info: string; document: string; summary: string }> = [];
+            let list: Array<{ serial: number; payload: string; info: string; href?: string; document: string; summary: string }> = [];
             try {
                 list = (await this.#store.api.wire.webxdc.updates({ acc: s.acc, jid: s.chat, app_id: s.appId, since: s.sent })) ?? [];
             } catch (err) {
@@ -735,6 +778,7 @@ export class WebxdcHost {
                 max_serial: max,
                 payload: u.payload ?? '',
                 info: u.info ?? '',
+                href: u.href ?? '',
                 document: u.document ?? '',
                 summary: u.summary ?? '',
             }));

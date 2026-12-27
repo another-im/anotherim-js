@@ -35,7 +35,8 @@ export function noticeShellContext(store: Store): string {
             placeholder: t('Message'),
             unreadable: unreadableWords(),
             // A file sent with no caption, by `notify <Notify>`'s `file_kind` (libtacky 1.5.0).
-            files: Object.fromEntries(['picture', 'video', 'voice', 'audio', 'file'].map((k) => [k, fileKindWord(k)])),
+            // `app` leads what an app says (`app_id`).
+            files: { ...Object.fromEntries(['picture', 'video', 'voice', 'audio', 'file'].map((k) => [k, fileKindWord(k)])), app: t('App') },
         },
     });
 }

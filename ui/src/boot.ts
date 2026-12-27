@@ -484,6 +484,10 @@ export async function main(): Promise<void> {
                       },
                   ),
           );
+    if (notifications) {
+        const screen = chatScreen(store);
+        screen.subscribe(() => screen.shown && notifications.onScreen(screen.shown.acc, screen.shown.jid));
+    }
     // A room's level and pin read back from its bookmark when another
     // client changes them (state/room-mirror.ts): the main window's alone.
     if (!beside) roomMirror(store).watch();

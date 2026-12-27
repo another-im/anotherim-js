@@ -425,6 +425,7 @@ export interface MessageContent {
         | 'subscription_approved'
         | 'subscription_accepted'
         | 'muc_membership'
+        | 'webxdc_info'
         | 'invite'
         | 'call_invite';
     /**
@@ -464,6 +465,9 @@ export interface MessageContent {
     nick?: string;
     /** `muc_membership` of kind `renamed`: the new nick. */
     new_nick?: string;
+    /** `webxdc_info` (XEP-0491): the app whose update says `body`, and where in it that leads, '' for its start. */
+    app_id?: string;
+    href?: string;
     /** `service`: who did it. */
     actor?: string;
     /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
@@ -669,7 +673,7 @@ export function isNotice(m: NoticeLike): boolean {
  * gateway's pin, timer, screenshot ...; and a Telegram secret chat's own
  * `mtproto_ttl` and `mtproto_screenshot`; a disappearing-messages timer
  * set, `ephemeral_timer`; a members-only room's change in who belongs,
- * `muc_membership`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
+ * `muc_membership`; a line of a chat's app, `webxdc_info`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
  */
 export function isService(m: NoticeLike): boolean {
     return isServiceType(m.content?.type) || isUnknownNotice(m);
@@ -681,7 +685,7 @@ type NoticeLike = { content?: { type?: string }; from_jid?: string; is_outgoing?
 const CONTENT_TYPE_LIST = [
     'text', 'media', 'call', 'unreadable', 'omemo_session', 'location', 'contact', 'poll', 'service',
     'mtproto_ttl', 'mtproto_screenshot', 'ephemeral_timer', 'schedule_cancelled', 'subscription_request',
-    'subscription_approved', 'subscription_accepted', 'muc_membership', 'invite', 'call_invite',
+    'subscription_approved', 'subscription_accepted', 'muc_membership', 'webxdc_info', 'invite', 'call_invite',
 ] as const satisfies ReadonlyArray<NonNullable<Message['content']>['type']>;
 const ALL_CONTENT_TYPES: Exclude<NonNullable<Message['content']>['type'], (typeof CONTENT_TYPE_LIST)[number]> extends never ? true : never = true;
 const CONTENT_TYPES: ReadonlySet<string> = new Set<string>(ALL_CONTENT_TYPES ? CONTENT_TYPE_LIST : []);
@@ -698,7 +702,7 @@ export function isUnknownNotice(m: NoticeLike): boolean {
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'schedule_cancelled' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'webxdc_info' || type === 'schedule_cancelled' || isSubscriptionType(type);
 }
 
 /**

@@ -184,6 +184,9 @@ object LiveNotices {
       val acc = args.optString("acc")
       val jid = args.optString("jid")
       if (acc.isEmpty() || jid.isEmpty()) return
+      // What an app says to the person (XEP-0491): not while they look at that app.
+      val app = args.optString("app_id")
+      if (app.isNotEmpty() && AppHosts.front == AppHosts.instanceOf(acc, jid, app)) return
       if (chats.wanted(acc, jid, clock())) {
         val reply = NativeCalls.requestOrError("chatlist", "get", JSONObject().put("acc", acc).toString())
         val o = try {
@@ -228,7 +231,9 @@ object LiveNotices {
     // the rest within the window only update it (`burst`).
     ShellNotifications.showMessage(
       context, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = quieter(n), quietChannel = n.silent,
-      ids = PushNotices.idsOf(args), row = n.row, ts = args.optLong("timestamp") / 1000, burst = true,
+      ids = PushNotices.idsOf(args), row = n.row, burst = true,
+      // An app's words are no message a read could reach: any read of the chat withdraws them.
+      ts = if (args.optString("app_id").isNotEmpty()) 0 else args.optLong("timestamp") / 1000,
     )
     return n
   }
