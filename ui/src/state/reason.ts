@@ -70,6 +70,22 @@ export function refusedAs(err: unknown, signs: RefusalSigns): boolean {
     return signs.text.test(rawReason(err));
 }
 
+/** What a wrong answer to a XEP-0158 picture is refused with: ejabberd's, Prosody's and Openfire's conditions; a name, a password or a missing invitation is refused with them too. */
+const CAPTCHA_CONDITIONS = new Set(['not-allowed', 'not-acceptable', 'bad-request']);
+/** The word those servers' texts for it have in every language they come in; the last, libtacky's for a room's bare not-acceptable. */
+const CAPTCHA_WORDS = /captcha|капч|验证码|கேப்ட்சா|^The answer was not accepted$/i;
+
+/**
+ * Whether answers with a picture's among them were refused for the
+ * picture's: by the condition, which must be one of a wrong answer's, and
+ * what the server SAID beside it, read for the one word only ('' for a bare
+ * condition: the picture is then the likeliest of what was sent).
+ */
+export function captchaRefused(condition: string, said: string): boolean {
+    if (condition && !CAPTCHA_CONDITIONS.has(condition)) return false;
+    return said ? CAPTCHA_WORDS.test(said) : condition === 'not-allowed' || condition === 'not-acceptable';
+}
+
 /**
  * Short words for an XMPP stanza error condition (RFC 6120 8.3.3), '' for a
  * condition with none here (its text then stays as it came).

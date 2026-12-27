@@ -240,6 +240,135 @@ describe('Registration', () => {
         expect(reg.error).toBe('User already exists');
     });
 
+    /*
+     * A picture to read (XEP-0158): each is good for one answer and one
+     * connection. Told apart by the refusal's condition beside a form that
+     * had a picture, since a name taken or an invitation wanted is refused
+     * on the same form.
+     */
+    const pictured = (cid: string): DataForm => ({ ...FORM, fields: FORM.fields.map((f) => (f.media ? { ...f, media: { ...f.media, cid } } : f)) });
+    const WRONG = { message: 'The CAPTCHA verification has failed', condition: 'not-allowed', type: 'cancel', text: 'The CAPTCHA verification has failed' };
+
+    async function answered(form = pictured('c1')) {
+        const { transport, reg } = await started();
+        transport.event('register', 'Form', { token: reg.token, challenges: ['captcha'], challenge: 'captcha' });
+        transport.answer('register', 'form', form as never);
+        await flush();
+        transport.event('register', 'MediaReady', { token: reg.token, var: 'ocr' });
+        if (reg.pictureVar) transport.answer('register', 'media', 'AAAA');
+        await flush();
+        reg.submit({ username: ['duck'], password: ['pw'], ocr: ['EARKKM'] });
+        const arrives = async (next = pictured('c2')) => {
+            transport.event('register', 'Form', { token: reg.token, challenges: ['captcha'], challenge: 'captcha' });
+            transport.answer('register', 'form', next as never);
+            await flush();
+        };
+        return { transport, reg, arrives, value: (v: string) => reg.form!.fields.find((f) => f.var === v)!.value };
+    }
+
+    it('libtacky dialled again in a submit and the form needs the user: a new picture, said, its box empty, the rest kept', async () => {
+        const { transport, reg, arrives, value } = await answered();
+        expect(reg.pictureNote).toBe('');
+        await arrives();
+        expect([reg.state, reg.pictureNote, reg.pictureVar]).toEqual(['ready', 'new', 'ocr']);
+        expect([value('username'), value('password'), value('ocr')]).toEqual([['duck'], ['pw'], []]);
+        // Nothing by itself: no connection of ours, no second submit.
+        expect(transport.calls('register', 'connect')).toHaveLength(1);
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+        reg.submit({ ocr: ['N3N7A7'] });
+        expect(reg.pictureNote).toBe('');
+        expect(transport.calls('register', 'submit')[1]![0].values).toMatchObject({ username: 'duck', ocr: 'N3N7A7' });
+    });
+
+    it('a wrong answer fetches a new form once, at once, and says so', async () => {
+        const { transport, reg, arrives, value } = await answered();
+        transport.event('register', 'Error', { token: reg.token, ...WRONG });
+        expect([reg.state, reg.pictureNote, reg.refusal, reg.sending]).toEqual(['connecting', 'wrong', '', false]);
+        // The old picture stands till the new form is here: without one the form says how to see it elsewhere.
+        expect(reg.media.ocr).toBeTruthy();
+        expect(transport.calls('register', 'connect')).toHaveLength(2);
+        await arrives();
+        expect(reg.media).toEqual({});
+        expect([reg.state, reg.pictureNote]).toEqual(['ready', 'wrong']);
+        expect([value('username'), value('password'), value('ocr')]).toEqual([['duck'], ['pw'], []]);
+        // The answers do not go by themselves.
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+        reg.submit({ ocr: ['moo'] });
+        expect(transport.calls('register', 'submit')).toHaveLength(2);
+        transport.event('register', 'Error', { token: reg.token, ...WRONG });
+        expect(transport.calls('register', 'connect')).toHaveLength(3);
+    });
+
+    it('a new form the server does not give is asked for no more, and its reason is said', async () => {
+        const { transport, reg } = await answered();
+        transport.event('register', 'Error', { token: reg.token, ...WRONG });
+        transport.event('register', 'Error', { token: reg.token, message: 'Too many CAPTCHA requests', condition: 'resource-constraint', type: 'wait', text: 'Too many CAPTCHA requests' });
+        expect([reg.state, reg.pictureNote, reg.refusal]).toEqual(['failed', 'wrong', 'Too many CAPTCHA requests']);
+        expect(transport.calls('register', 'connect')).toHaveLength(2);
+        // The next press asks, and the picture it brings is said to be new.
+        reg.submit({ username: ['duck'], password: ['pw'], ocr: ['EARKKM'] });
+        expect(transport.calls('register', 'connect')).toHaveLength(3);
+        transport.event('register', 'Form', { token: reg.token });
+        transport.answer('register', 'form', pictured('c3') as never);
+        await flush();
+        expect([reg.state, reg.pictureNote]).toEqual(['ready', 'new']);
+        expect(transport.calls('register', 'submit')).toHaveLength(1);
+    });
+
+    it('tells a wrong answer by its condition, in any language or none; every other refusal keeps the answer and fetches nothing', async () => {
+        const told = async (condition: string, text: string, form?: DataForm) => {
+            const { transport, reg, value } = await answered(form);
+            transport.event('register', 'Error', { token: reg.token, message: text || condition, condition, type: 'cancel', text });
+            return [reg.pictureNote, transport.calls('register', 'connect').length, form ? '' : value('ocr').length, reg.nameRefused];
+        };
+        for (const [c, text] of [
+            ['not-allowed', 'Проверка капчи не пройдена'],
+            ['not-allowed', 'Die CAPTCHA-Verifizierung ist fehlgeschlagen'],
+            ['bad-request', 'Incorrect CAPTCHA submit'],
+            ['not-acceptable', ''],
+            ['not-allowed', ''],
+        ] as const)
+            expect(await told(c, text), `${c} ${text}`).toEqual(['wrong', 2, 0, '']);
+        for (const [c, text, name] of [
+            ['conflict', 'User already exists', ''],
+            ['not-allowed', 'Registration on this server is by invitation only', ''],
+            ['not-allowed', 'Not allowed', 'refused'],
+            ['not-allowed', 'Names here have at least five letters', ''],
+            ['forbidden', 'Access denied by service policy', 'forbidden'],
+            ['jid-malformed', 'Malformed username', 'refused'],
+            ['not-acceptable', 'The password is too weak', ''],
+            ['resource-constraint', 'Users are not allowed to register accounts so quickly', ''],
+            ['', 'The server closed the connection, try again', ''],
+        ] as const)
+            expect(await told(c, text), `${c} ${text}`).toEqual(['', 1, 0, name]);
+        // The proof of work has no picture: refused as it always was.
+        expect(await told('not-allowed', 'The CAPTCHA verification has failed', POW_FORM)).toEqual(['', 1, '', '']);
+    });
+
+    it('a name taken, and Create account again: the new picture is said to be new; Refresh form, asked for, says nothing', async () => {
+        const { transport, reg, arrives, value } = await answered();
+        transport.event('register', 'Error', { token: reg.token, message: 'User already exists', condition: 'conflict', type: 'cancel', text: 'User already exists' });
+        reg.submit({ username: ['drake'] });
+        await arrives();
+        expect([reg.pictureNote, value('username'), value('ocr')]).toEqual(['new', ['drake'], []]);
+        reg.retry({ username: ['drake'], ocr: ['half'] });
+        await arrives(pictured('c3'));
+        expect([reg.state, reg.pictureNote, value('ocr')]).toEqual(['ready', '', []]);
+    });
+
+    it('what is typed while the new form comes is kept, the old picture\'s box apart', async () => {
+        const { transport, reg, arrives, value } = await answered();
+        transport.event('register', 'Error', { token: reg.token, ...WRONG });
+        reg.keep({ username: ['drake'], ocr: ['EARKKMx'] });
+        await arrives();
+        expect([value('username'), value('ocr')]).toEqual([['drake'], []]);
+        // Never into a submit that is out: the account made is the one that was sent.
+        reg.submit({ ocr: ['moo'] });
+        reg.keep({ username: ['swan'] });
+        transport.event('register', 'Success', { token: reg.token });
+        expect(reg.registeredJid).toBe('drake@pond.example');
+    });
+
     it('fails with the reply when the form cannot be had', async () => {
         const { transport, reg } = await started();
         transport.event('register', 'Form', { token: reg.token });

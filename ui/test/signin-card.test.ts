@@ -20,6 +20,7 @@ vi.mock('../src/state/route.js', async (importOriginal) => ({
 
 const saved = { ...buildConfig };
 afterEach(() => {
+    vi.restoreAllMocks();
     Object.assign(buildConfig, saved);
     document.body.replaceChildren();
 });
@@ -668,6 +669,95 @@ describe('<aim-signin-card>: the Create account button', () => {
             await backend.stop();
         });
     }
+
+    /** The picture's sign-up on the mock's captcha.example, its form filled in and WORD typed as what the picture says. */
+    async function pictureForm(word: string, name = 'newbie') {
+        const { backend, store } = await freshStore();
+        const seen: string[] = [];
+        vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            seen.push(this.className);
+        });
+        const connect = vi.spyOn(store.api, 'registerConnect');
+        const submit = vi.spyOn(store.api, 'registerSubmit');
+        const el = await mount(store, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        await type(el, '#server-name', 'captcha.example');
+        root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        root(el).querySelector<HTMLElement>('.register')!.click();
+        await el.updateComplete;
+        const form = await formIn(el);
+        const field = (n: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(n)}`)!;
+        const set = async (n: string, value: string) => {
+            field(n).value = value;
+            field(n).dispatchEvent(new Event('input'));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        for (const [n, v] of [['username', name], ['password', 'secret'], [REPEAT, 'secret'], ['ocr', word]] as const) await set(n, v);
+        field('tos').checked = true;
+        field('tos').dispatchEvent(new Event('change'));
+        await form.updateComplete;
+        await el.updateComplete;
+        const go = () => root(el).querySelector<HTMLButtonElement>('.register-go')!;
+        const line = (cls: string) => form.shadowRoot!.querySelector(`.${cls}`)?.textContent?.trim() ?? '';
+        return { backend, store, el, form, first: form.form, field, set, go, line, connect, submit, seen };
+    }
+    const LATE = 'The answer was wrong or came too late.';
+    const NEW = 'This picture is new: type what it shows.';
+
+    it('a wrong answer brings a new picture at once: said at its box in our words, the box empty and focused, the rest kept', async () => {
+        const c = await pictureForm('moo');
+        const signIn = vi.spyOn(c.store, 'signIn');
+        c.go().click();
+        await formIn(c.el, c.first);
+        expect(c.connect).toHaveBeenCalledTimes(2);
+        expect(c.submit).toHaveBeenCalledTimes(1);
+        expect(c.line('problem')).toBe(`${LATE} ${NEW}`);
+        expect(c.form.shadowRoot!.querySelector('.problem')!.getAttribute('role')).toBe('alert');
+        expect(c.field('ocr').getAttribute('aria-describedby')).toBe(c.form.shadowRoot!.querySelector('.problem')!.id);
+        expect(root(c.el).querySelector('.register-error')).toBeNull();
+        expect(['username', 'password', REPEAT, 'ocr'].map((n) => c.field(n).value)).toEqual(['newbie', 'secret', 'secret', '']);
+        await vi.waitFor(() => expect(c.form.shadowRoot!.activeElement).toBe(c.field('ocr')), WAIT);
+        expect(c.seen).toContain('field');
+        await c.set('ocr', 'quack');
+        c.go().click();
+        await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
+        await c.backend.stop();
+    });
+
+    it('the connection closed meanwhile: the new picture is said to be new, no fault, the box empty and focused', async () => {
+        const c = await pictureForm('quack');
+        await c.backend.request('mock', 'register_lapse', {});
+        c.go().click();
+        await formIn(c.el, c.first);
+        expect(c.connect).toHaveBeenCalledTimes(1);
+        expect(c.line('note')).toBe(NEW);
+        expect(c.line('problem')).toBe('');
+        expect(c.field('ocr').hasAttribute('aria-invalid')).toBe(false);
+        expect(c.field('ocr').getAttribute('aria-describedby')).toBe(c.form.shadowRoot!.querySelector('.note')!.id);
+        expect(['username', 'password', REPEAT, 'ocr'].map((n) => c.field(n).value)).toEqual(['newbie', 'secret', 'secret', '']);
+        await vi.waitFor(() => expect(c.form.shadowRoot!.activeElement).toBe(c.field('ocr')), WAIT);
+        await c.backend.stop();
+    });
+
+    it('a name taken is no fault of the picture: said right over the button and brought into view, the answer kept', async () => {
+        const c = await pictureForm('quack', 'taken');
+        c.go().click();
+        await vi.waitFor(async () => {
+            await c.el.updateComplete;
+            expect(root(c.el).querySelector('.register-error')?.textContent).toBe('The requested username already exists');
+        }, WAIT);
+        const banner = root(c.el).querySelector('.register-error')!;
+        expect(banner.compareDocumentPosition(c.form) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+        expect(banner.nextElementSibling).toBe(c.go());
+        expect(c.seen.at(-1)).toContain('register-error');
+        expect(c.field('ocr').value).toBe('quack');
+        expect([c.line('problem'), c.line('note')]).toEqual(['', '']);
+        expect(c.connect).toHaveBeenCalledTimes(1);
+        await c.backend.stop();
+    });
 
     it('ends a sign-up with capitals as signed in, under the address the server keeps', async () => {
         const { backend, store } = await freshStore();

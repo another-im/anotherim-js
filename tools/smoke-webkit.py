@@ -13994,6 +13994,35 @@ BROKER = "anotherim.store.settings.set('sso_broker_url', 'https://sso.example.or
 REG_FORM = f"{CARD}.querySelector('aim-data-form').shadowRoot"
 
 
+def signup_picture(word, name='newbie'):
+    """The sign-up at captcha.example, which asks for a picture read, filled in with WORD, up to Create account."""
+    return [
+        FORGET_ACCOUNT,
+        f"{WELCOME}.querySelector('.create').click()",
+        "",
+        f"{CARD}.querySelector('.change-provider').click()",
+        type_into(CARD, '#server-name', 'captcha.example'),
+        f"{CARD}.querySelector('form.provider').requestSubmit()",
+        ('the form with its picture', f"!!{REG_FORM}.querySelector('#f-ocr') && !!{REG_FORM}.querySelector('img.media')"),
+        *[type_into(REG_FORM, f'#f-{f}', v) for f, v in (('username', name), ('password', 'secret'), ('password-repeat', 'secret'), ('ocr', word))],
+        f"{REG_FORM}.querySelector('#f-tos').click()",
+        "",
+    ]
+
+
+# Create account pressed as a person does, the button scrolled to.
+SIGNUP_GO = f"(() => {{ const b = {CARD}.querySelector('.register-go'); b.scrollIntoView({{ block: 'end' }}); b.click(); }})()"
+
+
+def in_window(el):
+    return f"(() => {{ const r = {el}?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; }})()"
+
+
+SIGNUP_NEW = ('the new picture, its empty box with the caret and the words under it are all in the window, the name and password kept',
+              f"{REG_FORM}.querySelector('#f-ocr').value === '' && {REG_FORM}.activeElement === {REG_FORM}.querySelector('#f-ocr') && {REG_FORM}.querySelector('#f-username').value === 'newbie' && {REG_FORM}.querySelector('#f-password-repeat').value === 'secret' && "
+              + ' && '.join(in_window(f"{REG_FORM}.querySelector('{x}')") for x in ('img.media', '#f-ocr', '#f-ocr ~ p')))
+
+
 def welcome_shots(name, width, height, theme):
     return (name, width, height, [
         FORGET_ACCOUNT,
@@ -14118,6 +14147,24 @@ SCREENS += [
         "",
         ('the form', f"!!{REG_FORM}.querySelector('#f-username')"),
     ], '', None, 'day'),
+    # A picture to read: what came of Create account is said where it was pressed, on a small screen too.
+    *[screen for w, h in ((320, 568), (360, 760)) for screen in (
+        (f'signup picture wrong {w}', w, h, signup_picture('moo') + [
+            SIGNUP_GO,
+            ('a wrong answer said at the box, a new picture at once', f"{REG_FORM}.querySelector('#f-ocr ~ .problem')?.textContent.trim() === 'The answer was wrong or came too late. This picture is new: type what it shows.'"),
+            SIGNUP_NEW,
+        ]),
+        (f'signup picture lapsed {w}', w, h, signup_picture('quack') + [
+            "anotherim.backend.notify('mock', 'register_lapse', {})",
+            SIGNUP_GO,
+            ('the connection closed meanwhile: the picture is said to be new, no fault', f"{REG_FORM}.querySelector('#f-ocr ~ .note')?.textContent.trim() === 'This picture is new: type what it shows.' && !{REG_FORM}.querySelector('.problem')"),
+            SIGNUP_NEW,
+        ]),
+        (f'signup name taken {w}', w, h, signup_picture('quack', 'taken') + [
+            SIGNUP_GO,
+            ('the refusal is in the window, over the button, and the answer stands', in_window(f"{CARD}.querySelector('.register-error')") + f" && {CARD}.querySelector('.register-error').nextElementSibling === {CARD}.querySelector('.register-go') && {REG_FORM}.querySelector('#f-ocr').value === 'quack'"),
+        ]),
+    )],
     ('stranger', 1100, 720, [
         MEET_STRANGER,
         "",

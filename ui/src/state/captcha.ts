@@ -3,7 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { formValues, type WireForm } from './forms.js';
-import { reason } from './reason.js';
+import { captchaRefused, errorCondition, rawReason, reason } from './reason.js';
 import { chatActions } from './chat-actions.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
@@ -59,6 +59,8 @@ export interface CaptchaChallenge {
     phase: CaptchaPhase;
     /** The asker's words on a refused answer. */
     error: string;
+    /** They say no more than that the answer was wrong (or late): ours are shown. */
+    wrong: boolean;
     /** Spent, and the room joined again for a new one (`retry`). */
     rejoining: boolean;
 }
@@ -153,7 +155,7 @@ export class Captchas extends Observable {
         const c = this.get(acc, key);
         if (!c || c.phase === 'sending') return;
         const id = c.id;
-        this.#patch(c, { phase: 'sending', error: '' });
+        this.#patch(c, { phase: 'sending', error: '', wrong: false });
         const values = formValues(answerable(c.form), answers);
         this.#store.api.wire.captcha.answer<JsonValue>({ acc, id, values }).then(
             () => {
@@ -161,7 +163,7 @@ export class Captchas extends Observable {
             },
             (err: unknown) => {
                 const now = this.get(acc, key);
-                if (now?.id === id) this.#patch(now, { phase: 'refused', error: reason(err) });
+                if (now?.id === id) this.#patch(now, { phase: 'refused', error: reason(err), wrong: captchaRefused(errorCondition(err), rawReason(err)) });
             },
         );
     }
@@ -208,6 +210,7 @@ export class Captchas extends Observable {
             phase: 'open',
             // Asked again after a wrong answer: the dialog still says so.
             error: before?.phase === 'refused' ? before.error : '',
+            wrong: before?.phase === 'refused' && before.wrong,
             rejoining: false,
         };
         this.#rows.set(accChatKey(acc, key), c);
