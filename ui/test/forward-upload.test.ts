@@ -27,6 +27,9 @@ import { rig, until, type Rig } from './state-cov-helpers-a.js';
 vi.mock('../src/protocol/http.js', async (orig) => ({ ...(await orig<typeof import('../src/protocol/http.js')>()), httpGet: vi.fn(), httpPut: vi.fn() }));
 const GET = vi.mocked(httpGet);
 const PUT = vi.mocked(httpPut);
+/** The original's chat may draw the picture meanwhile, by a GET of its own (attachments.ts, with `auto`): not the forward's. */
+const drawn = (o?: HttpOptions) => !!o && 'auto' in o;
+const fetched = () => GET.mock.calls.filter(([, o]) => !drawn(o));
 
 const PAVEL = 'pavel@another.im';
 const MIRA = 'mira@example.org';
@@ -97,7 +100,7 @@ describe('a sealed file forwarded into the clear', () => {
         await r.store.openChat(MIRA);
         forward(m!);
         await until(() => answers().length > 0);
-        expect(GET.mock.calls.map((c) => c[0])).toEqual(['https://up.example/abc/pond.png']);
+        expect(fetched().map((c) => c[0])).toEqual(['https://up.example/abc/pond.png']);
         expect(new Uint8Array(await (PUT.mock.calls[0]![1] as File).arrayBuffer())).toEqual(plain);
         expect(PUT.mock.calls[0]![2]!.headers).toMatchObject({ 'Content-Type': 'image/png' });
         expect(answers()[0]).toMatch(/^https?:\/\/.*pond\.png$/);
@@ -105,7 +108,7 @@ describe('a sealed file forwarded into the clear', () => {
         // The row has the new address alone.
         expect(JSON.stringify(row())).not.toContain('aesgcm');
         // And the picture is drawn from what the page had.
-        expect(GET).toHaveBeenCalledTimes(1);
+        expect(fetched()).toHaveLength(1);
     });
 
     it('shows its way on the row: half for the fetch, half for the upload, never back', async () => {
@@ -217,7 +220,7 @@ describe('and when it does not go', () => {
         forward(m!);
         await until(() => answers().length > 0);
         expect(answers()).toEqual(['']);
-        expect(GET).not.toHaveBeenCalled();
+        expect(fetched()).toEqual([]);
         expect(toasts[0]).toContain('Too large');
     });
 
@@ -227,7 +230,7 @@ describe('and when it does not go', () => {
         await r.store.openChat(MIRA);
         let signal: AbortSignal | undefined;
         GET.mockImplementation((_u, o?: HttpOptions) => new Promise((_ok, no) => {
-            signal = o?.signal;
+            if (!drawn(o)) signal = o?.signal;
             o?.signal?.addEventListener('abort', () => no(new DOMException('cancelled', 'AbortError')));
         }));
         forward(m!);
@@ -246,7 +249,7 @@ describe('and when it does not go', () => {
         yes();
         await r.store.openChat(MIRA);
         let signal: AbortSignal | undefined;
-        GET.mockImplementation((_u, o?: HttpOptions) => new Promise(() => void (signal = o?.signal)));
+        GET.mockImplementation((_u, o?: HttpOptions) => new Promise(() => void (drawn(o) || (signal = o?.signal))));
         forward(m!);
         await until(() => !!signal);
         r.transport.event('message', 'Deleted', { acc: r.acc, jid: MIRA, ids: [row().id!] });
@@ -260,9 +263,9 @@ describe('and when it does not go', () => {
         await r.store.openChat(MIRA);
         GET.mockImplementation(() => new Promise(() => undefined));
         for (const m of ms) forward(m);
-        await until(() => GET.mock.calls.length === 2);
+        await until(() => fetched().length === 2);
         await flush();
-        expect(GET).toHaveBeenCalledTimes(2);
+        expect(fetched()).toHaveLength(2);
         r.store.cancelTransfer(row().id || '', row().timestamp);
         expect(answers()).toEqual(['']);
     });
