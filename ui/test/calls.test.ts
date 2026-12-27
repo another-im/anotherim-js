@@ -804,6 +804,29 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         ]);
     });
 
+    it('two received tracks under one id: the later gets a name of its own, so its key never takes the place of the first one\'s', async () => {
+        const { transport, attached } = await framed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'sub', fn: 9, ctx: 77 });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const come = (track: FakeTrack, mid: string) => (pc.ontrack as unknown as (e: object) => void)({ track, transceiver: { mid } });
+        const mona = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        const bob = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        pc.receivers.push({ track: mona });
+        come(mona, '1');
+        pc.receivers.push({ track: bob });
+        come(bob, '3');
+        // The first one again, at a renegotiation: the name it had.
+        come(mona, '1');
+        expect(attached.map(([, o]) => o.track)).toEqual(['TR_a', 'TR_a/2']);
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_track').map((f) => [(f[2] as { track: string }).track, (f[2] as { mid: string }).mid])).toEqual([
+            ['TR_a', '1'],
+            ['TR_a/2', '3'],
+            ['TR_a', '1'],
+        ]);
+    });
+
     it('<MediaFrameTransform> on a page that cannot attach it fails the pc (media_failed), never sends in the clear', async () => {
         const { transport } = await framed(false);
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
