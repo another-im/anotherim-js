@@ -296,3 +296,40 @@ describe('touches taken back', () => {
         expect(got[0]![1]).toMatchObject({ fingerprint: '05ab', x: 30, y: 40 });
     });
 });
+
+describe('a picture and a file in one message (issue #322)', () => {
+    const base = 'https://upload.example/';
+    const media = (...names: string[]) => {
+        const all = names.map((name) => share({ url: base + name, name, size: 9, mime: name.endsWith('.png') ? 'image/png' : 'application/pdf' }));
+        return msg({ content: { ...all[0]!, attachments: all.flatMap((c) => c.attachments ?? []) } });
+    };
+    const mixed = (el: AimMessageRow) => [...el.shadowRoot!.querySelectorAll('.bubble .file')].map((f) => f.classList.contains('file--mixed'));
+
+    it('are drawn apart, whichever comes first; an album is one thing above the files', async () => {
+        expect(mixed(await draw(media('a.png', 'b.pdf')))).toEqual([true, true]);
+        expect(mixed(await draw(media('b.pdf', 'a.png')))).toEqual([true, true]);
+        expect(mixed(await draw(media('a.png', 'b.png', 'c.pdf', 'd.pdf')))).toEqual([false, false, true, true]);
+        const ticks = await draw(media('a.png', 'b.pdf'), (r) => (r.selecting = true));
+        expect(mixed(ticks)).toEqual([true, true]);
+    });
+
+    it('files alone, a picture alone and an album alone stay as they were', async () => {
+        for (const names of [['b.pdf', 'c.pdf'], ['a.png'], ['b.pdf'], ['a.png', 'c.png']]) expect(mixed(await draw(media(...names)))).not.toContain(true);
+    });
+
+    it("a file's name keeps its extension, cut before it, and reads whole", async () => {
+        const parts = async (name: string) => {
+            const el = await draw(media(name));
+            const grow = q(el, '.attachment .grow')!;
+            expect(grow.textContent!.trim()).toBe(name);
+            return [grow.querySelector('.stem')!.textContent, grow.querySelector('.ext')?.textContent];
+        };
+        expect(await parts('valjavote_2026.pdf')).toEqual(['valjavote_', '2026.pdf']);
+        expect(await parts('a.pdf')).toEqual(['a', '.pdf']);
+        // Never a space at the cut (it would be lost there), nor inside a word of another script.
+        expect(await parts('my cv.pdf')).toEqual(['my c', 'v.pdf']);
+        expect(await parts('דוח.pdf')).toEqual(['דוח', '.pdf']);
+        expect(await parts('README')).toEqual(['README', undefined]);
+        expect(await parts('.profile')).toEqual(['.profile', undefined]);
+    });
+});

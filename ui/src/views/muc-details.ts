@@ -60,6 +60,7 @@ import './sheets/room-settings.js';
 import { openRoomEncryptionInfo } from './encryption-info.js';
 import { modernOnlyRow } from './modern-only.js';
 import { roomPicture } from '../state/room-picture.js';
+import { cleanText } from './rows/link-card.js';
 import { sec, ui } from './primitives.js';
 import { TileWords, tileWordStyles } from './profile-head.js';
 import { followEntries } from './room-follow-actions.js';
@@ -188,6 +189,27 @@ export function showLabel(show = ''): string {
         default:
             return t('Available');
     }
+}
+
+/** The most of a room's description that is drawn: it is a stranger's text of any length. */
+const DESCRIPTION_MAX = 4000;
+/** A description longer than this, or of more lines, is folded (`.description--folded` shows the first four lines). */
+const DESCRIPTION_FOLD = 300;
+const DESCRIPTION_LINES = 4;
+
+/**
+ * A room's description as its details show it: its lines kept, controls
+ * and bidi overrides out of them (`cleanText`), no more than one empty
+ * line in a row, cut at DESCRIPTION_MAX; '' where it says no more than one
+ * of `known` (the subject, the name) does.
+ */
+export function roomDescriptionText(raw: string, known: readonly string[]): string {
+    const lines = raw.slice(0, DESCRIPTION_MAX * 2).split(/\r\n?|\n/);
+    const text = lines.map((l) => cleanText(l, DESCRIPTION_MAX)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    const flat = (s: string) => cleanText(s, DESCRIPTION_MAX).toLowerCase();
+    if (!text || known.some((k) => flat(k) === flat(text))) return '';
+    const chars = [...text];
+    return chars.length > DESCRIPTION_MAX ? `${chars.slice(0, DESCRIPTION_MAX - 1).join('').trimEnd()}…` : text;
 }
 
 /**
@@ -372,13 +394,27 @@ export class AimMucDetails extends LitElement {
             }
 
             .jid,
-            .subject {
+            .subject,
+            .description {
                 overflow-wrap: anywhere;
             }
 
-            .subject {
+            .subject,
+            .description {
                 margin: 0;
                 white-space: pre-wrap;
+            }
+
+            /* A long description, folded until "Show more". */
+            .description--folded {
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 4;
+                overflow: hidden;
+            }
+
+            .description-more {
+                margin-top: 6px;
             }
 
             .no-subject {
@@ -805,7 +841,28 @@ export class AimMucDetails extends LitElement {
                         : html`<span class="no-subject">${r.joined ? t('No topic set') : t('Join the room to see its details.')}</span>`}</span
                 >
             </div>
-            ${this.#joinFailed()} ${this.#youCard(muc, r)}`;
+            ${this.#description(r, title)} ${this.#joinFailed()} ${this.#youCard(muc, r)}`;
+    }
+
+    /** The description unfolded by "Show more": its text, so another room's (or a new one) starts folded. */
+    @state() private unfolded = '';
+
+    /**
+     * What the room says of itself (muc#roominfo_description), under its
+     * subject (issue #321): nothing where it has none, or one that only
+     * repeats the subject or the name. Plain words, as the subject's are.
+     */
+    #description(r: RoomState, title: string) {
+        const text = roomDescriptionText(r.description ?? '', [r.subject, title, r.name ?? '']);
+        if (!text) return nothing;
+        const folded = this.unfolded !== text && (text.length > DESCRIPTION_FOLD || text.split('\n').length > DESCRIPTION_LINES);
+        return html`<div class="field about-room">
+            <span class="tx"
+                ><span class="lb">${t('Description')}</span
+                ><p class="description ${folded ? 'description--folded' : ''}" dir="auto">${text}</p>
+                ${folded ? html`<button type="button" class="btn btn--quiet description-more" @click=${() => (this.unfolded = text)}>${t('Show more')}</button>` : nothing}</span
+            >
+        </div>`;
     }
 
     /** Off to a chat or its field: the people's sheet goes, and the room's under it (issue #261). */

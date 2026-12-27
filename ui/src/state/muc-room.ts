@@ -323,11 +323,19 @@ export interface RoomState {
     kind?: string[];
     /** The room's own name, from its disco#info: what its page is titled by once the list has no row for it (issue #250). */
     name?: string;
+    /** What the room says of itself (muc#roominfo_description), as it came: a stranger's words; '' for none or not yet heard. */
+    description?: string;
 }
 
 /** The room's name as `muc room_info` (or `<RoomInfo>`'s `info`) gives it, '' for none. */
 function roomName(info: unknown): string {
     return String((info as { name?: unknown } | null)?.name ?? '').trim();
+}
+
+/** The room's description as `muc room_info` (or `<RoomInfo>`'s `info`) gives it, '' for none. */
+function roomDescription(info: unknown): string {
+    const d = (info as { description?: unknown } | null)?.description;
+    return typeof d === 'string' ? d : '';
 }
 
 /**
@@ -498,7 +506,7 @@ export class MucRoom extends Stateful<RoomState> {
         });
         on('Destroyed', () => this.#clear());
         on('Subject', (a) => this.patch({ subject: String(a.subject ?? '') }));
-        on('RoomInfo', (a) => this.patch({ showsJids: showsRealJids(a.info), kind: roomKind(a.info), name: roomName(a.info) }));
+        on('RoomInfo', (a) => this.patch({ showsJids: showsRealJids(a.info), kind: roomKind(a.info), name: roomName(a.info), description: roomDescription(a.info) }));
         this.#off.push(store.onConnected((acc) => acc === this.#acc && this.refresh()));
     }
 
@@ -552,7 +560,7 @@ export class MucRoom extends Stateful<RoomState> {
         void ask<string>('get_subject', (v) => this.patch({ subject: String(v ?? '') }));
         void ask<string>('my_nick', (v) => this.patch({ myNick: String(v ?? '') }));
         void ask<boolean>('is_joined', (v) => this.patch({ joined: v === true || (v as unknown) === 1 }));
-        void ask<unknown>('room_info', (v) => this.patch({ showsJids: showsRealJids(v), kind: roomKind(v), name: roomName(v) }));
+        void ask<unknown>('room_info', (v) => this.patch({ showsJids: showsRealJids(v), kind: roomKind(v), name: roomName(v), description: roomDescription(v) }));
     }
 
     /**

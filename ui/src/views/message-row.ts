@@ -222,6 +222,17 @@ function unconfirmedName(a: Attachment) {
 }
 
 /**
+ * A file's name in its card's one line, cut in the middle where it is too
+ * long (issue #322): the end with the extension stays, the stem before it
+ * ellipsises (`.stem`, `.ext`). The end is plain ASCII only, so a name in
+ * Arabic or Hebrew is never cut in two inside a word.
+ */
+export function fileName(name: string): TemplateResult {
+    const m = /^(.*?\S)([\w-]{0,4}\.\w{1,8})$/s.exec(name);
+    return html`<span class="stem">${m ? m[1] : name}</span>${m ? html`<span class="ext">${m[2]}</span>` : nothing}`;
+}
+
+/**
  * The timer pie (Signal's mark for a disappearing message): a 12px ring
  * with the part of the message's life still left filled, `fraction` 1 for
  * whole (the count not started) down to 0.
@@ -1583,11 +1594,31 @@ export class AimMessageRow extends LitElement {
             }
 
             .attachment .grow {
+                display: flex;
                 flex: 1 1 16ch;
                 min-width: 0;
                 overflow: hidden;
-                text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+
+            /* The name's start gives way, its end with the extension stays (fileName). */
+            .stem {
+                flex: 0 1 auto;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .ext {
+                flex: none;
+            }
+
+            .attachment .grow .unconfirmed {
+                flex: 0 1 auto;
+                min-width: 0;
+                margin-inline-start: 4px;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             /* A file here to open: its name is the button that asks Open or Save…. */
@@ -1859,6 +1890,15 @@ export class AimMessageRow extends LitElement {
                 border-radius: var(--radius-control);
                 overflow: hidden;
             }
+            /* A file sent with a picture or a clip (issue #322) stands clear
+               of it, in a card of its own, so its Save is not the picture's. */
+            .file--mixed > .attachment {
+                border: var(--hairline-width) solid color-mix(in srgb, currentColor 28%, transparent);
+            }
+            .album ~ .file--mixed > :not(.fpick),
+            .file--mixed ~ .file--mixed > :not(.fpick) {
+                margin-top: 10px;
+            }
             /* Each cell in its file's box (#file), which draws nothing. */
             .file {
                 display: contents;
@@ -2092,8 +2132,8 @@ export class AimMessageRow extends LitElement {
                 min-width: 0;
             }
             .moving-name {
+                display: flex;
                 overflow: hidden;
-                text-overflow: ellipsis;
                 white-space: nowrap;
                 color: var(--text-primary);
             }
@@ -2977,27 +3017,29 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         const { grid, list } = mediaLayout(m);
+        const mixed = list.some(([a]) => !inGrid(a)) && (grid.length > 0 || list.some(([a]) => inGrid(a)));
         return html`${grid.length
                 ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#file(a, i))}</div>`
-                : nothing}${list.map(([a, i]) => this.#file(a, i))}${this.#body(m, true)}`;
+                : nothing}${list.map(([a, i]) => this.#file(a, i, mixed))}${this.#body(m, true)}`;
     }
 
     /**
      * One attachment in a box that names it (`data-att`, its index in the
      * row), which draws nothing of its own (display: contents): a
      * right-click, a long press or the menu key on it opens that file's
-     * menu, not the message's (`scopeAt`).
+     * menu, not the message's (`scopeAt`). `mixed`: pictures or clips and
+     * other files in one message, each then apart from the next.
      */
-    #file(a: Attachment, i: number) {
+    #file(a: Attachment, i: number, mixed = false) {
         const m = this.message;
         if (!this.selecting || !m || messageAttachments(m).length < 2) {
-            return html`<div class="file" data-att=${i}>${this.#attachment(a, i)}</div>`;
+            return html`<div class="file ${mixed ? 'file--mixed' : ''}" data-att=${i}>${this.#attachment(a, i)}</div>`;
         }
         // While selecting, each file of several has its own tick: a tap on
         // it picks that file, a tap elsewhere the message.
         const on = this.selected && (!this.pickedFiles || this.pickedFiles.includes(i));
         const label = a.name ? t('Select {name}', { name: a.name }) : t('Select file');
-        return html`<div class="file file--pick ${on ? '' : 'file--off'}" data-att=${i}>
+        return html`<div class="file file--pick ${on ? '' : 'file--off'} ${mixed ? 'file--mixed' : ''}" data-att=${i}>
             ${this.#attachment(a, i)}
             <button
                 class="fpick ${on ? 'on' : ''}"
@@ -3773,7 +3815,7 @@ export class AimMessageRow extends LitElement {
             const ended = a.p2p_state || this.message?.fail_reason || '';
             return html`<div class="attachment attachment--elsewhere">
                 ${icon('attachFile', 18)}
-                <span class="grow">${a.name}</span>
+                <span class="grow" title=${a.name || nothing}>${fileName(a.name)}</span>
                 <span class="dim">${size(a.size)}</span>
                 <span class="dim">${endedText(ended, !!this.message && receivedElsewhere(this.message))}</span>
             </div>`;
@@ -3849,9 +3891,9 @@ export class AimMessageRow extends LitElement {
                       title=${t('Open or save')}
                       @click=${() => this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime })}
                   >
-                      ${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}
+                      ${fileName(a.name || mtprotoFileName(a.url) || a.url)}${unconfirmedName(a)}
                   </button>`
-                : html`<span class="grow" title=${a.name || nothing}>${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
+                : html`<span class="grow" title=${a.name || nothing}>${fileName(a.name || mtprotoFileName(a.url) || a.url)}${unconfirmedName(a)}</span>`}
             ${failed && !retrying
                 ? html`<span class="dim why" role="status" title=${tr.error || t('Could not fetch it')}>${t('Download failed')}</span>`
                 : html`<span class="dim">${size(a.size)}</span>`}
@@ -3981,7 +4023,7 @@ export class AimMessageRow extends LitElement {
         }
         return html`<div class="attachment attachment--local">
             ${icon('attachFile', 18)}
-            <span class="grow">${a.name || t('File')}</span>
+            <span class="grow" title=${a.name || nothing}>${fileName(a.name || t('File'))}</span>
             <span class="dim">${size(a.size)}</span>
         </div>`;
     }
@@ -4020,7 +4062,7 @@ export class AimMessageRow extends LitElement {
     #unreadable(a: Attachment) {
         return html`<div class="attachment attachment--unreadable" data-unreadable=${a.unreadable ?? ''}>
             ${icon('attachFile', 18)}
-            <span class="grow">${a.name || t('File')}</span>
+            <span class="grow" title=${a.name || nothing}>${fileName(a.name || t('File'))}</span>
             ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
             <span class="dim why">${t('Encrypted in a way this app cannot open')}</span>
         </div>`;
@@ -4048,7 +4090,7 @@ export class AimMessageRow extends LitElement {
         }
         return html`<div class="attachment attachment--pending" data-pending="">
             ${icon('attachFile', 18)}
-            <span class="grow">${a.name || t('File')}</span>
+            <span class="grow" title=${a.name || nothing}>${fileName(a.name || t('File'))}</span>
             ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
             <span class="dim">${words}</span>
         </div>`;
@@ -4063,7 +4105,7 @@ export class AimMessageRow extends LitElement {
         const key = keyOf(this.message);
         const incoming = d.direction === 'download';
         const name = html`${icon('attachFile', 18)}
-            <span class="grow">${a.name || t('File')}${unconfirmedName(a)}</span>
+            <span class="grow" title=${a.name || nothing}>${fileName(a.name || t('File'))}${unconfirmedName(a)}</span>
             <span class="dim">${size(a.size || d.total)}</span>`;
         switch (d.state) {
             case 'offered':
@@ -4599,7 +4641,7 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         return html`<div class=${open ? 'attachment attachment--moving attachment--open' : 'attachment attachment--moving'} data-testid="moving-file" @click=${(e: Event) => open?.(e)}>
-            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`, queued)}
+            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${fileName(f.name || t('File'))}</span>`, queued)}
         </div>`;
     }
 
