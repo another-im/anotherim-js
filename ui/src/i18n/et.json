@@ -30,6 +30,7 @@
   "A backup (.aimbak) and its passphrase, or an XMPP document (.xml) and a passphrase for this device.": "Varukoopia (.aimbak) ja selle paroolifraas või XMPP-dokument (.xml) ja uus fraas selle seadme jaoks.",
   "A Conversations backup (.ceb, also from Monocles or Cheogram) and that account’s password.": "Conversationsi varukoopia (.ceb, ka Monoclesist või Cheogramist) ja selle konto parool.",
   "A big call: sound and video may suffer": "Suur kõne: heli ja pilt võivad kannatada",
+  "Nobody was invited: the invitation could not be encrypted": "Kedagi ei kutsutud: kutset ei õnnestunud krüptida",
   "A channel takes encrypted messages only": "Kanal võtab vastu ainult krüpteeritud sõnumeid",
   "A file transfer of {acc} could not verify the certificate of {host}.": "Konto {acc} failiedastus ei suutnud kontrollida hosti {host} sertifikaati.",
   "A green dot while the person is online": "Roheline täpp, kui inimene on võrgus",

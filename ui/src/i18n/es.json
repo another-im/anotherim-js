@@ -32,6 +32,7 @@
   "A backup (.aimbak) and its passphrase, or an XMPP document (.xml) and a passphrase for this device.": "Una copia (.aimbak) y su frase de contraseña, o un documento XMPP (.xml) y una frase nueva para este dispositivo.",
   "A Conversations backup (.ceb, also from Monocles or Cheogram) and that account’s password.": "Una copia de Conversations (.ceb, también de Monocles o Cheogram) y la contraseña de esa cuenta.",
   "A big call: sound and video may suffer": "Llamada grande: el sonido y el vídeo pueden empeorar",
+  "Nobody was invited: the invitation could not be encrypted": "No se invitó a nadie: no se pudo cifrar la invitación",
   "A channel takes encrypted messages only": "Un canal solo admite mensajes cifrados",
   "A file transfer of {acc} could not verify the certificate of {host}.": "Una transferencia de archivos de {acc} no pudo verificar el certificado de {host}.",
   "A green dot while the person is online": "Un punto verde mientras la persona está en línea",

@@ -34,6 +34,7 @@
   "A backup (.aimbak) and its passphrase, or an XMPP document (.xml) and a passphrase for this device.": "Резервная копия (.aimbak) и её парольная фраза или документ XMPP (.xml) и новая фраза для этого устройства.",
   "A Conversations backup (.ceb, also from Monocles or Cheogram) and that account’s password.": "Резервная копия Conversations (.ceb, также из Monocles или Cheogram) и пароль этого аккаунта.",
   "A big call: sound and video may suffer": "Большой звонок: звук и видео могут страдать",
+  "Nobody was invited: the invitation could not be encrypted": "Никто не приглашён: приглашение не удалось зашифровать",
   "A channel takes encrypted messages only": "Канал принимает только зашифрованные сообщения",
   "A file transfer of {acc} could not verify the certificate of {host}.": "При передаче файла в аккаунте {acc} не удалось проверить сертификат {host}.",
   "A green dot while the person is online": "Зелёная точка, когда человек в сети",

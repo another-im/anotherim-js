@@ -484,6 +484,11 @@ export class GroupCallGrid extends Observable {
                 store.ui.toast(t('A big call: sound and video may suffer'), 5000);
                 return;
             }
+            // The chat was not invited: the invitation could not go encrypted, and goes no other way (libtacky 1.5).
+            if (str(a.code) === 'invite-withheld') {
+                store.ui.toast(t('Nobody was invited: the invitation could not be encrypted'), 5000);
+                return;
+            }
             // A MatrixRTC call under "Hide my IP address" whose SFU lists no TURN relay left (libtacky 1.3.5); a MUX voice channel's is mux-voice.ts's.
             if (str(a.code) === 'relay-unavailable' && str(a.kind) === 'matrixrtc') {
                 this.#told.add(gridKey(acc, str(a.jid)));
