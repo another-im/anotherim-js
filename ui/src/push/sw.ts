@@ -62,6 +62,9 @@ self.addEventListener('fetch', (event) => {
     // A browser tab's OAuth callback (public/oauth/callback.html) is the
     // network's alone: kept as the shell below, it would open offline.
     if (url.pathname.startsWith('/oauth/')) return;
+    // A frame (a mini app's web-frame.html above all) is no page to start
+    // from: kept as the shell below, an offline start would open it.
+    if (req.destination === 'iframe') return;
     // Navigations: the network first, so a new release is picked up, and the
     // cached shell when there is no network. Only a page that loaded is kept:
     // a 404, a proxy's error page or a captive portal's redirect would
