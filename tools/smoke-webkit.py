@@ -19863,6 +19863,22 @@ SCREENS += [(f'picture and file {part}{suffix} {theme}', w, 900, [
     ('nothing sideways', 'document.documentElement.scrollWidth <= window.innerWidth'),
 ], '', None, theme) for part, at in (('single', 'mix-b'), ('album', 'mix-d')) for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('night', 'day')]
 
+# What a room says of itself, in its details under the subject (issue #321).
+ROOM_SAYS = lambda text: f"anotherim.backend.notify('mock', 'emit', {{ module: 'muc', name: 'RoomInfo', args: {{ acc: 'ann@another.im', jid: 'tacky@conference.another.im', info: {{ fetched: true, public: true, description: {json.dumps(text)} }} }} }})"
+ABOUT_LONG = 'All about ripe kiwis: how to pick them, how to keep them and what to cook with them.\n\nBe kind to newcomers. ' + 'Say where your kiwis grew before you ask why they are sour, and add a picture. ' * 6 + '\nhttps://example.org/' + 'kiwi' * 40
+SCREENS += [(f'room details description{suffix} {theme}', w, 760, [
+    "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })", '',
+    ('no description, no row', f"!{sheet('aim-muc-details')}.querySelector('.about-room')"),
+    ROOM_SAYS(ABOUT_LONG), '',
+    f"{sheet('aim-muc-details')}.querySelector('.about-room').scrollIntoView({{ block: 'center' }})", '',
+    ('the long description is folded to four lines, under the subject', f"(() => {{ const r = {sheet('aim-muc-details')}; const p = r.querySelector('.about-room .description'), s = r.querySelector('.subject, .no-subject'); return p.scrollHeight > p.clientHeight + 10 && p.clientHeight <= 4 * parseFloat(getComputedStyle(p).lineHeight || 20) + 2 && p.getBoundingClientRect().top > s.getBoundingClientRect().bottom && !!r.querySelector('.description-more'); }})()"),
+    *([] if part == 'folded' else [
+        f"{sheet('aim-muc-details')}.querySelector('.description-more').click()", '',
+        ('Show more shows it whole', f"(() => {{ const r = {sheet('aim-muc-details')}; const p = r.querySelector('.description'); return p.scrollHeight <= p.clientHeight + 1 && !r.querySelector('.description-more'); }})()"),
+    ]),
+    ("the sheet's body does not scroll sideways", SIDEWAYS_NOT),
+], '', None, theme) for part, w, theme, suffix in (('folded', 1100, 'day', ''), ('folded', 360, 'night', ' phone'), ('open', 360, 'day', ' phone open'))]
+
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.

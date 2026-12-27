@@ -537,3 +537,61 @@ describe('a big room in the members pane (2026-12-17)', () => {
         expect(rows()).toBe(2 * MEMBERS_FIRST);
     });
 });
+
+describe("the room's description (issue #321)", () => {
+    const told = async (description: string, more: Record<string, unknown> = {}) => {
+        const m = await mounted(PEOPLE);
+        const say = async (d: string) => {
+            m.transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { fetched: true, description: d, ...more } as JsonValue });
+            await flush();
+            await m.el.updateComplete;
+        };
+        await say(description);
+        return { ...m, say, text: () => m.root.querySelector('.about-room .description')?.textContent };
+    };
+
+    it('stands under the subject, from room_info and from RoomInfo after it', async () => {
+        const { transport, el, root } = await mounted(PEOPLE);
+        expect(root.querySelector('.about-room')).toBeNull();
+        transport.answer('muc', 'room_info', { fetched: true, description: 'All about ripe kiwis' });
+        await flush();
+        await el.updateComplete;
+        const field = root.querySelector('.about-room')!;
+        expect(field.querySelector('.lb')!.textContent).toBe('Description');
+        expect(field.querySelector('.description')!.textContent).toBe('All about ripe kiwis');
+        expect(field.previousElementSibling!.querySelector('.subject')!.textContent).toBe('Stage 5');
+        expect(field.querySelector('button')).toBeNull();
+    });
+
+    it('is left out where it is empty or repeats the subject or the name', async () => {
+        const { say, text } = await told('  \n ', { name: 'Kiwi club' });
+        expect(text()).toBeUndefined();
+        await say(' stage  5\n');
+        expect(text()).toBeUndefined();
+        await say('Kiwi Club');
+        expect(text()).toBeUndefined();
+        await say('Stage 5 and more');
+        expect(text()).toBe('Stage 5 and more');
+    });
+
+    it('is a stranger\'s text: no markup, no bidi overrides, no wall of empty lines, an end', async () => {
+        const { root, say, text } = await told('<b>one</b> \u202Etwo\r\n\n\n\n\nthree\u0007');
+        expect(text()).toBe('<b>one</b> two\n\nthree');
+        expect(root.querySelector('.description b')).toBeNull();
+        await say('x'.repeat(50_000));
+        expect(text()).toHaveLength(4000);
+        expect(text()!.endsWith('…')).toBe(true);
+    });
+
+    it('is folded when long until Show more; a new one starts folded', async () => {
+        const { el, root, say } = await told('word '.repeat(100));
+        const more = () => root.querySelector<HTMLButtonElement>('.description-more');
+        const folded = () => root.querySelector('.description')!.classList.contains('description--folded');
+        expect([folded(), more()?.textContent]).toEqual([true, 'Show more']);
+        more()!.click();
+        await el.updateComplete;
+        expect([folded(), more()]).toEqual([false, null]);
+        await say('1\n2\n3\n4\n5');
+        expect([folded(), !!more()]).toEqual([true, true]);
+    });
+});
