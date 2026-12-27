@@ -22,6 +22,8 @@ new words: the end-to-end tests find controls by their English labels.
 - calls: a camera turned on during a Matrix call is shown
 - calls: a Matrix call that could not be joined says why
 - calls: a room's call is joined only once you are in the room
+- video messages: opened full screen, one sounds once and goes on from where it
+  was; a video playing in its bubble stops when another one starts (#320)
 - web: a picture from an encrypted chat can be forwarded into one that is not
 - files: a photo cleaned of place and time says its right size
 - forward: an author who is not named is "hidden author" in your language (#319)
