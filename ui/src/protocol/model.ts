@@ -1117,6 +1117,16 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
 }
 
 /**
+ * A forward whose author is not told: no address, and the word `someone`,
+ * which libtacky writes where it withholds the address and has no name
+ * (issue #319), and a gateway for its network's hidden author. The reader is
+ * shown the app's own words for it. With an address it is a name like any.
+ */
+export function hiddenAuthor(m: Pick<Message, 'forward_author' | 'forward_from'>): boolean {
+    return !m.forward_from && m.forward_author === 'someone';
+}
+
+/**
  * What a card row reads as in a line of words: "Location:
  * the name", "Contact: the name", "Poll: the question"; '' for every
  * other row.

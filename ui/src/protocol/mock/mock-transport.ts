@@ -718,6 +718,7 @@ export class MockTransport implements Transport {
             emit: (m, n, a) => this.#emit(m, n, a),
             later: (fn, ms) => this.#later(fn, ms),
             scripted: this.#autoScript,
+            pageUploads: !this.hostUploads,
             file: (path) => this.#xfer.get(path),
             account: (a) => (!this.#accounts.has(a) ? 'none' : this.#enabled.has(a) ? 'enabled' : 'disabled'),
             accounts: () => [...this.#accounts],

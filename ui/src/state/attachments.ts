@@ -1417,9 +1417,10 @@ export class Attachments {
      * The plain bytes behind an attachment, for a reader that is not the
      * browser: "Save…" (`Store.saveAttachment`). Cached like `full`,
      * decrypted when the url carries a key, never capped -- the reader asked.
+     * `acc`: whose file it is, the account in front's when not said.
      */
-    async bytes(url: string): Promise<Uint8Array> {
-        const plain = await this.#plain(url);
+    async bytes(url: string, opts: { acc?: string; signal?: AbortSignal; onProgress?: HttpOptions['onProgress'] } = {}): Promise<Uint8Array> {
+        const plain = await this.#plain(url, opts);
         return plain instanceof Uint8Array ? plain : new Uint8Array(plain);
     }
 
@@ -1433,18 +1434,18 @@ export class Attachments {
      * fetched once and cached as served. Never capped: every caller here is
      * acting on a reader's request.
      */
-    async #plain(url: string): Promise<ArrayBuffer> {
+    async #plain(url: string, opts: { acc?: string; signal?: AbortSignal; onProgress?: HttpOptions['onProgress'] } = {}): Promise<ArrayBuffer> {
         // A link preview's picture (issue #236): already here, never asked of a server.
         const inline = inlineImageBytes(url);
         if (inline) return inline;
         // The account read before the first await.
-        const acc = this.#account();
+        const acc = opts.acc ?? this.#account();
         const local = this.#local.get(url);
         if (local) return local.arrayBuffer();
-        const own = await this.#ownBytes(url);
+        const own = await this.#ownBytes(url, acc);
         if (own) return own.buffer.slice(own.byteOffset, own.byteOffset + own.byteLength) as ArrayBuffer;
         if (isDirectUrl(url) || isGatewayFileUrl(url)) {
-            const bytes = isGatewayFileUrl(url) ? await this.#mtprotoBytes(url) : await this.#api.fileRead(this.#account(), url);
+            const bytes = isGatewayFileUrl(url) ? await this.#mtprotoBytes(url, acc) : await this.#api.fileRead(acc, url);
             return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
         }
         const secret = parseAesgcmUrl(url);
@@ -1453,7 +1454,7 @@ export class Attachments {
             const kept = await this.#cachedPlain(acc, httpUrl);
             if (kept) return kept;
         }
-        const options: HttpOptions = { acc: acc || undefined };
+        const options: HttpOptions = { acc: acc || undefined, signal: opts.signal, onProgress: opts.onProgress };
         const cached = await this.#cached(acc, httpUrl);
         const got = cached ? { bytes: cached, response: null, cached: true } : await this.#download(httpUrl, options);
         try {
@@ -2199,8 +2200,7 @@ export class Attachments {
      * decrypted -- so the bytes always come through `file read`, which
      * decrypts what it keeps sealed.
      */
-    async #mtprotoBytes(url: string): Promise<Uint8Array> {
-        const acc = this.#account();
+    async #mtprotoBytes(url: string, acc = this.#account()): Promise<Uint8Array> {
         await this.#api.fileDownload(acc, url);
         return this.#api.fileRead(acc, url);
     }
@@ -2236,13 +2236,13 @@ export class Attachments {
      * when the url is one we sent by path; null when it is not, or when the
      * file is no longer there, and the caller fetches as for anyone's.
      */
-    async #ownBytes(url: string): Promise<Uint8Array | null> {
+    async #ownBytes(url: string, acc = this.#account()): Promise<Uint8Array | null> {
         const lent = this.#lent.get(url);
         if (lent) return new Uint8Array(await lent.arrayBuffer());
         const path = this.#paths.get(url);
         if (!path) return null;
         try {
-            return await this.#api.fileRead(this.#account(), url, path);
+            return await this.#api.fileRead(acc, url, path);
         } catch (err) {
             trace('media', 'read: our own file is not at its path', { url: loggable(url), error: err });
             this.#paths.delete(url);

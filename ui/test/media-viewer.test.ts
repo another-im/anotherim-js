@@ -51,7 +51,7 @@ function fakeStore(messages: Message[] = []) {
     const closed: string[] = [];
     const saved: string[] = [];
     const store = {
-        state: { messages, openChat: CHAT, activeAccount: ACC, chats: [] as Array<{ acc: string; jid: string; kind: string }>, transfers: {} },
+        state: { messages, openChat: CHAT, activeAccount: ACC, chats: [] as Array<{ acc: string; jid: string; kind: string }>, roster: [] as Array<{ jid: string; name: string }>, transfers: {} },
         ui: new Ui(),
         /* `authors` for the forward bar's author: no names known. */
         feature: () => ({ names: () => ({}) }),

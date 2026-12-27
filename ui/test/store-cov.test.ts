@@ -114,8 +114,9 @@ describe('files the page uploads itself', () => {
         r = await rig();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         r.transport.event('message', 'UploadNeeded', { acc: r.acc, chat: PAVEL, timestamp: 5, path: '/xfer/gone' });
-        expect(warn).toHaveBeenCalledWith('anotherim: upload needed for a file this page no longer holds', '/xfer/gone');
-        expect(r.transport.sentArgs('message', 'uploaded')).toEqual([]);
+        expect(warn).toHaveBeenCalledWith('anotherim: upload needed for a file this page no longer holds');
+        // Said, for the row to fail and what waits behind it to go.
+        expect(r.transport.sentArgs('message', 'uploaded')).toEqual([expect.objectContaining({ chat: PAVEL, url: '' })]);
     });
 });
 
