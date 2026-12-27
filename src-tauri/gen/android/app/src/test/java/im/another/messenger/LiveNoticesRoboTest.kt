@@ -146,6 +146,26 @@ class LiveNoticesRoboTest {
     }
   }
 
+  /** XEP-0491: an app's words are led by its name, and not told while that app is in front. */
+  @Test fun anAppsWordsNameTheAppAndStayQuietWhileItIsInFront() {
+    val your = { id: String -> notify("bob@x", "Your\nturn", id = id).put("app_id", "t1").put("unread", 0) }
+    // the page's own instance id for ann@x, bob@x, t1 (webxdc.test.ts)
+    AppHosts.front = "056f2cda156b03586269e5a6ffeac406"
+    assertEquals(AppHosts.front, AppHosts.instanceOf("ann@x", "bob@x", "t1"))
+    tell(your("a1"))
+    assertNull(chat(bob))
+    AppHosts.front = AppHosts.instanceOf("ann@x", "bob@x", "t2")
+    tell(your("a2").put("app_name", "Chess"))
+    AppHosts.front = ""
+    assertEquals(listOf("Chess: Your turn"), texts(chat(bob)!!))
+    now += 60_000
+    tell(your("a3"))
+    assertEquals(listOf("Chess: Your turn", "App: Your turn"), texts(chat(bob)!!))
+    // no message to read up to: a read of the chat's older last message takes it
+    ShellNotifications.readElsewhere(app, "ann@x", "bob@x", now - 3_600_000)
+    assertNull(chat(bob))
+  }
+
   @Test fun aFileSentWithNoCaptionIsNamedAndTheHiddenNoticeKeepsItsKind() {
     tell(notify("bob@x", "").put("file_kind", "voice").put("file_duration", 12_000))
     val n = chat(bob)!!

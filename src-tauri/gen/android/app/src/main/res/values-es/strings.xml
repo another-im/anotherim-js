@@ -47,6 +47,7 @@
     <string name="notice_audio">Audio</string>
     <string name="notice_file">Archivo</string>
     <string name="notice_sticker">Sticker</string>
+    <string name="notice_app">App</string>
     <plurals name="notice_attachments">
         <item quantity="one">%d adjunto</item>
         <item quantity="many">%d adjuntos</item>

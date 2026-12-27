@@ -23,6 +23,11 @@ export const SEND_UPDATE_INTERVAL = 10_000;
 export const MAX_INFO = 1_000;
 export const MAX_DOCUMENT = 200;
 export const MAX_SUMMARY = 500;
+/** Where in the app an update leads (`href`), in characters: a longer one is no place at all (libtacky's bound). */
+export const MAX_HREF = 2_048;
+/** An update's `notify`: the dictionary as JSON text (libtacky's bound), and one text of it, in characters. */
+export const MAX_NOTIFY = 16_384;
+export const MAX_NOTICE = 200;
 /** What `sendToChat` may put into the composer: its words, and a file's bytes. */
 export const MAX_CHAT_TEXT = 16_000;
 export const MAX_CHAT_FILE = 16 * 1024 * 1024;
@@ -211,6 +216,28 @@ export function resolveInApp(ref: string, base = ''): string | null {
     return out.join('/');
 }
 
+/**
+ * Where an app opened at an update's `href` starts, as a path under the
+ * app's root: a file of the app (one of `files`, where they are given) with
+ * its `?query` and `#hash`. '' (index.html) for none, and for anything that
+ * is not a relative address inside the app. As libtacky takes it: nothing
+ * absolute, no `..`, no blank, no longer than MAX_HREF.
+ */
+export function appHref(href: string, files?: ReadonlySet<string>): string {
+    if (!href || href.length > MAX_HREF || /[\\\u0000-\u001f\u007f]/.test(href)) return '';
+    const at = href.search(/[?#]/);
+    const path = at < 0 ? href : href.slice(0, at);
+    let file: string | null;
+    try {
+        file = path ? resolveInApp(decodeURIComponent(path)) : 'index.html';
+    } catch {
+        return '';
+    }
+    if (!file || (files && !files.has(file))) return '';
+    const place = file.split('/').map(encodeURIComponent).join('/') + (at < 0 ? '' : href.slice(at).replace(/ /g, '%20'));
+    return place.length <= MAX_HREF ? place : '';
+}
+
 /** What `webxdc.js` is made with: who we are in the chat, and for a browser tab the app's storage. */
 export interface WebxdcScriptConfig {
     selfAddr: string;
@@ -223,6 +250,12 @@ export interface WebxdcScriptConfig {
      * frame's origin is its own (the shells): the engine's storage is used.
      */
     storage?: Record<string, string>;
+    /**
+     * A browser tab's app: the `?query#hash` its index.html is to find in
+     * its address, an update's `href`'s or a bare `#`. The shells' frames load the
+     * address itself (the chrome's init).
+     */
+    start?: string;
     /**
      * The app's log is watched (Settings › Advanced › Enable logging):
      * its console, uncaught errors and rejections go to the chrome as
@@ -242,12 +275,13 @@ export const CONSOLE_POSTS = 300;
  * the spec has them.
  *
  * Frame → chrome (`{webxdc: kind, ...}`): `listen {serial}`; `update
- * {payload, info, document, summary}` (the payload already JSON text);
+ * {payload, info, href, document, summary, notify}` (the payload already
+ * JSON text, `notify` an object of texts by address);
  * `realtime-join`, `realtime-leave`, `realtime {data}` (a Uint8Array);
  * `send-to-chat {id, text, name, base64}`; `link {url}`; `storage {data}`;
  * `console {level, text}` (the config's `log` alone).
  * Chrome → frame: `updates {list, backlog}` (each `{serial, max_serial,
- * payload, info, document, summary}`, the payload JSON text); `realtime
+ * payload, info, href, document, summary}`, the payload JSON text); `realtime
  * {data}`; `sent {id, ok, error}`.
  */
 export function webxdcScript(cfg: WebxdcScriptConfig): string {
@@ -256,6 +290,7 @@ export function webxdcScript(cfg: WebxdcScriptConfig): string {
         selfName: cfg.selfName,
         isAppSender: cfg.isAppSender,
         storage: cfg.storage ?? null,
+        start: cfg.start ?? '',
         log: cfg.log === true,
         consolePosts: CONSOLE_POSTS,
         maxPayload: MAX_PAYLOAD,
@@ -278,6 +313,14 @@ export function webxdcScript(cfg: WebxdcScriptConfig): string {
 export const WEBXDC_API = String.raw`function (window, cfg) {
   'use strict';
   var host = window.parent;
+  // Before anything of the app reads its address. An engine that lets a
+  // sandboxed document change no more than its fragment gets that much.
+  if (cfg.start) {
+    try { window.history.replaceState(null, '', cfg.start); } catch (e) {
+      var hash = cfg.start.indexOf('#');
+      try { if (hash >= 0) window.location.hash = cfg.start.slice(hash); } catch (e2) {}
+    }
+  }
   var document = window.document;
   function post(msg) { host.postMessage(msg, '*'); }
   var listener = null;
@@ -296,6 +339,7 @@ export const WEBXDC_API = String.raw`function (window, cfg) {
     if (!listener) return;
     var out = { payload: parse(u.payload), serial: u.serial, max_serial: u.max_serial };
     if (u.info) out.info = String(u.info);
+    if (u.href) out.href = String(u.href);
     if (u.document) out.document = String(u.document);
     if (u.summary) out.summary = String(u.summary);
     try { listener(out); } catch (e) { console.error('webxdc: the update listener failed', e); }
@@ -419,8 +463,15 @@ export const WEBXDC_API = String.raw`function (window, cfg) {
       if (byteLength(payload) > cfg.maxPayload) throw new Error('webxdc: the update is larger than sendUpdateMaxSize');
       var msg = { webxdc: 'update', payload: payload };
       if (update.info) msg.info = String(update.info);
+      if (update.href) msg.href = String(update.href);
       if (update.document) msg.document = String(update.document);
       if (update.summary) msg.summary = String(update.summary);
+      if (update.notify && typeof update.notify === 'object') {
+        msg.notify = {};
+        Object.keys(update.notify).forEach(function (addr) {
+          if (typeof update.notify[addr] === 'string') msg.notify[addr] = update.notify[addr];
+        });
+      }
       post(msg);
     },
     setUpdateListener: function (cb, serial) {

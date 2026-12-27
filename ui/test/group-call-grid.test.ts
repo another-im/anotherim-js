@@ -358,11 +358,13 @@ describe('GroupCallGrid', () => {
         transport.event('groupcall', 'State', state());
         await flush();
         transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'call-large', reason: 'the mesh may suffer' });
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'invite-withheld', reason: 'not encrypted' });
         await flush();
         transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, reason: 'the call is full' });
         await flush();
         expect(toast.mock.calls).toEqual([
             ['A big call: sound and video may suffer', 5000],
+            ['Nobody was invited: the invitation could not be encrypted', 5000],
             ['The call is full', 5000],
         ]);
     });

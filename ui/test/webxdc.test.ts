@@ -21,12 +21,13 @@ import {
     isXdcFile,
     resolveInApp,
     webxdcScript,
+    appHref,
 } from '../src/protocol/webxdc.js';
 import { Joiner, readFrameMessage, readToChrome, readToMain } from '../src/apphost/protocol.js';
 import { androidLink, directLink, directSession, fileParts, tauriLink, type AppHostLink, type AppHostSpec } from '../src/state/apphost-link.js';
 import { appAllowed, appDigest } from '../src/state/webxdc-consent.js';
 import { forgetLocal } from '../src/state/local-keys.js';
-import { Bucket, WebxdcHost, iconUrl } from '../src/state/webxdc.js';
+import { Bucket, WebxdcHost, iconUrl, webxdc } from '../src/state/webxdc.js';
 import { appCards, cardKey, instanceKey } from '../src/state/webxdc-cards.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { sharedTwice } from '../src/state/store.js';
@@ -36,6 +37,10 @@ import type { AimWebxdcCard } from '../src/views/rows/webxdc-card.js';
 import '../src/apphost/chrome.js';
 import type { AimApphostChrome } from '../src/apphost/chrome.js';
 import { waitUntil } from './timing.js';
+import { Notifications } from '../src/state/notifications.js';
+import { isNotice } from '../src/protocol/model.js';
+import '../src/views/rows/service-row.js';
+import type { AimServiceRow } from '../src/views/rows/service-row.js';
 
 /*
  * XEP-0491 apps on the page's side (docs/webxdc.md): webxdc.js as an app
@@ -137,6 +142,16 @@ describe('webxdc.js', () => {
         void w.webxdc!.setUpdateListener((u) => got.push(u));
         w.hear({ webxdc: 'updates', list: [{ serial: 1, max_serial: 1, payload: '{"add":1}', info: 'i', document: 'd', summary: 's' }], backlog: true });
         expect(got[0]).toEqual({ payload: { add: 1 }, serial: 1, max_serial: 1, info: 'i', document: 'd', summary: 's' });
+    });
+
+    it('hands an update’s href and notify on, and a filed one’s href to the app', async () => {
+        const w = runApi({ selfAddr: 'a', selfName: 'A', isAppSender: true });
+        w.webxdc!.sendUpdate({ payload: 1, info: 'due', href: 'index.html#1', notify: { '*': 'hi', f: () => 1 } });
+        expect(posted(w)[0]).toEqual({ webxdc: 'update', payload: '1', info: 'due', href: 'index.html#1', notify: { '*': 'hi' } });
+        const got: unknown[] = [];
+        void w.webxdc!.setUpdateListener((u) => got.push(u), 0);
+        w.hear({ webxdc: 'updates', list: [{ serial: 1, max_serial: 1, payload: '1', info: 'due', href: 'index.html#1' }], backlog: true });
+        expect(got).toEqual([{ payload: 1, serial: 1, max_serial: 1, info: 'due', href: 'index.html#1' }]);
     });
 
     it('ignores what a window other than the chrome says', () => {
@@ -241,6 +256,27 @@ describe('the app helpers', () => {
         expect(resolveInApp('//x/a.png')).toBeNull();
     });
 
+    it('takes a place in the app alone for an update’s href', () => {
+        const files = new Set(['index.html', 'sub/a b.html']);
+        for (const [href, at] of [
+            ['index.html#about', 'index.html#about'],
+            ['#about', 'index.html#about'],
+            ['?d=1', 'index.html?d=1'],
+            ['/index.html?d=1#x', 'index.html?d=1#x'],
+            ['sub/a%20b.html', 'sub/a%20b.html'],
+            ['', ''],
+            ['gone.html#x', ''],
+            ['//evil.example/index.html', ''],
+            ['https://evil.example/', ''],
+            ['javascript:alert(1)', ''],
+            ['%2e%2e/index.html', ''],
+            ['\\\\evil.example', ''],
+            ['%zz', ''],
+            ['?q=a b#c d', 'index.html?q=a%20b#c%20d'],
+            [`#${'x'.repeat(2048)}`, ''],
+        ] as const) expect(appHref(href, files), href).toBe(at);
+    });
+
     it('bundles the app into one document, our webxdc.js first and theirs gone', () => {
         const enc = (s: string) => new TextEncoder().encode(s);
         const files = new Map([
@@ -307,10 +343,22 @@ describe('the frame’s and the chrome’s messages', () => {
             info: 'x'.repeat(1000),
             document: '',
             summary: 'ab',
+            href: '',
+            notify: '',
         });
         expect(readFrameMessage({ webxdc: 'update', payload: JSON.stringify('é'.repeat(64_000)) })).toBeNull();
         expect(readFrameMessage({ webxdc: 'update', payload: '{oops' })).toBeNull();
         expect(readFrameMessage({ webxdc: 'update', payload: 1 })).toBeNull();
+    });
+
+    it('reads whom an update notifies: one line each, bounded, texts alone', () => {
+        const read = (notify: unknown) => (readFrameMessage({ webxdc: 'update', payload: '1', notify }) as { notify: string }).notify;
+        expect(read({ '*': 'Your\n turn', a: 1, b: '', c: 'x'.repeat(300) })).toBe(JSON.stringify({ '*': 'Your turn', c: 'x'.repeat(200) }));
+        for (const none of [undefined, 'words', ['x'], {}, Object.fromEntries(Array.from({ length: 400 }, (_, i) => [i, 'x'.repeat(200)]))]) expect(read(none)).toBe('');
+        // The page checks the chrome's text again.
+        expect(readToMain(JSON.stringify({ t: 'update', payload: '1', href: '#a', notify: '{"*":"hi","b":2}' }))).toMatchObject({ href: 'index.html#a', notify: '{"*":"hi"}' });
+        // One libtacky would refuse the update for goes, the rest stays.
+        expect(readFrameMessage({ webxdc: 'update', payload: '1', info: 'hi', href: 'https://evil.example/', notify: 'x' })).toMatchObject({ payload: '1', info: 'hi', href: '', notify: '' });
     });
 
     it('takes links to the web, mail and xmpp alone', () => {
@@ -628,6 +676,105 @@ describe('the controller', () => {
         expect(host.running).toBe(0);
     });
 
+    it('opens the app from its info line where the line leads, and one that runs is only brought to the front', async () => {
+        const { store, backend, appId, calls } = await onMock();
+        const f = fakeLink();
+        const host = new WebxdcHost(store, f.link);
+        await backend.request('mock', 'webxdc_update', { jid: PAVEL, app_id: appId, info: 'Lunch added', href: 'index.html#lunch' });
+        const line = () => store.state.messages.find((x) => x.content?.body === 'Lunch added');
+        await waitUntil(() => !!line());
+        expect(isNotice(line()!)).toBe(true);
+        const el = document.createElement('aim-service-row') as AimServiceRow;
+        el.message = line()!;
+        const asked = vi.fn();
+        el.addEventListener('card-action', (e) => asked((e as CustomEvent<{ action: string }>).detail.action));
+        document.body.append(el);
+        await el.updateComplete;
+        const b = el.shadowRoot!.querySelector<HTMLButtonElement>('button.pill')!;
+        expect(b.textContent!.trim()).toBe('Lunch added');
+        b.click();
+        expect(asked).toHaveBeenCalledWith('app-open-at');
+        await host.openAt(ACC, PAVEL, appId, 'index.html#lunch');
+        f.chrome('app-1', { t: 'ready' });
+        expect(f.last('init')).toMatchObject({ href: 'index.html#lunch' });
+        await host.openAt(ACC, PAVEL, appId, 'index.html#other');
+        expect(f.opened).toHaveLength(1);
+        expect(f.link.focus).toHaveBeenCalledWith('app-1');
+        // The app's own update carries both on.
+        f.chrome('app-1', { t: 'update', payload: '1', href: '#x', notify: { '*': 'hi' } });
+        expect(calls.find((c) => c[1] === 'send_update')![2]).toMatchObject({ href: 'index.html#x', notify: '{"*":"hi"}' });
+    });
+
+    it('shows the card for an app not here, and finds one whose message is not on the page', async () => {
+        const { store, backend, appId } = await onMock();
+        const f = fakeLink();
+        const host = new WebxdcHost(store, f.link);
+        const away = await backend.request<string>('mock', 'webxdc', { jid: PAVEL, app_id: 'away' });
+        const goto = vi.spyOn(store.history, 'gotoTimestamp').mockImplementation(() => undefined);
+        const describe = store.api.wire.webxdc.describe.bind(store.api.wire.webxdc);
+        vi.spyOn(store.api.wire.webxdc, 'describe').mockImplementation(((args: { app_id: string }) =>
+            args.app_id === away ? Promise.reject(new Error('webxdc describe: not downloaded')) : describe(args as Parameters<typeof describe>[0])) as typeof describe);
+        await host.openAt(ACC, PAVEL, away, '');
+        expect(goto).toHaveBeenCalledTimes(1);
+        expect(f.opened).toHaveLength(0);
+        const media = vi.spyOn(store.api.wire.message, 'media').mockResolvedValue(store.state.messages.filter((x) => x.thread === appId));
+        store.state.messages = [];
+        await host.openAt(ACC, PAVEL, appId, '');
+        expect(media).toHaveBeenCalledWith(expect.objectContaining({ kind: 'webxdc' }));
+        expect(f.opened).toHaveLength(1);
+    });
+
+    it('tells an app’s notice under its name, and not while that app is in sight', async () => {
+        const { store, backend, m, a, appId } = await onMock();
+        const shown: string[] = [];
+        const withdraw = vi.fn();
+        let looking = true;
+        const notices = new Notifications(store, { ready: () => true, show: (_k, al) => void shown.push(`${al.title}|${al.body}`), withdraw }, () => looking, { screen: () => false });
+        const say = (notify: Record<string, string>) => backend.request('mock', 'webxdc_update', { jid: PAVEL, app_id: appId, notify: JSON.stringify(notify) });
+        await say({ '*': 'Your\nturn', 'xmpp:ann@another.im': 'Your move, ann' });
+        await waitUntil(() => shown.length === 1);
+        await webxdc(store).describe(ACC, PAVEL, m, a);
+        await say({ '*': 'Your\nturn' });
+        await waitUntil(() => shown.length === 2);
+        expect(shown.map((x) => x.split('|')[1])).toEqual(['App: Your move, ann', 'Counter: Your turn']);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        await webxdc(store).open(ACC, PAVEL, m, a);
+        expect(webxdc(store).running).toBe(1);
+        await say({ '*': 'seen' });
+        looking = false;
+        await say({ '*': 'unseen' });
+        await waitUntil(() => shown.length === 3);
+        expect(shown[2]).toContain('Counter: unseen');
+        // No message stands behind it: a read of an old one, takes the notice,
+        store.api.chatMarkRead(ACC, PAVEL, keyOf(store.state.messages[0]!));
+        await waitUntil(() => withdraw.mock.calls.length > 0);
+        expect(withdraw).toHaveBeenCalledTimes(1);
+        // and so does the chat on screen with nothing unread, which no read would come for.
+        const row = store.state.chats.find((c) => c.jid === PAVEL)!;
+        row.unread = 1;
+        notices.onScreen(ACC, PAVEL);
+        expect(withdraw).toHaveBeenCalledTimes(1);
+        row.unread = 0;
+        notices.onScreen(ACC, PAVEL);
+        expect(withdraw).toHaveBeenCalledTimes(2);
+        webxdc(store).closeAll();
+    });
+
+    it('a browser tab: the place is index.html’s query and fragment, written into webxdc.js', async () => {
+        const { store, m, a } = await onMock();
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const start = async (href: string) => {
+            const f = fakeLink('direct');
+            const host = new WebxdcHost(store, f.link);
+            await host.open(ACC, PAVEL, m, a, href);
+            host.closeAll();
+            return /"start":"([^"]*)"/.exec(atob(f.opened[0]!.files!.find((x) => x.name === 'webxdc.js')!.data))![1];
+        };
+        expect(await start('index.html?a=1#b')).toBe('?a=1#b');
+        expect(await start('app.js#b')).toBe('#');
+        expect(await start('')).toBe('#');
+    });
+
     it('carries realtime data only while the app has joined', async () => {
         const { store, m, a, calls } = await onMock();
         const f = fakeLink();
@@ -714,6 +861,17 @@ describe('the controller', () => {
         answer(true);
         await waitUntil(() => (f.last('sent')?.id as number) === 4);
         expect(f.last('sent')).toMatchObject({ id: 4, ok: true });
+    });
+
+    it('warns that a link the app opens leads to an external website', async () => {
+        const { store, m, a } = await onMock();
+        const f = fakeLink();
+        const host = new WebxdcHost(store, f.link);
+        await host.open(ACC, PAVEL, m, a);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        f.chrome('app-1', { t: 'link', url: 'https://example.org/x?y=1' });
+        await waitUntil(() => confirm.mock.calls.length === 1);
+        expect(confirm.mock.calls[0]![0].text).toBe('This opens https://example.org/x?y=1 on example.org, an external website. It may compromise your privacy.');
     });
 
     it('keeps a browser tab’s app storage per instance', async () => {
@@ -1113,6 +1271,7 @@ describe('the card', () => {
 });
 
 describe('the chrome', () => {
+    const INIT = JSON.stringify({ t: 'init', name: 'Counter', icon: '', sender: 'Pavel', source: '', labels: {} });
     // happy-dom says on stderr that it cannot load a shell's scheme into the frame: it need not.
     async function chrome(frame = `webxdc://${'d'.repeat(32)}.localhost/index.html`) {
         const el = document.createElement('aim-apphost-chrome') as AimApphostChrome;
@@ -1127,21 +1286,42 @@ describe('the chrome', () => {
     it('says ready, frames an instance’s address alone, with its own origin allowed only there', async () => {
         const { el, up } = await chrome();
         expect(JSON.parse(up[0]!)).toEqual({ t: 'ready' });
+        // Where the app starts is the init's to say: no frame before it.
+        expect(el.shadowRoot!.querySelector('iframe')).toBeNull();
+        el.receive(INIT);
+        await el.updateComplete;
         const f = el.shadowRoot!.querySelector('iframe')!;
         expect(f.getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-modals allow-same-origin');
         expect(f.getAttribute('allow')).toBe('');
+        expect(f.getAttribute('src')).toBe(`webxdc://${'d'.repeat(32)}.localhost/index.html`);
         const bad = await chrome('https://evil.example/');
+        bad.el.receive(INIT);
+        await bad.el.updateComplete;
         expect(bad.el.shadowRoot!.querySelector('iframe')).toBeNull();
+    });
+
+    it('starts the app where the init says, inside the app’s own origin whatever it says', async () => {
+        const src = async (href: string) => {
+            const { el } = await chrome();
+            el.receive(JSON.stringify({ ...(JSON.parse(INIT) as object), href }));
+            await el.updateComplete;
+            return el.shadowRoot!.querySelector('iframe')!.getAttribute('src');
+        };
+        const root = `webxdc://${'d'.repeat(32)}.localhost`;
+        expect(await src('sub/day.html?d=1#x')).toBe(`${root}/sub/day.html?d=1#x`);
+        for (const out of ['//evil.example/', 'https://evil.example/', '\\\\evil.example/', '../../x']) expect(await src(out)).toBe(`${root}/index.html`);
     });
 
     it('hears the frame’s window alone, and passes on what it checked', async () => {
         const { el, up } = await chrome();
+        el.receive(INIT);
+        await el.updateComplete;
         const win = el.shadowRoot!.querySelector('iframe')!.contentWindow;
         window.dispatchEvent(new MessageEvent('message', { data: { webxdc: 'update', payload: '1' }, source: window }));
         expect(up).toHaveLength(1);
         window.dispatchEvent(new MessageEvent('message', { data: { webxdc: 'update', payload: '1', info: 'hi' }, source: win as unknown as Window }));
         window.dispatchEvent(new MessageEvent('message', { data: { webxdc: 'link', url: 'javascript:1' }, source: win as unknown as Window }));
-        expect(up.slice(1).map((x) => JSON.parse(x) as unknown)).toEqual([{ t: 'update', payload: '1', info: 'hi', document: '', summary: '' }]);
+        expect(up.slice(1).map((x) => JSON.parse(x) as unknown)).toEqual([{ t: 'update', payload: '1', info: 'hi', href: '', document: '', summary: '', notify: '' }]);
         el.receive(JSON.stringify({ t: 'init', name: 'Counter', icon: '', sender: 'Pavel', source: '', labels: { close: 'Close', menu: 'Menu', source: 'Source', from: 'from Pavel', failed: '' } }));
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.name')!.textContent).toBe('Counter');

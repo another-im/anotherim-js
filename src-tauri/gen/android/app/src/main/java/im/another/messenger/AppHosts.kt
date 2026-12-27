@@ -69,6 +69,14 @@ object AppHosts {
   /** Where an app's log lines go: the main page, `(label, level, line)` (set by MainActivity). */
   @Volatile var logToPage: ((String, String, String) -> Unit)? = null
 
+  /** The instance whose activity is in front, "" for none ([AppHostActivity]). */
+  @Volatile var front = ""
+
+  /** The instance an app of a chat runs under (ui/src/protocol/webxdc.ts `instanceId`). */
+  fun instanceOf(acc: String, chat: String, appId: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest("$acc|${chat.removeSuffix("?join")}|$appId".toByteArray())
+      .take(16).joinToString("") { "%02x".format(it) }
+
   fun validInstance(id: String) = id.length == 32 && id.all { it in '0'..'9' || it in 'a'..'f' }
 
   /** A name inside the app, made relative; null for one that leaves it (apphost_logic.rs clean_name). */

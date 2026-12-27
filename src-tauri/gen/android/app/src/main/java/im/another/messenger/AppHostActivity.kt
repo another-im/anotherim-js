@@ -226,6 +226,12 @@ class AppHostActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     DeviceLock.front(this)
+    AppHosts.front = entry?.instance.orEmpty()
+  }
+
+  override fun onPause() {
+    super.onPause()
+    if (AppHosts.front == entry?.instance) AppHosts.front = ""
   }
 
   /** Out of sight, closed by Back or not: with the main window not up either, the messages may close (DeviceLock). */

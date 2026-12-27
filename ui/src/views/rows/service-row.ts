@@ -3,6 +3,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { isSubscriptionType, isUnknownNotice, subscriptionLine, type Message } from '../../protocol/model.js';
 import { formatLocale, t, tn } from '../../i18n/index.js';
+import { cardEvent } from './card-styles.js';
 import { ephemeralLabel } from '../../state/ephemeral.js';
 import { ttlLabel } from '../../state/mtproto.js';
 import { sharedStyles } from '../shared-styles.js';
@@ -19,7 +20,8 @@ import { icon, type IconName } from '../icon.js';
  * pin's line is a button to the pinned message (its `reply_to_id`). A
  * members-only room's change in who belongs (libtacky's
  * `muc_membership`) is one too, several of one kind together on one line
- * (`names`).
+ * (`names`). What an app of the chat says (`webxdc_info`) is a button that
+ * opens the app where the line leads.
  */
 @customElement('aim-service-row')
 export class AimServiceRow extends LitElement {
@@ -89,8 +91,18 @@ export class AimServiceRow extends LitElement {
                 ${icon(glyph, 14)}<span class="what">${line}</span>
             </button>`;
         }
+        if (m.content?.type === 'webxdc_info' && m.content.app_id) {
+            return html`<button class="pill" type="button" title=${t('Open')} @click=${this.#openApp}>
+                ${icon(glyph, 14)}<span class="what">${line}</span>
+            </button>`;
+        }
         return html`<div class="pill" role="note">${icon(glyph, 14)}<span class="what">${line}</span></div>`;
     }
+
+    #openApp = (e: Event) => {
+        e.stopPropagation();
+        if (this.message) cardEvent(this, keyOf(this.message), { action: 'app-open-at' });
+    };
 
     #goto = (e: Event) => {
         e.stopPropagation();
@@ -104,6 +116,7 @@ function serviceIcon(m: Message): IconName {
     if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
     if (c?.type === 'schedule_cancelled') return 'schedule';
+    if (c?.type === 'webxdc_info') return 'apps';
     if (isSubscriptionType(c?.type)) return 'personAdd';
     if (c?.type === 'muc_membership') {
         switch (c.kind) {
@@ -177,7 +190,7 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
     const c = m.content;
     if (!c) return '';
     // A notice of a kind this app does not know: libtacky's English line.
-    if (isUnknownNotice(m)) return c.body ?? '';
+    if (isUnknownNotice(m) || c.type === 'webxdc_info') return c.body ?? '';
     const name = who || c.actor || m.nick || (m.from_jid ?? '').split('/')[0] || '';
     if (c.type === 'mtproto_ttl') {
         const seconds = Number(c.seconds ?? 0) || 0;

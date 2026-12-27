@@ -37,6 +37,8 @@ interface NoticeWords {
   fun audio(): String
   fun file(): String
   fun sticker(): String
+  /** An app of a chat whose name is not known. */
+  fun app(): String
   /** Several files: "2 attachments". */
   fun attachments(count: Int): String
   /** The group summary's text: "from 2 chats". */
@@ -80,6 +82,7 @@ interface NoticeWords {
     override fun audio() = "Audio"
     override fun file() = "File"
     override fun sticker() = "Sticker"
+    override fun app() = "App"
     override fun attachments(count: Int) = if (count == 1) "1 attachment" else "$count attachments"
     override fun fromChats(chats: Int) = if (chats == 1) "from 1 chat" else "from $chats chats"
     override fun messagesFrom(messages: String, title: String) = "$messages from $title"
@@ -115,6 +118,7 @@ interface NoticeWords {
     override fun audio() = res.getString(R.string.notice_audio)
     override fun file() = res.getString(R.string.notice_file)
     override fun sticker() = res.getString(R.string.notice_sticker)
+    override fun app() = res.getString(R.string.notice_app)
     override fun attachments(count: Int) = res.getQuantityString(R.plurals.notice_attachments, count, count)
     override fun fromChats(chats: Int) = res.getQuantityString(R.plurals.notice_from_chats, chats, chats)
     override fun messagesFrom(messages: String, title: String) = res.getString(R.string.notice_messages_from, messages, title)

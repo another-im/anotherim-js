@@ -31,7 +31,7 @@ describe('the notice context for the Mac shell', () => {
         expect(ctx.chats[keyFor(ANN, ROOM)]).toEqual({ name: 'Lobby', room: true, quiet: 1 });
         expect(ctx.throttle).toBe(false);
         expect(ctx.sound).toBe('rising-pair');
-        expect(ctx.words).toEqual({ reply: 'Reply', read: 'Mark read', send: 'Send', placeholder: 'Message', unreadable: unreadableWords(), files: { picture: 'Picture', video: 'Video', voice: 'Voice message', audio: 'Audio', file: 'File' } });
+        expect(ctx.words).toEqual({ reply: 'Reply', read: 'Mark read', send: 'Send', placeholder: 'Message', unreadable: unreadableWords(), files: { picture: 'Picture', video: 'Video', voice: 'Voice message', audio: 'Audio', file: 'File', app: 'App' } });
         store.settings.set('notify_sound', '0');
         store.settings.set('notify_throttle', '30');
         const off = JSON.parse(noticeShellContext(store)) as { throttle: boolean; sound: string };

@@ -1045,4 +1045,28 @@ pub(super) fn apphost_page(cx: &Ctx) {
     let _ = own.close();
     until("the app gone", || app.get_webview_window(&label).is_none());
     let _ = chrome;
+    // An info line of the app's, pressed: the app starts where the line leads.
+    page_value(&main, &format!("anotherim.backend.request('mock', 'webxdc_update', {{ jid: '{ROOM}', app_id: 'chess-room', info: 'Your move', href: 'index.html?game=1#move' }})"));
+    const LINE: &str = "[...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-service-row')].map((r) => r.shadowRoot.querySelector('button.pill')).find((b) => b?.textContent.trim() === 'Your move')";
+    until("the app's line in the chat", || page_value(&main, &format!("!!{LINE}")) == json!(true));
+    let before = labels();
+    page_value(&main, &format!("({LINE}.click(), true)"));
+    let opened = || labels().into_iter().find(|l| crate::apphost_logic::is_app_label(l) && !before.contains(l));
+    until("the app opened from its line", || opened().is_some());
+    let label = opened().unwrap();
+    let chrome = crate::apphost::find_webview(app, &label).unwrap();
+    let mut state = Value::Null;
+    until("the app at the line's place", || {
+        chrome
+            .eval(r#"(function () { var c = document.querySelector('aim-apphost-chrome'); var f = c && c.shadowRoot && c.shadowRoot.querySelector('iframe');
+  window.__TAURI_INTERNALS__.invoke('apphost_post', { token: new URLSearchParams(location.search).get('token'),
+    message: JSON.stringify({ t: 'probe', out: { frame_state: c ? c.getAttribute('data-frame') : '', frame: f ? f.getAttribute('src') : '' } }) }); })();"#)
+            .unwrap();
+        state = until_type(&messages, "probe", &mut Vec::new())["out"].clone();
+        state["frame_state"] == "listening"
+    });
+    eprintln!("apphost_page: opened from its line {state}");
+    assert!(state["frame"].as_str().unwrap_or("").ends_with(".localhost/index.html?game=1#move"), "{state}");
+    let _ = app.get_webview_window(&label).unwrap().close();
+    until("the app opened from its line gone", || app.get_webview_window(&label).is_none());
 }

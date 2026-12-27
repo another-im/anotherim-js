@@ -214,22 +214,24 @@ describe('the chrome', () => {
     }
     const init = (log: boolean) => JSON.stringify({ t: 'init', name: 'App', icon: '', sender: '', source: '', labels: {}, ...(log ? { log: true } : {}) });
 
-    it('holds what the frame did till the init, then tells it only when the log is watched', async () => {
+    it('draws no frame before the init, then tells what the frame did only when the log is watched', async () => {
         const xdc = `webxdc://${'d'.repeat(32)}.localhost/index.html`;
         const on = await chrome('xdc', xdc);
+        expect(on.el.shadowRoot!.querySelector('iframe')).toBeNull();
+        on.el.receive(init(true));
+        await on.el.updateComplete;
         const win = on.el.shadowRoot!.querySelector('iframe')!;
         win.dispatchEvent(new Event('load'));
         window.dispatchEvent(new MessageEvent('message', { data: { webxdc: 'console', level: 'error', text: 'bad' }, source: win.contentWindow as unknown as Window }));
-        expect(on.logs()).toEqual([]);
-        on.el.receive(init(true));
         expect(on.logs().map((m) => [m.level, m.event, m.url, m.message])).toEqual([
             ['info', 'frame-load', xdc, 'loaded (a refused page loads too: the parent cannot tell)'],
             ['error', 'console', '', 'bad'],
         ]);
 
         const off = await chrome('xdc', xdc);
-        off.el.shadowRoot!.querySelector('iframe')!.dispatchEvent(new Event('load'));
         off.el.receive(init(false));
+        await off.el.updateComplete;
+        off.el.shadowRoot!.querySelector('iframe')!.dispatchEvent(new Event('load'));
         window.dispatchEvent(new MessageEvent('message', { data: { webxdc: 'console', level: 'error', text: 'bad' }, source: off.el.shadowRoot!.querySelector('iframe')!.contentWindow as unknown as Window }));
         expect(off.logs()).toEqual([]);
     });

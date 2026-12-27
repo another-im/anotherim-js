@@ -137,6 +137,16 @@ describe('the service worker’s install and activate', () => {
 });
 
 describe('the service worker’s fetch', () => {
+    it('leaves an app’s frame to the network, never kept as the page an offline start opens', async () => {
+        const w = await load();
+        const get = vi.fn(async () => Object.defineProperty(new Response('page'), 'type', { value: 'basic' }));
+        vi.stubGlobal('fetch', get);
+        const onFetch = w.listeners.get('fetch');
+        expect(respond(onFetch, { method: 'GET', url: 'https://web.example/web-frame.html', mode: 'navigate', destination: 'iframe' })).toBeUndefined();
+        await respond(onFetch, { method: 'GET', url: 'https://web.example/', mode: 'navigate', destination: 'document' });
+        await vi.waitFor(() => expect(w.cache.put).toHaveBeenCalledTimes(1), WAIT);
+    });
+
     it('leaves POSTs and other origins alone', async () => {
         const w = await load();
         const onFetch = w.listeners.get('fetch');

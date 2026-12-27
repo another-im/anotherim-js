@@ -458,7 +458,10 @@ object PushConnect {
     // page's notices do, and nothing known says "New message", never a blank line.
     // One this device cannot read (`unreadable`) is told as that, never by
     // libtacky's "[OMEMO] ..." placeholder.
-    val body = if (args.optString("unreadable").isNotEmpty()) NoticeWords.current.unreadable()
+    // An app's own words (`app_id`) are led by its name: nobody in the chat wrote them.
+    val body = if (args.optString("app_id").isNotEmpty())
+      args.optString("app_name").ifEmpty { NoticeWords.current.app() } + ": " + args.optString("body").replace(Regex("\\s+"), " ").trim()
+    else if (args.optString("unreadable").isNotEmpty()) NoticeWords.current.unreadable()
     else args.optString("body").ifBlank { fileWords(args, words) ?: NoticeWords.current.newMessage() }
     val sender = if (room) nick else ""
     return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, message)

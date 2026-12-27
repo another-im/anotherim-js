@@ -284,12 +284,12 @@ export class AimApphostChrome extends LitElement {
     #bridge: TelegramBridge | null = null;
     /** The app's log is watched (init `log`); null until the init says. */
     #log: boolean | null = null;
-    /** What the frame did before the init said whether to tell it. */
-    #early: Array<Extract<ToMain, { t: 'log' }>> = [];
     #readyTimer: ReturnType<typeof setTimeout> | null = null;
     #resize: ResizeObserver | null = null;
     #observed: HTMLIFrameElement | null = null;
 
+    /** Where under its root the app starts (the init's `href`); null until the init says, and no frame till then. */
+    @state() private start: string | null = null;
     @state() private name = '';
     @state() private icon = '';
     @state() private source = '';
@@ -342,7 +342,7 @@ export class AimApphostChrome extends LitElement {
                 out = { t: 'listen', serial: m.serial };
                 break;
             case 'update':
-                out = { t: 'update', payload: m.payload, info: m.info, document: m.document, summary: m.summary };
+                out = { t: 'update', payload: m.payload, info: m.info, href: m.href, document: m.document, summary: m.summary, notify: m.notify };
                 break;
             case 'realtime':
                 out = { t: 'realtime', data: bytesToBase64(m.data) };
@@ -491,13 +491,11 @@ export class AimApphostChrome extends LitElement {
      * An event for the app's log: what this parent sees of its frame (a
      * cross-origin page shows nothing else) and an xdc app's console. Its
      * address without query or fragment already here; the main page
-     * redacts the rest. Kept until the init says whether to tell them.
+     * redacts the rest. There is no frame before the init, which says
+     * whether to tell them.
      */
     #logEvent(level: LogLevel, event: string, url: string, message: string): void {
-        if (this.#log === false) return;
-        const m: Extract<ToMain, { t: 'log' }> = { t: 'log', level, event, url: url.split(/[?#]/)[0] ?? '', status: 0, message };
-        if (this.#log) this.#post(m);
-        else if (this.#early.length < 20) this.#early.push(m);
+        if (this.#log) this.#post({ t: 'log', level, event, url: url.split(/[?#]/)[0] ?? '', status: 0, message });
     }
 
     /** Where the frame's page is: the app's own address (relayed or framed). */
@@ -508,13 +506,11 @@ export class AimApphostChrome extends LitElement {
     #onFrameLoad = () => this.#logEvent('info', 'frame-load', this.#pageAddress(), 'loaded (a refused page loads too: the parent cannot tell)');
     #onFrameError = () => this.#logEvent('error', 'frame-error', this.#pageAddress(), 'the frame did not load');
 
-    /** The init said whether the log is watched: what waited goes, and a web app that never says it is ready is noted. */
+    /** The init said whether the log is watched: a web app that never says it is ready is noted. */
     #startLog(on: boolean): void {
         if (this.#log !== null) return;
         this.#log = on;
-        const early = this.#early.splice(0);
         if (!on) return;
-        for (const m of early) this.#post(m);
         if (this.kind === 'web' && !this.#readyTimer) {
             this.#readyTimer = setTimeout(() => {
                 this.#readyTimer = null;
@@ -539,6 +535,7 @@ export class AimApphostChrome extends LitElement {
                 }
                 this.attachable = m.attachable === true;
                 if (!this.frame && m.frame) this.frame = m.frame;
+                this.start ??= m.href ?? '';
                 for (const [k, v] of Object.entries(m.theme ?? {})) this.style.setProperty(k, v);
                 if (this.kind === 'web' && m.web && !this.#bridge) this.#startBridge(m.web);
                 this.#startLog(m.log === true);
@@ -589,6 +586,12 @@ export class AimApphostChrome extends LitElement {
             }
         }
         return !!this.frame && frameInstance(this.frame, location.href) !== null;
+    }
+
+    /** The address the app's frame loads: its index.html, or the place in the app it was opened at. */
+    #startAddress(): string {
+        // A browser tab's loader page is no part of the app: webxdc.js sets the place there.
+        return this.start && !this.#sameOrigin() ? new URL(`/${this.start}`, this.frame).toString() : this.frame;
     }
 
     /** The frame's origin is the page's own (a browser tab's xdc/ route): then never `allow-same-origin`. */
@@ -761,9 +764,9 @@ export class AimApphostChrome extends LitElement {
         return html`${header}
             ${this.error
                 ? html`<div class="failed">${this.error}</div>`
-                : ok
+                : ok && this.start !== null
                   ? html`<iframe
-                        src=${this.frame}
+                        src=${this.#startAddress()}
                         sandbox=${sandbox}
                         allow=""
                         referrerpolicy="no-referrer"

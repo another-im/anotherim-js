@@ -100,3 +100,12 @@ class AppCards {
 
 /** The one card cache of this page. */
 export const appCards = new AppCards();
+
+/** An app's name as one of its cards has it, '' where none was read yet. */
+export function appName(acc: string, chat: string, appId: string): string {
+    for (const k of appCards.keysOf(instanceKey(acc, chat, appId))) {
+        const name = appCards.get(k)?.name;
+        if (name) return name;
+    }
+    return '';
+}

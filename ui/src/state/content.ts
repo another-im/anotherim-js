@@ -25,6 +25,7 @@ export type CardAction =
     | { action: 'add-contact'; text: string; name?: string }
     | { action: 'copy'; text: string }
     | { action: 'app-open' }
+    | { action: 'app-open-at' }
     | { action: 'app-describe' }
     | { action: 'app-look' }
     | { action: 'app-save' };
@@ -81,6 +82,10 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             return;
         case 'copy':
             await store.ui.copy(a.text);
+            return;
+        case 'app-open-at':
+            // An app's line in the chat (views/rows/service-row.ts).
+            await webxdc(store).openAt(acc, chat, m.content?.app_id ?? '', m.content?.href ?? '');
             return;
         case 'app-open':
         case 'app-describe':

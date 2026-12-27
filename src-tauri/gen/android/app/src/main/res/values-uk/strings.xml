@@ -47,6 +47,7 @@
     <string name="notice_audio">Аудіо</string>
     <string name="notice_file">Файл</string>
     <string name="notice_sticker">Стікер</string>
+    <string name="notice_app">Застосунок</string>
     <plurals name="notice_attachments">
         <item quantity="one">%d вкладення</item>
         <item quantity="few">%d вкладення</item>

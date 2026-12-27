@@ -14,9 +14,18 @@ new words: the end-to-end tests find controls by their English labels.
   not encrypted it says that one cannot join
 - forward: in a room that hides its members' addresses the bar says under which
   name the author will be shown (#319)
+- webxdc: what an app says of itself (info) is a line in the chat; pressed, it
+  opens the app at the place it names (href)
+- webxdc: an app can notify the people of the chat (notify), by the chat's own mute
 
 ### Fixes
 
+- webxdc: a link out of an app warns that it leads to an external website
+- webxdc: your id in an app (selfAddr) is as other clients write it, and in a room
+  without occupant ids no longer changes with the nick
+- webxdc: an app can be sent from a browser tab
+- web: an offline start always opens the app itself
+- calls: said when the chat could not be invited to a group call
 - calls: after a short loss of the network the others hear and see you again in a
   call through a media server
 - calls: a camera turned on during a Matrix call is shown
