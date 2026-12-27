@@ -251,8 +251,8 @@ export interface WebxdcScriptConfig {
      */
     storage?: Record<string, string>;
     /**
-     * A browser tab's app opened at an update's `href`: the `?query#hash`
-     * its index.html is to find in its address. The shells' frames load the
+     * A browser tab's app: the `?query#hash` its index.html is to find in
+     * its address, an update's `href`'s or a bare `#`. The shells' frames load the
      * address itself (the chrome's init).
      */
     start?: string;

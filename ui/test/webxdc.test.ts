@@ -771,7 +771,8 @@ describe('the controller', () => {
             return /"start":"([^"]*)"/.exec(atob(f.opened[0]!.files!.find((x) => x.name === 'webxdc.js')!.data))![1];
         };
         expect(await start('index.html?a=1#b')).toBe('?a=1#b');
-        expect(await start('app.js#b')).toBe('');
+        expect(await start('app.js#b')).toBe('#');
+        expect(await start('')).toBe('#');
     });
 
     it('carries realtime data only while the app has joined', async () => {

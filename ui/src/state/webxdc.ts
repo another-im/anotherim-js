@@ -541,7 +541,8 @@ export class WebxdcHost {
                 isAppSender: !!m.is_outgoing,
                 ...(direct ? { storage: this.#storage(instance) } : {}),
                 // A tab has the one document: a place in another page of the app is its index.html there.
-                ...(direct && /^index\.html[?#]/.test(start) ? { start: start.slice('index.html'.length) } : {}),
+                // With no place, a bare one: the loader's address ends in the instance, which is no route of the app's.
+                ...(direct ? { start: /^index\.html[?#]/.test(start) ? start.slice('index.html'.length) : '#' } : {}),
             });
             files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
             const name = app.name || a.name.replace(/\.xdc$/i, '');
