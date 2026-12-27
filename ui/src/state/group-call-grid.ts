@@ -5,7 +5,7 @@ import { roomOf, sameChat } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { callDevices, endMute } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
-import { leaveGroupCall } from './group-calls.js';
+import { leaveGroupCall, notEncryptedCallText } from './group-calls.js';
 import { inTauriShell } from './install.js';
 import { holdScreenOn } from './keep-screen-on.js';
 import { mediaErrorText } from './media-errors.js';
@@ -397,6 +397,7 @@ export class GroupCallGrid extends Observable {
         on('groupcall', 'Left', (acc, a) => {
             // A Muji call holds eight: a join past that gives up (libtacky 1.3.0-rc9).
             if (str(a.reason) === 'the call is full') store.ui.toast(t('The call is full'), 5000);
+            this.#notJoined(gridKey(acc, str(a.jid)), str(a.reason));
             this.#drop(gridKey(acc, str(a.jid)));
         });
         on('groupcall', 'AudioLevels', (acc, a) => this.#levels(gridKey(acc, str(a.jid)), a));
@@ -485,12 +486,19 @@ export class GroupCallGrid extends Observable {
             }
             // A MatrixRTC call under "Hide my IP address" whose SFU lists no TURN relay left (libtacky 1.3.5); a MUX voice channel's is mux-voice.ts's.
             if (str(a.code) === 'relay-unavailable' && str(a.kind) === 'matrixrtc') {
+                this.#told.add(gridKey(acc, str(a.jid)));
                 store.ui.toast(t("Can't call: your server has no relay"), 5000);
                 return;
             }
             // The call's server did not take a track of ours: nobody gets it, the call goes on (libtacky 1.5).
             if (str(a.code) === 'track-refused') {
                 store.ui.toast(str(a.track) === 'microphone' ? t('The call did not take your microphone') : t('The call did not take your camera or screen'), 5000);
+                return;
+            }
+            // A Matrix room or chat that is not encrypted: no call of ours works there (libtacky after 1.5-rc4).
+            if (str(a.code) === 'room-unencrypted') {
+                this.#told.add(gridKey(acc, str(a.jid)));
+                store.ui.toast(notEncryptedCallText(), 5000);
                 return;
             }
             // No camera opened on the native engine: <State> has it off again (the page says its own).
@@ -504,6 +512,22 @@ export class GroupCallGrid extends Observable {
             if (words) store.ui.toast(words, 5000);
         });
         store.callEngine.onTrackNotEncrypted((_acc, track) => store.ui.toast(trackNotEncryptedText(track), 5000));
+    }
+
+    /** The MatrixRTC joins whose failure a <Warning> has said already. */
+    #told = new Set<string>();
+
+    /**
+     * A MatrixRTC call that ends (REASON) before it came up, and not by our
+     * own Leave: why, once; its screen would only vanish otherwise.
+     * libtacky gives the room's own refusal no code, only these words.
+     */
+    #notJoined(k: string, reason: string): void {
+        const c = this.#calls.get(k);
+        const told = this.#told.delete(k);
+        if (c?.kind !== 'matrixrtc' || c.phase !== 'joining' || told || !reason || reason === 'left') return;
+        const refused = reason === 'the room does not let you join its calls';
+        this.#store.ui.toast(refused ? t('You are not allowed to join calls here') : t('Could not join the call: {why}', { why: reason }), 5000);
     }
 
     /**
@@ -581,6 +605,7 @@ export class GroupCallGrid extends Observable {
         const k = gridKey(acc, jid);
         const phase = str(a.phase);
         if (phase !== 'joining' && phase !== 'live') {
+            this.#notJoined(k, str(a.reason));
             this.#drop(k);
             return;
         }

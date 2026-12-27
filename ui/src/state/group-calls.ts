@@ -1,8 +1,9 @@
 import { t } from '../i18n/index.js';
-import { refusedAs, type RefusalSigns } from './reason.js';
+import { refusedAs, roomSilentLine, type RefusalSigns } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { roomOf, type CallInvite } from '../protocol/model.js';
+import { matrixChats, type MatrixChats } from './matrix.js';
 import { askMicrophone } from './native-calls.js';
 import { errorText, Observable } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
@@ -49,12 +50,75 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
 /** libtacky's refusal of a call that could not be encrypted ({TACKY GROUPCALL ENCRYPTED}). */
 const NOT_ENCRYPTED: RefusalSigns = { code: /^TACKY GROUPCALL ENCRYPTED$/, text: /cannot encrypt a call|GROUPCALL ENCRYPTED/ };
 
+/** Why a call in a Matrix room or chat that is not encrypted is not joined: our media are always encrypted, the others' there never are. */
+export function notEncryptedCallText(): string {
+    return t("Can't join: this chat is not encrypted");
+}
+
+/**
+ * Whether the chat is at a Matrix gateway and not encrypted, so far as it
+ * is known (`matrix state`, asked behind it once): Element Call sends its
+ * media in the clear there and hears ours as noise, so no call of it is
+ * offered. libtacky after 1.5-rc4 refuses such a join itself
+ * (`room-unencrypted`).
+ */
+export function clearMatrixChat(store: Store, acc: string, jid: string): boolean {
+    const v = matrixChats(store).view(acc, jid);
+    return v.known && v.gateway && !v.encrypted;
+}
+
+/** `clearMatrixChat` asked now, before a join: true once the user was told why there is none. */
+async function refusedAsClear(store: Store, acc: string, jid: string): Promise<boolean> {
+    if (!store.peekFeature?.<MatrixChats>('matrix')?.atGateway(acc, jid)) return false;
+    try {
+        const st = await store.api.matrixState(acc, roomOf(jid));
+        if (!isTrue(st.gateway as unknown as JsonValue) || isTrue(st.encrypted as unknown as JsonValue)) return false;
+    } catch {
+        return false;
+    }
+    store.ui.toast(notEncryptedCallText(), 5000);
+    return true;
+}
+
+/** How long a call's join waits for its room to let us in, and how often it looks (tests shorten it). */
+export const ROOM_WAIT = { ms: 15_000, every: 300 };
+
+/**
+ * A call in a group chat is entered from inside the room alone: after a
+ * start or a reconnect the room may still be on its way in, and a call asked
+ * for before that stands in it alone, unheard and unseen (libtacky 1.5-rc4;
+ * its gateway or its occupants know no such member). So the room first, and
+ * its answer waited for (`muc is_joined`), then the call. True for a chat
+ * that is no group chat of ours: the call's own room is libtacky's to enter.
+ */
+async function roomFirst(store: Store, acc: string, chat: string): Promise<boolean> {
+    const room = roomOf(chat).toLowerCase();
+    const row = store.state?.chats?.find((c) => (!c.acc || c.acc === acc) && roomOf(c.jid).toLowerCase() === room);
+    if (!row?.groupchat) return true;
+    const inside = async () => isTrue((await store.api.wire.muc.is_joined({ acc, jid: room })) as JsonValue);
+    try {
+        if (await inside()) return true;
+        // A room kept joined comes by itself; one that is not is asked for.
+        if (!row.autojoin) await store.backend.request('muc', 'join', { acc, jid: room, ...(row.nick ? { nick: row.nick } : {}) });
+        for (const end = Date.now() + ROOM_WAIT.ms; Date.now() < end; ) {
+            await new Promise((r) => setTimeout(r, ROOM_WAIT.every));
+            if (await inside()) return true;
+        }
+    } catch (err) {
+        store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 4000);
+        return false;
+    }
+    store.ui.toast(t('Could not join the call: {why}', { why: roomSilentLine() }), 4000);
+    return false;
+}
+
 /**
  * Join the call of the invite `key` in `chat`, the camera off. A call
  * libtacky can tell would not be encrypted (the contact's app has no
  * OMEMO) is refused until the user says yes, asked here, before joining.
  */
 export async function joinGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
+    if ((await refusedAsClear(store, acc, chat)) || !(await roomFirst(store, acc, chat))) return;
     // One call at a time: the call we are in is left first, once the user agrees.
     if (!(await oneCallAtATime(store))) return;
     await joinAsking(store, (clear) =>
@@ -68,6 +132,7 @@ export async function joinGroupCall(store: Store, acc: string, chat: string, key
  * invite's join is, should libtacky say it would not be encrypted.
  */
 export async function joinRoomCall(store: Store, acc: string, room: string): Promise<void> {
+    if ((await refusedAsClear(store, acc, room)) || !(await roomFirst(store, acc, room))) return;
     if (!(await oneCallAtATime(store))) return;
     const jid = roomOf(room).toLowerCase();
     await joinAsking(store, (clear) => store.api.wire.groupcall.join({ acc, jid, video: false, ...(clear ? { allow_clear: true } : {}) }));
@@ -113,7 +178,7 @@ async function run(store: Store, request: () => Promise<unknown>, words: (why: s
     }
 }
 
-/** A group chat's Muji call as libtacky last told it. */
+/** A group chat's Muji or MatrixRTC call as libtacky last told it. */
 export interface RoomCall {
     /** Someone is in it. */
     active: boolean;
@@ -131,12 +196,12 @@ function roomKey(acc: string, room: string): string {
 }
 
 /**
- * Each room's Muji call, in it or not, by `groupcall <Changed>` (room
+ * Each room's call (Muji, or a Matrix room's MatrixRTC call), in it or not, by `groupcall <Changed>` (room
  * level: libtacky tells it for every room we are in as its occupants come
  * into the call, finish preparing or go). A room first looked at is read
  * once (`groupcall status`), for a call announced before this page was
  * there to hear it; an event that came meanwhile wins over that answer.
- * A MatrixRTC or MUX voice call (`kind`) is left to its own screens. An
+ * A MUX voice channel's call (`kind`) is left to its own screens. An
  * account that goes offline forgets its rooms' calls: the rooms are
  * joined again on reconnect, and their presences tell them anew.
  */
@@ -193,8 +258,9 @@ export class RoomCalls extends Observable {
     }
 
     #take(k: string, a: Record<string, JsonValue>): void {
-        // Another kind of call is its own screens' (state/mux-voice.ts, the grid).
-        if (str(a.kind)) return;
+        // A voice channel's call is its own screens' (state/mux-voice.ts). A Matrix room's (`matrixrtc`) has
+        // this bar alone: Element rings nobody in a room, so no invite comes of it.
+        if (str(a.kind) === 'muxvoice') return;
         const count = Number(a.count ?? 0) || 0;
         const next: RoomCall = { active: isTrue(a.active) || count > 0, count, joined: isTrue(a.joined) };
         const was = this.#calls.get(k);

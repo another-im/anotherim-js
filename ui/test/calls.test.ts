@@ -90,8 +90,8 @@ class FakePeerConnection {
         this.log.push(['removeTrack', sender.track]);
         sender.track = null;
     }
-    async createOffer() {
-        this.log.push(['createOffer', undefined]);
+    async createOffer(options?: RTCOfferOptions) {
+        this.log.push(['createOffer', options]);
         const msids = this.senders.filter((x) => x.track).map((x) => `a=msid:S ${x.track!.id}\r\n`);
         return { type: 'offer' as const, sdp: `v=0\r\no=offer\r\n${msids.join('')}` };
     }
@@ -690,6 +690,24 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         ]);
     });
 
+    it('the publisher asked to restart offers again under new ICE credentials with all it sends; the subscriber never does', async () => {
+        const { transport } = await legs();
+        for (const [sid, role, sfu] of [['pub', 'offer', 'publisher'], ['sub', 'answer', 'subscriber']]) {
+            transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role, video: false, ice_servers: [], sfu });
+            await settle();
+            transport.emit('calls', 'MediaRestartIce', { acc: ACC, sid });
+            await settle();
+        }
+        const [pub, sub] = FakePeerConnection.made;
+        expect(pub!.calls('createOffer')).toEqual([undefined, { iceRestart: true }]);
+        expect(pub!.calls('addTransceiver')).toHaveLength(1);
+        expect(sub!.calls('createOffer')).toEqual([]);
+        expect(transport.notifies('calls', 'local_description').map((d) => [d.sid, d.type])).toEqual([
+            ['pub', 'offer'],
+            ['pub', 'offer'],
+        ]);
+    });
+
     it('<MediaAddVideo> puts our camera on the publisher on a sendonly line and offers again', async () => {
         const { transport, asked } = await legs();
         transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
@@ -783,6 +801,29 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         expect(attached.map(([, o]) => o)).toEqual([
             { fn: 9, ctx: 77, direction: 1, track: 'TR_a', kind: 1 },
             { fn: 9, ctx: 77, direction: 1, track: 'TR_v', kind: 2 },
+        ]);
+    });
+
+    it('two received tracks under one id: the later gets a name of its own, so its key never takes the place of the first one\'s', async () => {
+        const { transport, attached } = await framed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'sub', fn: 9, ctx: 77 });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const come = (track: FakeTrack, mid: string) => (pc.ontrack as unknown as (e: object) => void)({ track, transceiver: { mid } });
+        const mona = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        const bob = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        pc.receivers.push({ track: mona });
+        come(mona, '1');
+        pc.receivers.push({ track: bob });
+        come(bob, '3');
+        // The first one again, at a renegotiation: the name it had.
+        come(mona, '1');
+        expect(attached.map(([, o]) => o.track)).toEqual(['TR_a', 'TR_a/2']);
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_track').map((f) => [(f[2] as { track: string }).track, (f[2] as { mid: string }).mid])).toEqual([
+            ['TR_a', '1'],
+            ['TR_a/2', '3'],
+            ['TR_a', '1'],
         ]);
     });
 

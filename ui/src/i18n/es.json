@@ -4069,5 +4069,7 @@
   "Open Telegram links here": "Abrir aquí los enlaces de Telegram",
   "Links from other apps": "Enlaces de otras aplicaciones",
   "Could not open Telegram links here: {reason}": "No se pudieron abrir aquí los enlaces de Telegram: {reason}",
-  "Telegram did not open it.": "Telegram no lo abrió."
+  "Telegram did not open it.": "Telegram no lo abrió.",
+  "Can't join: this chat is not encrypted": "No puedes unirte: el chat no está cifrado",
+  "You are not allowed to join calls here": "No tienes permiso para unirte a llamadas aquí"
 }

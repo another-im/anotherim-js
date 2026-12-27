@@ -127,6 +127,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
   a big call and a full one said in words
 - Voice channels in MUX rooms on LiveKit: mute, deafen, screen sharing,
   raised hands on a stage, moderators' mute, move and ban
+- A room's running call, Muji or Element Call's, has a bar with Join under
+  the room's header; a Matrix chat that is not encrypted says there that its
+  calls cannot be joined
 - Element Call (MatrixRTC) calls in Matrix chats: a shared
   screen watched by choice, deafen, mute one member for yourself
 - On the desktop, the call in its own window: resizable, remembered,

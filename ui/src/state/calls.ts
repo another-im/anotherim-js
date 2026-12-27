@@ -402,6 +402,8 @@ interface Peer {
      * is never heard (frame-e2ee.ts).
      */
     guarded?: Map<string, MediaStreamTrack>;
+    /** Each received track's name (`#trackName`). */
+    names?: Map<MediaStreamTrack, string>;
     /** Received tracks ontrack has had (the guard is set on a track's first). */
     seen?: WeakSet<MediaStreamTrack>;
     /** The pc was failed for a frame transform that could not be attached (said once). */
@@ -2006,6 +2008,9 @@ export class Calls {
             case 'MediaAddVideo':
                 this.#addVideo(key, acc, sid);
                 return;
+            case 'MediaRestartIce':
+                this.#restartPublisher(key, acc, sid);
+                return;
             case 'MediaAddScreen':
                 this.#addScreen(key, acc, sid, wireBool(args.audio));
                 return;
@@ -2242,7 +2247,7 @@ export class Calls {
             const seen = (peer.seen ??= new WeakSet());
             if (peer.e2ee !== 'clear' && !seen.has(e.track)) {
                 e.track.enabled = false;
-                (peer.guarded ??= new Map()).set(e.track.id, e.track);
+                (peer.guarded ??= new Map()).set(this.#trackName(peer, e.track), e.track);
             }
             seen.add(e.track);
             const mid = (e as { transceiver?: RTCRtpTransceiver }).transceiver?.mid ?? '';
@@ -2259,7 +2264,7 @@ export class Calls {
             this.#applyFrames(peer);
             // An SFU subscriber's tracks are everyone's: each one said, so
             // libtacky names its participant's stream by this id.
-            if (sfu === 'subscriber') this.api.callsMediaTrack(acc, sid, e.track.id, e.track.kind, (e as { transceiver?: RTCRtpTransceiver }).transceiver?.mid ?? '');
+            if (sfu === 'subscriber') this.api.callsMediaTrack(acc, sid, this.#trackName(peer, e.track), e.track.kind, (e as { transceiver?: RTCRtpTransceiver }).transceiver?.mid ?? '');
             // A group call's leg (no card: handle() makes cards from
             // <Outgoing>/<Incoming> only, which a leg never has) is heard
             // all the same.
@@ -2636,7 +2641,7 @@ export class Calls {
             if (s?.track && !framed.has(s)) ok = this.#frameOne(peer, s, { direction: 0, track: '', kind: s.track.kind === 'audio' ? 1 : 2 }) && ok;
             const r = tr.receiver;
             if (r?.track && !framed.has(r) && peer.sfu === 'subscriber') {
-                ok = this.#frameOne(peer, r, { direction: 1, track: r.track.id, kind: r.track.kind === 'audio' ? 1 : 2 }) && ok;
+                ok = this.#frameOne(peer, r, { direction: 1, track: this.#trackName(peer, r.track), kind: r.track.kind === 'audio' ? 1 : 2 }) && ok;
             }
         }
         if (!ok) this.#frameFail(peer, peer.e2ee === 'clear' ? 'this browser cannot carry the call' : 'this browser cannot encrypt the call');
@@ -2644,6 +2649,24 @@ export class Calls {
     }
 
     /** One sender or receiver of PEER through the transform (#applyFrames); false when it could not be. */
+    /**
+     * A received track's name towards libtacky and the worker: its id, by
+     * which its frames' key, its counters and its tile are found. The id is
+     * the SFU's word (the offer's msid) and may stand on two receivers of
+     * one pc; the later one's then gets a name of its own, or its key would
+     * be set in the first one's place and the first never heard again.
+     */
+    #trackName(peer: Peer, track: MediaStreamTrack): string {
+        const names = (peer.names ??= new Map());
+        const known = names.get(track);
+        if (known !== undefined) return known;
+        const taken = new Set([...names].filter(([t]) => t.readyState !== 'ended').map(([, name]) => name));
+        let name = track.id;
+        for (let n = 2; taken.has(name); n++) name = `${track.id}/${n}`;
+        names.set(track, name);
+        return name;
+    }
+
     #frameOne(peer: Peer, target: RTCRtpSender | RTCRtpReceiver, options: Omit<FrameTransformOptions, 'fn' | 'ctx'>): boolean {
         const framed = peer.framed!;
         if (peer.streams) {
@@ -2666,9 +2689,9 @@ export class Calls {
     }
 
     /** Our new offer, reported with our screen's lines named `screen` and `screen_audio` (screenMsid): an SFU publisher's, or a call's that takes two videos. */
-    async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
+    async #offerPublisher(peer: Peer, acc: string, sid: string, iceRestart = false): Promise<void> {
         this.#applyFrames(peer);
-        const offer = await peer.pc.createOffer();
+        const offer = await peer.pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
         const kept = peer.sfu ? offer.sdp : sameNumbers(offer.sdp ?? '', peer.pc.currentLocalDescription?.sdp ?? '');
         try {
             await peer.pc.setLocalDescription(kept === offer.sdp ? offer : { type: 'offer', sdp: kept });
@@ -2680,6 +2703,21 @@ export class Calls {
         const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';
         const midOf = (sender: RTCRtpSender | null | undefined) => (sender && peer.pc.getTransceivers?.().find((tr) => tr.sender === sender)?.mid) || undefined;
         this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '', { screen: midOf(peer.screenSender), sound: midOf(peer.screenAudioSender) }) : sdp, 'offer');
+    }
+
+    /**
+     * An SFU call's connection came back to the session it had: the SFU
+     * restarts what we receive by an offer of its own, what we send is ours
+     * to restart, by an offer under new ICE credentials. Without it nobody
+     * in the call gets our sound or picture. An offer still unanswered is
+     * made again so, whatever it carried with it.
+     */
+    #restartPublisher(key: string, acc: string, sid: string): void {
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
+            if (!peer || peer.closed || peer.sfu !== 'publisher') return;
+            await this.#offerPublisher(peer, acc, sid, true);
+        });
     }
 
     /** Screens picked inside the click that shares (`pickScreen`, `#shareBeside`), by account or call key, for the `<MediaAddScreen>` that follows. */
@@ -2947,7 +2985,7 @@ export class Calls {
     legTrack(id: string): MediaStream | null {
         if (!id) return null;
         for (const peer of this.#legPeers()) {
-            const track = peer.remote?.getTracks().find((t) => t.id === id);
+            const track = peer.remote?.getTracks().find((t) => this.#trackName(peer, t) === id);
             if (track) return this.#streamOf(track);
         }
         return null;
