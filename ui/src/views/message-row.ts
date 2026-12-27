@@ -2794,6 +2794,7 @@ export class AimMessageRow extends LitElement {
                 part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
                 class="bubble ${danger ? 'bubble--danger' : ''} ${(m.mentions_me && !m.is_outgoing) || this.again ? 'bubble--mention' : ''} ${this.again ? 'bubble--again' : ''} ${sticker ? 'bubble--sticker' : ''} ${media ? 'bubble--media' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
+                @dragstart=${this.#onDragStart}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -3154,6 +3155,17 @@ export class AimMessageRow extends LitElement {
     }
 
     // -- the gestures ----------------------------------------------------
+
+    /**
+     * A finger resting on a link or a picture in the bubble: Android's
+     * WebView starts a touch drag of it at about the moment of our long
+     * press and cancels the pointer when the drag begins, which stood the
+     * long press down and swallowed the engine's contextmenu after it: no
+     * menu. A finger drags nothing out of a bubble; a mouse still does.
+     */
+    #onDragStart = (e: DragEvent) => {
+        if (this.#touching) e.preventDefault();
+    };
 
     #onContextMenu(e: MouseEvent) {
         e.preventDefault();
@@ -4913,6 +4925,7 @@ export class AimMessageRow extends LitElement {
                 part="bubble bubble-in"
                 class="bubble bubble--veiled"
                 @contextmenu=${this.#onContextMenu}
+                @dragstart=${this.#onDragStart}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
