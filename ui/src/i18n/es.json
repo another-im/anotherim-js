@@ -2637,6 +2637,7 @@
   "This opens {uri} in this app.": "Esto abre {uri} en esta app.",
   "This opens {url} in your mail app.": "Esto abre {url} en tu app de correo.",
   "This opens {url} on {host} in your browser.": "Esto abre {url} en {host} en tu navegador.",
+  "This opens {url} on {host}, an external website. It may compromise your privacy.": "Esto abre {url} en {host}, un sitio web externo. Puede comprometer tu privacidad.",
   "This pack cannot be added.": "Este paquete no se puede añadir.",
   "This poll cannot be voted in yet": "Aún no se puede votar en esta encuesta",
   "This room asks you to verify before it lets you in.": "Esta sala te pide verificarte antes de dejarte entrar.",
