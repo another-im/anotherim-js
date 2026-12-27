@@ -289,6 +289,9 @@ export const DATA_LOW_MARK = 65536;
 /** How many calls taken down are remembered as over (`Calls.#buried`). */
 const BURIED_KEPT = 256;
 
+/** libtacky asks an SFU publisher to restart its ICE, the session resumed after a loss (after 1.5-rc4, and not in the wire's types yet). */
+export const MEDIA_RESTART_ICE = 'MediaRestartIce';
+
 /** The events a card that is over still takes: how it ended, and the close of what is left of its media. */
 const OVER_TAKES = new Set(['Ended', 'Failed', 'MediaClose', 'MediaDataClose']);
 
@@ -2006,6 +2009,9 @@ export class Calls {
             case 'MediaAddVideo':
                 this.#addVideo(key, acc, sid);
                 return;
+            case MEDIA_RESTART_ICE:
+                this.#restartPublisher(key, acc, sid);
+                return;
             case 'MediaAddScreen':
                 this.#addScreen(key, acc, sid, wireBool(args.audio));
                 return;
@@ -2666,9 +2672,9 @@ export class Calls {
     }
 
     /** Our new offer, reported with our screen's lines named `screen` and `screen_audio` (screenMsid): an SFU publisher's, or a call's that takes two videos. */
-    async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
+    async #offerPublisher(peer: Peer, acc: string, sid: string, iceRestart = false): Promise<void> {
         this.#applyFrames(peer);
-        const offer = await peer.pc.createOffer();
+        const offer = await peer.pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
         const kept = peer.sfu ? offer.sdp : sameNumbers(offer.sdp ?? '', peer.pc.currentLocalDescription?.sdp ?? '');
         try {
             await peer.pc.setLocalDescription(kept === offer.sdp ? offer : { type: 'offer', sdp: kept });
@@ -2680,6 +2686,21 @@ export class Calls {
         const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';
         const midOf = (sender: RTCRtpSender | null | undefined) => (sender && peer.pc.getTransceivers?.().find((tr) => tr.sender === sender)?.mid) || undefined;
         this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '', { screen: midOf(peer.screenSender), sound: midOf(peer.screenAudioSender) }) : sdp, 'offer');
+    }
+
+    /**
+     * An SFU call's connection came back to the session it had: the SFU
+     * restarts what we receive by an offer of its own, what we send is ours
+     * to restart, by an offer under new ICE credentials. Without it nobody
+     * in the call gets our sound or picture. An offer still unanswered is
+     * made again so, whatever it carried with it.
+     */
+    #restartPublisher(key: string, acc: string, sid: string): void {
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
+            if (!peer || peer.closed || peer.sfu !== 'publisher') return;
+            await this.#offerPublisher(peer, acc, sid, true);
+        });
     }
 
     /** Screens picked inside the click that shares (`pickScreen`, `#shareBeside`), by account or call key, for the `<MediaAddScreen>` that follows. */

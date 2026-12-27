@@ -4,7 +4,7 @@ import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
 import type { EncodedStreams, FrameTransformOptions } from '../src/protocol/frame-e2ee.js';
-import { Calls, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
+import { Calls, MEDIA_RESTART_ICE, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
 import type { CallRow } from '../src/protocol/model.js';
 
@@ -90,8 +90,8 @@ class FakePeerConnection {
         this.log.push(['removeTrack', sender.track]);
         sender.track = null;
     }
-    async createOffer() {
-        this.log.push(['createOffer', undefined]);
+    async createOffer(options?: RTCOfferOptions) {
+        this.log.push(['createOffer', options]);
         const msids = this.senders.filter((x) => x.track).map((x) => `a=msid:S ${x.track!.id}\r\n`);
         return { type: 'offer' as const, sdp: `v=0\r\no=offer\r\n${msids.join('')}` };
     }
@@ -687,6 +687,24 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         (pc.ontrack as unknown as (e: object) => void)({ track, transceiver: { mid: '3' } });
         expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_track').map((f) => f[2])).toEqual([
             { acc: ACC, sid: 'sub', track: 'TR_v', kind: 'video', mid: '3' },
+        ]);
+    });
+
+    it('the publisher asked to restart offers again under new ICE credentials with all it sends; the subscriber never does', async () => {
+        const { transport } = await legs();
+        for (const [sid, role, sfu] of [['pub', 'offer', 'publisher'], ['sub', 'answer', 'subscriber']]) {
+            transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role, video: false, ice_servers: [], sfu });
+            await settle();
+            transport.emit('calls', MEDIA_RESTART_ICE, { acc: ACC, sid });
+            await settle();
+        }
+        const [pub, sub] = FakePeerConnection.made;
+        expect(pub!.calls('createOffer')).toEqual([undefined, { iceRestart: true }]);
+        expect(pub!.calls('addTransceiver')).toHaveLength(1);
+        expect(sub!.calls('createOffer')).toEqual([]);
+        expect(transport.notifies('calls', 'local_description').map((d) => [d.sid, d.type])).toEqual([
+            ['pub', 'offer'],
+            ['pub', 'offer'],
         ]);
     });
 
