@@ -7297,8 +7297,12 @@ export type MessageUploadedArgs = {
     acc: Jid;
     /** The chat's JID. */
     chat: Jid;
+    /** Since 1.5.0. The SHA-256 (base64) of the file as it went up, before any encryption: the message tells it; without it the message has no hash. */
+    hash?: string;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
+    /** Since 1.5.0. The size of the file as it went up, before any encryption, for a host that changed it (a photo without its metadata). Without it the row's stands. */
+    size?: number;
     /** The GET URL of the uploaded file. */
     url: string;
 };

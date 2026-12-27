@@ -55,7 +55,7 @@ import type { GatewayChats } from './gateway-chat.js';
 import type { OmemoChats } from './omemo-chat.js';
 import type { OpenPgp } from './openpgp.js';
 import { handOver, linkGoes } from './link-guard.js';
-import { PlainForwardRefused, RowUploads, type RowUpload } from './row-uploads.js';
+import { PlainForwardRefused, RowUploads, type Answer, type RowUpload } from './row-uploads.js';
 import { HttpError } from '../protocol/http.js';
 import { uploadDeletes } from './upload-delete.js';
 import { isAesgcmUrl } from '../protocol/media.js';
@@ -2271,7 +2271,7 @@ export class Store {
     #uploadNeeded(row: RowUpload, path: string, source: string): void {
         const { acc, chat, key } = row;
         const held = path ? this.#uploadFiles.get(path) : undefined;
-        const tell = (url: string) => this.api.messageUploaded(acc, chat, key, url);
+        const tell: Answer = (url, as) => this.api.messageUploaded(acc, chat, key, url, as);
         if (!held && !source) {
             // Reloaded since: the bytes are gone from the page. The row fails;
             // its Retry asks again.
@@ -2307,11 +2307,11 @@ export class Store {
     #rowUploads = new RowUploads();
 
     /** A row's file up, and its url to `answer`. */
-    async #uploadForRow(row: RowUpload, file: File, signal: AbortSignal, answer: (url: string) => void, forward?: { since: number; onProgress: (p: { loaded: number }) => void }): Promise<void> {
+    async #uploadForRow(row: RowUpload, file: File, signal: AbortSignal, answer: Answer, forward?: { since: number; onProgress: (p: { loaded: number }) => void }): Promise<void> {
         const { acc, chat, key } = row;
         const out = await this.#outgoing(file);
         const mayClear = this.#mayClear(acc, chat);
-        const url = await uploadForRow(this.api, acc, chat, out, {
+        const { url, as } = await uploadForRow(this.api, acc, chat, out, {
             ...this.#notes.get(file),
             noClear: this.#noClear(acc, chat),
             mayClear: forward ? async () => (!mayClear || (await mayClear())) && (await (await import('./forward.js')).plainForwardGoes(this, acc, chat, signal, forward.since)) : mayClear,
@@ -2321,15 +2321,15 @@ export class Store {
             onProgress: forward?.onProgress,
             onUploaded: (up, sent) => detach(this.#attachments.adopt(acc, up, out, sent), 'attachment.adopt'),
         });
-        if (!isAesgcmUrl(url)) return answer(url);
+        if (!isAesgcmUrl(url)) return answer(url, as);
         // The row goes as it was written, whatever the chat is now: a sealed file's link only into a sealed one.
         // A forward's was written in the clear, and libtacky seals it where the chat is encrypted by now.
         const goes = async () => (await this.#rowSealed(acc, chat, key)) || (!!forward && (await linkGoes(this, acc, chat)));
-        if (!(await handOver(this, acc, chat, () => answer(url), () => !signal.aborted, goes))) throw new NotEncrypted();
+        if (!(await handOver(this, acc, chat, () => answer(url, as), () => !signal.aborted, goes))) throw new NotEncrypted();
     }
 
     /** The file of a forward fetched and opened from `source`, and put up as its chat goes. Its row's ring: the first half the way here, the second the way up. */
-    async #forwardAnew(row: RowUpload, source: string, since: number, signal: AbortSignal, answer: (url: string) => void): Promise<void> {
+    async #forwardAnew(row: RowUpload, source: string, since: number, signal: AbortSignal, answer: Answer): Promise<void> {
         const { acc, chat, key, ts } = row;
         const m = await this.#rowOf(acc, chat, key);
         const a = m ? messageAttachments(m)[0] : undefined;
@@ -2349,14 +2349,12 @@ export class Store {
             const over = this.#overLimit(acc, chat, { size });
             if (over) throw new Error(over);
             ring('active', 0, size);
-            const plain = await this.#attachments.bytes(source, {
-                acc,
-                signal,
-                onProgress: (p) => ring('active', Math.min(p.loaded, p.total || size) / 2, p.total || size),
-            });
+            // Only the file is held from here, not the bytes it was made of.
+            const file = await this.#attachments
+                .bytes(source, { acc, signal, onProgress: (p) => ring('active', Math.min(p.loaded, p.total || size) / 2, p.total || size) })
+                .then((plain) => new File([plain as BlobPart], name, { type: a?.mime ?? '' }));
             here = true;
             if (signal.aborted) return;
-            const file = new File([plain as BlobPart], name, { type: a?.mime ?? '' });
             const why = this.#overLimit(acc, chat, file);
             if (why) throw new Error(why);
             await this.#uploadForRow(row, file, signal, answer, { since, onProgress: (p) => ring('active', (file.size + Math.min(p.loaded, file.size)) / 2, file.size) });

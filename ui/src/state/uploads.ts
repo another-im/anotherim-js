@@ -6,6 +6,7 @@ import { aesgcmUrl, encryptMedia, isAesgcmUrl, TAG_BYTES, type MediaSecret } fro
 import { messageAttachments, slotHeaders, type Message, type UploadSlot } from '../protocol/model.js';
 import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { wireBool } from '../protocol/coerce.js';
+import { fileSha256 } from '../protocol/sha256.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -225,10 +226,16 @@ export async function uploadForRow(
     chat: string,
     file: File,
     hooks: UploadHooks = {},
-): Promise<string> {
-    const { url, sent } = await uploadOnly(api, acc, chat, file, hooks);
+): Promise<{ url: string; as: UploadedAs }> {
+    const { url, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
-    return url;
+    return { url, as: { size: file.size, hash } };
+}
+
+/** What went up for a row, before any encryption: a photo cleaned since the row was written is another file than it says. */
+export interface UploadedAs {
+    size: number;
+    hash: string;
 }
 
 /**
@@ -288,12 +295,12 @@ export async function uploadOnly(
     // The file's SHA-256 (XEP-0300), which libtacky puts in the
     // share's metadata: anotherim-desktop takes a share, and shows an album,
     // only with a hash, and a file given by its url is not one libtacky can
-    // read to hash itself. Of the plaintext, as the hash describes the file.
-    const plain = await file.arrayBuffer();
-    const hash = await sha256Base64(plain);
+    // read to hash itself. Of the plaintext, as the hash describes the file,
+    // and of `file` as it goes, a photo cleaned by now (state/photo-out.ts).
+    const hash = await fileSha256(file, hooks.signal);
 
     let used = slot;
-    let up = await putInto(slot, file, plain, mime, hooks, acc);
+    let up = await putInto(slot, file, mime, hooks, acc);
     if (!up.ok) {
         /*
          * A PUT into a gateway's slot that failed (a front that refused the
@@ -304,7 +311,7 @@ export async function uploadOnly(
         if (!hooks.gateway || hooks.signal?.aborted) throw up.error;
         used = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { own: true });
         hooks.onSlot?.(used.get_url);
-        up = await putInto(used, file, plain, mime, hooks, acc);
+        up = await putInto(used, file, mime, hooks, acc);
         if (!up.ok) throw up.error;
     }
     const { body, secret } = up;
@@ -331,15 +338,13 @@ export async function uploadOnly(
  * file's SHA-256.
  */
 export async function uploadSealed(api: TackyApi, acc: string, file: File, signal: AbortSignal, onSlot?: (url: string) => void): Promise<{ url: string; hash: string }> {
-    const plain = await file.arrayBuffer();
-    const hash = await sha256Base64(plain);
-    if (!hash) throw new Error('no hash');
+    const hash = await fileSha256(file, signal);
     const sealed = 'application/octet-stream';
-    const slot = await api.wire.file.slot<UploadSlot>({ acc, name: hiddenSlotName(''), size: plain.byteLength + TAG_BYTES, mime: sealed });
+    const slot = await api.wire.file.slot<UploadSlot>({ acc, name: hiddenSlotName(''), size: file.size + TAG_BYTES, mime: sealed });
     if (signal.aborted) throw new DOMException('cancelled', 'AbortError');
     onSlot?.(slot.get_url);
     // Sealed by our word, never the slot's.
-    const up = await putInto({ ...slot, encrypt: true, content_type: sealed }, file, plain, sealed, { signal, sealedOnly: true, noClear: true }, acc);
+    const up = await putInto({ ...slot, encrypt: true, content_type: sealed }, file, sealed, { signal, sealedOnly: true, noClear: true }, acc);
     if (!up.ok) throw up.error;
     if (!up.secret) throw new NotEncrypted();
     return { url: aesgcmUrl(slot.get_url, up.secret), hash };
@@ -375,14 +380,15 @@ export class NotEncrypted extends Error {
 }
 
 /** Encrypt into `slot` if it says so, and PUT there: the file itself in pieces, or its ciphertext. */
-async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
+async function putInto(slot: UploadSlot, file: File, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
     // Thrown, not a failed PUT: a gateway's slot in the clear is not tried again in our own.
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
     if (!slot.encrypt && (hooks.noClear || (hooks.mayClear && !(await hooks.mayClear())))) throw new NotEncrypted();
     let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
     if (slot.encrypt) {
-        const encrypted = await encryptMedia(plain);
+        // Read here and let go: only its ciphertext stays while it goes up.
+        const encrypted = await encryptMedia(await file.arrayBuffer());
         body = encrypted.bytes;
         secret = encrypted;
     }

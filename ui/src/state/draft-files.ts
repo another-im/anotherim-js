@@ -17,6 +17,7 @@ import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { rawReason } from './reason.js';
 import { addressOf, uploadDeletes } from './upload-delete.js';
+import { fileSha256 } from '../protocol/sha256.js';
 import { sha256Base64, uploadSealed } from './uploads.js';
 
 /**
@@ -658,8 +659,8 @@ export class DraftFiles {
             o.abort = new AbortController();
             return { ...(await uploadSealed(api, o.acc, file, o.abort.signal, (at) => (o.slot = at))), size: file.size };
         }
-        const hash = await sha256Base64(await file.arrayBuffer());
-        if (o.up !== up || !hash) throw new Error('no hash');
+        const hash = await fileSha256(file);
+        if (o.up !== up) throw new Error('broken off');
         const path = await writeFile(files, 'xfer', 'file', file);
         let url: string;
         try {
