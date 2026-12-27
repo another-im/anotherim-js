@@ -11,6 +11,7 @@ import { traceSink, traceTopics } from '../src/trace.js';
 import { retry } from '../src/views/chat-actions.js';
 import { flush } from './fake-transport.js';
 import { phoneJpeg } from './photo-files.js';
+import { sha256Base64 } from '../src/state/uploads.js';
 import { KNOWN } from './report-corpus.js';
 import { rig, until, type Rig } from './state-cov-helpers-a.js';
 
@@ -84,7 +85,8 @@ async function seeded(n = 1, name = 'pond.png', mime = 'image/png'): Promise<Mes
 }
 
 const forward = (m: Message, to = MIRA) => r.store.api.messageForward(r.acc, PAVEL, m.id || `@${m.timestamp}`, to);
-const answers = () => r.transport.sentArgs('message', 'uploaded').map((a) => String(a.url));
+const uploaded = () => r.transport.sentArgs('message', 'uploaded');
+const answers = () => uploaded().map((a) => String(a.url));
 const row = () => r.store.state.messages.at(-1)!;
 const yes = () => plainForwardAsked(r.store, r.acc, [{ jid: MIRA }]);
 
@@ -145,6 +147,8 @@ describe('a sealed file forwarded into the clear', () => {
         await until(() => answers().length === 1);
         const first = new Uint8Array(await (PUT.mock.calls[0]![1] as File).arrayBuffer());
         expect(first.length).toBeLessThan(plain.length);
+        // Told as it went, not as the original was.
+        expect(uploaded()[0]).toMatchObject({ size: first.length, hash: await sha256Base64(first.slice().buffer) });
         r.store.settings.set('clean_photo_metadata', '0');
         forward(m!);
         await until(() => answers().length === 2);
@@ -163,6 +167,8 @@ describe('a sealed file forwarded into the clear', () => {
         expect(isAesgcmUrl(answers()[0]!)).toBe(true);
         expect(answers()[0]!.split('#')[1]).not.toBe(link.split('#')[1]);
         expect(PUT.mock.calls[0]![1]).toBeInstanceOf(ArrayBuffer);
+        // Of the file itself, not of its ciphertext.
+        expect(uploaded()[0]).toMatchObject({ size: plain.length, hash: await sha256Base64(plain.slice().buffer) });
     });
 });
 
@@ -184,6 +190,7 @@ describe('and when it does not go', () => {
         await until(() => answers().length > 0);
         await flush();
         expect(answers()).toEqual(['']);
+        expect(Object.keys(uploaded()[0]!)).not.toEqual(expect.arrayContaining(['size']));
         expect(toasts).toHaveLength(1);
         expect(toasts[0]).toMatch(words);
         expect(row().server_status).toBe('failed');

@@ -4,7 +4,8 @@ import type { WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { photoOut, toClean } from './photo-out.js';
-import { ClearBeforeSend, savedUpload, sha256Base64, uploadOnly } from './uploads.js';
+import { fileSha256 } from '../protocol/sha256.js';
+import { ClearBeforeSend, savedUpload, uploadOnly } from './uploads.js';
 import { errorText } from './observable.js';
 import { Batcher, type Schedule } from './batch.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -194,13 +195,6 @@ class Entry implements Staged {
         return this.view.state === 'failed' ? this.view.error : '';
     }
 }
-
-/**
- * The largest file whose hash the page reads it whole for, where the
- * backend's `file upload` put it up and gave none (`savedUpload`):
- * a bigger one goes without its hash rather than into the page's memory.
- */
-const HASH_MAX = 64 * 1024 * 1024;
 
 /** A refusal of `upload_file` for the chat's route, or a backend that has none. */
 function refusedRoute(err: unknown): boolean {
@@ -479,11 +473,11 @@ export class Staging {
         };
     }
 
-    /** `upload_file`'s answer for Saved messages: `savedUpload`, the hash read here (none for a shell's file, or a big one). */
+    /** `upload_file`'s answer for Saved messages: `savedUpload`, the hash read here (none for a shell's file: libtacky reads it at its path). */
     async #savedUpload(e: Entry, path: string, file: File | null): Promise<{ url: string; encrypt: boolean; hash: string }> {
         // Ahead of Send only encrypted: `file upload -encrypt 1`, held to it.
         const { url, encrypt } = await savedUpload(this.#deps.api, e.acc, e.chat, path, e.file.name, e.wire, e.early);
-        return { url, encrypt, hash: !file || file.size > HASH_MAX ? '' : await sha256Base64(await file.arrayBuffer()) };
+        return { url, encrypt, hash: file ? await fileSha256(file).catch(() => '') : '' };
     }
 
     /** The page uploads it (a browser): its own slot, cipher and PUT. */

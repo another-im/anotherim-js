@@ -1,4 +1,5 @@
 import type { MsgKey } from '../protocol/message-key.js';
+import type { UploadedAs } from './uploads.js';
 
 /**
  * The uploads the page makes for rows libtacky already has (`message
@@ -24,10 +25,13 @@ export class PlainForwardRefused extends Error {
     override name = 'PlainForwardRefused';
 }
 
+/** A row's url, '' for a failure, and the size and hash of what went up. */
+export type Answer = (url: string, as?: UploadedAs) => void;
+
 interface Job extends RowUpload {
     abort: AbortController;
     /** Gives the row its answer, the first time it is called. */
-    answer: (url: string) => void;
+    answer: Answer;
 }
 
 /** How many forwarded files are in the page's memory at once: each is held whole, sealed and open. */
@@ -44,7 +48,7 @@ export class RowUploads {
      * the `answer` it is given. Rejects with `work`'s error, once the row has
      * its answer; a stop is no error.
      */
-    async run(row: RowUpload, tell: (url: string) => void, work: (signal: AbortSignal, answer: (url: string) => void) => Promise<void>): Promise<void> {
+    async run(row: RowUpload, tell: Answer, work: (signal: AbortSignal, answer: Answer) => Promise<void>): Promise<void> {
         // Asked for again while the last is still going: this one answers for both.
         for (const j of this.#jobs) if (j.acc === row.acc && j.chat === row.chat && j.key === row.key) this.#end(j);
         let answered = false;
@@ -52,11 +56,11 @@ export class RowUploads {
         const job: Job = {
             ...row,
             abort,
-            answer: (url) => {
+            answer: (url, as) => {
                 if (answered || !this.#jobs.has(job)) return;
                 answered = true;
                 this.#jobs.delete(job);
-                tell(url);
+                tell(url, as);
             },
         };
         this.#jobs.add(job);

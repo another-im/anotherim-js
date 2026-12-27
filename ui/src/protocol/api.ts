@@ -1318,10 +1318,14 @@ export class TackyApi {
      * which is a direct transfer that could not be made and, in a browser,
      * an upload only the page can do. The backend takes it from where
      * `OnUploaded` takes a desktop client's.
+     *
+     * `as`: the size and the SHA-256 (base64) of the file as it went up,
+     * before any encryption, for what the message says of it (libtacky
+     * 1.5.0; one from before does not read them). Not with an empty url.
      */
-    messageUploaded(acc: string, jid: string, key: MsgKey, url: string): void {
+    messageUploaded(acc: string, jid: string, key: MsgKey, url: string, as?: { size: number; hash: string }): void {
         this.#checkLink(url);
-        this.wire.tell.message.uploaded({ acc, chat: jid, ...keyArgs(key), url });
+        this.wire.tell.message.uploaded({ acc, chat: jid, ...keyArgs(key), url, ...(url && as ? { size: as.size, hash: as.hash } : {}) });
     }
 
     /**

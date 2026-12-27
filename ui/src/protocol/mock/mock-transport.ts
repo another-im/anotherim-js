@@ -1737,6 +1737,8 @@ export class MockTransport implements Transport {
                     this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'failed', fail_reason: 'upload' });
                 } else if (row && att) {
                     att.url = String(args.url ?? '');
+                    // What went up is what the message says of it (libtacky 1.5.0).
+                    if (args.size) att.size = Number(args.size);
                     row.server_status = 'pending';
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
                 }

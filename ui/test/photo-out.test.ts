@@ -96,7 +96,8 @@ async function went(o: Awaited<ReturnType<typeof open>>, f: Record<string, unkno
     }
     // What is told of it is what went.
     expect(Number(f.size)).toBe(b.length);
-    if (f.hash) expect(f.hash).toBe(await sha256Base64(b.slice().buffer));
+    // The page's own upload always has it; a file sent by its path libtacky reads itself.
+    if (f.hash || !f.path) expect(f.hash).toBe(await sha256Base64(b.slice().buffer));
     return b;
 }
 
@@ -159,6 +160,41 @@ describe('a photo goes without what is written in it', () => {
         await waitUntil(() => o.sent.length === 1);
         expect(o.sent[0]!.path).toBeTruthy();
         expect(which(await went(o))).toBe('clean');
+    });
+
+    it('straight to a device that would not take it, so by the page after all: told as it went up, the setting changed or not', async () => {
+        for (const off of [false, true]) {
+            const o = await open(PAVEL, false);
+            await o.backend.request('omemo', 'set_enabled', { acc: o.acc, jid: PAVEL, value: 0 });
+            const told: Array<Record<string, unknown>> = [];
+            const notify = o.backend.notify.bind(o.backend);
+            o.backend.notify = (m, n, a) => {
+                if (n === 'uploaded') told.push({ ...(a as object) });
+                notify(m, n, a);
+            };
+            vi.spyOn(o.store.api, 'messageP2pTarget').mockResolvedValue(`${PAVEL}/phone`);
+            o.store.settings.set('file_transfer_p2p', '1');
+            o.store.sendFile([photo()]);
+            if (off) await waitUntil(() => o.sent.length === 1).then(() => o.store.settings.set(CLEAN_PHOTO_METADATA, '0'));
+            await waitUntil(() => told.length === 1);
+            // It went as it was at its Send.
+            expect(which(await went(o, told[0]!)), `off ${off}`).toBe('clean');
+            await running!.stop();
+            puts.length = 0;
+        }
+    });
+
+    it('into Saved messages, by the backend and by the page', async () => {
+        for (const host of [true, false]) {
+            const o = await open(REED, host);
+            await o.store.openChat(o.acc);
+            o.store.sendFile([photo()]);
+            await waitUntil(() => o.sent.length === 1);
+            expect(o.sent[0]!.hash, `host ${host}`).toBeTruthy();
+            expect(which(await went(o)), `host ${host}`).toBe('clean');
+            await running!.stop();
+            puts.length = 0;
+        }
     });
 
     it('for a draft on another device, cleaned before it is sealed: by the page and by the backend', async () => {
