@@ -166,6 +166,20 @@ describe('the saved apps', () => {
         await secret.backend.stop();
     });
 
+    it('in a browser tab sends an app by the page’s own upload, in a thread of its own', async () => {
+        const { backend, store, sendApp, a } = await onMock();
+        Object.defineProperty(backend, 'browser', { value: true });
+        const sendFile = vi.spyOn(store, 'sendFile').mockImplementation(() => undefined);
+        await a.sendFile(ACC, PAVEL, new File(['zip'], 'poll'));
+        await a.sendFile(ACC, PAVEL, new File(['zip'], 'poll.xdc'));
+        expect(sendApp).not.toHaveBeenCalled();
+        const [first, second] = sendFile.mock.calls.map(([files, extra]) => ({ file: [...files][0]!, thread: extra?.thread }));
+        expect([first!.file.name, first!.file.type]).toEqual(['poll.xdc', 'application/webxdc+zip']);
+        expect(first!.thread).toMatch(/^[0-9a-f-]{36}$/);
+        expect(second!.thread).not.toBe(first!.thread);
+        await backend.stop();
+    });
+
     it('says why libtacky refused an app', async () => {
         const { backend, sendApp, toast, a } = await onMock();
         sendApp.mockRejectedValueOnce(new Error('WEBXDC ENCRYPTED the chat reads OMEMO 0.3 alone'));

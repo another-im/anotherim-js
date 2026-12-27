@@ -254,6 +254,15 @@ class Apps extends Observable implements AppStore {
             this.#store.ui.toast(t('An app is a .xdc file.'), 5000);
             return;
         }
+        if (this.#store.backend.browser) {
+            // A tab's worker has no HTTP, so `send_app` cannot upload there: the page's
+            // own upload into a thread of its own, which is all send_app does.
+            const app = new File([file], xdcName(file.name), { type: WEBXDC_MIME });
+            const thread = crypto.randomUUID();
+            await appCache(this.#store).put(acc, new Uint8Array(await app.arrayBuffer()), [sentName(acc, chat, thread)]);
+            this.#store.sendFile([app], { thread });
+            return;
+        }
         try {
             const path = await writeFile(files, 'outbox', xdcName(file.name), file);
             const appId = await this.#store.api.wire.webxdc.send_app({ acc, jid: chat, path });
