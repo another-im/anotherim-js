@@ -172,6 +172,24 @@ the apps never ask.
   but the image's Content-Security-Policy stops it on any port but the
   page's own.
 
+#### A host for apps
+
+Apps from chats (webxdc) run in a tab as one document, with no IndexedDB,
+modules or workers, unless the deployment gives them a host
+(docs/webxdc.md "An origin of its own"):
+
+1. A wildcard name, `*.apps.example`, to the same front proxy, with a
+   wildcard certificate, passing the `Host` header on. Best a domain of its own
+   rather than one under the site's: an app there can set cookies for the
+   domain they share.
+2. `docker/web-image.apps.conf` with the site's origin in it, mounted into
+   `/etc/nginx/apps.d/`. Another web server answers `/xdc-app/boot.html`,
+   `boot.js` and `sw.js` there with the same headers, and 404 for all else.
+3. `"apps": "apps.example"` in the first entry of `site.json`.
+
+`make serve` answers `http://<instance>.apps.localhost:8000` so too: a
+`site.json` with `"apps": "apps.localhost:8000"` in `dist/web` tries it.
+
 `make web` leaves a gzip copy (`x.gz`) beside each text and wasm file. The
 image's nginx sends those as they are (`gzip_static`); another server should
 do the same, or compress `tacky/tacky.data` itself: it is 9 MB of text.

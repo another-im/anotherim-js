@@ -716,6 +716,20 @@ describe('the controller', () => {
         expect(f.last('sent')).toMatchObject({ id: 4, ok: true });
     });
 
+    it('leaves an app with an origin of its own the engine’s storage, and hands it what the page kept', async () => {
+        const { store, m, a } = await onMock();
+        const instance = await instanceId(ACC, PAVEL, m.thread!);
+        localStorage.setItem(`anotherim.xdc.${instance}`, '{"best":"7"}');
+        const f = fakeLink('direct');
+        (f.link as AppHostLink).ownOrigin = async () => true;
+        const host = new WebxdcHost(store, f.link);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        await host.open(ACC, PAVEL, m, a);
+        expect(atob(f.opened[0]!.files!.find((x) => x.name === 'webxdc.js')!.data)).toContain('"storage":null');
+        expect(f.opened[0]!.storage).toEqual({ best: '7' });
+        expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBeNull();
+    });
+
     it('keeps a browser tab’s app storage per instance', async () => {
         const { store, m, a } = await onMock();
         const f = fakeLink('direct');

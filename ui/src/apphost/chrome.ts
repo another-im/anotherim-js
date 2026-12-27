@@ -5,6 +5,7 @@ import { setWindowWords } from '../views/window-controls.js';
 import { windowFrame } from '../state/window-frame.js';
 import { FRAME_SANDBOX, frameInstance } from '../protocol/webxdc.js';
 import { WEB_FRAME_PAGE, WEB_SANDBOX, WEB_SANDBOX_NO_ORIGIN, webFrameOk } from '../protocol/webapp.js';
+import { XDC_RELAY_PAGE, isXdcOrigin } from '../protocol/xdc-origin.js';
 import { TelegramBridge, type WebButton, type WebButtons, type WebPopup } from './telegram-bridge.js';
 import {
     base64ToBytes,
@@ -274,7 +275,8 @@ export class AimApphostChrome extends LitElement {
     /**
      * A browser tab's web app: its page, which the relay page in `frame`
      * (public/web-frame.html, of this origin) frames and passes messages
-     * for; '' where the frame is the app's page itself (the shells).
+     * for; '' where the frame is the app's page itself (the shells). An xdc
+     * app's own origin, framed by public/xdc-relay.html, the same way.
      */
     @property({ type: String }) relay = '';
     @state() private web: WebInit | null = null;
@@ -325,12 +327,21 @@ export class AimApphostChrome extends LitElement {
             this.#bridge.receive(ev.data);
             return;
         }
-        const d = ev.data as { xdcLoader?: unknown } | null;
+        let data = ev.data as unknown;
+        if (this.relay) {
+            // The relay page of ours: its own message, and the app's it passes on.
+            if (ev.origin !== location.origin) return;
+            const r = data as { xdcRelay?: unknown; data?: unknown } | null;
+            if (r?.xdcRelay === 'ready') win.postMessage({ xdcRelay: 'open', origin: this.relay }, location.origin);
+            if (r?.xdcRelay !== 'from') return;
+            data = r.data;
+        }
+        const d = data as { xdcLoader?: unknown } | null;
         if (d && typeof d === 'object' && d.xdcLoader === 'ready') {
-            if (this.bundle) win.postMessage({ xdcDocument: this.bundle }, '*');
+            if (this.bundle && !this.relay) win.postMessage({ xdcDocument: this.bundle }, '*');
             return;
         }
-        const m = readFrameMessage(ev.data);
+        const m = readFrameMessage(data);
         if (!m) return;
         let out: ToMain;
         switch (m.kind) {
@@ -588,6 +599,10 @@ export class AimApphostChrome extends LitElement {
                 return false;
             }
         }
+        if (this.relay) {
+            // The relay page beside this one, and an origin that is an app's.
+            return !!this.frame && isXdcOrigin(this.relay) && this.relay !== location.origin && this.frame === new URL(XDC_RELAY_PAGE, document.baseURI).toString();
+        }
         return !!this.frame && frameInstance(this.frame, location.href) !== null;
     }
 
@@ -603,6 +618,10 @@ export class AimApphostChrome extends LitElement {
     #toFrame(msg: Record<string, unknown>): void {
         const win = this.iframe?.contentWindow;
         if (!win) return;
+        if (this.relay) {
+            win.postMessage({ xdcRelay: 'to', data: msg }, location.origin);
+            return;
+        }
         // An opaque origin (the tab's sandbox) can be reached only by '*';
         // a real one by its own name.
         let target = '*';
@@ -762,7 +781,9 @@ export class AimApphostChrome extends LitElement {
             ${this.error
                 ? html`<div class="failed">${this.error}</div>`
                 : ok
-                  ? html`<iframe
+                  ? this.relay
+                      ? html`<iframe class="relay" src=${this.frame} allow="" referrerpolicy="no-referrer" title=${this.name} @load=${this.#onFrameLoad} @error=${this.#onFrameError}></iframe>`
+                      : html`<iframe
                         src=${this.frame}
                         sandbox=${sandbox}
                         allow=""
