@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "file_end",
     "file_adopt",
     "file_adopt_photo",
+    "file_photo_jpeg",
     "outbox_trim",
     "outbox_usage",
     "account_files_forget",

@@ -114,6 +114,21 @@ export function phoneWebp(orientation = 6, from: 'webp' | 'webpLossless' | 'webp
     return cat('RIFF', le(body.length, 4), body, 'SECRETTRAILER');
 }
 
+/** The animated WebP with chunks of its own in its first frame, behind what that is drawn from. */
+export function framedWebp(): Uint8Array {
+    const w = picture('webpAnimated');
+    const at = latin(w).indexOf('ANMF');
+    const size = new DataView(w.buffer, w.byteOffset).getUint32(at + 4, true);
+    const frame = cat(w.subarray(at + 8, at + 8 + size), riff('EXIF', tiff(1)), riff('MAKR', 'SECRETFRAME'));
+    const body = cat(w.subarray(8, at), riff('ANMF', frame), w.subarray(at + 8 + size));
+    return cat('RIFF', le(body.length, 4), body);
+}
+/** The JPEG with a thumbnail in its JFIF segment. */
+export function thumbedJpeg(): Uint8Array {
+    const j = picture('jpeg');
+    return cat([0xff, 0xd8], segment(0xe0, cat(j.subarray(6, 18), [2, 2], 'SECRETTHUMB!')), j.subarray(20));
+}
+
 /** A GIF with a comment and an XMP block before its trailer. */
 export function editorGif(): Uint8Array {
     const g = picture('gif');
@@ -242,3 +257,61 @@ export function plainTiff(more: Array<[number, number, number, number]> = [], ta
 }
 /** Where `plainTiff`'s tail begins. */
 export const tiffTail = (more: number): number => 16 + 2 + (7 + more) * 12 + 4;
+
+/** Three frames of 24 by 16 by avifenc, an Exif with a place and an XMP given it. */
+export const MOVING_AVIF = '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bWxuczpwaG90b3Nob3A9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGhvdG9zaG9wLzEuMC8nPgogIDxwaG90b3Nob3A6Q2l0eT5TRUNSRVRDSVRZPC9waG90b3Nob3A6Q2l0eT4KIDwvcmRmOkRlc2NyaXB0aW9uPgo8L3JkZjpSREY+CjwveDp4bXBtZXRhPgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAo8P3hwYWNrZXQgZW5kPSd3Jz8+EgAKDUAAAAId/Nr5aAgQNEAyKRAA2AAYYIQossDEop9yYii2B4dxH1zDPC4AqYWIPwEoJcJ/p0y5kmYhEgAyJzADwIAAAAbYABhgjCgC6gC8iobmyGbivn9qEAcOAtlWxpfO/c4VzRIAMigwBcEEAAAG2AB56JwoAuIA1MfXwIUWxbOmQd1obu1nFHRC02k4vqKA';
+
+/** 960 by 16: the least a raw's own JPEG is taken for the raw at. */
+export const WIDE_JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAQA8ADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAQF/8QAFRABAQAAAAAAAAAAAAAAAAAAABP/xAAVAQEBAAAAAAAAAAAAAAAAAAAABf/EABYRAAMAAAAAAAAAAAAAAAAAAAAVYf/aAAwDAQACEQMRAD8AxqFEtCigthUYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFKqFEtCgtgYUqoUS0KC2BhSqhRLQoLYGFP/2Q==';
+/** The JPEG a camera puts in its raw, with an Exif of its own or none. */
+export const rawsJpeg = (turn?: number): Uint8Array => (turn === undefined ? raw(WIDE_JPEG) : withSegments(raw(WIDE_JPEG), exifSegment(tiff(turn))));
+
+type Row = [tag: number, type: number, count: number, value: number];
+/** A directory of `rows`, `next` after it. */
+const directory = (rows: Row[], next = 0): Uint8Array => cat(le(rows.length, 2), ...rows.map(([tag, type, n, v]) => cat(le(tag, 2), le(type, 2), le(n, 4), le(v, 4))), le(next, 4));
+
+/**
+ * A raw as a camera's is laid out: who made it and how it lies in the first
+ * directory, the samples and the JPEG in two below it; the serial number
+ * after them all. `at`: `strip` as in a DNG, `pair` as in a NEF.
+ */
+export function tiffRaw(jpeg: Uint8Array, { turn = 1, at = 'strip' as 'strip' | 'pair', loop = false, plain = false } = {}): Uint8Array {
+    const top = 8 + 2 + 4 * 12 + 4;
+    const [samples, preview] = [top + 8, top + 8 + 2 + 2 * 12 + 4];
+    const from = preview + 2 + 4 * 12 + 4;
+    const end = from + jpeg.length;
+    return cat(
+        'II*\0',
+        le(8, 4),
+        directory([[271, 2, 12, end], [274, 3, 1, turn], [330, 4, 2, top], [42033, 2, 12, end + 12]], loop ? 8 : 0),
+        le(samples, 4),
+        le(preview, 4),
+        directory([[254, 4, 1, 0], [262, 3, 1, plain ? 2 : 32803]], loop ? samples : 0),
+        directory(at === 'strip' ? [[259, 3, 1, 7], [262, 3, 1, 6], [273, 4, 1, from], [279, 4, 1, jpeg.length]] : [[259, 3, 1, 6], [296, 3, 1, 2], [513, 4, 1, from], [514, 4, 1, jpeg.length]]),
+        jpeg,
+        'SECRETMAKER\0SECRETSERIA\0',
+    );
+}
+/** A CR3: how it lies in Canon's box, the JPEG the one sample of a track. */
+export function cr3(jpeg: Uint8Array, turn = 1): Uint8Array {
+    const head = box('ftyp', 'crx ', be(1, 4), 'crx isom');
+    const film = (from: number) =>
+        box(
+            'moov',
+            box('uuid', [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48], box('CMT1', tiff(turn))),
+            box('trak', box('mdia', box('minf', box('stbl', box('stsz', be(0, 4), be(jpeg.length, 4), be(1, 4)), box('stsc', be(0, 4), be(1, 4), be(1, 4), be(1, 4), be(1, 4)), box('co64', be(0, 4), be(1, 4), be(from, 8)))))),
+        );
+    const from = head.length + film(0).length + 8;
+    return cat(head, film(from), box('mdat', jpeg, 'SECRETSAMPLES'));
+}
+/** A RAF: the JPEG's place and size in its head. */
+export const raf = (jpeg: Uint8Array): Uint8Array => cat('FUJIFILMCCD-RAW 0201SECRETCAMERA'.padEnd(84, '\0'), be(100, 4), be(jpeg.length, 4), be(0, 8), jpeg, 'SECRETSAMPLES');
+/** An RW2: the JPEG whole in one tag. */
+export const rw2 = (jpeg: Uint8Array): Uint8Array => cat('IIU\0', le(8, 4), directory([[0x2e, 7, jpeg.length, 50], [271, 2, 12, 50 + jpeg.length], [274, 3, 1, 1]]), jpeg, 'SECRETMAKER\0');
+/** An ORF: the JPEG told in the maker's notes, from where they begin. */
+export function orf(jpeg: Uint8Array): Uint8Array {
+    const [exif, notes] = [8 + 2 + 12 + 4, 8 + 2 * 18];
+    const settings = 12 + 18;
+    const told = (n: number) => directory([[0x101, 4, 1, settings + 30], [0x102, 4, 1, n]]);
+    return cat('IIRO', le(8, 4), directory([[34665, 4, 1, exif]]), directory([[37500, 7, 99, notes]]), 'OLYMPUS\0II\x03\0', directory([[0x2020, 13, 1, settings]]), told(jpeg.length), jpeg, 'SECRETSERIAL');
+}

@@ -48,7 +48,7 @@ import { Calls, callOver, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
-import { photoOut, pickedOf, toClean } from './photo-out.js';
+import { heldJpeg, jpegOf, photoOut, pickedOf, toClean } from './photo-out.js';
 import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { MailChats } from './chatmail.js';
 import type { GatewayChats } from './gateway-chat.js';
@@ -1201,9 +1201,14 @@ export class Store {
         this.#limits.warm(acc);
         this.#sentClean.delete(file);
         // Read at once: what is said of it is said before Send.
-        void this.#outgoing(file);
+        void this.#outgoing(file, true);
         const held = heldOf(file);
         if (held) this.#heldTiles.set(id, held);
+        if (held && this.#clean(file)) {
+            const asked = heldJpeg(file, this.backend.files);
+            this.#jpegAsked.set(held, asked);
+            void asked.then((is) => is && this.#tellUnread(file.name, held, true));
+        }
         this.#staging.stage(acc, chat, id, file);
     }
 
@@ -1690,7 +1695,8 @@ export class Store {
         if ((h.picture || h.unsure) && adoptPhoto) {
             const got = await adoptPhoto(h.path, name, clean, !h.picture);
             Object.assign(h, { size: got.size, left: !got.moved, clean, picture: !got.moved, unsure: false });
-            if (got.unread) this.#tellUnread(name);
+            // With its JPEG, where the shell is looking for one.
+            if (got.unread) void (this.#jpegAsked.get(h) ?? Promise.resolve(false)).then((is) => this.#tellUnread(name, h, is));
             return (h.adopted = this.#moved(h, got.path));
         }
         if (!adopt) throw new Error('this file cannot be sent from here');
@@ -1712,16 +1718,14 @@ export class Store {
      * written in it (state/photo-out.ts), anything else as it is. Said where
      * a picture may hold such data and it could not be taken out.
      */
-    async #outgoing(file: File): Promise<File> {
+    async #outgoing(file: File, inTray = false): Promise<File> {
         const out = await photoOut(file, this.#clean(file));
-        if (out.unread && !this.#toldUnread.has(file)) {
-            this.#toldUnread.add(file);
-            this.#tellUnread(file.name);
-        }
+        if (out.unread) this.#tellUnread(file.name, file, inTray && !!jpegOf(file));
         return out.file;
     }
 
-    #toldUnread = new WeakSet<File>();
+    #toldUnread = new WeakSet<File | HeldFile>();
+    #jpegAsked = new WeakMap<HeldFile, Promise<boolean>>();
 
     /** Whether a file goes cleaned: by the setting as it stood at its Send, once it was sent. */
     #clean(file: File): boolean {
@@ -1730,8 +1734,12 @@ export class Store {
 
     #sentClean = new WeakMap<File, boolean>();
 
-    #tellUnread(name: string): void {
-        this.ui.toast(t('{name} may still hold its location and camera data.', { name }), 5000);
+    /** Once a file. `jpeg`: the Send menu has a clean one to send in its place. */
+    #tellUnread(name: string, of: File | HeldFile, jpeg = false): void {
+        if (this.#toldUnread.has(of)) return;
+        this.#toldUnread.add(of);
+        if (jpeg) this.ui.toast(t('{name} may still hold its location and camera data. The Send menu has a clean JPEG.', { name }), 7000);
+        else this.ui.toast(t('{name} may still hold its location and camera data.', { name }), 5000);
     }
 
     /**

@@ -141,6 +141,8 @@ export interface TransportFiles {
      * its first bytes is moved as `adopt` does (`moved`). Absent in an older shell.
      */
     adoptPhoto?(path: string, name: string, clean: boolean, unsure?: boolean): Promise<{ path: string; size: number; unread: boolean; moved?: boolean }>;
+    /** The clean JPEG in a camera's raw the shell holds at `path` (protocol/photo-meta.ts `rawJpeg`); empty for any other file. Absent in an older shell. */
+    photoJpeg?(path: string): Promise<Uint8Array>;
     /**
      * Bring what `keep` has written under `cap` bytes, oldest files first,
      * never one of `keep` -- the paths of the rows whose upload has not

@@ -21,6 +21,7 @@
         "allow-file-end",
         "allow-file-adopt",
         "allow-file-adopt-photo",
+        "allow-file-photo-jpeg",
         "allow-outbox-trim",
         "allow-account-files-forget",
         "allow-outbox-usage",

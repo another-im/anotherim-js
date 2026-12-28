@@ -901,6 +901,8 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+# A made DNG with a JPEG in it, from the tests' own.
+RAW = next(c['in'] for c in json.loads((pathlib.Path(__file__).parent / '../ui/test/fixtures/photo-meta.json').read_text()) if c['name'] == 'a dng, broken')
 OPEN_NADIA = "anotherim.store.openChat('nadia@example.org')"
 
 
@@ -4264,6 +4266,42 @@ SCREENS = [
         ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
         ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
+    ]),
+    # A camera's raw in the tray: Send held offers the clean JPEG out of it, which takes its place.
+    ('send menu raw', 1100, 720, [
+        OPEN_PAVEL,
+        f"{COMPOSER}.dispatchEvent(new CustomEvent('attach', {{ bubbles: true, composed: true, detail: {{ files: [new File([Uint8Array.from(atob('{RAW}'), (c) => c.charCodeAt(0))], 'IMG_1.DNG')] }} }}))",
+        ('the words before it is sent name the JPEG', f"{OVERLAYS}.textContent.includes('IMG_1.DNG may still hold its location and camera data. The Send menu has a clean JPEG.')"),
+        f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
+        "",
+        ('the words are gone from over the menu', f"!{OVERLAYS}.textContent.includes('may still hold')"),
+        ('Send as JPEG is under Send as a file', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Send as a file|Send as JPEG|Send as spoiler…'"),
+        ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+    ]),
+    # A camera's raw in the tray: Send held offers the clean JPEG out of it, which takes its place.
+    ('send menu raw phone', 380, 720, [
+        OPEN_PAVEL,
+        f"{COMPOSER}.dispatchEvent(new CustomEvent('attach', {{ bubbles: true, composed: true, detail: {{ files: [new File([Uint8Array.from(atob('{RAW}'), (c) => c.charCodeAt(0))], 'IMG_1.DNG')] }} }}))",
+        ('the words before it is sent name the JPEG', f"{OVERLAYS}.textContent.includes('IMG_1.DNG may still hold its location and camera data. The Send menu has a clean JPEG.')"),
+        f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
+        "",
+        ('the words are gone from over the menu', f"!{OVERLAYS}.textContent.includes('may still hold')"),
+        ('Send as JPEG is under Send as a file', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Send as a file|Send as JPEG|Send as spoiler…'"),
+        ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+    ]),
+    # A camera's raw in the tray: Send held offers the clean JPEG out of it, which takes its place.
+    ('raw sent as jpeg', 1100, 720, [
+        OPEN_PAVEL,
+        f"{COMPOSER}.dispatchEvent(new CustomEvent('attach', {{ bubbles: true, composed: true, detail: {{ files: [new File([Uint8Array.from(atob('{RAW}'), (c) => c.charCodeAt(0))], 'IMG_1.DNG')] }} }}))",
+        ('the words before it is sent name the JPEG', f"{OVERLAYS}.textContent.includes('IMG_1.DNG may still hold its location and camera data. The Send menu has a clean JPEG.')"),
+        f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
+        "",
+        ('the words are gone from over the menu', f"!{OVERLAYS}.textContent.includes('may still hold')"),
+        ('Send as JPEG is under Send as a file', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Send as a file|Send as JPEG|Send as spoiler…'"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.includes('Send as JPEG')).click()",
+        "",
+        ('it went as a JPEG', f"{ROWS}.some((r) => r.message && r.message.is_outgoing && JSON.stringify(r.message).includes('IMG_1.jpg')) && !{ROWS}.some((r) => r.message && JSON.stringify(r.message).includes('IMG_1.DNG'))"),
+        ('nothing is left in the tray', f"!{COMPOSER}.textContent.includes('IMG_1')"),
     ]),
     ('silent mark day', 1100, 720, [
         "anotherim.store.openChat('mira@example.org')",

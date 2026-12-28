@@ -1,4 +1,5 @@
-import { looksPicture, mendPhoto, PHOTO_HEAD } from '../protocol/photo-meta.js';
+import { looksPicture, mendPhoto, PHOTO_HEAD, rawJpeg } from '../protocol/photo-meta.js';
+import type { TransportFiles } from '../protocol/transport.js';
 import { typeOf } from './file-drop.js';
 import { heldFile, heldOf, untyped } from './held-file.js';
 
@@ -10,7 +11,8 @@ import { heldFile, heldOf, untyped } from './held-file.js';
  * holds is mended by the shell as it is moved (`TransportFiles.adoptPhoto`).
  * A file with nothing to drop is the very same `File`. One that came with
  * no type (a HEIC or a raw, in most browsers) is a picture by its first
- * bytes, and nothing more is read of one that is not.
+ * bytes, and nothing more is read of one that is not. A camera's raw goes as
+ * it is, unless the person sends the JPEG in it instead (`jpegOf`).
  *
  * Not with "Clean photo metadata" off (`cleansPhotos`), nor for one sent by
  * "Send as a file" (`asOriginal`): those go with all they have.
@@ -24,6 +26,8 @@ export interface PhotoOut {
 /** The originals sent as files, each with the file that was picked. */
 const originals = new WeakMap<File, File>();
 const made = new WeakMap<File, Promise<PhotoOut>>();
+/** The clean JPEG found in a camera's raw, by the file picked. */
+const jpegs = new WeakMap<File, File>();
 /** One at a time: each is read whole. */
 let line: Promise<unknown> = Promise.resolve();
 /** How long one holds up the next: a file whose read never ends waits alone. */
@@ -86,6 +90,24 @@ export function pickedOf(file: File): File {
     return originals.get(file) ?? file;
 }
 
+/** The clean JPEG to send for a raw, once the raw was read (`photoOut`, `heldJpeg`). */
+export function jpegOf(file: File): File | undefined {
+    return jpegs.get(file);
+}
+
+function keepJpeg(file: File, parts: Uint8Array[]): void {
+    jpegs.set(file, new File(parts as BlobPart[], `${file.name.replace(/\.[^.]*$/, '') || 'photo'}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified }));
+}
+
+/** Has the shell look for the JPEG in a raw it holds: whether there is one now (`jpegOf`). */
+export async function heldJpeg(file: File, files: TransportFiles | undefined): Promise<boolean> {
+    const h = heldOf(file);
+    if (!h || !files?.photoJpeg) return false;
+    const jpeg = await files.photoJpeg(h.path).catch(() => null);
+    if (jpeg?.length) keepJpeg(file, [jpeg]);
+    return !!jpeg?.length;
+}
+
 /** Whether `file` is to be cleaned, `on` being the setting; one of no told type too, should it be a picture (`photoOut`). */
 export function toClean(file: File, on: boolean): boolean {
     return on && mayBePicture(file) && !originals.has(file);
@@ -126,7 +148,10 @@ function atMost(p: Promise<unknown>): Promise<void> {
 
 async function mend(file: File): Promise<PhotoOut> {
     try {
-        const got = mendPhoto(new Uint8Array(await file.arrayBuffer()));
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const got = mendPhoto(bytes);
+        const jpeg = got === 'unread' ? rawJpeg(bytes) : null;
+        if (jpeg) keepJpeg(file, jpeg);
         if (typeof got === 'string') return { file, unread: got === 'unread' };
         return { file: new File(got as BlobPart[], file.name, { type: file.type, lastModified: file.lastModified }), unread: false };
     } catch {

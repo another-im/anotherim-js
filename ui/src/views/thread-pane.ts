@@ -33,7 +33,7 @@ import { menuItems } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
 import { blocking } from '../state/blocking.js';
 import type { ComposerBanner, SendMenuDetail } from './composer.js';
-import { holdsPicture, label } from '../state/drafts.js';
+import { holdsJpeg, holdsPicture, label, takeJpegs } from '../state/drafts.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
@@ -846,7 +846,26 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         @send-menu=${(e: CustomEvent<SendMenuDetail>) => {
             e.stopPropagation();
             const { x, y, send } = e.detail;
-            store.ui.menu({ x, y, items: [{ label: t('Send as a file'), icon: 'attachFile', run: () => send({ original: true }) }] });
+            if (holdsJpeg(th.tray)) store.ui.toast('');
+            store.ui.menu({
+                x,
+                y,
+                items: [
+                    { label: t('Send as a file'), icon: 'attachFile', run: () => send({ original: true }) },
+                    ...(holdsJpeg(th.tray)
+                        ? [
+                              {
+                                  label: t('Send as JPEG'),
+                                  icon: 'image' as const,
+                                  run: () => {
+                                      takeJpegs(th, th.tray);
+                                      send({});
+                                  },
+                              },
+                          ]
+                        : []),
+                ],
+            });
         }}
         ?doubleEnter=${doubleEnter(store)}
         ?newlineEnter=${newlineEnter(store)}

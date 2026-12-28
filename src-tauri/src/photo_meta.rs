@@ -97,7 +97,7 @@ fn names_any(b: &[u8]) -> bool {
         let to = at + if b.get(at + 4) == Some(&1) { 24 } else { 16 };
         b.get(at + 8..).is_some_and(|rest| rest[..rest.len().min(to - at - 8)].iter().any(|&x| x != 0))
     };
-    [&b"Exif"[..], b"rdf+xml", b"udta", b"crtt", b"mdft"].iter().any(|w| holds(b, w))
+    [&b"Exif"[..], b"rdf+xml", b"udta", b"uuid", b"crtt", b"mdft"].iter().any(|w| holds(b, w))
         || (0..b.len().saturating_sub(3)).any(|at| [b"mvhd", b"tkhd", b"mdhd"].iter().any(|w| &b[at..at + 4] == *w) && dated(at))
 }
 
@@ -155,10 +155,21 @@ fn jpeg(b: &[u8]) -> Option<Vec<u8>> {
                 out.extend_from_slice(b"Exif\0\0");
                 out.extend_from_slice(&upright(turn));
             }
+        } else if m == 0xe0 {
+            // JFIF's 14 bytes, the thumbnail's size none; a shorter one no decoder takes for it.
+            if body.starts_with(b"JFIF\0") && body.len() >= 14 {
+                out.extend_from_slice(&[0xff, 0xe0, 0, 16]);
+                out.extend_from_slice(&body[..12]);
+                out.extend_from_slice(&[0, 0]);
+            }
+        } else if m == 0xee {
+            // Adobe's 12, the last of them how the colours are told.
+            if body.starts_with(b"Adobe") && body.len() >= 12 {
+                out.extend_from_slice(&[0xff, 0xee, 0, 14]);
+                out.extend_from_slice(&body[..12]);
+            }
         } else if match m {
-            0xe0 => body.starts_with(b"JFIF\0"),
             0xe2 => body.starts_with(b"ICC_PROFILE\0"),
-            0xee => body.starts_with(b"Adobe"),
             _ => !(0xe0..=0xef).contains(&m) && m != 0xfe,
         } {
             out.extend_from_slice(&b[start..end]);
@@ -293,6 +304,11 @@ fn webp(b: &[u8]) -> Option<Vec<u8>> {
                 }
                 flags = Some(out.len() + 8);
             }
+            if kind == b"ANMF" {
+                webp_frame(&mut out, &b[at + 8..end])?;
+                at = next;
+                continue;
+            }
             out.extend_from_slice(&b[at..next]);
             if end & 1 == 1 && next == end {
                 out.push(0);
@@ -319,6 +335,33 @@ fn webp(b: &[u8]) -> Option<Vec<u8>> {
     let size = (out.len() - 8) as u32;
     out[4..8].copy_from_slice(&size.to_le_bytes());
     Some(out)
+}
+
+/// A frame of an animation: an ANMF chunk with what the frame is drawn from, nothing else.
+fn webp_frame(out: &mut Vec<u8>, b: &[u8]) -> Option<()> {
+    out.extend_from_slice(b"ANMF\0\0\0\0");
+    let from = out.len();
+    out.extend_from_slice(b.get(..16)?);
+    let mut at = 16;
+    let mut drawn = false;
+    while at < b.len() {
+        let end = (at + 8).checked_add(u32le(b, at + 4)? as usize)?;
+        if end > b.len() {
+            return None;
+        }
+        let next = (end + (end & 1)).min(b.len());
+        if [&b"ALPH"[..], b"VP8 ", b"VP8L"].contains(&&b[at..at + 4]) {
+            drawn = true;
+            out.extend_from_slice(&b[at..next]);
+            if end & 1 == 1 && next == end {
+                out.push(0);
+            }
+        }
+        at = next;
+    }
+    let size = (out.len() - from) as u32;
+    out[from - 4..from].copy_from_slice(&size.to_le_bytes());
+    drawn.then_some(())
 }
 
 fn gif(b: &[u8]) -> Option<Vec<u8>> {
@@ -543,6 +586,7 @@ fn heif(b: &[u8]) -> Option<Vec<u8>> {
     let mut meta: Option<Span> = None;
     let mut top: Vec<Bmff> = Vec::new();
     let mut data: Vec<Span> = Vec::new();
+    let mut film: Option<Span> = None;
     let mut at = 0;
     while at < b.len() {
         let one = box_at(b, at, b.len());
@@ -554,14 +598,16 @@ fn heif(b: &[u8]) -> Option<Vec<u8>> {
         }
         let one = one?;
         match &one.kind {
-            // Tracks have data and times of their own.
-            b"moov" | b"moof" => return None,
+            b"moof" => return None,
+            // A still's tracks are something else than its frames.
+            b"moov" if film.is_some() || !moves(b) => return None,
             b"ftyp" if at > 0 => return None,
             _ if top.len() == MANY => return None,
             b"ftyp" => {}
             b"meta" if meta.is_some() => return None,
             b"meta" => meta = Some(one.body..one.end),
             b"mdat" => data.push(one.body..one.end),
+            b"moov" => film = Some(one.body..one.end),
             _ => blank(&mut out, &one),
         }
         at = one.end;
@@ -569,7 +615,7 @@ fn heif(b: &[u8]) -> Option<Vec<u8>> {
     }
     let meta = meta.filter(|m| m.len() >= 4)?;
     // The boxes blanked at the very end need not be there at all.
-    for one in top.iter().rev().take_while(|x| ![b"ftyp", b"meta", b"mdat"].contains(&&x.kind)) {
+    for one in top.iter().rev().take_while(|x| ![b"ftyp", b"meta", b"mdat", b"moov"].contains(&&x.kind)) {
         if b[one.at..one.end] != out[one.at..one.end] {
             end = one.at;
         }
@@ -623,6 +669,10 @@ fn heif(b: &[u8]) -> Option<Vec<u8>> {
             inner.push(one.clone());
         }
     }
+    if let Some(film) = film {
+        let mut left = MANY;
+        tracks(b, &mut out, b"moov", film, &mut left, &mut kept, &mut gone)?;
+    }
     let stay = union(&kept);
     if meet(&stay, &union(&gone)) || !within(&union(kept.iter().chain(&gone)), &union(&data)) {
         return None;
@@ -653,6 +703,139 @@ fn heif(b: &[u8]) -> Option<Vec<u8>> {
     }
     out.truncate(end);
     Some(out)
+}
+
+/// Whether the file's brands say that its picture moves.
+fn moves(b: &[u8]) -> bool {
+    const BRANDS: [&[u8]; 6] = [b"avis", b"msf1", b"hevc", b"hevx", b"hevm", b"hevs"];
+    let end = (u32be(b, 0).unwrap_or(0) as usize).min(136).min(b.len());
+    b.get(8..end).is_some_and(|names| names.chunks_exact(4).any(|n| BRANDS.contains(&n)))
+}
+
+/// What a box of a track of frames is made of; none where none is known.
+fn made_of(parent: &[u8; 4]) -> &'static [&'static [u8; 4]] {
+    match parent {
+        b"moov" => &[b"mvhd", b"trak"],
+        b"trak" => &[b"tkhd", b"tref", b"edts", b"mdia"],
+        b"edts" => &[b"elst"],
+        b"mdia" => &[b"mdhd", b"hdlr", b"minf"],
+        b"minf" => &[b"vmhd", b"nmhd", b"hdlr", b"dinf", b"stbl"],
+        b"stbl" => &[b"stsd", b"stts", b"ctts", b"cslg", b"stsc", b"stsz", b"stco", b"co64", b"stss", b"sdtp", b"sbgp", b"sgpd"],
+        b"av01" => &[b"av1C", b"colr", b"pixi", b"ccst", b"auxi", b"pasp", b"clap", b"clli", b"mdcv", b"cclv", b"btrt", b"fiel"],
+        b"hvc1" => &[b"hvcC", b"colr", b"pixi", b"ccst", b"auxi", b"pasp", b"clap", b"clli", b"mdcv", b"cclv", b"btrt", b"fiel"],
+        _ => &[],
+    }
+}
+
+/// The tracks of a picture that moves, blanked in `out` but for what plays
+/// them: where their frames are to `kept`, what is said beside them to `gone`.
+fn tracks(b: &[u8], out: &mut [u8], parent: &[u8; 4], within: Span, left: &mut usize, kept: &mut Vec<Span>, gone: &mut Vec<Span>) -> Option<()> {
+    let mut own: Vec<Bmff> = Vec::new();
+    for one in boxes(b, within.start, within.end)? {
+        *left = left.checked_sub(1)?;
+        let (kind, body, end) = (one.kind, one.body, one.end);
+        if [b"free", b"skip", b"udta", b"uuid"].contains(&&kind) {
+            blank(out, &one);
+        } else if &kind == b"meta" && [b"moov", b"trak"].contains(&parent) {
+            // Of a track: its Exif and XMP, their bytes elsewhere in the file.
+            if let Some(iloc) = boxes(b, body + 4, end)?.iter().find(|x| &x.kind == b"iloc") {
+                gone.extend(locations(b, iloc, None)?.into_values().flatten());
+            }
+            blank(out, &one);
+        } else if !made_of(parent).contains(&&kind) || (own.iter().any(|x| x.kind == kind) && ![b"trak", b"sbgp", b"sgpd"].contains(&&kind)) {
+            return None;
+        } else {
+            match &kind {
+                b"mvhd" | b"tkhd" | b"mdhd" => {
+                    let times = if b.get(body) == Some(&1) { 16 } else { 8 };
+                    if end - body < 4 + times + 12 {
+                        return None;
+                    }
+                    out[body + 4..body + 4 + times].fill(0);
+                }
+                b"hdlr" => {
+                    if end - body < 24 || ![b"pict", b"vide", b"auxv", b"url "].iter().any(|k| &b[body + 8..body + 12] == *k) {
+                        return None;
+                    }
+                    out[body + 24..end].fill(0);
+                }
+                b"dinf" if end - one.at != 36 => return None,
+                b"dinf" => {}
+                b"stsd" => {
+                    for entry in boxes(b, body + 8, end)? {
+                        if ![b"av01", b"hvc1"].contains(&&entry.kind) || entry.end - entry.body < 78 {
+                            return None;
+                        }
+                        // The compressor's name, up to 31 letters of anyone's.
+                        out[entry.body + 42..entry.body + 74].fill(0);
+                        tracks(b, out, &entry.kind, entry.body + 78..entry.end, left, kept, gone)?;
+                    }
+                }
+                _ if !made_of(&kind).is_empty() => tracks(b, out, &kind, body..end, left, kept, gone)?,
+                _ => {}
+            }
+            own.push(one);
+        }
+    }
+    if parent == b"stbl" {
+        kept.extend(frames(b, &own)?);
+        if kept.len() > MANY * 4 {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// Where a track's samples are, by its tables: one span a chunk, for they lie in it one after another.
+fn frames(b: &[u8], stbl: &[Bmff]) -> Option<Vec<Span>> {
+    let find = |kind: &[u8; 4]| stbl.iter().find(|x| &x.kind == kind);
+    let table = |kind: &[u8; 4]| {
+        let one = find(kind)?;
+        let mut c = Cursor { b, at: one.body, end: one.end };
+        c.skip(4)?;
+        Some(c)
+    };
+    let wide = find(b"co64").is_some();
+    if wide && find(b"stco").is_some() {
+        return None;
+    }
+    let (mut sizes, mut runs, mut chunks) = (table(b"stsz")?, table(b"stsc")?, table(if wide { b"co64" } else { b"stco" })?);
+    let each = sizes.num(4)?;
+    let mut left = sizes.num(4)?;
+    let mut more = runs.num(4)?;
+    let count = chunks.num(4)?;
+    if left > MANY || count > MANY || left == 0 || more == 0 {
+        return None;
+    }
+    let mut next = runs.num(4)?;
+    more -= 1;
+    if next != 1 {
+        return None;
+    }
+    let mut per = 0;
+    let mut all = Vec::with_capacity(count);
+    for chunk in 1..=count {
+        if chunk == next {
+            per = runs.num(4)?;
+            runs.skip(4)?;
+            next = if more > 0 { runs.num(4)? } else { 0 };
+            if next != 0 && next <= chunk {
+                return None;
+            }
+            more = more.saturating_sub(1);
+        }
+        let from = chunks.num(if wide { 8 } else { 4 })?;
+        left = left.checked_sub(per)?;
+        let mut to = from;
+        for _ in 0..per {
+            to = to.checked_add(if each == 0 { sizes.num(4)? } else { each })?;
+        }
+        if to > b.len() || from >= to {
+            return None;
+        }
+        all.push(from..to);
+    }
+    (left == 0).then_some(all)
 }
 
 /// `bytes` and then `pad` over what the spans hold, if it fits.
@@ -1043,8 +1226,206 @@ fn tiff(b: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The longer side of a JPEG worth sending for the raw it lies in: less is a thumbnail.
+const RAW_JPEG_MIN: usize = 900;
+/// The most directories one raw is read for.
+const RAW_DIRS: usize = 64;
+
+/// Whether a file that begins with `head` may be a raw [`raw_jpeg`] reads.
+pub fn may_be_raw(head: &[u8]) -> bool {
+    [&b"II*\0"[..], b"MM\0*", b"IIRO", b"IIRS", b"MMOR", b"IIU\0", b"FUJIFILM"].iter().any(|m| head.starts_with(m)) || head.get(4..12) == Some(b"ftypcrx ")
+}
+
+/// The largest JPEG a camera's raw holds of its own picture, without
+/// anything written in it; the page's `rawJpeg` tells why. None for no raw,
+/// and one with no more than a thumbnail in it.
+pub fn raw_jpeg(b: &[u8]) -> Option<Vec<u8>> {
+    let (jpegs, turn) = if !may_be_raw(b) {
+        return None;
+    } else if b.get(4..12) == Some(b"ftypcrx ") {
+        in_cr3(b)?
+    } else if b.starts_with(b"FUJIFILM") {
+        (vec![(u32be(b, 84)? as usize, u32be(b, 88)? as usize)], 0)
+    } else {
+        in_tiff(b)?
+    };
+    let mut best: Option<(&[u8], usize, u8)> = None;
+    for (from, size) in jpegs.into_iter().take(RAW_DIRS) {
+        let Some(own) = from.checked_add(size).and_then(|to| b.get(from..to)) else { continue };
+        if let Some((w, h, turn)) = frame(own) {
+            if w.max(h) >= RAW_JPEG_MIN && w * h > best.map_or(0, |x| x.1) {
+                best = Some((own, w * h, turn));
+            }
+        }
+    }
+    let (own, _, told) = best?;
+    let mut out = jpeg(own)?;
+    // Cut short, it would take along whatever is written behind it.
+    if !out.ends_with(&[0xff, 0xd9]) {
+        return None;
+    }
+    if told == 0 && turn > 1 {
+        // Its turn is told by the raw alone.
+        let at = if out[3] == 0xe0 { 4 + u16be(&out, 4)? as usize } else { 2 };
+        out.splice(at..at, [&[0xff, 0xe1, 0, 34][..], b"Exif\0\0", &upright(turn)].concat());
+    }
+    Some(out)
+}
+
+/// A JPEG's size and the turn its Exif names (0: none), by its head; none for one no viewer draws (a raw's lossless one).
+fn frame(b: &[u8]) -> Option<(usize, usize, u8)> {
+    if !b.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let (mut at, mut turn) = (2, 0);
+    for _ in 0..1000 {
+        if at + 9 >= b.len() || b[at] != 0xff {
+            return None;
+        }
+        match b[at + 1] {
+            0xff => {
+                at += 1;
+                continue;
+            }
+            0xc0..=0xc2 => return (b[at + 4] == 8 && [1, 3].contains(&b[at + 9])).then_some((u16be(b, at + 7)? as usize, u16be(b, at + 5)? as usize, turn)),
+            0..=0xbf | 0xc5..=0xcb | 0xcd..=0xda => return None,
+            m => {
+                let end = at + 2 + u16be(b, at + 2)? as usize;
+                if turn == 0 && m == 0xe1 && b[at + 4..].starts_with(b"Exif\0\0") {
+                    turn = b.get(at + 10..end.min(b.len())).map_or(0, named);
+                }
+                at = end;
+            }
+        }
+    }
+    None
+}
+
+/// Where JPEGs are, each with its size, and how the raw lies (0: not told).
+type Within = (Vec<(usize, usize)>, u8);
+
+/// A tag of a raw's directory: how many, where its value is, its number.
+#[derive(Default)]
+struct Told {
+    count: usize,
+    at: usize,
+    n: usize,
+}
+
+/// By the directories of a raw made of TIFF.
+fn in_tiff(b: &[u8]) -> Option<Within> {
+    /// What the samples of a raw are, no other TIFF's: a colour filter's, or linear.
+    const SAMPLES: [usize; 2] = [32803, 34892];
+    /// And its tags: the filter's pattern, the DNG version.
+    const TAGS: [usize; 2] = [33421, 50706];
+    let t = Tiff { b, little: b[0] == b'I' };
+    // Nothing where the file has ended.
+    let short = |at: usize| t.short(at).unwrap_or(0);
+    let long = |at: usize| t.long(at).unwrap_or(0);
+    let olympus = b.starts_with(b"IIR") || b.starts_with(b"MMO");
+    let mut raw = !is_tiff(b) || b.get(8..10) == Some(b"CR");
+    let mut turn = 0;
+    let mut jpegs = Vec::new();
+    let mut seen = HashSet::new();
+    let get = |dir: usize, tag: usize| {
+        let rows = if dir == 0 { 0 } else { short(dir).min(4096) };
+        (0..rows).map(|i| dir + 2 + i * 12).find(|&row| short(row) == tag).map_or(Told::default(), |row| Told {
+            count: long(row + 4),
+            at: long(row + 8),
+            n: if short(row + 2) == 3 { short(row + 8) } else { long(row + 8) },
+        })
+    };
+    let mut todo = std::collections::VecDeque::from([long(4)]);
+    while let Some(at) = todo.pop_front() {
+        // No directory there, or read already: nothing follows from it.
+        if at == 0 || at + 2 > b.len() || seen.len() == RAW_DIRS || !seen.insert(at) {
+            continue;
+        }
+        let colours = get(at, 262);
+        raw |= SAMPLES.contains(&colours.n) || TAGS.iter().any(|&tag| get(at, tag).count > 0);
+        if turn == 0 {
+            turn = get(at, 274).n;
+        }
+        jpegs.push((get(at, 513).n, get(at, 514).n));
+        let (from, sizes) = (get(at, 273), get(at, 279));
+        if [6, 7].contains(&get(at, 259).n) && from.count == 1 && sizes.count == 1 && (colours.count == 0 || colours.n == 6) {
+            jpegs.push((from.n, sizes.n));
+        }
+        // Panasonic's, whole in one tag.
+        if b.starts_with(b"IIU\0") {
+            let whole = get(at, 0x2e);
+            jpegs.push((whole.at, whole.count));
+        }
+        let subs = get(at, 330);
+        if subs.count == 1 {
+            todo.push_back(subs.n);
+        } else {
+            todo.extend((0..subs.count.min(RAW_DIRS)).map(|i| long(subs.at + i * 4)));
+        }
+        todo.push_back(long(at + 2 + short(at).min(4096) * 12));
+        // Olympus' is told in the maker's notes, all their places from where they begin.
+        if olympus {
+            let notes = get(get(at, 34665).n, 37500).at;
+            let head = match b.get(notes..) {
+                Some(own) if own.starts_with(b"OLYMPUS\0") => 12,
+                Some(own) if own.starts_with(b"OM SYSTEM") => 16,
+                _ => 0,
+            };
+            let settings = if head > 0 { get(notes + head, 0x2020).n } else { 0 };
+            if settings > 0 {
+                jpegs.push((notes + get(notes + settings, 0x101).n, get(notes + settings, 0x102).n));
+            }
+        }
+    }
+    jpegs.retain(|&(from, size)| from > 0 && size > 0);
+    raw.then_some((jpegs, if turn <= 8 { turn as u8 } else { 0 }))
+}
+
+/// By the tracks of a CR3, one of which is a JPEG alone; how it lies is told in Canon's own box.
+fn in_cr3(b: &[u8]) -> Option<Within> {
+    const CANON: [u8; 16] = 0x85c0b687_820f_11e0_8111_f4ce462b6a48u128.to_be_bytes();
+    let mut from = 0;
+    let mut film = None;
+    for _ in 0..RAW_DIRS {
+        let one = box_at(b, from, b.len())?;
+        from = one.end;
+        if &one.kind == b"moov" {
+            film = Some(one);
+            break;
+        }
+    }
+    let film = film?;
+    let (mut jpegs, mut turn) = (Vec::new(), 0);
+    for one in boxes(b, film.body, film.end)? {
+        if &one.kind == b"uuid" && b[one.body..one.end].starts_with(&CANON) {
+            if let Some(cmt) = boxes(b, one.body + 16, one.end)?.iter().find(|x| &x.kind == b"CMT1") {
+                turn = named(&b[cmt.body..cmt.end]);
+            }
+        }
+        if &one.kind != b"trak" || jpegs.len() == RAW_DIRS {
+            continue;
+        }
+        let mut stbl = Some(one);
+        for kind in [b"mdia", b"minf", b"stbl"] {
+            stbl = match stbl {
+                Some(x) => boxes(b, x.body, x.end)?.into_iter().find(|x| &x.kind == kind),
+                None => None,
+            };
+        }
+        if let Some(stbl) = stbl {
+            jpegs.extend(frames(b, &boxes(b, stbl.body, stbl.end)?)?.first().map(|s| (s.start, s.len())));
+        }
+    }
+    Some((jpegs, turn))
+}
+
 /// The orientation a TIFF block names, 1 (upright) where it names none.
 fn orientation(t: &[u8]) -> u8 {
+    named(t).max(1)
+}
+
+/// The orientation a TIFF block names, 0 where it names none.
+fn named(t: &[u8]) -> u8 {
     let find = || {
         let le = match t.get(..2)? {
             b"II" => true,
@@ -1068,7 +1449,7 @@ fn orientation(t: &[u8]) -> u8 {
     };
     match find() {
         Some(turn @ 1..=8) => turn as u8,
-        _ => 1,
+        _ => 0,
     }
 }
 
@@ -1119,13 +1500,16 @@ mod tests {
                     drawn += 1;
                 }
             }
+            let jpeg = raw_jpeg(&file);
+            assert!(jpeg == c.get("jpeg").map(bytes), "{name}: its jpeg");
+            assert!(jpeg.is_none() || may_be_raw(&file[..file.len().min(HEAD)]), "{name}");
             assert_eq!(looks_picture(&file[..file.len().min(HEAD)], ""), c["picture"].as_bool().unwrap(), "{name}");
             // Cut anywhere, a word damaged anywhere: an answer, never a panic.
             for n in 0..file.len().min(400) {
-                let _ = mend(&file[..n]);
+                let _ = (mend(&file[..n]), raw_jpeg(&file[..n]));
                 let mut bad = file.clone();
                 bad[n] ^= 0xff;
-                let _ = mend(&bad);
+                let _ = (mend(&bad), raw_jpeg(&bad));
             }
         }
         assert!(drawn >= 8, "{drawn} drawn");

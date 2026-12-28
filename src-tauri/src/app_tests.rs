@@ -960,6 +960,14 @@ fn files(cx: &Ctx) {
         assert!(std::fs::read(share.join("1")).unwrap() == case(name, "in"), "the picture stays");
         std::fs::remove_file(&path).unwrap();
     }
+    // A raw's own JPEG, clean; nothing for any other file, and none from outside.
+    let dng = case("a dng, broken", "in");
+    std::fs::write(share.join("1"), &dng).unwrap();
+    assert!(invoke(&main, "file_photo_jpeg", json!({ "path": share.join("1") })).unwrap().raw() == case("a dng, broken", "jpeg"));
+    assert!(std::fs::read(share.join("1")).unwrap() == dng, "the raw stays as it was");
+    std::fs::write(share.join("1"), case("a phone heic", "in")).unwrap();
+    assert!(invoke(&main, "file_photo_jpeg", json!({ "path": share.join("1") })).unwrap().raw().is_empty());
+    assert_eq!(err(&main, "file_photo_jpeg", json!({ "path": k1 })), "not a shared file");
     // Of no told type: by its first bytes. A picture is copied as above, anything else moved.
     std::fs::write(share.join("1"), case("a phone heic", "in")).unwrap();
     let got = ok(&main, "file_adopt_photo", json!({ "path": share.join("1"), "name": "photo", "clean": true, "unsure": true }));

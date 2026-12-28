@@ -3,23 +3,26 @@
  * taken, when, with what camera, by whom. Lossless: nothing is decoded and
  * no pixel's byte changes, whole pieces of the file are left out.
  *
- * - JPEG: kept are JFIF, an ICC profile, Adobe's colour mark and what the
- *   picture is drawn from. Exif, XMP, IPTC, comments, every other APPn and
+ * - JPEG: kept are JFIF without its thumbnail, an ICC profile, Adobe's colour
+ *   mark (its own 12 bytes) and what the picture is drawn from. Exif, XMP, IPTC, comments, every other APPn and
  *   whatever follows the picture's own end go (a motion photo's video, a
  *   second picture with an Exif of its own).
  * - PNG: kept are the critical chunks and those of colour, transparency and
  *   animation (`PNG_KEEP`); texts, eXIf, the time, unknown chunks go.
- * - WebP: EXIF, XMP and unknown chunks go, VP8X's flags with them.
+ * - WebP: EXIF, XMP and unknown chunks go, VP8X's flags with them; so they do
+ *   within an animation's frames.
  * - GIF: comments and application blocks go, but the loop count's and ICC.
  * - HEIC, AVIF: the picture's own items stay where they are in the file; every
  *   other byte of its data is blanked, an Exif made an empty one, the times
  *   and descriptions among the properties too. Boxes beside the picture and
  *   what is appended go (a motion photo's video). It is turned by a property
- *   (irot, imir), not by the Exif. One with tracks (an animated AVIF) is not
- *   read here.
+ *   (irot, imir), not by the Exif. In one that moves (an animated AVIF, a HEIC
+ *   sequence) the frames stay too, where its tables say they are; its tracks'
+ *   times are zero, their names, user data and own Exif blank.
  * - TIFF: every page's directory keeps the tags the picture is drawn with
  *   (`TIFF_KEEP`, the orientation with them), and every byte no kept tag
- *   points to is blanked. Not a camera's raw.
+ *   points to is blanked. Not a camera's raw: that one goes as it is, or as
+ *   the JPEG its camera put in it (`rawJpeg`), cleaned as any JPEG.
  *
  * The last two are full of offsets, so nothing in them moves.
  *
@@ -34,7 +37,7 @@
 /**
  * `same`: nothing in it to drop, or no picture that holds such data.
  * `unread`: it may well hold it, and cannot be mended here (raws,
- * PSD, JPEG XL, an animated AVIF that tells when it was made, a HEIC or TIFF with something unknown in it, a broken file). Else the pieces of the mended file, in order.
+ * PSD, JPEG XL, a HEIC, AVIF or TIFF with something unknown in it, a broken file). Else the pieces of the mended file, in order.
  */
 export type Mended = 'same' | 'unread' | Uint8Array[];
 
@@ -143,14 +146,31 @@ function jpeg(b: Uint8Array): Mended {
             own.set(tiff, 10);
             if (same(b.subarray(start, end), own)) out.keep(start, end);
             else out.put(own);
+        } else if (m === 0xe0 || m === 0xee) {
+            // What a decoder reads of each and no more; a shorter one it does not take for its mark.
+            const own = m === 0xe0 ? jfif(b.subarray(body, end)) : adobe(b.subarray(body, end));
+            if (!own) continue;
+            if (same(b.subarray(body, end), own)) out.keep(start, end);
+            else out.put(join([new Uint8Array([0xff, m, 0, own.length + 2]), own]));
         } else if (stays(b, m, body)) out.keep(start, end);
     }
 }
 
+/** JFIF's 14 bytes, the thumbnail's size none. */
+function jfif(body: Uint8Array): Uint8Array | null {
+    if (text(body, 0, 5) !== 'JFIF\0' || body.length < 14) return null;
+    const own = body.slice(0, 14);
+    own.fill(0, 12);
+    return own;
+}
+
+/** Adobe's 12 bytes, the last of them how the colours are told. */
+function adobe(body: Uint8Array): Uint8Array | null {
+    return text(body, 0, 5) === 'Adobe' && body.length >= 12 ? body.subarray(0, 12) : null;
+}
+
 function stays(b: Uint8Array, m: number, body: number): boolean {
-    if (m === 0xe0) return text(b, body, 5) === 'JFIF\0';
     if (m === 0xe2) return text(b, body, 12) === 'ICC_PROFILE\0';
-    if (m === 0xee) return text(b, body, 5) === 'Adobe';
     return !(m >= 0xe0 && m <= 0xef) && m !== 0xfe;
 }
 
@@ -250,11 +270,20 @@ function webp(b: Uint8Array): Mended {
         // A chunk of an odd length has a byte after it, which some leave out at the very end.
         const next = Math.min(end + (end & 1), total);
         const chunk = b.subarray(at, next);
+        const from = at;
         at = next;
         if (WEBP_KEEP.has(type)) {
             if (type === 'VP8X' && !head) {
                 if (chunk.length < 18) throw new Broken();
                 parts.push((head = chunk.slice()));
+            } else if (type === 'ANMF') {
+                const own = webpFrame(b.subarray(from + 8, end));
+                if (own) {
+                    parts.push(own);
+                    changed = kept = true;
+                    continue;
+                }
+                parts.push(chunk);
             } else parts.push(chunk);
             if (type !== 'VP8X') kept = true;
             if (end & 1 && next === end) {
@@ -285,6 +314,32 @@ function webp(b: Uint8Array): Mended {
     if (!changed) return 'same';
     const size = parts.reduce((n, p) => n + p.length, 4);
     return [join([ascii('RIFF'), le32(size), ascii('WEBP')]), ...parts];
+}
+
+/** What a frame of an animation is drawn from. */
+const WEBP_FRAME = new Set(['ALPH', 'VP8 ', 'VP8L']);
+
+/** An ANMF chunk of the frame `b` with nothing else in it; null where nothing else is. */
+function webpFrame(b: Uint8Array): Uint8Array | null {
+    const parts: Uint8Array[] = [b.subarray(0, 16)];
+    let changed = false;
+    for (let at = 16; at < b.length; ) {
+        const end = at + 8 + u32le(b, at + 4);
+        if (at + 8 > b.length || end > b.length) throw new Broken();
+        const next = Math.min(end + (end & 1), b.length);
+        if (WEBP_FRAME.has(text(b, at, 4))) {
+            parts.push(b.subarray(at, next));
+            if (end & 1 && next === end) {
+                parts.push(new Uint8Array(1));
+                changed = true;
+            }
+        } else changed = true;
+        at = next;
+    }
+    if (parts.length < 2) throw new Broken();
+    if (!changed) return null;
+    const body = join(parts);
+    return join([ascii('ANMF'), le32(body.length), body]);
 }
 
 // -- GIF -----------------------------------------------------------------
@@ -402,6 +457,21 @@ const PROPS_APPLE = new Set(['22cc04c7d6d94e079d904eb6ecbaf3a3', '4363e9145b7d4a
 const PROPS_TOLD = new Set(['udes', 'altt', 'crtt', 'mdft']);
 /** What encoders call their items: any other name is blanked. */
 const ITEM_NAMES = new Set(['Color', 'Alpha', 'Exif', 'XMP']);
+/** The brands of a file whose picture moves. */
+const MOVES = /^(.{4})*?(avis|msf1|hev[cxms])/s;
+/** What a track of frames is made of, box within box; anything else in one is not understood, but what is blanked. */
+const TRACK_TIMES = new Set(['mvhd', 'tkhd', 'mdhd']);
+const TRACK_TOLD = new Set(['free', 'skip', 'udta', 'uuid']);
+const TRACK_WITHIN: Record<string, string[]> = {
+    moov: ['mvhd', 'trak'],
+    trak: ['tkhd', 'tref', 'edts', 'mdia'],
+    edts: ['elst'],
+    mdia: ['mdhd', 'hdlr', 'minf'],
+    minf: ['vmhd', 'nmhd', 'hdlr', 'dinf', 'stbl'],
+    stbl: ['stsd', 'stts', 'ctts', 'cslg', 'stsc', 'stsz', 'stco', 'co64', 'stss', 'sdtp', 'sbgp', 'sgpd'],
+    av01: ['av1C', 'colr', 'pixi', 'ccst', 'auxi', 'pasp', 'clap', 'clli', 'mdcv', 'cclv', 'btrt', 'fiel'],
+    hvc1: ['hvcC', 'colr', 'pixi', 'ccst', 'auxi', 'pasp', 'clap', 'clli', 'mdcv', 'cclv', 'btrt', 'fiel'],
+};
 const EMPTY_XMP = '<x:xmpmeta xmlns:x="adobe:ns:meta/"/>';
 
 interface Box {
@@ -476,6 +546,7 @@ function heif(b: Uint8Array): Mended {
     let meta: Box | null = null;
     const top: Box[] = [];
     const data: Span[] = [];
+    let film: Box | null = null;
     for (let at = 0; at < b.length; at = top.at(-1)!.end) {
         const box = boxAt(b, at, b.length);
         const type = box?.type ?? text(b, at + 4, 4);
@@ -484,9 +555,12 @@ function heif(b: Uint8Array): Mended {
             end = at;
             break;
         }
-        // Tracks have data and times of their own.
-        if (!box || type === 'moov' || type === 'moof' || (type === 'ftyp' && at) || top.length === MANY) throw new Broken();
-        if (type === 'meta') {
+        if (!box || type === 'moof' || (type === 'ftyp' && at) || top.length === MANY) throw new Broken();
+        if (type === 'moov') {
+            // A still's tracks are something else than its frames.
+            if (film || !MOVES.test(text(b, 8, Math.min(u32(b, 0), 136) - 8))) throw new Broken();
+            film = box;
+        } else if (type === 'meta') {
             if (meta) throw new Broken();
             meta = box;
         } else if (type === 'mdat') data.push({ from: box.body, to: box.end });
@@ -495,7 +569,7 @@ function heif(b: Uint8Array): Mended {
     }
     if (!meta || meta.end - meta.body < 4) throw new Broken();
     // The boxes blanked at the very end need not be there at all.
-    for (let box = top.pop(); box && !['ftyp', 'meta', 'mdat'].includes(box.type); box = top.pop()) {
+    for (let box = top.pop(); box && !['ftyp', 'meta', 'mdat', 'moov'].includes(box.type); box = top.pop()) {
         if (!same(b.subarray(box.at, box.end), out.subarray(box.at, box.end))) end = box.at;
     }
 
@@ -540,6 +614,7 @@ function heif(b: Uint8Array): Mended {
         if (spans.length !== 1 || (looked += spans[0]!.to - spans[0]!.from) > b.length) throw new Broken();
         inner.push(spans[0]!);
     }
+    if (film) tracks(b, out, film, kept, gone);
     const stay = union(kept);
     if (meet(stay, union(gone))) throw new Broken();
     covered(union([...kept, ...gone]), union(data));
@@ -556,6 +631,86 @@ function heif(b: Uint8Array): Mended {
         if (fate === 'xmp') lay(out, spans, ascii(EMPTY_XMP), 0x20);
     }
     return inPlace(b, out, end);
+}
+
+/** The tracks of a picture that moves, blanked in `out` but for what plays them: where their frames are to `kept`, what is said beside them to `gone`. */
+function tracks(b: Uint8Array, out: Uint8Array, film: Box, kept: Span[], gone: Span[]): void {
+    let left = MANY;
+    const walk = (parent: string, from: number, end: number): void => {
+        const own = new Map<string, Box>();
+        for (const box of boxes(b, from, end)) {
+            const { type, body } = box;
+            if (!left--) throw new Broken();
+            if (TRACK_TOLD.has(type)) blank(out, box);
+            else if (type === 'meta' && (parent === 'moov' || parent === 'trak')) {
+                // Of a track: its Exif and XMP, their bytes elsewhere in the file.
+                const iloc = boxes(b, body + 4, box.end).find((x) => x.type === 'iloc');
+                if (iloc) for (const spans of locations(b, iloc, undefined).values()) for (const s of spans) gone.push(s);
+                blank(out, box);
+            } else if (!TRACK_WITHIN[parent]!.includes(type) || (own.has(type) && !['trak', 'sbgp', 'sgpd'].includes(type))) throw new Broken();
+            else if (TRACK_TIMES.has(type)) {
+                const times = b[body] === 1 ? 16 : 8;
+                if (box.end - body < 4 + times + 12) throw new Broken();
+                out.fill(0, body + 4, body + 4 + times);
+            } else if (type === 'hdlr') {
+                if (box.end - body < 24 || !['pict', 'vide', 'auxv', 'url '].includes(text(b, body + 8, 4))) throw new Broken();
+                out.fill(0, body + 24, box.end);
+            } else if (type === 'dinf') {
+                if (box.end - box.at !== 36) throw new Broken();
+            } else if (type === 'stsd') {
+                for (const entry of boxes(b, body + 8, box.end)) {
+                    if (!['av01', 'hvc1'].includes(entry.type) || entry.end - entry.body < 78) throw new Broken();
+                    // The compressor's name, up to 31 letters of anyone's.
+                    out.fill(0, entry.body + 42, entry.body + 74);
+                    walk(entry.type, entry.body + 78, entry.end);
+                }
+            } else if (TRACK_WITHIN[type]) walk(type, body, box.end);
+            own.set(type, box);
+        }
+        if (parent === 'stbl') for (const s of frames(b, own)) if (kept.push(s) > MANY * 4) throw new Broken();
+    };
+    walk('moov', film.body, film.end);
+}
+
+/** Where a track's samples are, by its tables: one span a chunk, for they lie in it one after another. */
+function frames(b: Uint8Array, stbl: ReadonlyMap<string, Box>): Span[] {
+    const table = (type: string): Cursor => {
+        const box = stbl.get(type);
+        if (!box) throw new Broken();
+        const c = new Cursor(b, box.body, box.end);
+        c.skip(4);
+        return c;
+    };
+    const wide = stbl.has('co64');
+    if (wide && stbl.has('stco')) throw new Broken();
+    const [sizes, runs, chunks] = [table('stsz'), table('stsc'), table(wide ? 'co64' : 'stco')];
+    const each = sizes.num(4);
+    let left = sizes.num(4);
+    let more = runs.num(4);
+    const count = chunks.num(4);
+    if (left > MANY || count > MANY || !left) throw new Broken();
+    const all: Span[] = [];
+    let next = more-- ? runs.num(4) : 0;
+    let per = 0;
+    if (next !== 1) throw new Broken();
+    for (let chunk = 1; chunk <= count; chunk++) {
+        if (chunk === next) {
+            per = runs.num(4);
+            runs.skip(4);
+            next = more > 0 ? runs.num(4) : 0;
+            if (next && next <= chunk) throw new Broken();
+            more--;
+        }
+        const from = chunks.num(wide ? 8 : 4);
+        let to = from;
+        if (per > left) throw new Broken();
+        left -= per;
+        for (let i = 0; i < per; i++) to += each || sizes.num(4);
+        if (to > b.length || from >= to) throw new Broken();
+        all.push({ from, to });
+    }
+    if (left) throw new Broken();
+    return all;
 }
 
 /** Makes a box one of free space, nothing in it. */
@@ -843,6 +998,156 @@ function samples(number: (tag: number, or?: number) => number, numbers: (tag: nu
     return Math.ceil(w / tw) * Math.ceil(h / th) * row(tw) * th;
 }
 
+// -- a raw's own JPEG --------------------------------------------------------
+
+/** The longer side of a JPEG worth sending for the raw it lies in: less is a thumbnail. */
+const RAW_JPEG_MIN = 900;
+/** What the samples of a raw are, no other TIFF's: a colour filter's, or linear. */
+const RAW_SAMPLES = new Set([32803, 34892]);
+/** And its tags: the filter's pattern, the DNG version. */
+const RAW_TAGS = [33421, 50706];
+/** The most directories one raw is read for. */
+const RAW_DIRS = 64;
+
+/** The JPEGs a raw holds, and how it lies (0: not told). */
+interface Within {
+    jpegs: Span[];
+    turn: number;
+}
+
+/**
+ * The largest JPEG a camera's raw holds of its own picture, without
+ * anything written in it, in pieces: DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2,
+ * PEF, SRW. The raw itself cannot be cleaned: its maker's notes hold the
+ * serial number and the time in ways of their own, some of them scrambled,
+ * and what its colours are made with too. Null for no raw, and one with no
+ * more than a thumbnail in it.
+ */
+export function rawJpeg(b: Uint8Array): Uint8Array[] | null {
+    try {
+        const { jpegs, turn } = text(b, 4, 8) === 'ftypcrx ' ? inCr3(b) : text(b, 0, 8) === 'FUJIFILM' ? { jpegs: [{ from: u32(b, 84), to: u32(b, 84) + u32(b, 88) }], turn: 0 } : inTiff(b);
+        let best: { own: Uint8Array; area: number; turn: number } | null = null;
+        for (const { from, to } of jpegs.slice(0, RAW_DIRS)) {
+            if (to > b.length) continue;
+            const own = b.subarray(from, to);
+            const f = frame(own);
+            if (f && Math.max(f.w, f.h) >= RAW_JPEG_MIN && f.w * f.h > (best?.area ?? 0)) best = { own, area: f.w * f.h, turn: f.turn };
+        }
+        if (!best) return null;
+        const mended = jpeg(best.own);
+        const parts = mended === 'same' ? [best.own] : (mended as Uint8Array[]);
+        const last = parts.at(-1)!;
+        // Cut short, it would take along whatever is written behind it.
+        if (u16(last, last.length - 2) !== 0xffd9) return null;
+        if (best.turn || turn < 2) return parts;
+        // Its turn is told by the raw alone.
+        const [whole, own] = [join(parts), upright(turn)];
+        const at = whole[3] === 0xe0 ? 4 + u16(whole, 4) : 2;
+        return [whole.subarray(0, at), join([new Uint8Array([0xff, 0xe1, 0, 8 + own.length]), ascii('Exif\0\0'), own]), whole.subarray(at)];
+    } catch (err) {
+        if (err instanceof Broken) return null;
+        throw err;
+    }
+}
+
+/** A JPEG's size and the turn its Exif names, by its head; null for none a viewer draws (a raw's lossless one). */
+function frame(b: Uint8Array): { w: number; h: number; turn: number } | null {
+    if (u16(b, 0) !== 0xffd8) return null;
+    let turn = 0;
+    for (let at = 2, n = 0; n < 1000 && at + 9 < b.length && b[at] === 0xff; n++) {
+        const m = b[at + 1]!;
+        if (m === 0xff) {
+            at++;
+            continue;
+        }
+        if (m === 0xc0 || m === 0xc1 || m === 0xc2) return b[at + 4] === 8 && (b[at + 9] === 1 || b[at + 9] === 3) ? { h: u16(b, at + 5), w: u16(b, at + 7), turn } : null;
+        if (m < 0xc0 || (m > 0xc4 && m < 0xdb && m !== 0xcc)) return null;
+        const end = at + 2 + u16(b, at + 2);
+        if (!turn && m === 0xe1 && text(b, at + 4, 6) === 'Exif\0\0') turn = named(b.subarray(at + 10, end));
+        at = end;
+    }
+    return null;
+}
+
+/** By the directories of a raw made of TIFF. */
+function inTiff(b: Uint8Array): Within {
+    const magic = text(b, 0, 4);
+    if (!['II*\0', 'MM\0*', 'IIRO', 'IIRS', 'MMOR', 'IIU\0'].includes(magic)) throw new Broken();
+    const little = b[0] === 0x49;
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const short = (at: number) => (at + 2 > b.length ? 0 : v.getUint16(at, little));
+    const long = (at: number) => (at + 4 > b.length ? 0 : v.getUint32(at, little));
+    let raw = !['II*\0', 'MM\0*'].includes(magic) || text(b, 8, 2) === 'CR';
+    let turn = 0;
+    const jpegs: Span[] = [];
+    const add = (from: number, size: number) => from && size && jpegs.push({ from, to: from + size });
+    const seen = new Set<number>();
+    /** Reads the directory at `at`, once; the next one's place. */
+    const read = (at: number): { get: (tag: number) => { count: number; at: number; n: number }; next: number } => {
+        if (!at || at + 2 > b.length || seen.has(at) || seen.size === RAW_DIRS) return { get: () => ({ count: 0, at: 0, n: 0 }), next: 0 };
+        seen.add(at);
+        const rows = Math.min(short(at), 4096);
+        const get = (tag: number) => {
+            for (let row = at + 2, i = 0; i < rows; i++, row += 12) if (short(row) === tag) return { count: long(row + 4), at: long(row + 8), n: short(row + 2) === 3 ? short(row + 8) : long(row + 8) };
+            return { count: 0, at: 0, n: 0 };
+        };
+        return { get, next: long(at + 2 + rows * 12) };
+    };
+    const todo = [long(4)];
+    for (let at = todo.shift(); at !== undefined; at = todo.shift()) {
+        // No directory there, or read already: nothing follows from it.
+        if (!at || seen.has(at) || seen.size === RAW_DIRS) continue;
+        const { get, next } = read(at);
+        const colours = get(262);
+        if (RAW_SAMPLES.has(colours.n) || RAW_TAGS.some((tag) => get(tag).count)) raw = true;
+        turn ||= get(274).n;
+        add(get(513).n, get(514).n);
+        const [from, sizes] = [get(273), get(279)];
+        if ([6, 7].includes(get(259).n) && from.count === 1 && sizes.count === 1 && (!colours.count || colours.n === 6)) add(from.n, sizes.n);
+        // Panasonic's, whole in one tag.
+        const whole = get(0x2e);
+        if (magic === 'IIU\0') add(whole.at, whole.count);
+        const subs = get(330);
+        if (subs.count === 1) todo.push(subs.n);
+        else for (let i = 0; i < Math.min(subs.count, RAW_DIRS); i++) todo.push(long(subs.at + i * 4));
+        todo.push(next);
+        // Olympus' is told in the maker's notes, all their places from where they begin.
+        if (/^(IIR|MMO)/.test(magic) && get(34665).count) {
+            const { at: notes } = read(get(34665).n).get(37500);
+            const head = text(b, notes, 8) === 'OLYMPUS\0' ? 12 : text(b, notes, 9) === 'OM SYSTEM' ? 16 : 0;
+            const settings = head ? read(notes + head).get(0x2020).n : 0;
+            const { get: of } = read(settings ? notes + settings : 0);
+            if (of(0x101).n) add(notes + of(0x101).n, of(0x102).n);
+        }
+    }
+    if (!raw) throw new Broken();
+    return { jpegs, turn: turn <= 8 ? turn : 0 };
+}
+
+/** By the tracks of a CR3, one of which is a JPEG alone; how it lies is told in Canon's own box. */
+function inCr3(b: Uint8Array): Within {
+    const jpegs: Span[] = [];
+    let turn = 0;
+    const at = (box: Box, ...path: string[]): Box | undefined => path.reduce<Box | undefined>((in_, type) => in_ && boxes(b, in_.body, in_.end).find((x) => x.type === type), box);
+    let film: Box | null = null;
+    for (let from = 0, n = 0; from < b.length && !film && n < RAW_DIRS; n++) {
+        const box = boxAt(b, from, b.length);
+        if (!box) break;
+        if (box.type === 'moov') film = box;
+        from = box.end;
+    }
+    if (!film) throw new Broken();
+    for (const box of boxes(b, film.body, film.end)) {
+        if (box.type === 'uuid' && hex(b.subarray(box.body, box.body + 16)) === '85c0b687820f11e08111f4ce462b6a48') {
+            const cmt = boxes(b, box.body + 16, box.end).find((x) => x.type === 'CMT1');
+            if (cmt) turn = named(b.subarray(cmt.body, cmt.end));
+        }
+        const stbl = box.type === 'trak' ? at(box, 'mdia', 'minf', 'stbl') : undefined;
+        if (stbl && jpegs.length < RAW_DIRS) jpegs.push(...frames(b, new Map(boxes(b, stbl.body, stbl.end).map((x) => [x.type, x]))).slice(0, 1));
+    }
+    return { jpegs, turn };
+}
+
 // -- what is not mended ----------------------------------------------------
 
 /** How much of a file's beginning tells its kind (`looksPicture`): all of a HEIC's brands that are looked at. */
@@ -876,7 +1181,7 @@ function mayHold(b: Uint8Array): boolean {
     if (!isHeif(b)) return false;
     // Named in the file, where it holds any: an AVIF or a HEIC a tool made mostly has none.
     const all = new TextDecoder('latin1').decode(b);
-    return ['Exif', 'rdf+xml', 'udta', 'crtt', 'mdft'].some((w) => all.includes(w)) || ['mvhd', 'tkhd', 'mdhd'].some((w) => dated(b, all, w));
+    return ['Exif', 'rdf+xml', 'udta', 'uuid', 'crtt', 'mdft'].some((w) => all.includes(w)) || ['mvhd', 'tkhd', 'mdhd'].some((w) => dated(b, all, w));
 }
 
 /** Whether a header of tracks, `word`, tells when they were made or changed. */
@@ -892,22 +1197,27 @@ function dated(b: Uint8Array, all: string, word: string): boolean {
 
 /** The orientation a TIFF block names, 1 (upright) where it names none. */
 function orientation(t: Uint8Array): number {
+    return named(t) || 1;
+}
+
+/** The orientation a TIFF block names, 0 where it names none. */
+function named(t: Uint8Array): number {
     const order = text(t, 0, 2);
-    if (order !== 'II' && order !== 'MM') return 1;
+    if (order !== 'II' && order !== 'MM') return 0;
     const le = order === 'II';
     const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
-    if (t.length < 14 || v.getUint16(2, le) !== 42) return 1;
+    if (t.length < 14 || v.getUint16(2, le) !== 42) return 0;
     const ifd = v.getUint32(4, le);
-    if (ifd + 2 > t.length) return 1;
+    if (ifd + 2 > t.length) return 0;
     const n = v.getUint16(ifd, le);
     for (let i = 0; i < n; i++) {
         const at = ifd + 2 + i * 12;
-        if (at + 12 > t.length) return 1;
+        if (at + 12 > t.length) return 0;
         if (v.getUint16(at, le) !== 0x0112) continue;
-        const turn = v.getUint16(at + 2, le) === 3 ? v.getUint16(at + 8, le) : 1;
-        return turn >= 1 && turn <= 8 ? turn : 1;
+        const turn = v.getUint16(at + 2, le) === 3 ? v.getUint16(at + 8, le) : 0;
+        return turn <= 8 ? turn : 0;
     }
-    return 1;
+    return 0;
 }
 
 /** A TIFF block of an orientation alone. */

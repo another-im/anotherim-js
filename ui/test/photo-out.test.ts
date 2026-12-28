@@ -3,19 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { decryptMedia, parseAesgcmUrl } from '../src/protocol/media.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { drafts, holdsPicture } from '../src/state/drafts.js';
+import { drafts, holdsJpeg, holdsPicture, takeJpegs } from '../src/state/drafts.js';
 import { readEntry, DRAFT_FILES } from '../src/state/draft-files.js';
 import { FILE_WORDS, fileWords } from '../src/state/file-words.js';
 import { messageAttachments } from '../src/protocol/model.js';
 import { heldFile, heldOf, movedOut } from '../src/state/held-file.js';
-import { asOriginal, LINE_MS, photoOut } from '../src/state/photo-out.js';
+import { asOriginal, jpegOf, LINE_MS, photoOut } from '../src/state/photo-out.js';
 import { CLEAN_PHOTO_METADATA, FILE_NEVER_PLAIN, USE_THREADS } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import { stickers } from '../src/state/stickers.js';
 import { syncStore } from '../src/state/sync.js';
 import { sha256Base64 } from '../src/state/uploads.js';
 import { threads } from '../src/state/threads.js';
-import { cat, heic, latin, phoneHeic, phoneJpeg, picture, sequence } from './photo-files.js';
+import { cat, heic, latin, MOVING_AVIF, phoneHeic, phoneJpeg, picture, raw, rawsJpeg, sequence, tiffRaw } from './photo-files.js';
 import { mendPhoto } from '../src/protocol/photo-meta.js';
 import { waitUntil } from './timing.js';
 
@@ -370,6 +370,104 @@ describe('a photo the browser gave no type', () => {
         o.d.attach(o.acc, PAVEL, [untyped(cat('PK\x03\x04'), 'a.bin')]);
         await o.up();
         expect(holdsPicture(o.d.get(o.acc, PAVEL).tray)).toBe(false);
+    });
+});
+
+describe('a camera\u2019s raw', () => {
+    const RAW = tiffRaw(rawsJpeg(), { turn: 6 });
+    const JPEG = latin(cat(...(mendPhoto(rawsJpeg(6)) as Uint8Array[])));
+    const shot = (type = '', name = 'IMG_1.DNG') => new File([RAW as BlobPart], name, { type });
+    const TOLD = 'IMG_1.DNG may still hold its location and camera data. The Send menu has a clean JPEG.';
+
+    it('goes as it is by a plain Send; its clean JPEG in its place where that was picked', async () => {
+        for (const [chat, type, host] of [
+            [PAVEL, '', true],
+            [REED, 'image/x-adobe-dng', true],
+            [REED, '', false],
+        ] as const) {
+            for (const jpeg of [false, true]) {
+                const o = await open(chat, host);
+                const toast = vi.spyOn(o.store.ui, 'toast');
+                const file = shot(type);
+                o.d.attach(o.acc, chat, [photo(), file]);
+                const tray = () => o.d.get(o.acc, chat).tray;
+                await waitUntil(() => toast.mock.calls.length === 1);
+                expect(toast.mock.calls[0]![0]).toBe(TOLD);
+                expect(holdsJpeg(tray())).toBe(true);
+                if (jpeg) {
+                    takeJpegs(o.d, tray());
+                    expect(tray().map((q) => [q.name, q.mime])).toEqual([['IMG_1.jpg', 'image/jpeg'], ['IMG_1.jpg', 'image/jpeg']]);
+                    expect(holdsJpeg(tray())).toBe(false);
+                }
+                o.d.send(o.acc, chat);
+                await waitUntil(() => o.sent.length === 1);
+                const [, sent] = o.sent[0]!.files as Array<Record<string, unknown>>;
+                if (host) delete sent!.hash;
+                expect(sent!.name).toBe(jpeg ? 'IMG_1.jpg' : 'IMG_1.DNG');
+                expect(latin(await went(o, sent)) === (jpeg ? JPEG : latin(RAW)), `${chat} ${host} ${jpeg}`).toBe(true);
+                expect(toast.mock.calls.length).toBe(1);
+                expect(latin(new Uint8Array(await file.arrayBuffer())) === latin(RAW)).toBe(true);
+                await running!.stop();
+                puts.length = 0;
+            }
+        }
+    });
+
+    it('in a thread too', async () => {
+        const o = await open(REED);
+        const th = threads(o.store);
+        o.store.settings.set(USE_THREADS, '1');
+        th.openPane('t-1', '', null);
+        th.attach([shot()]);
+        await waitUntil(() => holdsJpeg(th.tray));
+        takeJpegs(th, th.tray);
+        th.send();
+        await waitUntil(() => o.sent.length === 1);
+        expect(latin(await went(o)) === JPEG).toBe(true);
+    });
+
+    it('with cleaning off, or sent at once, no JPEG is spoken of', async () => {
+        const o = await open(REED);
+        const toast = vi.spyOn(o.store.ui, 'toast');
+        o.store.sendFile([shot()]);
+        await waitUntil(() => o.sent.length === 1);
+        expect(toast.mock.calls.map((c) => c[0])).toEqual(['IMG_1.DNG may still hold its location and camera data.']);
+        o.store.settings.set(CLEAN_PHOTO_METADATA, '0');
+        const file = shot();
+        o.d.attach(o.acc, REED, [file]);
+        await new Promise((r) => setTimeout(r, 30));
+        expect(jpegOf(file)).toBeUndefined();
+        expect(toast.mock.calls.length).toBe(1);
+    });
+
+    it('that the shell holds: the shell finds the JPEG, told of once', async () => {
+        const o = await open(PAVEL);
+        const toast = vi.spyOn(o.store.ui, 'toast');
+        const asked: string[] = [];
+        o.transport.files.photoJpeg = async (path) => (asked.push(path), await new Promise((r) => setTimeout(r, 30)), path.endsWith('/0') ? cat(...(mendPhoto(rawsJpeg(6)) as Uint8Array[])) : new Uint8Array(0));
+        o.transport.files.adopt = async (_p, name) => o.transport.files.keep!(name, RAW);
+        o.transport.files.adoptPhoto = async (_p, name) => ({ path: await o.transport.files.keep!(name, RAW), size: RAW.length, unread: true });
+        const held = (n: number, name: string) => heldFile(name, '', { path: `/cache/incoming/s1/${n}`, share: 's1', size: RAW.length, durationMs: 0 });
+        o.d.attach(o.acc, PAVEL, [held(0, 'IMG_1.DNG'), held(1, 'b.jxl')]);
+        const tray = () => o.d.get(o.acc, PAVEL).tray;
+        await waitUntil(() => holdsJpeg(tray()) && toast.mock.calls.length === 2);
+        expect(asked).toEqual(['/cache/incoming/s1/0', '/cache/incoming/s1/1']);
+        expect(toast.mock.calls.map((c) => c[0]).sort()).toEqual([TOLD, 'b.jxl may still hold its location and camera data.']);
+        o.d.unattach(o.acc, PAVEL, tray()[1]!.id);
+        takeJpegs(o.d, tray());
+        o.d.send(o.acc, PAVEL);
+        await waitUntil(() => o.sent.length === 1);
+        delete o.sent[0]!.hash;
+        expect(latin(await went(o)) === JPEG).toBe(true);
+    });
+
+    it('an animated AVIF is cleaned, nothing said', async () => {
+        const o = await open(REED);
+        const toast = vi.spyOn(o.store.ui, 'toast');
+        o.store.sendFile([new File([raw(MOVING_AVIF) as BlobPart], 'a.avif', { type: 'image/avif' })]);
+        await waitUntil(() => o.sent.length === 1);
+        expect(latin(await went(o)) === latin(cat(...(mendPhoto(raw(MOVING_AVIF)) as Uint8Array[])))).toBe(true);
+        expect(toast).not.toHaveBeenCalled();
     });
 });
 

@@ -11,7 +11,7 @@ import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 import { heldOf, untyped } from './held-file.js';
-import { asOriginal, asOriginalToo, isPicture, lookAt } from './photo-out.js';
+import { asOriginal, asOriginalToo, isPicture, jpegOf, lookAt } from './photo-out.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import { attachDraftFiles, type CloudState, type DraftFiles } from './draft-files.js';
@@ -888,6 +888,19 @@ export interface ComposerSend extends SendOptions {
 /** Whether "Send as a file" is offered: a picture of this device's in the tray. */
 export function holdsPicture(tray: readonly QueuedFile[]): boolean {
     return tray.some((q) => !q.cloud && isPicture(q.file));
+}
+
+/** Whether "Send as JPEG" is offered: a camera's raw in the tray, with a JPEG in it. */
+export function holdsJpeg(tray: readonly QueuedFile[]): boolean {
+    return tray.some((q) => !q.cloud && !!jpegOf(q.file));
+}
+
+/** Each raw of `tray` changed for the clean JPEG in it (state/photo-out.ts); `of` is whose tray it is, the chats' or the thread's. */
+export function takeJpegs(of: { replace(id: string, file: File): boolean }, tray: readonly QueuedFile[]): void {
+    for (const q of tray) {
+        const jpeg = q.cloud ? undefined : jpegOf(q.file);
+        if (jpeg) of.replace(q.id, jpeg);
+    }
 }
 
 /**
