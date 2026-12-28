@@ -6,7 +6,26 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 1.5.0-beta3 — unreleased
+
+Built on libtacky 1.5-rc6. A beta, for testing; 0.10.6 is the release. It lists
+what changed since 1.5.0-beta2.
+
+### Upgrading
+
+- update every device of an account
+- android: coming from 0.10, or from 1.5.0-beta1 without a PIN, the app asks you
+  to create a PIN before it shows the chats
+- webxdc: in a room whose server gives no occupant ids, an app you used before may
+  take you for somebody new, once
+
+### Closed issues
+
+- video messages: opened full screen, one sounds once and goes on from where it
+  was; a video playing in its bubble stops when another one starts (#320)
+- rooms: the details show the room's description (#321)
+- messages: a file sent with a picture has a card of its own, and a long file name
+  keeps its extension (#322)
 
 ### New
 
@@ -17,28 +36,42 @@ new words: the end-to-end tests find controls by their English labels.
 - webxdc: what an app says of itself (info) is a line in the chat; pressed, it
   opens the app at the place it names (href)
 - webxdc: an app can notify the people of the chat (notify), by the chat's own mute
+- webxdc: a link out of an app warns that it leads to an external website (#325, by
+  tlasol)
+- webxdc: your id in an app (selfAddr) is as other clients write it, and in a room
+  without occupant ids no longer changes with the nick
 
 ### Fixes
 
-- webxdc: a link out of an app warns that it leads to an external website
-- webxdc: your id in an app (selfAddr) is as other clients write it, and in a room
-  without occupant ids no longer changes with the nick
+Calls:
+
+- after a short loss of the network the others hear and see you again in a call
+  through a media server
+- a camera turned on during a Matrix call is shown
+- a Matrix call that could not be joined says why
+- a room's call is joined only once you are in the room
+- deafened as you join a voice channel or are moved to another, you hear nobody
+- said when the chat could not be invited to a group call
+- a rare crash as the sound of a call was closed down
+
+Files and forwards:
+
+- web: a picture from an encrypted chat can be forwarded into one that is not
+- a photo cleaned of place and time says its right size
+- forward: an author who is not named is "hidden author" in your language (#319)
+
+Apps and the web client:
+
 - webxdc: an app can be sent from a browser tab
 - web: an offline start always opens the app itself
-- calls: said when the chat could not be invited to a group call
-- calls: after a short loss of the network the others hear and see you again in a
-  call through a media server
-- calls: a camera turned on during a Matrix call is shown
-- calls: a Matrix call that could not be joined says why
-- calls: a room's call is joined only once you are in the room
-- video messages: opened full screen, one sounds once and goes on from where it
-  was; a video playing in its bubble stops when another one starts (#320)
-- web: a picture from an encrypted chat can be forwarded into one that is not
-- files: a photo cleaned of place and time says its right size
-- messages: a file sent with a picture has a card of its own, and a long file name
-  keeps its extension (#322)
-- rooms: the details show the room's description (#321)
-- forward: an author who is not named is "hidden author" in your language (#319)
+
+Your devices:
+
+- a change the server did not take at that moment is sent again by itself; your
+  other devices did not hear of it until the next one
+
+Signing in:
+
 - sign-up: a wrong or late answer to the picture brings a new one at once and says
   so; a refusal stands at the button, in view on small screens
 

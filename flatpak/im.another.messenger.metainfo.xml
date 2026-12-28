@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="1.5.0~beta3" date="2026-12-28" type="development">
+      <description>
+        <p>
+          The third beta of 1.5, on libtacky 1.5-rc6, for testing. A
+          running call of a Matrix room has a bar with Join. After a
+          short loss of the network the others hear and see you again in
+          a call through a media server. An app in a chat can write a
+          line into it, notify its people and open at the place the line
+          names. A video message opened full screen sounds once.
+        </p>
+      </description>
+    </release>
     <release version="1.5.0~beta2" date="2026-12-27" type="development">
       <description>
         <p>
