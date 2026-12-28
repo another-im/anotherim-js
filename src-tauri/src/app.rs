@@ -1451,6 +1451,10 @@ fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
         crate::lock_log::note(&format!("started, version {}", env!("CARGO_PKG_VERSION")));
     }
     crate::device_lock_watch::install(app);
+    // A changed network heard from the system (net_change.rs); Android's
+    // half is NetworkWatch.kt.
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    crate::net_change_watch::install();
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         page_window_made(&w);
         // "another.im — NAME" under a profile (profile.rs), so two
