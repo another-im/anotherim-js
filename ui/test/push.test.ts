@@ -282,11 +282,13 @@ describe('Push', () => {
             return () => undefined;
         });
         try {
-            const { transport, push } = await setup({ enabled: { get: () => true, set: () => undefined } });
+            const { transport, store, push } = await setup({ enabled: { get: () => true, set: () => undefined } });
             const reads = () => transport.calls('setting', 'get').filter(([a]) => a.key === SERVER_MUTE_LISTS).length;
             expect(reads()).toBe(1);
             transport.fail('setting', 'get', 'the store is not open');
             await settle();
+            const real = store.state;
+            vi.spyOn(store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'unlocked' });
             for (const fn of connected) fn('ann@another.im');
             await settle();
             expect(reads()).toBe(2);

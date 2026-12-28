@@ -207,7 +207,7 @@ impl Pick {
 /// The distributors now, with the remembered one of `up`.
 fn pick_now(up: &UnifiedPush) -> Result<Pick, String> {
     let remembered = up.keys.lock().map_err(|_| "lock")?.distributor.clone();
-    Ok(pick(platform::bus_names(), &remembered, std::env::var("UNIFIEDPUSH_DISTRIBUTOR").ok().as_deref()))
+    Ok(pick(platform::bus_names()?, &remembered, std::env::var("UNIFIEDPUSH_DISTRIBUTOR").ok().as_deref()))
 }
 
 /// `f` on a blocking thread, never on the main thread (L-3): a command
@@ -712,13 +712,13 @@ mod platform {
     const DIST_IFACE: &str = "org.unifiedpush.Distributor2";
 
     /// Every name on the session bus (`super::pick` picks the distributor
-    /// among them); none when the bus does not answer.
-    pub fn bus_names() -> Vec<String> {
-        let Ok(conn) = crate::bus::session() else { return Vec::new() };
+    /// among them); none where there is no bus. A bus that does not answer
+    /// is an error, not a word that there is no distributor (issue #344).
+    pub fn bus_names() -> Result<Vec<String>, String> {
+        let Ok(conn) = crate::bus::session() else { return Ok(Vec::new()) };
         conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
-            .ok()
-            .and_then(|reply| reply.body().deserialize::<Vec<String>>().ok())
-            .unwrap_or_default()
+            .and_then(|reply| reply.body().deserialize::<Vec<String>>())
+            .map_err(|e| format!("the session bus did not answer: {e}"))
     }
 
     pub fn register(distributor: &str, service: &str, token: &str, vapid: &str) -> Result<(), String> {
@@ -834,8 +834,8 @@ mod platform {
 mod platform {
     // UnifiedPush's D-Bus spec is a Linux one; elsewhere there is no
     // distributor and these say so.
-    pub fn bus_names() -> Vec<String> {
-        Vec::new()
+    pub fn bus_names() -> Result<Vec<String>, String> {
+        Ok(Vec::new())
     }
     pub fn register(_: &str, _: &str, _: &str, _: &str) -> Result<(), String> {
         Err("UnifiedPush is not available on this platform".into())

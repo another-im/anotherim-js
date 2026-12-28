@@ -95,6 +95,9 @@ pub struct Tray {
     background_pending: AtomicBool,
     #[cfg(desktop)]
     built: Mutex<Option<Built>>,
+    /// The page's words for the menu, said before it was made (`setup`).
+    #[cfg(desktop)]
+    early_labels: Mutex<Option<LabelsIn>>,
 }
 
 #[cfg(desktop)]
@@ -205,6 +208,8 @@ impl Tray {
             background_pending: AtomicBool::new(false),
             #[cfg(desktop)]
             built: Mutex::new(None),
+            #[cfg(desktop)]
+            early_labels: Mutex::new(None),
         }
     }
 
@@ -430,7 +435,12 @@ pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
     {
         let (l, ui) = {
             let Ok(mut built) = tray.built.lock() else { return };
-            let Some(b) = built.as_mut() else { return };
+            let Some(b) = built.as_mut() else {
+                if let Ok(mut early) = tray.early_labels.lock() {
+                    *early = Some(labels);
+                }
+                return;
+            };
             let l = &b.labels;
             let pick = tray_logic::label_or;
             b.labels = Labels {
@@ -547,18 +557,27 @@ pub(crate) fn quit(app: &AppHandle) {
     }
 }
 
+/// The tray's state, before the window whose page asks for it (issue #344)
+/// and after `background.rs` is managed (its old setting carries over). The
+/// icon comes with `setup`.
+pub fn prepare(app: &AppHandle) {
+    if app.try_state::<Tray>().is_none() {
+        app.manage(Tray::load(app));
+    }
+}
+
 /// Make the tray, and on Linux start watching for a tray host. Called from
-/// the app's setup, on the main thread, after `background.rs` is managed
-/// (its old setting carries over) and after a hidden start has hidden the
-/// window (`hidden_start`), which is then checked against the tray's state.
+/// the app's setup, on the main thread, after `prepare` and after a hidden
+/// start has hidden the window (`hidden_start`), which is then checked
+/// against the tray's state.
 pub fn setup(app: &AppHandle, hidden_start: bool) {
-    let tray = Tray::load(app);
+    prepare(app);
+    let tray = app.state::<Tray>();
     tray.start_pending.store(hidden_start, Ordering::SeqCst);
     // The Flatpak asks the desktop's Background portal before a hidden
     // start is checked (background_portal.rs).
     #[cfg(all(desktop, unix, not(target_os = "macos")))]
     tray.background_pending.store(crate::portal::in_flatpak(), Ordering::SeqCst);
-    app.manage(tray);
     #[cfg(all(desktop, unix, not(target_os = "macos")))]
     crate::background_portal::start(app);
     #[cfg(desktop)]
@@ -572,6 +591,11 @@ pub fn setup(app: &AppHandle, hidden_start: bool) {
         }
         if let Ok(mut slot) = app.state::<Tray>().built.lock() {
             *slot = built;
+        }
+        // Words the page said before there was a menu to put them in.
+        let early = app.state::<Tray>().early_labels.lock().ok().and_then(|mut l| l.take());
+        if let Some(labels) = early {
+            tray_labels(app.clone(), labels, app.state());
         }
         if ok {
             watch_host(app.clone());

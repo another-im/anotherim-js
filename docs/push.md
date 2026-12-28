@@ -156,6 +156,11 @@ registers exactly like a browser -- only the subscription is the shell's:
   registration, or the FCM token, is let go; Start over makes new keys as
   well, and withdraws the targets first where a session still stands.
 - No distributor on the bus: the Notifications sheet says which to install.
+- An account registers as it connects; one that connected while the messages
+  were still closed (the call tier), once they open, since its session goes on
+  (`Push` `#payOwed`).
+- A shell that could not say whether there is a distributor is asked again
+  after 1, 5 and 30 s (`ASK_AGAIN_MS`); a no is not asked about again.
 
 ## The Android app, through UnifiedPush
 
