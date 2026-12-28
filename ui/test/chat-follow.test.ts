@@ -276,11 +276,13 @@ describe('the chat feed follows, holds and counts', () => {
         expect(p.el.scrollTop).toBe(500);
         expect(p.badge()).toBe('2');
         expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 2 new');
-        // An edit, a reaction, a receipt, and our own row from another device: not news.
+        // An edit, a reaction, a receipt: not news.
         const [a] = HISTORY[PAVEL]!;
         await p.arrive({ ...a!, id: mockId(a!.timestamp), content: { type: 'text', body: 'corrected' }, edited: true });
-        await p.arrive(incoming({ is_outgoing: true, from_jid: ACC }));
         expect(p.badge()).toBe('2');
+        // Our own row from another device: what stands above it was read there.
+        await p.arrive(incoming({ is_outgoing: true, from_jid: ACC }));
+        expect(p.badge()).toBe('');
         await p.done();
     });
 
