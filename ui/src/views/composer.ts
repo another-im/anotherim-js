@@ -1247,6 +1247,14 @@ export class AimComposer extends LitElement {
     @property({ type: Boolean }) textOnly = false;
 
     /**
+     * No files here (a MUX channel keeps them from us): a press on the
+     * paperclip opens the attach menu, which says so, not the picker;
+     * without a menu there is no paperclip. A file pasted or dropped still
+     * goes to the owner, which says why it is not taken.
+     */
+    @property({ type: Boolean }) noFiles = false;
+
+    /**
      * Where to ask for the clipboard's picture when a paste arrives with
      * neither files nor text: the desktop shell reads its clipboard itself,
      * since WebKitGTK hands a copied screenshot over as nothing at all.
@@ -1524,7 +1532,7 @@ export class AimComposer extends LitElement {
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
             <slot name="lead"></slot>
-            ${this.textOnly
+            ${this.textOnly || (this.noFiles && !this.attachMenu)
                 ? nothing
                 : html`<button
                       class="attach"
@@ -3020,6 +3028,7 @@ export class AimComposer extends LitElement {
         const held = this.#attachHeld();
         this.#attachHeldAt = 0;
         if (held) return e.preventDefault();
+        if (this.noFiles) return this.#openAttachMenu(e.currentTarget as HTMLElement);
         this.#pick();
     };
 

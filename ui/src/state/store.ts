@@ -1,4 +1,5 @@
 import { metered } from './metered.js';
+import { heldBack, withheld, withheldText } from './mux-rights.js';
 import type { Drafts } from './drafts.js';
 import { errorCode, detailed, errorCondition, matrixOff, notHere, offToDownload, rawReason, reason, reasonWords } from './reason.js';
 import type { BuildProtocols } from './build-protocols.js';
@@ -1173,7 +1174,7 @@ export class Store {
      * clear to the user's server.
      */
     #refuseFiles(acc: string, chat: string): boolean {
-        if (this.refuseGone(acc, chat)) return true;
+        if (this.refuseGone(acc, chat) || heldBack(this, acc, chat, 'attach')) return true;
         if (!this.#secretChat(acc, chat)) return false;
         this.ui.toast(t('A secret chat carries text only.'), 5000);
         return true;
@@ -2521,7 +2522,7 @@ export class Store {
     restartUpload(id: string): void {
         const u = this.#state.uploads.find((x) => x.id === id);
         const file = this.#uploadFiles.get(id);
-        if (!u || !file) return;
+        if (!u || !file || heldBack(this, u.acc ?? this.#state.activeAccount, u.chat, 'attach')) return;
         if (u.error) {
             this.retryUpload(id);
             return;
@@ -2543,6 +2544,7 @@ export class Store {
      * order, and libtacky ends the cancelled one before it reads the next.
      */
     restartTransfer(acc: string, chat: string, key: MsgKey, ts = 0): void {
+        if (heldBack(this, acc, chat, 'attach')) return;
         if (!this.#rowUploads.cancel(acc, key, ts)) this.#direct.cancel(key, ts);
         this.api.messageRetryUpload(acc, chat, key);
     }
@@ -3069,6 +3071,10 @@ export class Store {
         // A note, or a file tried again: kept on its row, nothing put up.
         if (this.#secretChat(acc, chat)) {
             this.#patchUpload(id, (u) => ({ ...u, error: t('A secret chat carries text only.') }));
+            return;
+        }
+        if (withheld(this, acc, chat, 'attach')) {
+            this.#patchUpload(id, (u) => ({ ...u, error: withheldText('attach') }));
             return;
         }
         if (this.peekFeature<BuildProtocols>('build-protocols')?.gone(acc, chat)) {

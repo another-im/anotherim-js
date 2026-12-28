@@ -1,4 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { heldBackNow, withheld, withheldText } from '../state/mux-rights.js';
 import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { followMenu } from './menu-follow.js';
 import { readers } from '../state/readers.js';
@@ -795,8 +796,9 @@ async function sendLong(store: Store, pane: ThreadPane, detail: MentionsDetail):
     const words = th.text;
     // The pane may show another thread, or none, once the question is answered.
     const still = () => !!th.pane && th.text === words && th.pane.acc === pane.acc && th.pane.jid === pane.jid && th.pane.thread === pane.thread;
-    const way = await askLongWay(store, pane.acc, detail.body);
+    const way = await askLongWay(store, pane.acc, detail.body, 0, withheld(store, pane.acc, pane.jid, 'attach'));
     if (!way || !still()) return;
+    if (way === 'file' && (await heldBackNow(store, pane.acc, pane.jid, 'attach'))) return;
     if (way === 'file' && !th.tray.length && !(await askPlainRoomFiles(store, pane.acc, pane.jid, 1))) return;
     if (still()) th.send(detail.mentions, detail.body, way === 'message' ? undefined : way, detail.original);
 }
@@ -815,12 +817,13 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
     const gate = row && roomModeGate(row);
     if (gate) return gate;
     const clear = !!row && isClearRoom(store, pane.acc, row);
+    const noFiles = withheld(store, pane.acc, pane.jid, 'attach');
     // A field of its own for each thread: nothing the last one's held -- its
     // words, a mention picked, an Enter pending -- carries over to another.
     return keyed(`${pane.acc}\n${pane.jid}\n${pane.thread}`, html`<aim-composer
         class="thread-composer"
         .placeholder=${t('Reply in thread')}
-        .note=${clear ? t('Not end-to-end encrypted') : ''}
+        .note=${noFiles && th.tray.length ? withheldText('attach') : clear ? t('Not end-to-end encrypted') : ''}
         .value=${live(th.text)}
         .banner=${threadBanner(store, pane)}
         .tray=${th.tray}
@@ -828,6 +831,7 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         .pictures=${pictureEdit(store)}
         @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(pane.acc, pane.jid, th.tray, e.detail.id)}
         ?textOnly=${paneTextOnly(store, pane)}
+        ?noFiles=${noFiles}
         .clipboardImage=${store.clipboardImage()}
         @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
             // The chat's composer does not get these too.
@@ -841,7 +845,7 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         .lock=${null}
         .hold=${sendHold(store, pane.acc)}
         .sendGate=${() => askOfflineSend(store, pane.acc)}
-        .fileGate=${(n: number) => askPlainRoomFiles(store, pane.acc, pane.jid, n)}
+        .fileGate=${async (n: number) => !(await heldBackNow(store, pane.acc, pane.jid, 'attach')) && askPlainRoomFiles(store, pane.acc, pane.jid, n)}
         ?sendMenu=${holdsPicture(th.tray)}
         @send-menu=${(e: CustomEvent<SendMenuDetail>) => {
             e.stopPropagation();

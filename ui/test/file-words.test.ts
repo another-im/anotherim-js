@@ -403,6 +403,8 @@ describe('between the choice and the send (chat-view.ts #composeLong)', () => {
         const ask = vi.spyOn(v.store.ui, 'choose').mockResolvedValue('confirm');
         plainAnswer = Promise.resolve(false);
         v.press();
+        // Shut by the press's own redraw: open before that is not open again.
+        await settle();
         await waitUntil(() => ask.mock.calls.length === 1 && !v.area.readOnly);
         expect(v.sent).not.toHaveBeenCalled();
         expect(v.area.value).toBe(LONG);

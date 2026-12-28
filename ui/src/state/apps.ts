@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { heldBackNow } from './mux-rights.js';
 import { Observable, errorText } from './observable.js';
 import { ITEM_MAX_BYTES, ShelfTooLarge, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, sha256Hex, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { writeFile } from '../protocol/transport.js';
@@ -245,6 +246,7 @@ class Apps extends Observable implements AppStore {
             this.#store.ui.toast(t('A secret chat carries text only.'), 5000);
             return;
         }
+        if (await heldBackNow(this.#store, acc, chat, 'attach')) return;
         const files = this.#store.backend.files;
         if (!files) {
             this.#store.ui.toast(t('Apps cannot be sent from here.'), 5000);

@@ -2,6 +2,7 @@ import type { Message } from '../protocol/model.js';
 import { captionKey, eventKey, keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerQuote, stickerWord } from '../protocol/model.js';
+import { heldBack } from './mux-rights.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions, ThreadSend } from '../protocol/api.js';
@@ -540,11 +541,18 @@ export class Drafts extends Observable {
      * goes up at once (state/staging.ts, as anotherim-swift does): Send
      * sends what went up, and waits for what is still going.
      */
-    attach(acc: string, jid: string, files: Iterable<File>): void {
+    attach(acc: string, jid: string, files: Iterable<File>): boolean {
+        // Whatever way it came in: picked, pasted, dropped, shared.
+        if (heldBack(this.#store, acc, jid, 'attach')) {
+            // What watches for files taken back out (drop-holds.ts, share-in.ts) looks again.
+            queueMicrotask(() => this.changed());
+            return false;
+        }
         const add = queueFiles(files, () => `q-${++this.#seq}`);
         if (add.length) this.#put(acc, jid, { tray: [...this.get(acc, jid).tray, ...add] });
         this.files?.added(acc, jid, add);
         for (const q of add) this.#store.stageFile(acc, jid, q.id, q.file);
+        return true;
     }
 
     /** A tile of another device's file: drawn anew where it stands, else put in, those files among themselves by when they were attached. */
@@ -675,6 +683,8 @@ export class Drafts extends Observable {
         const goes = (q: QueuedFile) => !q.cloud || !!this.files?.sendable(q.id);
         const tray = d.tray.filter(goes);
         if (!body && !tray.length && !fwd) return;
+        // The right to send files went since they were attached, or came from another device: all of it stays.
+        if ((tray.length || long === 'file' || fwd?.withFiles) && heldBack(this.#store, acc, jid, 'attach')) return;
         const replyTo = d.reply?.key ?? '';
         // Sent without sound (the Send button's menu): the options go with
         // the files and their caption too; a plain send is called as it

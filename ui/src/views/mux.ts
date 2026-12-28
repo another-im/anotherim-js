@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
+import type { MuxPermission } from '../protocol/generated/api.js';
 import { errorCondition, rawReason, reason } from '../state/reason.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
@@ -102,19 +103,78 @@ function presetLabel(p: MuxPreset | 'custom'): string {
     }
 }
 
-/** The permissions the room page names, in the reader's words, in this order. */
-function permissionLabels(allow: string[]): string[] {
+/** A right in the reader's words; one this app has no words for is its service's label. */
+function permissionLabel(p: MuxPermission): string {
+    switch (p.id) {
+        case 'administrator':
+            return t('Administrator');
+        case 'manage-room':
+            return t('Room settings');
+        case 'manage-channels':
+            return t('Manage channels');
+        case 'manage-hats':
+            return t('Manage hats');
+        case 'kick':
+            return t('Remove people');
+        case 'ban':
+            return t('Ban people');
+        case 'invite':
+            return t('Invite');
+        case 'view-audit-log':
+            return t("See the moderators' channel");
+        case 'change-nick':
+            return t('Change own nick');
+        case 'view-jids':
+            return t('See addresses');
+        case 'view':
+            return t('See channels');
+        case 'read-history':
+            return t('Read history');
+        case 'send':
+            return t('Send messages');
+        case 'react':
+            return t('React');
+        case 'attach':
+            return t('Send files');
+        case 'send-polls':
+            return t('Send polls');
+        case 'pin':
+            return t('Pin messages');
+        case 'mention-everyone':
+            return t('Mention everyone');
+        case 'mention-groups':
+            return t('Mention groups');
+        case 'manage-messages':
+            return t('Moderate messages');
+        case 'change-topic':
+            return t('Change the topic');
+        case 'send-pm':
+            return t('Private messages');
+        case 'connect':
+            return t('Join calls');
+        case 'speak':
+            return t('Speak');
+        case 'video':
+            return t('Camera');
+        case 'share-screen':
+            return t('Share screen');
+        case 'mute-members':
+            return t('Mute people');
+        case 'move-members':
+            return t('Move people');
+        case 'request-to-speak':
+            return t('Raise hand');
+        default:
+            return p.label || p.id;
+    }
+}
+
+/** What we hold of the rights the room's service knows, in its order; `known` null while they are not read, and then as ours are told. */
+function permissionLabels(allow: string[], known: readonly MuxPermission[] | null): string[] {
     const all = allow.includes('administrator');
     const has = (p: string) => all || allow.includes(p);
-    const out: string[] = [];
-    if (!has('send')) out.push(t('Read only'));
-    if (has('invite')) out.push(t('Invite'));
-    if (has('manage-messages')) out.push(t('Moderate messages'));
-    if (has('kick') || has('ban')) out.push(t('Remove people'));
-    if (has('manage-channels')) out.push(t('Manage channels'));
-    if (has('manage-hats')) out.push(t('Manage hats'));
-    if (has('manage-room')) out.push(t('Room settings'));
-    return out;
+    const held = (known ?? allow.map((id): MuxPermission => ({ id }))).filter((p) => has(p.id)).map(permissionLabel);
+    return has('send') ? held : [t('Read only'), ...held];
 }
 
 /** A new room's or channel's address field (`addressField`), shared with the room sheet. */
@@ -365,6 +425,7 @@ export class AimMuxRoom extends LitElement {
         const m = mux(this.store);
         this.#off = m.subscribe(() => this.requestUpdate());
         void m.refreshRoom(this.acc, this.jid);
+        void m.refreshCatalogue(this.acc, this.jid);
     }
 
     override disconnectedCallback() {
@@ -401,7 +462,7 @@ export class AimMuxRoom extends LitElement {
                       <h3>${t('Your permissions')}</h3>
                       <div class="chips perms">
                           ${info?.owner ? html`<span class="chip chip--owner">${t('Owner')}</span>` : nothing}
-                          ${permissionLabels(perms.allow).map((l) => html`<span class="chip">${l}</span>`)}
+                          ${permissionLabels(perms.allow, m.catalogue(this.acc, room)).map((l) => html`<span class="chip">${l}</span>`)}
                       </div>
                   </section>`
                 : nothing}

@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { withheld, withheldNow, withheldText } from '../state/mux-rights.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isMtproto } from '../state/mtproto.js';
 import { matrixE2eEnabled } from '../state/preferences.js';
@@ -33,7 +34,15 @@ function rich(chat: ChatEntry): boolean {
     return !isMtproto(chat);
 }
 
-contribute('attach', 100, ({ pickFiles }) => [{ label: t('File'), icon: 'attachFile', run: pickFiles }]);
+/** No files here: File says why, so nobody looks for it. */
+contribute('attach', 100, ({ acc, chat, pickFiles }, store) => [
+    {
+        label: t('File'),
+        icon: 'attachFile',
+        ...(withheld(store, acc, chat.jid, 'attach') ? { disabled: true, subtitle: withheldText('attach'), whole: true } : {}),
+        run: pickFiles,
+    },
+]);
 
 contribute('attach', 200, ({ acc, chat }, store) => [
     rich(chat) &&
@@ -60,7 +69,7 @@ contribute('attach', 200, ({ acc, chat }, store) => [
  * App…: a .xdc picked here goes as a XEP-0491 app (`webxdc send_app`), its
  * thread the instance, rather than as a file. Not in a secret chat (text
  * only), an encrypted Matrix chat, a chat behind a gateway, where nothing
- * would run it, nor a MUX room that can seal words alone.
+ * would run it, nor a MUX room that can seal words alone or keeps files from us.
  */
 contribute('attach', 250, ({ acc, chat }, store) => [
     rich(chat) &&
@@ -69,6 +78,7 @@ contribute('attach', 250, ({ acc, chat }, store) => [
         !gatewayFor(store, acc, chat.jid) &&
         !mailChats(store).carries(acc, chat.jid) &&
         !sealsTextOnly(store, acc, chat) &&
+        !withheld(store, acc, chat.jid, 'attach') &&
         !!store.backend.files && {
             label: t('App…'),
             icon: 'apps',
@@ -90,8 +100,10 @@ contribute('attach', 250, ({ acc, chat }, store) => [
 
 /** Open the attach menu for `chat` at `at` (the paperclip's top left). */
 export function openAttachMenu(store: Store, acc: string, chat: ChatEntry, at: { x: number; y: number }, pickFiles: () => void): void {
+    // Given back meanwhile? The next press has it.
+    if (withheld(store, acc, chat.jid, 'attach')) void withheldNow(store, acc, chat.jid, 'attach');
     const items = menuItems('attach', { acc, chat, pickFiles }, store);
     // Files alone: the picker at once, as the paperclip always was.
-    if (items.length === 1) return items[0]!.run();
+    if (items.length === 1 && !items[0]!.disabled) return items[0]!.run();
     store.ui.menu({ x: at.x, y: at.y, items });
 }

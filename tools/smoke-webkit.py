@@ -4825,6 +4825,23 @@ SCREENS = [
         "",
         ('the Lobby\'s press opens the lobby, the page gives way to it', f"anotherim.store.state.openChat === 'another@mux.another.im' && !{OVERLAYS}.querySelector('aim-mux-space')"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # What a channel keeps from us (state/mux-rights.ts): the paperclip opens
+    # its menu, File off with why, no Poll nor App; no mic; the Media sheet's
+    # Stickers tab says why. Ends on the menu. Given back, the paperclip as ever.
+    *[(f'mux channel rights{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        MUX_LOBBY_OPEN,
+        "",
+        ('nothing kept from us: files taken', f"!{CHAT}.querySelector('aim-composer').noFiles"),
+        "anotherim.backend.notify('mock', 'mux_rights', { jid: 'another@mux.another.im', lost: ['attach', 'send-polls', 'pin'] })",
+        "",
+        "",
+        ('files, polls and pins gone with the chat open: Send in place of the mic', f"{CHAT}.querySelector('aim-composer').noFiles && !{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('button.mic') && !!{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('button.send')"),
+        f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('button.attach').click()",
+        "",
+        ("the paperclip's menu: File off, why under it; no Poll, no App", f"(() => {{ const items = anotherim.store.ui.state.menu?.items ?? []; const f = items.find((i) => i.label === 'File'); return !!f && f.disabled && f.subtitle === 'You may not send files here.' && !items.some((i) => ['Poll', 'App…'].includes(i.label)); }})()"),
+    ], '', None, theme) for width, suffix, theme in ((1100, '', 'night'), (380, ' phone', 'night'), (380, ' phone day', 'day'))],
     # A space unfolded in the list (the owner, 2026-12-17): the row's press
     # (a touch tap on a phone) unfolds it -- its Lobby, its channels by their
     # own names and its Direct messages as compact rows just under it, a

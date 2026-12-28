@@ -829,7 +829,7 @@ export class WebxdcHost {
                 : t('{app} wants to put text into the message box.', { app: s.app.name }),
             confirm: t('Put'),
         }));
-        const ok = asked === true;
+        let ok = asked === true;
         if (ok) {
             // After what is typed there, never over it.
             if (text) drafts(this.#store).addWords(s.acc, s.chat, text);
@@ -837,7 +837,7 @@ export class WebxdcHost {
                 const bin = atob(base64);
                 const bytes = new Uint8Array(bin.length);
                 for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-                drafts(this.#store).attach(s.acc, s.chat, [new File([bytes], name)]);
+                ok = drafts(this.#store).attach(s.acc, s.chat, [new File([bytes], name)]);
             }
         }
         if (this.#sessions.get(s.instance) === s) this.#send(s, { t: 'sent', id, ok, ...(ok ? {} : { error: asked === null ? 'busy' : 'declined' }) });

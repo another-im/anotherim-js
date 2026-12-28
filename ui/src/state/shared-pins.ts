@@ -1,4 +1,5 @@
 import type { SharedPin } from '../protocol/generated/api.js';
+import { withheld, withheldNow, withheldText } from './mux-rights.js';
 import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { MsgKey } from '../protocol/message-key.js';
 import { mailChats } from './chatmail.js';
@@ -30,7 +31,8 @@ import { onStoreOpen, type Store } from './store.js';
  * MayPinHere), so the menu offers nothing it would refuse: in a 1:1 chat a
  * mutual subscription (`both`), in a room the role moderator or the
  * affiliation admin or owner (`muc my_role` / `my_affiliation`, asked again
- * when the room's people change). Never in a room's private chat, an OTR
+ * when the room's people change), in a MUX channel the right `pin` as well
+ * (state/mux-rights.ts), which a moderator may lack. Never in a room's private chat, an OTR
  * or Telegram secret chat, or a chat through a gateway (a
  * Telegram, Matrix or mail contact or group, whose network would get no
  * pin from it), and not in the self chat,
@@ -39,6 +41,13 @@ import { onStoreOpen, type Store } from './store.js';
  */
 /** How long a room's PeopleChanged waits for the next before our role is asked again. */
 const ROLE_ASK_MS = 250;
+
+/** The channel keeps pinning from us, in its words. */
+export class PinWithheld extends Error {
+    constructor() {
+        super(withheldText('pin'));
+    }
+}
 
 export class SharedPins extends PinLists<SharedPin> {
     /** Rooms (acc\nroom) we moderate, as my_role/my_affiliation last said. */
@@ -75,6 +84,8 @@ export class SharedPins extends PinLists<SharedPin> {
                 }, ROLE_ASK_MS),
             );
         };
+        // Our rights in a channel moved: its pins are drawn again.
+        store.backend.on('mux', 'PermissionsChanged', () => queueMicrotask(() => this.changed()));
         for (const name of ['PeopleChanged', 'AffiliationChanged', 'Joined']) {
             const soon = name === 'PeopleChanged';
             store.backend.on('muc', name, (a) => onRoom(a, soon));
@@ -94,7 +105,8 @@ export class SharedPins extends PinLists<SharedPin> {
                 this.#asked.add(k);
                 void this.#askRole(acc, room);
             }
-            return this.#moderates.has(k);
+            // The role is what libtacky goes by; a MUX channel's own `pin` right decides beside it.
+            return this.#moderates.has(k) && !withheld(this.store, acc, room, 'pin');
         }
         if (isSelfChat(chat, acc) || gatewayFor(this.store, acc, chat.jid)) return false;
         return acc === this.store.state.activeAccount && this.store.state.roster.some((r) => r.jid === chat.jid && r.subscription === 'both');
@@ -117,11 +129,18 @@ export class SharedPins extends PinLists<SharedPin> {
         }
     }
 
+    /** The right went while a menu stood open. */
+    async #refuse(acc: string, jid: string): Promise<void> {
+        if (await withheldNow(this.store, acc, jid, 'pin')) throw new PinWithheld();
+    }
+
     async pin(acc: string, jid: string, k: MsgKey): Promise<void> {
+        await this.#refuse(acc, jid);
         this.put(acc, jid, await this.store.api.chatPinShared(acc, sharedPinJid(this.store, acc, jid), k));
     }
 
     async unpin(acc: string, jid: string, k: MsgKey): Promise<void> {
+        await this.#refuse(acc, jid);
         this.put(acc, jid, await this.store.api.chatUnpinShared(acc, sharedPinJid(this.store, acc, jid), k));
     }
 }
