@@ -2,7 +2,8 @@ import type { Backend } from '../protocol/backend.js';
 import { errorCondition, notSaved, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
-import { isDark } from '../protocol/model.js';
+import { isDark, messageAttachments, roomOf, unlistedSender } from '../protocol/model.js';
+import { isWebxdc } from '../protocol/webxdc.js';
 import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
 import type { MessageOwnReadReply } from '../protocol/generated/api.js';
 import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
@@ -35,14 +36,18 @@ import { notePhase } from '../long-tasks.js';
  * moves keeps its place in every map and only moves in the order.
  */
 
-export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill' | 'below' | 'gap';
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill' | 'below' | 'gap' | 'apps';
 
 export const PAGE = 50;
 
-const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill', 'below', 'gap'];
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill', 'below', 'gap', 'apps'];
 
 /** How many archive pages `#gapLanded` reads into one gap at most; the reader's own paging goes on from there. */
 const GAP_PAGES = 4;
+
+/** How long after an app's update outside a catch-up its lines are looked for, one look for a burst; and how many a look takes past the rows held. */
+const APPS_MS = 1500;
+const APPS_MORE = 200;
 
 
 /**
@@ -225,6 +230,9 @@ export class ChatHistory {
     #readAsk: { acc: string; chat: string; reply: Promise<MessageOwnReadReply>; ts: number } | null = null;
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
     #trustSoon: ReturnType<typeof setTimeout> | undefined;
+    #appsSoon: ReturnType<typeof setTimeout> | undefined;
+    /** An app of this chat was told an update inside a catch-up: its lines are read at the end (`#onApp`). */
+    #appsDue = false;
     #fade: ReturnType<typeof setTimeout> | undefined;
 
     constructor(backend: Backend, api: TackyApi, hooks: HistoryHooks = {}) {
@@ -233,6 +241,7 @@ export class ChatHistory {
         backend.on('conn', null, (args, _m, name) => this.#onConn(name, args));
         backend.on('message', null, (args, _m, name) => this.#onMessage(name, args));
         backend.on('polls', 'Updated', (args) => this.#onPoll(args));
+        backend.on('webxdc', 'Update', (args) => this.#onApp(args));
         backend.on('omemo', 'MembersUnreachable', (args) => this.#onUnreachable(args));
         backend.on('omemo', 'TrustList', (args) => this.#onTrust(args, true));
         backend.on('omemo', 'TrustChanged', (args) => this.#onTrust(args, true));
@@ -282,6 +291,7 @@ export class ChatHistory {
         clearTimeout(this.#fade);
         clearTimeout(this.#trustSoon);
         this.#trustSoon = undefined;
+        this.#appsLater(false);
         this.#failed.clear();
         this.#tailTs = 0;
         this.#synced = 0;
@@ -730,6 +740,8 @@ export class ChatHistory {
             return;
         }
         this.#apply(page, true);
+        // The app itself, read after its updates: their lines are rows only now, among those held, and no event says so.
+        if (dir === 'old' && page.some((m) => messageAttachments(m).some((a) => isWebxdc(m, a)))) this.#appsLater();
         const added = this.#state.messages.length - before;
         if (dir === 'init') this.#patch({ atTail: true, olderExhausted: false });
         if (dir === 'old' && added === 0) this.#patch({ olderExhausted: true });
@@ -890,6 +902,7 @@ export class ChatHistory {
         if (name === 'CatchupDone') {
             if (!this.#mine(jid)) return;
             this.#releaseTicks();
+            if (this.#appsDue) void this.#readApps();
             // The account's walk tells each chat it stored rows for, then
             // closes with the total of them all. Once this chat has been
             // told and reconciled, the close is no news to it: reading the
@@ -1028,7 +1041,11 @@ export class ChatHistory {
                     });
                     return;
                 }
-                this.#patchRow(key, (m) => ({ ...m, ...patch }));
+                // The device it came from is on the sender's list again, or no longer (`untrusted_reason`).
+                const was = 'untrusted_sender' in patch ? this.#state.messages.find((m) => keyOf(m) === key) : undefined;
+                this.#patchRow(key, (m) => (was ? withSenderFlag({ ...m, ...patch }, patch) : { ...m, ...patch }));
+                const row = was && this.#state.messages.find((m) => keyOf(m) === key);
+                if (row && confirmedNow(was, row)) this.#hooks.onInserted?.([row]);
                 return;
             }
             case 'Reactions':
@@ -1163,6 +1180,67 @@ export class ChatHistory {
         }, 0);
     }
 
+    /**
+     * An app's update (`webxdc <Update>`): what it says (`webxdc_info`) is a
+     * row, told as `<New>` where it came live and not where an archive
+     * brought it, which nothing says of it. So the window looks for such
+     * rows once the catch-up is done, else soon.
+     */
+    #onApp(args: Record<string, JsonValue>): void {
+        const { acc, chat } = this.#state;
+        if (!acc || !chat || wireStr(args.acc) !== acc || roomOf(wireStr(args.jid)) !== roomOf(chat)) return;
+        if (this.#state.catchupBusy) this.#appsDue = true;
+        else this.#appsLater();
+    }
+
+    /** Look for the apps' lines soon, once for a burst; `false`: not any more. */
+    #appsLater(look = true): void {
+        if (look && this.#appsSoon !== undefined) return;
+        clearTimeout(this.#appsSoon);
+        this.#appsSoon = undefined;
+        this.#appsDue = false;
+        if (look)
+            this.#appsSoon = setTimeout(() => {
+                this.#appsSoon = undefined;
+                void this.#readApps();
+            }, APPS_MS);
+    }
+
+    /**
+     * The store's rows from the oldest one held, for the apps' lines
+     * (`webxdc_info`) among them the window lacks: those alone are put in,
+     * nothing else moves. A failed read leaves the window as it is.
+     */
+    async #readApps(): Promise<void> {
+        this.#appsDue = false;
+        const { acc, chat, messages, thread } = this.#state;
+        // An app's lines are in no thread.
+        if (!acc || !chat || !messages.length || (thread && thread !== GENERAL_SCOPE)) return;
+        this.#cancel('apps');
+        const gen = this.#start('apps');
+        const limit = messages.length + APPS_MORE;
+        let page: Message[];
+        try {
+            page = await this.#api.messageHistory(acc, chat, { after: messages[0]!.timestamp - 1, limit, tag: this.#tag('apps'), ...this.#scope() });
+        } catch {
+            if (this.#inflight.get('apps') === gen) this.#inflight.delete('apps');
+            return;
+        }
+        if (this.#inflight.get('apps') !== gen) return;
+        this.#inflight.delete('apps');
+        const held = this.#state.messages;
+        if (!held.length || !Array.isArray(page)) return;
+        const lo = held[0]!.timestamp;
+        const hi = this.#state.atTail ? Infinity : this.#newest();
+        const have = new Set(held.map((m) => keyOf(m)));
+        let rows = held;
+        for (const m of page) {
+            if (m?.content?.type !== 'webxdc_info' || have.has(keyOf(m)) || m.timestamp < lo || m.timestamp > hi) continue;
+            rows = insert(rows, m);
+        }
+        if (rows !== held) this.#patch({ messages: rows }, true);
+    }
+
     /** The flags read again where a Delta Chat row here has one: an account's other chats, and one with nothing marked, ask nothing. */
     #onMailKnown(args: Record<string, JsonValue>): void {
         if (this.#state.messages.some((m) => m.encryption === 'openpgp' && !!m.sender_fp && m.untrusted_sender === true)) this.#onTrust(args, false);
@@ -1170,8 +1248,8 @@ export class ChatHistory {
 
     /**
      * Read the window again from its oldest OMEMO or OpenPGP row that names a sending
-     * key, and take each row's `untrusted_sender` as it now is -- that flag
-     * alone: the rest of a row has its own events. Nothing is asked for a
+     * key, and take each row's `untrusted_sender` and its reason as they now are --
+     * those alone: the rest of a row has its own events. Nothing is asked for a
      * window with no such row; a read still out is cancelled for the newer
      * one, and a failed one leaves the marks as they were.
      */
@@ -1195,15 +1273,19 @@ export class ChatHistory {
         }
         if (this.#inflight.get('trust') !== gen) return;
         this.#inflight.delete('trust');
-        const now = new Map((Array.isArray(page) ? page : []).map((m) => [keyOf(m), m.untrusted_sender === true]));
+        const now = new Map((Array.isArray(page) ? page : []).map((m) => [keyOf(m), m]));
+        const cleared: Message[] = [];
         let changed = false;
         const rows = this.#state.messages.map((m) => {
-            const flag = now.get(keyOf(m));
-            if (flag === undefined || flag === (m.untrusted_sender === true)) return m;
+            const served = now.get(keyOf(m));
+            const row = served ? withSenderFlag(m, served) : m;
+            if (row === m) return m;
             changed = true;
-            return withSenderFlag(m, flag);
+            if (confirmedNow(m, row)) cleared.push(row);
+            return row;
         });
         if (changed) this.#patch({ messages: rows }, true);
+        if (cleared.length) this.#hooks.onInserted?.(cleared);
     }
 
     /** Ours when it names this chat, or it is the account-wide one and this is a 1:1. */
@@ -1279,6 +1361,7 @@ export class ChatHistory {
         const was = this.#state.messages;
         const shown = new Map(was.map((m) => [keyOf(m), m]));
         const fresh: Message[] = [];
+        const again: Message[] = [];
         const span = rows
             .filter((m) => m.timestamp <= end)
             .map((m) => {
@@ -1287,13 +1370,14 @@ export class ChatHistory {
                     fresh.push(m);
                     return m;
                 }
-                return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
+                if (confirmedNow(old, m)) again.push(m);
+                return decryptedInPlace(withSenderFlag(merged(old, m), m), m);
             });
         const next = [...was.filter((m) => m.timestamp < lo), ...span, ...was.filter((m) => m.timestamp > end)];
         // An oldest row that gave way may have its message just below the
         // window, under the holder's stamp: an older page asks again.
         this.#patch({ messages: next, ...(was[0]?.unreadable ? { olderExhausted: false } : {}) }, true);
-        if (fresh.length) this.#hooks.onInserted?.(fresh);
+        if (fresh.length || again.length) this.#hooks.onInserted?.([...fresh, ...again]);
     }
 
     /**
@@ -1336,9 +1420,9 @@ export class ChatHistory {
                 // A file announced before its source (an
                 // attachment with url '') whose source came: fetched under
                 // the policy as a new row's is (`onInserted`).
-                if (sourceCame(messages[at]!, m)) fresh.push(m);
+                if (sourceCame(messages[at]!, m) || confirmedNow(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
-                messages = insert(messages, decryptedInPlace(withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true), m));
+                messages = insert(messages, decryptedInPlace(withSenderFlag(merged(messages[at]!, m), m), m));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -1370,6 +1454,7 @@ export class ChatHistory {
         const shown = new Map(was.map((m) => [keyOf(m), m]));
         const inPage = new Set(rows.map((m) => keyOf(m)));
         const fresh: Message[] = [];
+        const again: Message[] = [];
         const messages = rows.map((m) => {
             const old = shown.get(keyOf(m));
             if (!old) {
@@ -1377,7 +1462,8 @@ export class ChatHistory {
                 return m;
             }
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
-            return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
+            if (confirmedNow(old, m)) again.push(m);
+            return decryptedInPlace(withSenderFlag(merged(old, m), m), m);
         });
         for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m)) && (!isDark(m) || this.#liveUnreadable.has(keyOf(m)))) messages.push(m);
         this.#liveUnreadable.clear();
@@ -1388,7 +1474,7 @@ export class ChatHistory {
         this.#synced = top;
         const dropped = !keep && was.length > 0 && was[0]!.timestamp < rows[0]!.timestamp;
         this.#patch({ messages, atTail: true, ...(dropped ? { olderExhausted: false } : {}) }, true);
-        if (fresh.length) this.#hooks.onInserted?.(fresh);
+        if (fresh.length || again.length) this.#hooks.onInserted?.([...fresh, ...again]);
     }
 
     /** The ticks held through a catch-up, in one redraw. */
@@ -1455,6 +1541,11 @@ export function sourceCame(was: Message, next: Message): boolean {
     return after.some((a, i) => !!a.url && before[i] !== undefined && !before[i]!.url);
 }
 
+/** Whether the row's device is named by the sender's list now and was not before: its files are judged as a new row's (`onInserted`). */
+function confirmedNow(was: Message, now: Message): boolean {
+    return unlistedSender(was) && !unlistedSender(now);
+}
+
 /**
  * The keys libtacky derives from a row's words (its body, a file's caption)
  * and leaves out when the words have none: styling, mentions, hidden
@@ -1486,11 +1577,11 @@ function merged(was: Message, next: Message): Message {
     return m;
 }
 
-function withSenderFlag(m: Message, flag: boolean): Message {
-    if (flag) return m.untrusted_sender === true ? m : { ...m, untrusted_sender: true };
-    if (!('untrusted_sender' in m)) return m;
-    const { untrusted_sender: _gone, ...rest } = m;
-    return rest;
+function withSenderFlag(m: Message, served: Pick<Message, 'untrusted_sender' | 'untrusted_reason'>): Message {
+    const { untrusted_sender: flag, untrusted_reason: why, ...rest } = m;
+    if (served.untrusted_sender !== true) return flag === undefined && why === undefined ? m : rest;
+    if (flag === true && (why ?? '') === (served.untrusted_reason ?? '')) return m;
+    return { ...rest, untrusted_sender: true, ...(served.untrusted_reason ? { untrusted_reason: served.untrusted_reason } : {}) };
 }
 
 /**

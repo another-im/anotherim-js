@@ -30,6 +30,27 @@ export function countsUnread(m: Message): boolean {
 }
 
 /**
+ * The stamp of our newest line the server has, 0 for none: what stands above
+ * it is read, whichever device of ours wrote it (libtacky since 1.5-rc7).
+ */
+export function answeredTo(rows: readonly Message[]): number {
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const m = rows[i]!;
+        if (m.is_outgoing && !m.server_status && m.content?.type !== 'call' && !isNotice(m)) return m.timestamp;
+    }
+    return 0;
+}
+
+/**
+ * `answeredTo` of `now` where that line came since `before`, else 0: one the
+ * window held already is in libtacky's read point.
+ */
+export function newlyAnswered(before: readonly Message[], now: readonly Message[]): number {
+    const ts = before.length ? answeredTo(now) : 0;
+    return ts > answeredTo(before) ? ts : 0;
+}
+
+/**
  * The rows of `now` past the newest of `before` that are news on the
  * arrow's badge: incoming ones, not a tombstone stored as a row of its own
  * (an archive's retracted `<New>`) nor a notice.
@@ -436,9 +457,12 @@ export class FeedFollow implements ReactiveController {
             const top = row ? row.offsetTop - this.#anchor.offset : el.scrollTop;
             if (Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
         } else if (newer && this.#wasAtTail && !(follow && this.#pinned)) {
-            const n = arrivals(this.#before, rows);
-            if (n) {
-                this.unseen += n;
+            // A line of ours among them, from another device: read there, what stood above it is not counted.
+            const own = newlyAnswered(this.#before, rows);
+            const past = own > 0;
+            const n = arrivals(past ? rows.filter((m) => m.timestamp <= own) : this.#before, rows);
+            if (n || (past && this.unseen)) {
+                this.unseen = past ? n : this.unseen + n;
                 this.#src.changed?.();
             }
         }

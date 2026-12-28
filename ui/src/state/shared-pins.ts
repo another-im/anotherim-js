@@ -8,6 +8,7 @@ import { isPm } from './muc-pm.js';
 import { sealsTextOnly } from './omemo-chat.js';
 import { isMtproto } from './mtproto.js';
 import { PinLists } from './pins.js';
+import { pinRefused } from './pin-refused.js';
 import { isSecret } from './secret-chat.js';
 import { isSelfChat } from './self-chat.js';
 import { onStoreOpen, type Store } from './store.js';
@@ -137,11 +138,13 @@ export class SharedPins extends PinLists<SharedPin> {
     async pin(acc: string, jid: string, k: MsgKey): Promise<void> {
         await this.#refuse(acc, jid);
         this.put(acc, jid, await this.store.api.chatPinShared(acc, sharedPinJid(this.store, acc, jid), k));
+        if (sharedPinJid(this.store, acc, jid).endsWith('?join')) pinRefused(this.store).pinned(acc, jid, k, this.list(acc, jid));
     }
 
     async unpin(acc: string, jid: string, k: MsgKey): Promise<void> {
         await this.#refuse(acc, jid);
         this.put(acc, jid, await this.store.api.chatUnpinShared(acc, sharedPinJid(this.store, acc, jid), k));
+        pinRefused(this.store).unpinned(acc, jid, k);
     }
 }
 

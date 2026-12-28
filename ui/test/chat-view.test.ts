@@ -309,6 +309,42 @@ describe('<aim-message-row> for the chat page', () => {
         el.remove();
     });
 
+    it("says a device not on the sender's list is not confirmed, whatever its key's trust, and no more than that; a refused key stays refused", async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const asked: Array<{ title: string; subtitle?: string; trustable: boolean; outgoing?: boolean }> = [];
+        el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
+        el.senderDevice = 'Reed phone';
+        const look = async (over: Partial<Message>, trust: string) => {
+            el.message = row({ timestamp: 12, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ab', untrusted_sender: true, untrusted_reason: 'unlisted', ...over });
+            el.senderTrust = trust;
+            await el.updateComplete;
+            const q = (s: string) => el.shadowRoot!.querySelector(s);
+            const said = q('.unlisted-line span');
+            return {
+                line: said ? [...said.childNodes].filter((n) => n.textContent && n.nodeType !== 8).map((n) => n.textContent!.trim()).filter(Boolean) : null,
+                red: q('.danger-line')?.textContent?.trim() ?? '',
+                label: q('.meta .omemo')?.getAttribute('aria-label') ?? '',
+                shield: q('.meta .omemo svg.shield')?.getAttribute('data-trust') ?? '',
+            };
+        };
+        const his = { line: ['Device not confirmed', "It is not on the sender's list of devices."], red: '', label: 'Reed phone · Device not confirmed (OMEMO 2)', shield: 'unchecked' };
+        for (const trust of ['', 'undecided', 'trusted', 'verified']) expect(await look({}, trust), trust).toEqual(his);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(asked.at(-1)).toMatchObject({ title: his.label, subtitle: "It is not on the sender's list of devices. · 05ab · OMEMO 2", trustable: false });
+        // Our own line, from another device of the account.
+        expect(await look({ is_outgoing: true }, 'verified')).toEqual({ ...his, line: ['Device not confirmed', 'It is not on your list of devices.'] });
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(asked.at(-1)).toMatchObject({ outgoing: false, trustable: false, subtitle: 'It is not on your list of devices. · Sent from: Reed phone · OMEMO 2' });
+        // What the user said of the key, or its change, is the graver word.
+        expect(await look({}, 'untrusted')).toMatchObject({ line: null, red: 'Sent from a key you refused', shield: 'refused' });
+        expect(await look({}, 'compromised')).toMatchObject({ line: null, red: 'Sent from a device whose key changed' });
+        expect((await look({ retracted: true }, '')).line).toBeNull();
+        // The reason gone, the usual rules; a reason of a later libtacky is none of these words.
+        expect(await look({ untrusted_reason: undefined }, 'undecided')).toMatchObject({ line: null, label: 'Reed phone · Undecided (OMEMO 2)' });
+        expect((await look({ untrusted_reason: 'other' }, 'undecided')).line).toBeNull();
+        el.remove();
+    });
+
     // The user, 2026-10-25: "my contact sends me 2 messages from undecided omemo devices. I set one as 'Trusted' and
     // second device automatically became 'untrusted' in chat. but in encryption list - it is undecided". Once a device
     // of the contact is verified, libtacky flags the others' rows `untrusted_sender` (blind trust no longer takes

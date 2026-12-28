@@ -91,7 +91,10 @@ export class AccountsState extends Observable {
             this.#protocolRefusal.delete(acc);
             this.changed();
         });
-        backend.on('conn', 'State', (a) => this.#setConn(String(a.acc ?? ''), String(a.state ?? '')));
+        backend.on('conn', 'State', (a) => {
+            if (a.state === 'connected') this.#protocolRefusal.delete(String(a.acc ?? ''));
+            this.#setConn(String(a.acc ?? ''), String(a.state ?? ''));
+        });
         backend.on('conn', 'AuthError', (a) => {
             const acc = String(a.acc ?? '');
             const code = { code: String(a.code ?? '') };
@@ -184,6 +187,11 @@ export class AccountsState extends Observable {
     signInProtocolProblem(acc: string, place: 'account' | 'signin' = 'account'): string {
         const r = this.#protocolRefusal.get(acc);
         return r ? signInProtocolError(r, place) : '';
+    }
+
+    /** The last sign-in was stopped because the connection may be tampered with (DOWNGRADE_REFUSED), and none got through since. */
+    signInStopped(acc: string): boolean {
+        return this.#protocolRefusal.get(acc)?.code === 'DOWNGRADE_REFUSED' && ['auth-error', 'disconnected', ''].includes(this.connState(acc));
     }
 
     /** The account's route as last read or saved; direct until its row is read. */

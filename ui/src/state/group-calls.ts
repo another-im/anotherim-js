@@ -51,15 +51,16 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
 const NOT_ENCRYPTED: RefusalSigns = { code: /^TACKY GROUPCALL ENCRYPTED$/, text: /cannot encrypt a call|GROUPCALL ENCRYPTED/ };
 
 /**
- * The words for a join the call's media server turned away itself; '' for
- * any other end. LiveKit answers a call at its limit of people with a bare
- * HTTP 500, and a browser says no more than that the WebSocket did not
- * open: that the call is full is likely, not known.
+ * The words for a call its media server refused (libtacky's <Warning>
+ * `sfu-refused`), by the HTTP status it answered (0 in a browser, which is
+ * not told one), for a call not in yet or (`inside`) one that was. LiveKit
+ * answers a call at its limit of people with a plain 500, as its own
+ * faults: that the call is full is likely, not known, and a 4xx is neither.
  */
-export function turnedAwayText(reason: string): string {
-    return /^the call's server dropped us \((?:the server answered 5\d\d\b|the browser could not open the WebSocket)/.test(reason)
-        ? t('Could not join the call. It may be full, try again later.')
-        : '';
+export function sfuRefusedText(status: number, inside = false): string {
+    if (inside) return t('The call was lost: its server is not reachable.');
+    if (status >= 400 && status < 500 && status !== 429) return t('Could not join the call: its server refused it.');
+    return t('Could not join the call. It may be full, try again later.');
 }
 
 /** Why a call in a Matrix room or chat that is not encrypted is not joined: our media are always encrypted, the others' there never are. */

@@ -46,6 +46,69 @@ describe('ChatHistory paging', () => {
         expect(ts(history)).toEqual([100, 200, 250, 300]);
     });
 
+    describe("an app's lines an archive brought, which no event tells", () => {
+        const said = (at: number) => row(at, { id: `i${at}`, from_jid: '', content: { type: 'webxdc_info', app_id: 'a', body: 'Due', href: '' } });
+        const app = (at: number) => row(at, { id: `x${at}`, thread: 'a', content: { type: 'media', attachments: [{ url: 'https://up.example/a.xdc', name: 'a.xdc', mime: 'application/webxdc+zip' }] } as unknown as Message['content'] });
+        const updated = (transport: Awaited<ReturnType<typeof opened>>['transport'], over: Record<string, JsonValue> = {}) => transport.event('webxdc', 'Update', { acc: ACC, jid: CHAT, app_id: 'a', serial: 1, ...over });
+
+        it('come in once the catch-up is over, though it stored no message here, and nothing else moves', async () => {
+            const { transport, history } = await opened();
+            transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
+            transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+            updated(transport);
+            updated(transport, { serial: 2 });
+            await flush();
+            expect(transport.calls('message', 'history')).toHaveLength(1);
+            transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+            await flush();
+            expect(transport.calls('message', 'history')).toHaveLength(2);
+            expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ after: 99, thread: '', tag: `${CHAT}/apps` });
+            transport.answer('message', 'history', json([row(100), said(150), row(200), row(300), said(350)]));
+            await flush();
+            expect(ts(history)).toEqual([100, 150, 200, 300, 350]);
+            // The next catch-up, with no update in it, asks nothing.
+            transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+            transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+            await flush();
+            expect(transport.calls('message', 'history').filter(([a]) => String((a as { tag: string }).tag).endsWith('/apps'))).toHaveLength(1);
+        });
+
+        it('come in soon after an update outside a catch-up, once for a burst; another chat’s update asks nothing', async () => {
+            vi.useFakeTimers();
+            onTestFinished(() => void vi.useRealTimers());
+            const { transport, history } = await opened();
+            updated(transport, { jid: 'mira@example.org' });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.calls('message', 'history')).toHaveLength(1);
+            for (let i = 0; i < 5; i++) updated(transport, { serial: i });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.calls('message', 'history')).toHaveLength(2);
+            transport.answer('message', 'history', json([said(120)]));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ts(history)).toEqual([100, 120, 200, 300]);
+        });
+
+        it('come in when paging back brings the app itself, whose updates were read before it', async () => {
+            vi.useFakeTimers();
+            onTestFinished(() => void vi.useRealTimers());
+            const { transport, history } = await opened();
+            history.loadOlder();
+            transport.answer('message', 'history', json([app(50)]));
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.calls('message', 'history')).toHaveLength(3);
+            transport.answer('message', 'history', json([app(50), row(100), said(150), row(200), row(300)]));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ts(history)).toEqual([50, 100, 150, 200, 300]);
+        });
+
+        it('go with the app deleted: <Deleted> names more than was asked for', async () => {
+            const { transport, history } = await opened(false, [app(100), said(150), row(200)]);
+            transport.event('message', 'Deleted', { acc: ACC, jid: CHAT, ids: ['x100', 'i150'] });
+            await flush();
+            expect(ts(history)).toEqual([200]);
+        });
+    });
+
     it('opens on the newest page, tagged <chat>/init, and pulls the connection state', async () => {
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));
@@ -858,6 +921,37 @@ describe('ChatHistory and untrusted_sender', () => {
         const { transport, history } = await opened(false, [sealed(100, { untrusted_sender: true })]);
         transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: sealed(100) as unknown as JsonValue });
         expect(history.state.messages[0]!.untrusted_sender).toBeUndefined();
+    });
+
+    it('takes the reason (`unlisted`) with the flag, by a patch, an <Edited> and a read again, and lets it go the same ways', async () => {
+        const { transport, backend } = await fakeBackend();
+        const inserted = vi.fn();
+        const history = new ChatHistory(backend, new TackyApi(backend), { onInserted: (rows) => inserted(rows.map((m) => m.timestamp)) });
+        const done = history.open(ACC, CHAT, false);
+        transport.answer('message', 'history', json([sealed(100), sealed(200)]));
+        await done;
+        inserted.mockClear();
+        const marks = () => history.state.messages.map((m) => [m.untrusted_sender, m.untrusted_reason]);
+        const none = [undefined, undefined];
+        const unlisted = { untrusted_sender: true, untrusted_reason: 'unlisted' };
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, ...unlisted });
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: sealed(200, unlisted) as unknown as JsonValue });
+        expect(marks()).toEqual([[true, 'unlisted'], [true, 'unlisted']]);
+        expect(inserted).not.toHaveBeenCalled();
+        // On the list again: the usual rules, and its files are judged as a new row's.
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, untrusted_sender: false, untrusted_reason: '' });
+        expect(marks()).toEqual([none, [true, 'unlisted']]);
+        expect(inserted.mock.calls).toEqual([[[100]]]);
+        // The reason alone goes: the key is one nobody decided about.
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: CHAT, trustList: [] });
+        await flush();
+        transport.answer('message', 'history', json([sealed(100, unlisted), sealed(200, { untrusted_sender: true })]));
+        await flush();
+        expect(marks()).toEqual([[true, 'unlisted'], [true, undefined]]);
+        expect(inserted.mock.calls).toEqual([[[100]], [[200]]]);
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: sealed(100) as unknown as JsonValue });
+        expect(marks()).toEqual([none, [true, undefined]]);
+        expect(inserted.mock.calls.at(-1)).toEqual([[100]]);
     });
 });
 

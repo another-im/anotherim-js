@@ -341,3 +341,34 @@ describe('contacts are mutual contacts (the user, 2026-11-09; libtacky 1.2.5)', 
         expect(store.state.transfers['https://files.example.org/both.webp']?.state).not.toBe('idle');
     });
 });
+
+describe("a file from a device its sender's list of devices does not name (`untrusted_reason` `unlisted`)", () => {
+    const from = (jid: string, own: boolean, name: string): Message => ({ ...fromRoom('', `https://files.example.org/${name}.png`), jid, from_jid: jid, is_outgoing: own, encryption: 'omemo', untrusted_sender: true, untrusted_reason: 'unlisted' }) as Message;
+
+    it("waits for a tap, a contact's, a trusted sender's and our own alike; once confirmed it is judged as any", async () => {
+        const { transport, store } = await seeded({}, [{ jid: FRIEND }]);
+        const state = (name: string) => store.state.transfers[`https://files.example.org/${name}.png`]?.state;
+        for (const [jid, own, name] of [
+            [FRIEND, false, 'his'],
+            [ACC, true, 'ours'],
+        ] as const) {
+            const m = from(jid, own, name);
+            store.fetchPreview(m, m.content!.attachments![0]!);
+            await flush();
+            transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+            await flush();
+            expect(state(name), name).toBe('idle');
+        }
+        expect(opened).toEqual([]);
+        const { untrusted_sender: _f, untrusted_reason: _r, ...listed } = from(FRIEND, false, 'his');
+        store.fetchPreview(listed as Message, (listed as Message).content!.attachments![0]!);
+        await flush();
+        transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+        await flush();
+        expect(opened).toEqual(['https://files.example.org/his.png']);
+        // Asked for by a tap.
+        store.loadAttachment('https://files.example.org/ours.png');
+        await flush();
+        expect(state('ours')).toBe('active');
+    });
+});

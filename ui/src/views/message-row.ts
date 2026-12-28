@@ -4,7 +4,7 @@ import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-clo
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, QuickAction, QuickResponse, TextRange, Transfer } from '../protocol/model.js';
-import { attachmentMediaKind, hiddenAuthor, isAnimation, isAudio, isCard, isReply, isSpoiler, isTooLarge, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
+import { attachmentMediaKind, hiddenAuthor, isAnimation, isAudio, isCard, isReply, isSpoiler, isTooLarge, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, unlistedSender, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import type { AimVoiceNote } from './voice-note.js';
@@ -41,7 +41,7 @@ import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { clearMark } from './clear-mark.js';
 import { icon, KIND_ICON } from './icon.js';
-import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, sealProfiles, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, sealProfiles, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, unlistedWhy, unlistedWords, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -1212,6 +1212,24 @@ export class AimMessageRow extends LitElement {
                 color: var(--negative);
             }
             /* A room send that left out members no key reached (issue 12). */
+            .unlisted-line {
+                display: flex;
+                align-items: flex-start;
+                gap: 5px;
+                margin-top: 4px;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                overflow-wrap: anywhere;
+            }
+            .unlisted-line svg {
+                flex: none;
+                margin-top: 2px;
+                color: var(--warning);
+            }
+            .unlisted-line b {
+                font-weight: 600;
+                color: var(--text-primary);
+            }
             .left-out-line {
                 margin-top: 4px;
                 font-size: var(--font-size-tiny);
@@ -2939,6 +2957,7 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${m.retracted || sticker || isSpoiler(m) ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
+                ${this.#unlistedLine(m)}
                 ${reactions && !shared ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">${reactions}</div>` : nothing}
                 ${thread && !threadLine ? this.#threadFooter(thread) : nothing}
                 ${threadLine
@@ -5253,8 +5272,19 @@ export class AimMessageRow extends LitElement {
         return incomingTrust(this.#senderDetail(m));
     }
 
+    /** From a device the sender's list does not name, whatever the key's trust; one the user refused, or whose key changed, says that instead. */
+    #unlisted(m: Message): boolean {
+        return unlistedSender(m) && !m.retracted && !m.transferred_from && (m.is_outgoing || !keyDanger(this.senderTrust));
+    }
+
+    #unlistedLine(m: Message) {
+        if (!this.#unlisted(m)) return nothing;
+        return html`<div class="unlisted-line" role="note">${icon('shieldQuestion', 14)}<span><b>${unlistedWords()}</b><br />${unlistedWhy(m.is_outgoing)}</span></div>`;
+    }
+
     /** How the key stands in words for the title: `senderTrust`, else `undecided` for a row libtacky flags. */
     #senderDetail(m: Message): string {
+        if (this.#unlisted(m)) return 'unlisted';
         return this.senderTrust || (m.untrusted_sender === true ? 'undecided' : '');
     }
 
@@ -5283,13 +5313,13 @@ export class AimMessageRow extends LitElement {
      */
     #shieldLine(m: Message, trust: ShieldTrust): string {
         // An OpenPGP key is a person's, not a device's: nobody to name before it.
-        const who = m.encryption === 'openpgp' ? '' : m.is_outgoing ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
+        const who = m.encryption === 'openpgp' ? '' : m.is_outgoing && !this.#unlisted(m) ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
         return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), sealProfiles(m));
     }
 
     /** Whether the trust menu can change this row's key: an incoming one not verified nor refused. */
     #trustable(m: Message, trust: ShieldTrust): boolean {
-        return !m.is_outgoing && !!m.sender_fp && (trust === 'unchecked' || trust === 'trusted');
+        return !m.is_outgoing && !!m.sender_fp && !this.#unlisted(m) && (trust === 'unchecked' || trust === 'trusted');
     }
 
     // -- the shield's own gestures: a right click or a long press is its trust menu
@@ -5403,10 +5433,10 @@ export class AimMessageRow extends LitElement {
         const first = m.is_outgoing ? (this.senderDevice ? t('Sent from: {device}', { device: this.senderDevice }) : '') : fingerprintGroups(fp).join(' ');
         this.#fire('shield-menu', {
             key: keyOf(m),
-            outgoing: m.is_outgoing,
+            outgoing: m.is_outgoing && !this.#unlisted(m),
             fingerprint: fp,
             title: this.#shieldLine(m, trust),
-            subtitle: [first, version].filter(Boolean).join(' · '),
+            subtitle: [this.#unlisted(m) ? unlistedWhy(m.is_outgoing) : '', first, version].filter(Boolean).join(' · '),
             trustable: this.#trustable(m, trust),
             x,
             y,

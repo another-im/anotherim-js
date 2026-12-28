@@ -275,6 +275,19 @@ describe('FeedFollow under the hand', () => {
         expect(p.f.unseen).toBe(1);
     });
 
+    it('a line of ours from another device takes what stood above it off the count', () => {
+        const p = feed();
+        p.touch('touchstart');
+        p.touch('touchmove');
+        p.scrollTo(p.bottom() - 15);
+        p.redraw([...p.rows(), row(14)]);
+        expect(p.f.unseen).toBe(1);
+        p.redraw([...p.rows(), { ...row(15), is_outgoing: true }]);
+        expect(p.f.unseen).toBe(0);
+        p.redraw([...p.rows(), row(16)]);
+        expect(p.f.unseen).toBe(1);
+    });
+
     it('an older page landing under the finger is left to the engine\'s anchoring', () => {
         const p = feed();
         p.touch('touchstart');

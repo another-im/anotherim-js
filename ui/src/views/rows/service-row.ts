@@ -22,7 +22,7 @@ import { icon, type IconName } from '../icon.js';
  * members-only room's change in who belongs (libtacky's
  * `muc_membership`) is one too, several of one kind together on one line
  * (`names`). What an app of the chat says (`webxdc_info`) is a button that
- * opens the app where the line leads.
+ * opens the app where the line leads, led by who sent it (`infoActor`).
  */
 @customElement('aim-service-row')
 export class AimServiceRow extends LitElement {
@@ -183,6 +183,20 @@ export function serviceActor(
 }
 
 /**
+ * Who a `webxdc_info` row names: us, a room's member by the nick, a
+ * contact by the chat's name for them; '' on a row stored before libtacky
+ * 1.5-rc7, which said nobody. `name` as `serviceActor` has it, `member`
+ * a room's name for `nick`.
+ */
+export function infoActor(m: Message, chat: { jid: string; name?: string }, name: (bare: string) => string, member: (nick: string) => string): string {
+    const c = m.content;
+    if (c?.own === true || (c?.own as unknown) === 1) return t('You');
+    if (c?.nick) return member(c.nick);
+    if (!c?.jid) return '';
+    return c.jid === chat.jid && chat.name ? chat.name : name(c.jid);
+}
+
+/**
  * A service row's line in the reader's language. `who` is the actor as the
  * chat names them (the row's own sender when it named nobody); `own` says
  * the actor is the reader, which reads "You ...".
@@ -191,7 +205,9 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
     const c = m.content;
     if (!c) return '';
     // A notice of a kind this app does not know: libtacky's English line.
-    if (isUnknownNotice(m) || c.type === 'webxdc_info') return c.body ?? '';
+    if (isUnknownNotice(m)) return c.body ?? '';
+    // An app's words are those of whoever sent the update: anybody in the chat can.
+    if (c.type === 'webxdc_info') return who ? `${who}: ${c.body ?? ''}` : (c.body ?? '');
     const name = who || c.actor || m.nick || (m.from_jid ?? '').split('/')[0] || '';
     if (c.type === 'mtproto_ttl') {
         const seconds = Number(c.seconds ?? 0) || 0;

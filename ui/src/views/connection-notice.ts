@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { tamperedWords } from '../state/sign-in-protocol.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { connectivity, type Connectivity, type Trouble } from '../state/connectivity.js';
@@ -164,9 +165,9 @@ export class AimConnectionNotice extends LitElement {
     static text(trouble: Trouble): string {
         switch (trouble.kind) {
             case 'auth-error':
+                if (trouble.code === 'DOWNGRADE_REFUSED') return t('Sign-in stopped');
                 if (trouble.relink) return t('This device needs to be linked again');
                 if (trouble.replaced) return t('Another session took over');
-                if (trouble.code === 'DOWNGRADE_REFUSED') return t('Weaker sign-in refused');
                 if (trouble.code === 'SASL2_REQUIRED') return t('The server has no modern sign-in');
                 if (trouble.code === 'SASL2_ONLY') return t('The server needs modern sign-in');
                 if (trouble.code === 'CERT_PINNED_ONLY') return t('Weaker sign-in refused');
@@ -180,12 +181,12 @@ export class AimConnectionNotice extends LitElement {
     /**
      * The second line, always shown (not a tooltip): what the sign-in
      * protocol's refusal means or what to do about it; nothing for the
-     * others. A weaker offer than before may be an attack: it is said so,
-     * and nothing is offered to lower.
+     * others. A sign-in stopped over the connection may be an attack: it is
+     * said so, nothing is offered to lower, and the way on is another try.
      */
     static why(trouble: Trouble): string {
         if (trouble.kind === 'token-waits') return t('This network does not let a linked device sign in. Still trying.');
-        if (trouble.code === 'DOWNGRADE_REFUSED') return t('The server offers less than before. This may be an attack.');
+        if (trouble.code === 'DOWNGRADE_REFUSED') return tamperedWords();
         if (trouble.code === 'SASL2_REQUIRED') return t('Nothing was sent.');
         if (trouble.code === 'TOKEN_UNUSABLE') return t('This server does not accept a sign-in by link here. Use your password.');
         if (trouble.code === 'SASL2_ONLY') return t('Turn on "Modern sign-in protocol".');
@@ -207,6 +208,7 @@ export class AimConnectionNotice extends LitElement {
         const named = (this.#conn?.accountsSeen ?? 0) > 1 || trouble.count > 1;
         const more = trouble.count - 1;
         const why = AimConnectionNotice.why(trouble);
+        const stopped = trouble.code === 'DOWNGRADE_REFUSED';
         return html`<div
             class="bubble ${refused ? 'refused' : ''}"
             role="status"
@@ -228,7 +230,7 @@ export class AimConnectionNotice extends LitElement {
                       >`
                     : nothing}
             </span>
-            ${trouble.relink
+            ${trouble.relink && !stopped
                 ? html`<button
                       type="button"
                       class="retry relink"
@@ -237,12 +239,12 @@ export class AimConnectionNotice extends LitElement {
                       ${t('Link this device again')}
                   </button>`
                 : nothing}
-            ${trouble.replaced && !trouble.relink
+            ${stopped || (trouble.replaced && !trouble.relink)
                 ? html`<button type="button" class="retry reconnect" @click=${() => this.#conn?.reconnect(trouble.acc)}>
-                      ${t('Reconnect')}
+                      ${stopped ? t('Try again') : t('Reconnect')}
                   </button>`
                 : nothing}
-            ${!trouble.relink && !trouble.replaced
+            ${!stopped && !trouble.relink && !trouble.replaced
                 ? html`<button type="button" class="action settings" @click=${() => this.#settings(trouble)}>${t('Account settings')}</button>`
                 : nothing}
             </div>

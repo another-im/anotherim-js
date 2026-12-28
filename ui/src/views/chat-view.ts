@@ -79,7 +79,7 @@ import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { roomRefusals } from '../state/room-refusals.js';
 import { roomRemovals } from '../state/room-removals.js';
-import { membershipName, serviceActor } from './rows/service-row.js';
+import { infoActor, membershipName, serviceActor } from './rows/service-row.js';
 import { heardIdle, ownServerLine, personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-chat.js';
@@ -109,7 +109,7 @@ import {
     viewXml,
 } from './chat-actions.js';
 import { veiled } from './hide-sender.js';
-import { hiddenSenders } from '../state/hidden-senders.js';
+import { fromHidden, hiddenSenders } from '../state/hidden-senders.js';
 import { saveAttachment } from './file-actions.js';
 import { presenceTones, presenceWords } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner, NoteDetail, SendMenuDetail } from './composer.js';
@@ -139,7 +139,7 @@ import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
 import { countText } from './badge.js';
-import { arrivalStamps, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
+import { arrivalStamps, countsUnread, latestArrow, latestArrowStyles, newlyAnswered, revealIn, topRow } from './feed-follow.js';
 import { opensApp, pressAction, quickPending, quickPressed, respondingRow } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
@@ -1823,7 +1823,7 @@ export class AimChatView extends LitElement {
      * which the count holds and the window does not, cannot lift it; 0 while
      * it is being asked, -1 when it could not be had (the count alone then).
      */
-    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number; jumped?: boolean; back?: boolean; newer?: boolean } | null = null;
+    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number; jumped?: boolean; back?: boolean; newer?: boolean; answered?: number } | null = null;
     /** A jump of the divider's own (`#findNewMark`) on its way: its landing leaves the divider to place the feed. */
     #markJump = false;
 
@@ -2609,9 +2609,14 @@ export class AimChatView extends LitElement {
             if (kept) this.#toNewMark = false;
             else if (again > 0 && this.chat && this.store) this.#openAtAgain(this.acc, this.chat.jid);
         }
+        const answered = changed.has('messages') && !switched ? newlyAnswered(changed.get('messages') ?? [], this.messages) : 0;
+        if (this.#newMark && !this.#newMark.key && answered) this.#newMark.answered = answered;
         if (this.#newMark && !this.#newMark.key && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
             this.#findNewMark();
-        } else if (this.#newMark?.key && changed.has('messages') && !switched) this.#moveNewMark();
+        } else if (this.#newMark?.key && changed.has('messages') && !switched) {
+            this.#answeredAbove(answered);
+            this.#moveNewMark();
+        }
         // The header follows the open contact's presence; a room and the
         // self chat have none to follow.
         if (this.store && (changed.has('chat') || changed.has('store'))) {
@@ -2624,6 +2629,7 @@ export class AimChatView extends LitElement {
         // entry too (its last message, its unread count), in the same
         // update, and still counts. A switch is not an arrival.
         if (changed.has('messages') && !switched && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
+        if (answered) this.#seenUpTo(answered);
         if (changed.has('messages')) this.#editTargetGone();
         this.#wasAtTail = this.hist?.atTail ?? true;
     }
@@ -2659,6 +2665,7 @@ export class AimChatView extends LitElement {
         // The open chat's own rows, its first page landed.
         if (h && (h.chat !== chat.jid || h.loadingOlder)) return;
         if (mark.readTs > 0) {
+            mark.readTs = Math.max(mark.readTs, mark.answered ?? 0);
             // The first counted message past the read point; the window
             // reaches back to it once its oldest row is no newer than it.
             const first = this.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs);
@@ -2734,6 +2741,28 @@ export class AimChatView extends LitElement {
         }
         mark.key = oldest;
         if (!oldest) this.#newMark = null;
+    }
+
+    /**
+     * A line of ours came past the divider, written on another device (one
+     * from here takes the divider away itself, `#sentFromHere`): what
+     * stands above it was read there, so the divider goes over the first
+     * message after it, or away.
+     */
+    #answeredAbove(ts: number) {
+        const mark = this.#newMark;
+        const h = this.hist;
+        if (!mark?.key || !ts || (h && h.chat !== this.chat?.jid)) return;
+        const at = this.messages.find((m) => keyOf(m) === mark.key);
+        if (!at || at.timestamp > ts) return;
+        const first = this.messages.find((m) => countsUnread(m) && m.timestamp > ts);
+        if (first) {
+            mark.key = keyOf(first);
+            if (mark.readTs > 0) mark.readTs = Math.max(mark.readTs, ts);
+            return;
+        }
+        this.#newMark = null;
+        this.#toNewMark = false;
     }
 
     /**
@@ -4305,6 +4334,9 @@ export class AimChatView extends LitElement {
             // A network's word about the chat (a gateway's pin, timer,
             // screenshot ...; a Telegram secret chat's own): a centred line.
             if (isService(m)) {
+                const app = m.content?.type === 'webxdc_info';
+                // Sent by somebody the reader hid in this room: no line.
+                if (app && chat.groupchat && store && fromHidden(store, this.acc, chat.jid, { is_outgoing: m.content?.own === true, nick: m.content?.nick ?? '', occupant_id: m.content?.occupant_id ?? '' })) continue;
                 // A disappearing-messages notice names who set the timer in `by`.
                 const by = m.content?.type === 'ephemeral_timer' && m.content.by !== 'me' ? (m.content.by ?? '') : '';
                 const actor = m.content?.actor || by || (chat.groupchat ? '' : m.from_jid ?? '');
@@ -4316,7 +4348,9 @@ export class AimChatView extends LitElement {
                         data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .actor=${serviceActor(m, chat, (jid) => this.#memberName(jid))}
+                        .actor=${app
+                            ? infoActor(m, chat, (jid) => this.#memberName(jid), (nick) => authorOf(names, `${roomOf(chat.jid)}/${nick}`, nick))
+                            : serviceActor(m, chat, (jid) => this.#memberName(jid))}
                         ?own=${!!bare && bare === this.acc}
                         .network=${via ? gatewayName(via) : ''}
                     ></aim-service-row>`,

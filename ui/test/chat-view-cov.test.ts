@@ -3,6 +3,7 @@ import { mockId } from '../src/protocol/mock/ids.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { selection } from '../src/state/selection.js';
+import { hiddenSenders } from '../src/state/hidden-senders.js';
 import { mentionAsks } from '../src/state/mentions.js';
 import { drafts } from '../src/state/drafts.js';
 import type { AimComposer } from '../src/views/composer.js';
@@ -111,6 +112,31 @@ describe("a network's own line", () => {
         await p.arrive(PAVEL, mine);
         const own = p.root.querySelector<HTMLElement & { actor: string; own: boolean }>(`aim-service-row[data-ts="${mine.timestamp}"]`)!;
         expect(own.own).toBe(true);
+        await p.done();
+    });
+
+    const said = async (p: Awaited<ReturnType<typeof chatPage>>, jid: string, who: Record<string, unknown>) => {
+        const m = message('', { content: { type: 'webxdc_info', app_id: 'a', body: 'Move made', href: '', ...who } as never, from_jid: '' });
+        await p.arrive(jid, m);
+        return p.root.querySelector(`aim-service-row[data-ts="${m.timestamp}"]`)?.shadowRoot!.querySelector('.what')!.textContent;
+    };
+
+    it("leads an app's line with who sent it: the contact by name, us, nobody on a row of before", async () => {
+        const p = await chatPage();
+        const name = p.view.chat!.name;
+        expect(name).toBeTruthy();
+        expect(await said(p, PAVEL, { own: false, jid: PAVEL, nick: '', occupant_id: '' })).toBe(`${name}: Move made`);
+        expect(await said(p, PAVEL, { own: true, jid: ACC, nick: '', occupant_id: '' })).toBe('You: Move made');
+        expect(await said(p, PAVEL, {})).toBe('Move made');
+        await p.done();
+    });
+
+    it("leads an app's line in a room with the nick, and leaves out one of somebody hidden there", async () => {
+        const p = await chatPage({ jid: ROOM });
+        expect(await said(p, ROOM, { own: false, jid: '', nick: 'reed', occupant_id: 'occ-reed' })).toBe('reed: Move made');
+        expect(await said(p, ROOM, { own: true, jid: '', nick: 'ann', occupant_id: 'occ-ann' })).toBe('You: Move made');
+        await hiddenSenders(p.store).hide(ACC, ROOM, { occupantId: 'occ-reed', nick: 'reed' });
+        expect(await said(p, ROOM, { own: false, jid: '', nick: 'reed', occupant_id: 'occ-reed' })).toBeUndefined();
         await p.done();
     });
 });

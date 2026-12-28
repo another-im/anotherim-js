@@ -196,9 +196,10 @@ to it through libtacky's `muxvoice` module and its `groupcall` route:
   and a join past eight people ("The call is full").
 - A server may limit the people in a call (anotherim-server: 10). A MUX
   voice channel refuses the join itself (`channel-full`, "The voice
-  channel is full"; a guest gets Join voice back). A MatrixRTC call's
-  LiveKit answers only HTTP 500, so the words are a guess
-  (`turnedAwayText`: "It may be full, try again later").
+  channel is full"; a guest gets Join voice back). A LiveKit past its own
+  limit answers only HTTP 500, which libtacky tells as `<Warning>`
+  `sfu-refused` with the `status` (none in a browser), so the words are a
+  guess (`sfuRefusedText`: "It may be full, try again later").
 - `ui/src/protocol/mock/mux-voice.ts`: Voice (pavel, mira, kalev) and
   Stage (oksana a speaker, liis's hand up) in `another`; `anotherim.backend
   .notify('mock', 'voiceMoved', {jid, to})` moves us as a moderator would,

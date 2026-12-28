@@ -6,6 +6,8 @@ import { Store } from '../src/state/store.js';
 import { confirmOlderSignIn, sasl2Of, signInProtocolError } from '../src/state/sign-in-protocol.js';
 import '../src/views/account-fields.js';
 import type { AimAccountFields } from '../src/views/account-fields.js';
+import '../src/views/account-page.js';
+import type { AimAccountHead } from '../src/views/account-page.js';
 import '../src/views/signin-card.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -48,7 +50,7 @@ describe('the refusals and the row', () => {
         const required = 'The server has no modern sign-in, which this account requires. Nothing was sent.';
         expect(signInProtocolError({ code: 'SASL2_REQUIRED' })).toBe(required);
         expect(signInProtocolError({ code: 'SASL2_REQUIRED' }, 'signin')).toBe(required);
-        const downgrade = 'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.';
+        const downgrade = 'Sign-in stopped. This may be an attack on the connection. Your password was not sent.';
         expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' })).toBe(downgrade);
         expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' }, 'signin')).toBe(downgrade);
         expect(signInProtocolError({ code: 'SASL2_ONLY' })).toContain('Turn it on in the account settings');
@@ -113,12 +115,29 @@ describe('the refusals and the row', () => {
         const rail = accountsState(store);
         transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: ...', code: 'DOWNGRADE_REFUSED' });
         await flush();
-        const words = 'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.';
+        const words = 'Sign-in stopped. This may be an attack on the connection. Your password was not sent.';
         expect(store.state.connError[ACC]).toBe(words);
         expect(rail.signInProtocolProblem(ACC)).toBe(words);
         transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: ...', code: 'SASL2_ONLY' });
         await flush();
         expect(rail.signInProtocolProblem(ACC, 'signin')).toContain('under Advanced settings');
+        // On the account's page while it stands, gone with the next connect.
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'x', code: 'DOWNGRADE_REFUSED' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(rail.signInStopped(ACC)).toBe(true);
+        const head = document.createElement('aim-account-head') as AimAccountHead;
+        Object.assign(head, { store, acc: ACC });
+        document.body.append(head);
+        await head.updateComplete;
+        const said = () => head.shadowRoot!.querySelector('.stopped')?.textContent;
+        expect(said()).toBe(words);
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        await head.updateComplete;
+        expect(said()).toBeUndefined();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect([rail.signInStopped(ACC), rail.signInProtocolProblem(ACC)]).toEqual([false, '']);
+        head.remove();
         // Another refusal later is that one's.
         transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: not-authorized', code: '' });
         await flush();
@@ -434,8 +453,13 @@ describe('the sign-in card switch', () => {
         await flush();
         await el.updateComplete;
         expect(root(el).querySelector('.banner')!.textContent).toBe(
-            'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.',
+            'Sign-in stopped. This may be an attack on the connection. Your password was not sent.',
         );
+        // The password is not the trouble: its field is not marked, keeps what was typed, and nothing goes out again by itself.
+        const pw = root(el).querySelector<HTMLInputElement>('#pw')!;
+        expect([pw.getAttribute('aria-invalid'), pw.value]).toEqual([null, 'hoot']);
+        expect(transport.calls('account', 'add')).toHaveLength(1);
+        expect(transport.calls('account', 'enable').length).toBeLessThanOrEqual(1);
         await backend.stop();
     });
 });

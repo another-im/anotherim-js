@@ -130,6 +130,12 @@ export interface Message {
      */
     untrusted_sender?: boolean;
     /**
+     * Beside `untrusted_sender`: `unlisted`, when the sender's list of
+     * devices does not name the device (`unlistedSender`). It may be set
+     * after the row came and go again.
+     */
+    untrusted_reason?: string;
+    /**
      * On a row another device of the account handed over (libtacky's
      * `history`, state/history-sync.ts): that device's OMEMO device id. This
      * device did not decrypt it (`sender_fp` is empty), so the row wears
@@ -461,13 +467,18 @@ export interface MessageContent {
      * `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`.
      */
     kind?: string;
-    /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. */
+    /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID; `webxdc_info`: who sent it, in a room. */
     nick?: string;
     /** `muc_membership` of kind `renamed`: the new nick. */
     new_nick?: string;
     /** `webxdc_info` (XEP-0491): the app whose update says `body`, and where in it that leads, '' for its start. */
     app_id?: string;
     href?: string;
+    /**
+     * `webxdc_info`: who sent the update, by `own`, by `jid` in a one-to-one chat, by `nick` and this occupant id
+     * in a room (libtacky 1.5-rc7; none of the four on a row stored before, which then says nobody's name).
+     */
+    occupant_id?: string;
     /** `service`: who did it. */
     actor?: string;
     /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
@@ -480,7 +491,7 @@ export interface MessageContent {
     by?: string;
     /** `subscription_request`: the line their contact request carried. */
     status?: string;
-    /** `ephemeral_timer`: we changed it, from this device or another of ours. */
+    /** `ephemeral_timer`: we changed it, from this device or another of ours; `webxdc_info`: we sent it. */
     own?: boolean;
     /** `mtproto_ttl` and `ephemeral_timer`: the timer's seconds, 0 for off (a string on the wire). */
     seconds?: number | string;
@@ -680,6 +691,15 @@ export function isService(m: NoticeLike): boolean {
 }
 
 type NoticeLike = { content?: { type?: string }; from_jid?: string; is_outgoing?: boolean };
+
+/**
+ * Whether the row came from a device its sender's list of devices does not
+ * name: one signed out since, or one somebody else put there; nobody can
+ * tell which. Its files are not fetched unasked.
+ */
+export function unlistedSender(m: Pick<Message, 'untrusted_sender' | 'untrusted_reason'>): boolean {
+    return m.untrusted_sender === true && m.untrusted_reason === 'unlisted';
+}
 
 /** Every content type this app draws (`Message['content']['type']`, all of it: the check below fails the build on one left out). */
 const CONTENT_TYPE_LIST = [

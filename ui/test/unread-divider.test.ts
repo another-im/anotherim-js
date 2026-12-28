@@ -388,6 +388,44 @@ describe('the "New messages" divider', () => {
         }
     });
 
+    it('goes with a line of ours written on another device, which answers what stood above it', async () => {
+        const p = await page();
+        try {
+            await p.unreadIs(ROOM, 3);
+            await p.open(ROOM);
+            expect(p.divider()).toBeTruthy();
+            await p.arrive(ROOM, incoming(ACC, { is_outgoing: true }));
+            expect(p.divider()).toBeNull();
+            await p.arrive(ROOM);
+            expect(p.divider()).toBeNull();
+        } finally {
+            await p.done();
+        }
+    });
+
+    it('moves down to what came after our line of another device, and the arrow counts that alone', async () => {
+        const p = await page();
+        try {
+            await p.unreadIs(ROOM, 3);
+            await p.open(ROOM);
+            // The reader is up at the divider: what arrives counts on the arrow.
+            await p.arrive(ROOM);
+            await p.arrive(ROOM);
+            const unseen = () => (p.view as unknown as { unseen: number }).unseen;
+            expect(unseen()).toBe(2);
+            const own = incoming(ACC, { is_outgoing: true });
+            const after = incoming(ROOM);
+            // Both in one page, as a catch-up brings them.
+            const rows = [...p.view.messages, own, after];
+            p.view.messages = rows;
+            await p.view.updateComplete;
+            expect(p.under()).toBe(after.timestamp);
+            expect(unseen()).toBe(1);
+        } finally {
+            await p.done();
+        }
+    });
+
     it('goes when the chat is left, and does not come back for a chat reopened with nothing unread', async () => {
         const p = await page();
         try {

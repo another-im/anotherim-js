@@ -10105,6 +10105,34 @@ def shield_screens(theme):
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
+
+# A line from a device the sender's list of devices does not name (libtacky's
+# `untrusted_reason` `unlisted`): two lines say so under the words, on his
+# message, on one of ours and under a picture, which waits for a tap; the
+# shield is the plain "!", the bubble is not red.
+UNLISTED = f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message?.untrusted_reason === 'unlisted')"
+
+
+def unlisted_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'device not confirmed{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "",
+            "anotherim.backend.request('mock', 'unlisted', { jid: 'pavel@another.im' })",
+            "",
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            ('three lines are marked, each in two lines of words', f"{UNLISTED}.map((r) => r.shadowRoot.querySelector('.unlisted-line span')?.innerText.replace('\\n', '|')).join() === \"Device not confirmed|It is not on the sender's list of devices.,Device not confirmed|It is not on your list of devices.,Device not confirmed|It is not on the sender's list of devices.\""),
+            ('no red, and the shield says it', f"{UNLISTED}.every((r) => !r.shadowRoot.querySelector('.bubble--danger') && r.shadowRoot.querySelector('.meta .omemo svg.shield').dataset.trust === 'unchecked' && r.shadowRoot.querySelector('.meta .omemo').getAttribute('aria-label').endsWith('Device not confirmed (OMEMO 2)'))"),
+            ('the words stay inside the bubble', f"{UNLISTED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble').getBoundingClientRect(); const l = r.shadowRoot.querySelector('.unlisted-line').getBoundingClientRect(); return l.left >= b.left && l.right <= b.right + 1 && l.bottom <= b.bottom; }})"),
+            ('the picture waits for a tap', f"anotherim.store.state.transfers[{UNLISTED}.at(-1).message.content.attachments[0].url]?.state === 'idle'"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += unlisted_screens('night') + unlisted_screens('day')
+
 # The time, the shield, the eye and its count on the time's line: one middle,
 # the time's figures' ink (baseline to figure top) -- every ink centre within
 # half a pixel of it (the owner, 2026-12-16: "the time, shield, eye and counter
@@ -12470,8 +12498,8 @@ SCREENS += [
 # list's menu, title, search and compose and the chat's header (0.9.6, desu);
 # now a slim bar of its own under the list's header: every header button is
 # still the topmost thing at its centre and the bar meets none of them. Its x
-# puts it away, the header's warning mark brings it back, and Account
-# settings opens the account. Desktop and phone, Night and Day.
+# puts it away, the header's warning mark brings it back, and Try again
+# connects. Desktop and phone, Night and Day.
 SASL2_REFUSE = [
     "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the server now offers less than this account signed in with before', code: 'DOWNGRADE_REFUSED' } })",
     "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
@@ -12485,7 +12513,7 @@ HIT_FREE_JS = ("window.__topAt = (x, y) => { let root = document; let el = null;
 SASL2_BAR = f"{NOTICE}.shadowRoot.querySelector('.bubble')"
 LIST_HEAD_FREE = ('every button of the list\'s header is uncovered and the bar meets none', f"__free([...{LIST}.querySelectorAll('header button')], {SASL2_BAR})")
 CHAT_HEAD_FREE = ('every button of the chat\'s header is uncovered and the bar meets none', f"__free([...{CHAT}.querySelectorAll('header button')], {SASL2_BAR})")
-SASL2_SHOWN = ('a bar under the list\'s header: weaker sign-in refused, may be an attack, Account settings and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'Weaker sign-in refused' && r.querySelector('.why').textContent.includes('may be an attack') && r.querySelector('button.settings')?.textContent.trim() === 'Account settings' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
+SASL2_SHOWN = ('a bar under the list\'s header: sign-in stopped, may be an attack, Try again and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'Sign-in stopped' && r.querySelector('.why').textContent.includes('may be an attack') && r.querySelector('button.reconnect')?.textContent.trim() === 'Try again' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
 SCREENS += [
     *[(f'sign-in protocol notice {_w} {_t}', _w, 720, [
         *([OPEN_PAVEL, ""] if _w > 720 else []),
@@ -12507,7 +12535,7 @@ SCREENS += [
         SASL2_SHOWN,
         f"{NOTICE}.shadowRoot.querySelector('button.dismiss').click()",
         "",
-        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'Weaker sign-in refused'"),
+        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'Sign-in stopped'"),
         # A reconnect refused the same way does not bring it back.
         "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'connecting' } })",
         *SASL2_REFUSE,
@@ -19156,18 +19184,18 @@ SCREENS += [('webxdc info line', 1100, 720, [
     "",
     f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
     "",
-    ('the line is a small centred button in the chat', f"(() => {{ const b = {XDC_LINE}.at(-1); if (b?.textContent.trim() !== 'Lunch was added') return false; const p = b.getBoundingClientRect(); const h = b.getRootNode().host.getBoundingClientRect(); return p.height < 40 && Math.abs((p.left - h.left) - (h.right - p.right)) <= 2; }})()"),
+    ('the line is a small centred button in the chat, led by who sent it', f"(() => {{ const b = {XDC_LINE}.at(-1); if (b?.textContent.trim() !== 'Pavel: Lunch was added') return false; const p = b.getBoundingClientRect(); const h = b.getRootNode().host.getBoundingClientRect(); return p.height < 40 && Math.abs((p.left - h.left) - (h.right - p.right)) <= 2; }})()"),
     # One of an archive's update, with an old stamp: in its place, the chat not moved.
     f"window.__at = [{CHAT}.querySelector('.scroll').scrollTop, {XDC_LINE}.length]",
     "anotherim.backend.request('mock', 'webxdc_update', { jid: 'pavel@another.im', app_id: 'calendar', info: 'Long ago', timestamp: anotherim.store.state.messages.at(-8).timestamp + 1 })",
     "",
-    ('an old line goes in where its stamp says', f"{XDC_LINE}.length === window.__at[1] + 1 && {XDC_LINE}[0].textContent.trim() === 'Long ago' && {XDC_LINE}.at(-1).textContent.trim() === 'Lunch was added'"),
+    ('an old line goes in where its stamp says', f"{XDC_LINE}.length === window.__at[1] + 1 && {XDC_LINE}[0].textContent.trim() === 'Pavel: Long ago' && {XDC_LINE}.at(-1).textContent.trim() === 'Pavel: Lunch was added'"),
     ('the chat stays at its end, nothing counted as new', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight - s.clientHeight - s.scrollTop < 2 && !{CHAT}.querySelector('button.to-latest .badge, .latest .badge'); }})()"),
     f"{XDC_LINE}.at(-1).click()",
     "",
     'anotherim.store.ui.state.dialog.resolve(true)',
     "",
-    ("the app started at the line's place", f"{XDC_LINE}.at(-1).textContent.trim() === 'opened at ?day=5#lunch'"),
+    ("the app started at the line's place", f"{XDC_LINE}.at(-1).textContent.trim() === 'You: opened at ?day=5#lunch'"),
 ], '', None, 'night')]
 
 

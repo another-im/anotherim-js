@@ -759,6 +759,45 @@ describe('<aim-signin-card>: the Create account button', () => {
         await c.backend.stop();
     });
 
+    it('a new account whose first sign-in is stopped over the connection: the words on the sign-up screen, no wrong password', async () => {
+        const { backend, store } = await freshStore();
+        const el = await mount(store, { sources: ['xmpp'] });
+        const signedIn: unknown[] = [];
+        el.addEventListener('signed-in', (e) => signedIn.push((e as CustomEvent).detail));
+        root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        await type(el, '#server-name', 'plain.example');
+        root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        root(el).querySelector<HTMLElement>('.register')!.click();
+        await el.updateComplete;
+        const form = await formIn(el);
+        const field = (name: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`)!;
+        const set = async (name: string, value: string) => {
+            field(name).value = value;
+            field(name).dispatchEvent(new Event('input'));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        await set('username', 'Newbie');
+        await set('password', 'secret');
+        field('tos').checked = true;
+        field('tos').dispatchEvent(new Event('change'));
+        await form.updateComplete;
+        await el.updateComplete;
+        await set(REPEAT, 'secret');
+        const signIn = vi.spyOn(store, 'signIn');
+        root(el).querySelector<HTMLButtonElement>('.register-go')!.click();
+        await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
+        backend.notify('mock', 'authError', { acc: 'newbie@plain.example', message: 'x', code: 'DOWNGRADE_REFUSED' });
+        await vi.waitFor(() => expect(el.pendingAccount).toBe(''), WAIT);
+        await el.updateComplete;
+        const said = [...root(el).querySelectorAll('.banner')].map((b) => b.textContent!.trim());
+        expect(said).toEqual(['Sign-in stopped. This may be an attack on the connection. Your password was not sent.']);
+        expect(signedIn).toEqual([]);
+        await backend.stop();
+    });
+
     it('ends a sign-up with capitals as signed in, under the address the server keeps', async () => {
         const { backend, store } = await freshStore();
         const el = await mount(store, { sources: ['xmpp'] });

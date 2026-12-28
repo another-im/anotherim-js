@@ -185,7 +185,9 @@ object ShellNotifications {
     // Its push made no sound, for a room that is quiet but for mentions, and
     // the message names the person after all: news (the review of LT15, M4).
     val hushed = !silent && !quietChannel && !read && seen != NoticeMarks.Seen.READ && NoticeTold.hushed(context, key, ids) && !PushNotices.told(key, ids)
-    val act = if (hushed) NoticeMarks.Act.POST else NoticeMarks.decide(seen, pushed, read, shade[key])
+    // An app's words have no stamp a mark could know: the page and the shell may both tell them, by the same ids.
+    val twice = ts <= 0 && !pushed && !hushed && PushNotices.told(key, ids)
+    val act = if (hushed) NoticeMarks.Act.POST else if (twice) NoticeMarks.Act.SKIP else NoticeMarks.decide(seen, pushed, read, shade[key])
     if (act == NoticeMarks.Act.SKIP) {
       if (read || seen == NoticeMarks.Seen.READ) PushLog.say("notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
       else PushLog.say("notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")

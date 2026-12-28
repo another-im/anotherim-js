@@ -161,6 +161,10 @@ class LiveNoticesRoboTest {
     now += 60_000
     tell(your("a3"))
     assertEquals(listOf("Chess: Your turn", "App: Your turn"), texts(chat(bob)!!))
+    // the page, still running behind, tells the same one: neither a second line nor a second ring
+    now += 60_000
+    ShellNotifications.showMessage(app, bob, "Bob", "App: Your turn", "ann@x", "bob@x", ids = listOf("a3"))
+    assertEquals(listOf("Chess: Your turn", "App: Your turn"), texts(chat(bob)!!))
     // no message to read up to: a read of the chat's older last message takes it
     ShellNotifications.readElsewhere(app, "ann@x", "bob@x", now - 3_600_000)
     assertNull(chat(bob))
