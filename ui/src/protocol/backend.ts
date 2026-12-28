@@ -256,7 +256,27 @@ export class Backend {
         return typeof args.acc === 'string' && args.acc !== '' && Backend.CLIENT_MODULES.has(module) && !Backend.CALL_TIER.has(module);
     }
 
+    /**
+     * Reads libtacky answers in their own turn from what it holds (each a
+     * `tackymethod` that returns, never one that asks the server): the same
+     * one asked again while it is out is not sent again, it takes the first
+     * one's answer. That is as fresh as an answer of its own: replies and
+     * events come in the backend's order, so what the page has heard of by
+     * the second ask happened before the answer still to come. Anything else
+     * the page sends may change what they read, so an ask after it goes out
+     * (`#sharing`). At a start or an unlock a dozen views read one room at once.
+     */
+    static readonly SHARED: ReadonlySet<string> = new Set([
+        ...['people', 'my_nick', 'my_role', 'my_affiliation', 'room_info', 'is_joined', 'get_subject'].map((m) => `muc.${m}`),
+        ...['room_status', 'trust_list', 'blind_trust', 'own_fingerprint', 'device_id'].map((m) => `omemo.${m}`),
+        ...['account.list', 'bookmarks.get', 'chatlist.get', 'roster.get', 'calls.list', 'presence.own', 'sync.list', 'setting.privacy_status', 'setting.get_many', 'setting.get'],
+    ]);
+    /** What may go out between a shared read and its second ask: it changes nothing they read. */
+    static readonly HARMLESS: ReadonlySet<string> = new Set(['avatar.visible', 'color.batch', 'storage.status', 'library.version', 'log.write']);
+
     #transport: Transport;
+    /** The shared reads out now, by their words. */
+    #sharing = new Map<string, Promise<unknown>>();
     #pending = new Map<number, Pending>();
     /** The requests that timed out, token to `module.method`, for the line a late reply gets; the newest TIMED_OUT_KEPT. */
     #timedOut = new Map<number, string>();
@@ -502,6 +522,29 @@ export class Backend {
     }
 
     #send<T>(module: string, method: string, args: Args, opts: { opening?: boolean }): Promise<T> {
+        const name = `${module}.${method}`;
+        if (!Backend.SHARED.has(name) || this.#tier !== 'open') {
+            this.#between(name);
+            return this.#ask<T>(module, method, args, opts);
+        }
+        const key = JSON.stringify([name, this.#spellArgs(args), !!opts.opening]);
+        const out = this.#sharing.get(key) as Promise<T> | undefined;
+        // Its own copy: a caller may sort or fill in what it was given.
+        if (out) return out.then((v) => (v !== null && typeof v === 'object' ? structuredClone(v) : v));
+        // Over the moment its answer is read, not a microtask later: an event of the same run is newer than it.
+        const asked = this.#ask<T>(module, method, args, opts, () => {
+            if (this.#sharing.get(key) === asked) this.#sharing.delete(key);
+        });
+        this.#sharing.set(key, asked);
+        return asked;
+    }
+
+    /** A word of `name` goes out: no read asked before it answers one asked after it. */
+    #between(name: string): void {
+        if (this.#sharing.size && !Backend.SHARED.has(name) && !Backend.HARMLESS.has(name)) this.#sharing.clear();
+    }
+
+    #ask<T>(module: string, method: string, args: Args, opts: { opening?: boolean }, over?: () => void): Promise<T> {
         const gated = this.#tier !== 'open' && Backend.needsMain(module, args);
         if (gated && this.#tier === 'closed') {
             return Promise.reject(new BackendError(module, method, Backend.TIER_CLOSED));
@@ -528,6 +571,7 @@ export class Backend {
                               const oldest = this.#timedOut.keys().next().value;
                               if (oldest !== undefined) this.#timedOut.delete(oldest);
                           }
+                          over?.();
                           reject(
                               new BackendTimeout(
                                   module,
@@ -540,8 +584,14 @@ export class Backend {
             this.#pending.set(token, {
                 module,
                 method,
-                resolve: resolve as (value: JsonValue) => void,
-                reject,
+                resolve: (value: JsonValue) => {
+                    over?.();
+                    (resolve as (value: JsonValue) => void)(value);
+                },
+                reject: (err) => {
+                    over?.();
+                    reject(err);
+                },
                 timer,
             });
             const frame: OutboundFrame = [module, method, this.#spellArgs(args), token];
@@ -584,6 +634,7 @@ export class Backend {
     }
 
     #tell(module: string, method: string, args: Args): void {
+        this.#between(`${module}.${method}`);
         const frame: OutboundFrame = [module, method, this.#spellArgs(args)];
         if (this.#tier !== 'open' && Backend.needsMain(module, args)) {
             this.#hold(frame);

@@ -1118,6 +1118,8 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         room.refresh();
         transport.answer('muc', 'people', peopleAnswer(people));
         transport.answer('muc', 'my_nick', 'ann');
+        // Nothing left out: the same read asked again would take its answer (Backend.SHARED).
+        transport.fail('muc', 'room_info', 'not asked yet');
         await flush();
         transport.sent = [];
         return { transport, store, room };

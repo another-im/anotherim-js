@@ -155,6 +155,8 @@ describe('OmemoDevices', () => {
         omemoDevices(store, ACC, ACC);
         transport.event('conn', 'State', { acc: 'other@x', state: 'connected' });
         expect(transport.calls('omemo', 'trust_list')).toHaveLength(1);
+        transport.answer('omemo', 'trust_list', []);
+        transport.answer('omemo', 'device_id', 7);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(transport.calls('omemo', 'trust_list')).toHaveLength(2);
         expect(transport.calls('omemo', 'device_id')).toHaveLength(2);

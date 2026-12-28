@@ -667,6 +667,7 @@ export default defineConfig({
         // per-file `@vitest-environment` comment picks the second.
         environment: 'node',
         include: ['test/**/*.test.ts'],
+        setupFiles: ['test/setup.ts'],
         // The default theme is read as text (state/custom-theme.ts, `?raw`):
         // vitest gives every other stylesheet as nothing.
         css: { include: [/default-theme\.css/] },

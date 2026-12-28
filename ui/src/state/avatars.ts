@@ -80,15 +80,17 @@ export class Avatars {
     /**
      * The picture for a JID as a URL an <img> can take, or '' while there is
      * none. The first call for a JID places the `visible` mark, which is what
-     * makes the answer arrive; subscribe to hear when it does.
+     * makes the answer arrive; subscribe to hear when it does. With `near`
+     * false (a row drawn out of view) no mark is placed: the picture is the
+     * one known already, or none until the row comes near.
      */
-    src(acc: string, jid: string): string {
+    src(acc: string, jid: string, near = true): string {
         if (!acc || !jid) return '';
         const bare = roomOf(jid);
         // "Show profile styles" off: nobody's picture but our own, initials instead, and no mark that would fetch one.
         if (!this.#decor && bare.toLowerCase() !== acc.toLowerCase()) return '';
         const k = key(acc, bare);
-        if (!this.#visible.has(k)) {
+        if (near && !this.#visible.has(k)) {
             this.#visible.add(k);
             this.#api.avatarVisible(acc, bare);
         }

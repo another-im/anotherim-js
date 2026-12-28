@@ -10,7 +10,8 @@ import { discHue, nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from
 
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
 export interface AvatarSource {
-    src(acc: string, jid: string): string;
+    /** `near` false: what is known of it already, with nothing asked (the row is out of view). */
+    src(acc: string, jid: string, near?: boolean): string;
     /** `changed(acc, jid)`: whether that JID's picture may be another now; none, every picture's may. */
     subscribe(fn: (changed?: (acc: string, jid: string) => boolean) => void): () => void;
 }
@@ -37,6 +38,40 @@ export function useAvatars(s: AvatarSource | null): void {
 }
 
 const live = new Set<AimAvatar>();
+
+/**
+ * How far past the view's edge a face counts as near, in px: some ten rows,
+ * so a scroll finds its pictures there. Engines without `scrollMargin`
+ * (before Chromium 120) say a row is near as its first pixel shows.
+ */
+const NEAR_PX = 600;
+
+/**
+ * The faces near the view. A list shorter than the window's threshold
+ * (row-window.ts) is drawn whole, and a face drawn used to ask for its
+ * picture: 126 rows after an unlock, each a `visible` mark and, for a
+ * contact with no picture, two questions to its server. Made on first use;
+ * without an IntersectionObserver every face is near.
+ */
+let nearby: IntersectionObserver | null = null;
+
+function watchNear(el: AimAvatar): boolean {
+    if (typeof IntersectionObserver === 'undefined') return false;
+    nearby ??= new IntersectionObserver(
+        (entries) => {
+            for (const e of entries) (e.target as AimAvatar).cameNear(e.isIntersecting);
+        },
+        { rootMargin: `${NEAR_PX}px`, scrollMargin: `${NEAR_PX}px` } as IntersectionObserverInit,
+    );
+    nearby.observe(el);
+    return true;
+}
+
+/** Tests: forget the observer, so the next face makes one of the IntersectionObserver there is then. */
+export function resetNearby(): void {
+    nearby?.disconnect();
+    nearby = null;
+}
 
 /** What an <aim-avatar> asks for its network badge; `networkBadges` in the app. */
 export interface NetworkBadgeSource {
@@ -266,15 +301,27 @@ export class AimAvatar extends LitElement {
     /** No network badge, where the picture is one of a run (a chat's messages). */
     @property({ type: Boolean }) nobadge = false;
 
+    /** Whether the face is in view or near it (`watchNear`): only then is its picture asked for. */
+    #near = false;
+
     override connectedCallback() {
         super.connectedCallback();
         live.add(this);
+        this.#near = !watchNear(this);
         watchTints(this);
+    }
+
+    /** The observer's word, once as it is watched and at each crossing. */
+    cameNear(near: boolean): void {
+        if (near === this.#near) return;
+        this.#near = near;
+        if (near) this.requestUpdate();
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         live.delete(this);
+        nearby?.unobserve(this);
         unwatchTints(this);
     }
 
@@ -291,7 +338,7 @@ export class AimAvatar extends LitElement {
         if (this.mark) {
             return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;
         }
-        const src = this.acc && source ? source.src(this.acc, this.jid) : '';
+        const src = this.acc && source ? source.src(this.acc, this.jid, this.#near) : '';
         const tint = src ? '' : this.tint();
         const badge = this.acc && badges && !this.nobadge ? badges.badge(this.acc, this.via || this.jid, this.room) : null;
         const hue = discHue(tint);
