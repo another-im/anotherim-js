@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { refusalOf } from '../src/state/room-refusals.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
@@ -90,7 +91,7 @@ describe('a refused room join', () => {
         expect(joinFailure(row('club@conference.another.im'))).toBe('This room is for members only.');
         expect(await rig.refused('muc', 'join', { acc, jid: ROOM, nick: 'ann' })).toBe('forbidden');
         await rig.after(400);
-        expect(joinFailure(row(ROOM))).toBe('You are banned from this room.');
+        expect(joinFailure(row(ROOM))).toBe('You may not join this room now.');
     });
 
     it('puts one room in each refusal with mock.refusedRooms, each worded apart', async () => {
@@ -98,10 +99,14 @@ describe('a refused room join', () => {
         const made = await rig.call<string[]>('mock', 'refusedRooms', { acc });
         expect(made).toHaveLength(REFUSED_ROOMS.length);
         // `full` and `faraway` are no gate: libtacky joins them again and keeps what is written (state/room-away.ts).
-        const words = made.map((j) => roomGate(row(j), true)?.why ?? roomStatusLine(row(j)));
+        const said = new Map(rig.seen('muc', 'Error').map((a) => [a.jid, refusalOf(String(a.stanza))]));
+        const words = made.map((j) => roomGate(row(j), true, false, undefined, undefined, false, said.get(j))?.why ?? roomStatusLine(row(j)));
         expect(made.filter((j) => !roomGate(row(j), true)).map((j) => j.split('@')[0])).toEqual(['full', 'faraway']);
         expect(new Set(words).size).toBe(made.length);
         expect(words).toContain('The room did not let you in.');
+        expect(words).toContain('You are banned from this room.');
+        expect(words).toContain('You may not join this room now.');
+        expect(words.some((w) => w.startsWith('You are not a member of this group on Telegram'))).toBe(true);
         expect(words).toContain('The server does not accept this nickname. Try one without emoji.');
         expect(words.some((w) => w.includes('🦆'))).toBe(true);
         expect(roomStatusLine(row(made.at(-1)!))).toBe('Join failed');

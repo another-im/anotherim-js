@@ -8,6 +8,7 @@ import { parseXmppUri } from '../protocol/xmpp-uri.js';
 import type { Store } from './store.js';
 import type { DestroyedRoom } from './destroyed-rooms.js';
 import { roomAway } from './room-away.js';
+import type { RoomRefusal } from './room-refusals.js';
 import type { RoomRemoval } from './room-removals.js';
 import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
@@ -762,14 +763,14 @@ export function chatActions(store: Store): ChatActions {
  * What the row menu says under a room's title (`ChatRowMenu.qml`
  * `statusLine`). States nobody can do anything about say nothing.
  */
-export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: DestroyedRoom): string {
+export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: DestroyedRoom, refusal?: RoomRefusal): string {
     if (!chat.groupchat) return '';
     if (destroyed) return t('This room was deleted');
     // The room holds our join for its CAPTCHA (state/captcha.ts).
     if (verifying && chat.room_state !== 'joined') return t('Waiting for verification…');
     switch (chat.room_state) {
         case 'error': {
-            const reason = joinFailure(chat);
+            const reason = joinFailure(chat, refusal);
             // Not over: libtacky joins it again by itself.
             if (roomAway(chat)) return reason;
             return reason ? t('Join failed: {reason}', { reason }) : t('Join failed');
@@ -783,12 +784,16 @@ export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: D
     }
 }
 
+/** libtacky's own words for every `forbidden`, whatever the room meant by it (bookmarks.tcl JoinErrorText). */
+const LIBRARY_BAN = /^You are banned from this room\.?$/;
+
 /**
  * Why a room's join failed, in the interface's words: the stanza error
  * condition libtacky keeps on the row (`room_error`), else its
- * own English words for it (`room_reason`), else ''.
+ * own English words for it (`room_reason`), else ''. `forbidden` is a ban only
+ * where the room said so (`refusal`, room-refusals.ts); else its own words.
  */
-export function joinFailure(chat: ChatEntry): string {
+export function joinFailure(chat: ChatEntry, refusal?: RoomRefusal): string {
     // A channel that requires what this client lacks (its XEP-0045 join refused).
     const needs = refusalRequires(chat);
     if (needs) return needsAppText(needs);
@@ -803,7 +808,8 @@ export function joinFailure(chat: ChatEntry): string {
         case 'registration-required':
             return t('This room is for members only.');
         case 'forbidden':
-            return t('You are banned from this room.');
+            if (refusal?.banned) return t('You are banned from this room.');
+            return refusal?.text || (LIBRARY_BAN.test(chat.room_reason ?? '') ? '' : (chat.room_reason ?? '')) || t('You may not join this room now.');
         case 'conflict':
             return t('Someone in this room already uses your nickname.');
         case 'not-authorized':
@@ -840,8 +846,9 @@ function nickNotAcceptedText(): string {
  * interface's words, any other refusal as `errorText` gives it.
  */
 export function joinErrorText(err: unknown): string {
-    const text = rawReason(err);
-    return text.split('\n')[0]!.trim() === 'nick_not_accepted' ? nickNotAcceptedText() : reason(err);
+    const text = rawReason(err).split('\n')[0]!.trim();
+    if (LIBRARY_BAN.test(text)) return t('You may not join this room now.');
+    return text === 'nick_not_accepted' ? nickNotAcceptedText() : reason(err);
 }
 
 /**
@@ -914,7 +921,7 @@ export function removalText({ how, actor }: RoomRemoval): string {
     }
 }
 
-export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval, asked = false): RoomGate | null {
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval, asked = false, refusal?: RoomRefusal): RoomGate | null {
     if (!chat.groupchat) return null;
     // Said whether or not the account is connected: nothing brings it back.
     if (destroyed && chat.room_state !== 'joined' && chat.room_state !== 'joining') {
@@ -936,7 +943,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     switch (chat.room_state) {
         case 'error':
             return {
-                why: joinFailure(chat) || t('The room did not let you in.'),
+                why: joinFailure(chat, removed?.how === 'banned' ? { banned: true, text: '' } : refusal) || t('The room did not let you in.'),
                 failed: true,
                 nick: NICK_REFUSALS.has(chat.room_error ?? '') || isNickCharsRefusal(chat.room_error ?? '', chat.room_reason ?? '', chat.nick ?? ''),
                 ...(chat.room_error === 'not-authorized' ? { password: true } : {}),

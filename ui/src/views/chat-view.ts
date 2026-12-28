@@ -76,6 +76,7 @@ import { peerPresence, showText, type PeerPresenceState } from '../state/peer-pr
 import { chatActions, dotTone, joinFailure, roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { roomRefusals } from '../state/room-refusals.js';
 import { roomRemovals } from '../state/room-removals.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
 import { heardIdle, ownServerLine, personLine, type PersonLine } from '../state/idle.js';
@@ -2380,6 +2381,7 @@ export class AimChatView extends LitElement {
             destroyedRooms(store).subscribe(bump),
             // The room put us out: the gate says how.
             roomRemovals(store).subscribe(bump),
+            roomRefusals(store).subscribe(bump),
             // A visitor's ask, our role in the room: the composer or its voice bar.
             voiceRequests(store).subscribe(bump),
             // Blocked or unblocked with the chat open: the composer gives way, or comes back (issue #253).
@@ -5261,7 +5263,7 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         const answer = await store.ui.choose({
             title: t('{account} cannot get into this room', { account: accountLabel(store, acc) }),
-            text: (row && joinFailure(row)) || t('The room did not let you in.'),
+            text: (row && joinFailure(row, roomRefusals(store).get(acc, jid))) || t('The room did not let you in.'),
             confirm: t('Remove'),
             alternate: t('Try again'),
             danger: true,
@@ -5337,6 +5339,7 @@ export class AimChatView extends LitElement {
             chat.groupchat ? destroyedRooms(store).get(this.acc, chat.jid) : undefined,
             chat.groupchat ? roomRemovals(store).get(this.acc, chat.jid) : undefined,
             !!chat.groupchat && captchas(store).asked(this.acc, chat.jid),
+            chat.groupchat ? roomRefusals(store).get(this.acc, chat.jid) : undefined,
         );
         // A secret chat carries text alone (libtacky refuses files,
         // stickers and notes there rather than send them in the clear), and

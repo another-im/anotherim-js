@@ -10,6 +10,7 @@ import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
 import { nickCharsWarning } from '../state/nick-chars.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { roomRefusals } from '../state/room-refusals.js';
 import { roomRemovals } from '../state/room-removals.js';
 import { captchas } from '../state/captcha.js';
 import { roomModeLine } from './room-mode.js';
@@ -953,7 +954,7 @@ export class AimMucDetails extends LitElement {
     /** A join the room refused: why, and Try again (`views/room-gate.ts`). */
     #joinFailed() {
         const row = this.#row();
-        const gate = row && this.store ? roomGate(row, true, false, destroyedRooms(this.store).get(this.acc, this.jid), roomRemovals(this.store).get(this.acc, this.jid), captchas(this.store).asked(this.acc, this.jid)) : null;
+        const gate = row && this.store ? roomGate(row, true, false, destroyedRooms(this.store).get(this.acc, this.jid), roomRemovals(this.store).get(this.acc, this.jid), captchas(this.store).asked(this.acc, this.jid), roomRefusals(this.store).get(this.acc, this.jid)) : null;
         if (!row || !(gate?.failed || gate?.destroyed)) return nothing;
         return html`<aim-room-gate
             class="join-failed"

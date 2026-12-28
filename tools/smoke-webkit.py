@@ -20098,6 +20098,17 @@ def low_call_screens(w, h, scale, text, theme):
 for _w, _h, _scale, _text, _theme in ((869, 350, 100, 1.0, 'day'), (869, 350, 125, 1.5, 'night'), (869, 300, 125, 1.0, 'day'), (640, 300, 100, 1.0, 'night'), (380, 480, 100, 1.0, 'day'), (380, 480, 125, 1.5, 'night')):
     SCREENS += low_call_screens(_w, _h, _scale, _text, _theme)
 
+# A gateway's refusal of a join is no ban (issue #336): its own words over the
+# composer with Try again, inside the window; a forbidden without words says
+# only that we may not join now; a ban is said where the room says it.
+REFUSED_GATE = f"{CHAT}.querySelector('aim-room-gate')?.shadowRoot"
+SCREENS += [(f'room refused {room}{suffix} {theme}', w, 720, [
+    "anotherim.backend.notify('mock', 'refusedRooms', {})", '',
+    f"anotherim.store.openChat('{room}@conference.another.im?join')", '',
+    ('why, in the words for it', f"{REFUSED_GATE}?.querySelector('.why')?.textContent.trim().startsWith({json.dumps(why)})"),
+    ('Try again beside it, both inside the window', f"(() => {{ const g = {REFUSED_GATE}; const b = g.querySelector('.join'); return b.textContent.trim() === 'Try again' && [b, g.querySelector('.why')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5; }}); }})()"),
+], '', None, theme) for room, why in (('notyet', 'You are not a member of this group on Telegram'), ('forbidden', 'You may not join this room now.'), ('banned', 'You are banned from this room.')) for w, suffix, theme in ((1100, '', 'day'), (360, ' phone', 'night'))]
+
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.

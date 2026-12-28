@@ -2913,6 +2913,7 @@
   "Yesterday {time}": "Eile {time}",
   "You": "Sina",
   "You are banned from this room.": "Sul on sellesse ruumi ligipääs keelatud.",
+  "You may not join this room now.": "Praegu ei saa selle toaga liituda.",
   "You are banned from this voice channel": "Sul on sellesse häälkanalisse keeld",
   "You are in this call": "Oled selles kõnes",
   "You are invited": "Sind kutsutakse",
