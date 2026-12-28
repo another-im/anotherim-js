@@ -505,6 +505,7 @@
   "Compare these with {peer}: different emoji mean something is wrong.": "Compáralos con {peer}: si los emojis son distintos, algo va mal.",
   "Compare: different emoji mean something is wrong": "Compáralos: si los emojis son distintos, algo va mal",
   "The call is encrypted.": "La llamada está cifrada.",
+  "Encrypted differently than before. Check with {peer} another way.": "Cifrada de otro modo que antes. Compruébalo con {peer} por otra vía.",
   "Compare this emoji with the other person's app.": {
     "one": "Compara este emoji con la app de la otra persona.",
     "many": "Compara estos {n} emojis con la app de la otra persona.",

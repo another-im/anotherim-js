@@ -790,6 +790,7 @@
   "Encrypted before, not now": "",
   "Encrypted before, not now: compare the emoji": "",
   "Encrypted channel (Megolm)": "",
+  "Encrypted differently than before. Check with {peer} another way.": "",
   "Encrypted in a way this app cannot open": "",
   "Encrypted message you can't read on this device": "",
   "Encrypted with Megolm": "",

@@ -923,10 +923,14 @@ describe('the call screen', () => {
         await w.settle();
         expect(root(w).querySelector('.keys')).toBeNull();
         expect(root(w).querySelector('.why')!.textContent).toBe('Encrypted before, not now');
-        w.transport.event('calls', 'Security', { ...first, sas: [9, 26], sas_emoji: ['🐓', '🌽'], sas_names: ['Rooster', 'Corn'] });
+        w.transport.event('calls', 'Security', { ...first, sas: [9, 26], sas_emoji: ['🐓', '🌽'], sas_names: ['Rooster', 'Corn'], sas_committed: true });
         await w.settle();
         expect(root(w).querySelector('.keys')!.textContent!.trim()).toBe('🐓🌽');
         expect(root(w).querySelector('.why')!.textContent).toBe('Encrypted before, not now: compare the emoji');
+        // The older code: the warning names the person, not the emoji.
+        w.transport.event('calls', 'Security', { ...first, sas: [9, 26], sas_emoji: ['🐓', '🌽'], sas_names: ['Rooster', 'Corn'], sas_committed: false });
+        await w.settle();
+        expect(root(w).querySelector('.why')!.textContent).toBe('Encrypted differently than before. Check with Pavel another way.');
     });
 
     it('a reconnect of the account takes no ringing call down', async () => {

@@ -511,6 +511,7 @@
   "Compare these with {peer}: different emoji mean something is wrong.": "Порівняйте їх із {peer}: якщо емодзі різні, щось не так.",
   "Compare: different emoji mean something is wrong": "Порівняйте: якщо емодзі різні, щось не так",
   "The call is encrypted.": "Дзвінок зашифровано.",
+  "Encrypted differently than before. Check with {peer} another way.": "Зашифровано інакше, ніж раніше. Уточніть у {peer} іншим способом.",
   "Compare this emoji with the other person's app.": {
     "one": "Порівняйте цей емодзі із застосунком співрозмовника.",
     "few": "Порівняйте ці {n} емодзі із застосунком співрозмовника.",

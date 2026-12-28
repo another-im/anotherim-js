@@ -499,6 +499,7 @@
   "Compare these with {peer}: different emoji mean something is wrong.": "Võrdle neid kasutajaga {peer}: erinevad emojid tähendavad, et midagi on valesti.",
   "Compare: different emoji mean something is wrong": "Võrdle: erinevad emojid tähendavad, et midagi on valesti",
   "The call is encrypted.": "Kõne on krüpteeritud.",
+  "Encrypted differently than before. Check with {peer} another way.": "Krüpteeritud teisiti kui varem. Kontrolli kasutajaga {peer} muul viisil.",
   "Compare this emoji with the other person's app.": {
     "one": "Võrdle seda emojit teise inimese rakendusega.",
     "other": "Võrdle neid {n} emojit teise inimese rakendusega."
