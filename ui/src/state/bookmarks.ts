@@ -6,6 +6,7 @@ import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { byShownName } from './order.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
+import { joiningHere, leavingHere } from './rooms-in.js';
 
 /**
  * One bookmarked room (XEP-0402), as `bookmarks get` answers it: the
@@ -163,6 +164,8 @@ export class Bookmarks extends Observable {
     save(acc: string, b: { jid: string; name: string; nick: string; password: string; autojoin: boolean }, was?: RoomBookmark): void {
         const wire = this.#store.api.wire.bookmarks;
         const leaving = !!was?.autojoin && !b.autojoin;
+        if (leaving) leavingHere(acc, b.jid);
+        else if (b.autojoin) joiningHere(acc, b.jid);
         // A new nick in a room we are in is a nick change there too.
         if (was && b.nick && b.nick !== was.nick && bookmarkJoined(was)) wire.nick({ acc, jid: b.jid, nick: b.nick });
         void wire
@@ -182,6 +185,7 @@ export class Bookmarks extends Observable {
 
     /** Remove the bookmark, leaving the room first (`bookmarks remove`). */
     remove(acc: string, jid: string): void {
+        leavingHere(acc, jid);
         void this.#store.api.wire.bookmarks.remove({ acc, jid: roomOf(jid) }).catch(() => {
             // Nothing to show: the row stays and says so by staying.
         });

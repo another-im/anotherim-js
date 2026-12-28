@@ -220,6 +220,12 @@ export class RoomFollow extends Observable {
         );
     }
 
+    /** Whether the server still has a subscription of ours to the room, asked now: another device may have ended it. */
+    async stillFollowed(acc: string, jid: string): Promise<boolean> {
+        if (this.supported(acc, jid) !== false) await this.#readSubs(acc);
+        return this.followed(acc, jid);
+    }
+
     /** The user joins a room (chat-actions.ts `joinRoom`), told before it goes out. */
     joining(acc: string, jid: string): void {
         const room = bare(jid);

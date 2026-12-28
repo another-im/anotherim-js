@@ -80,6 +80,7 @@ import { installPictureEdit } from './state/picture-edit.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
 import { mailChats, parseMailInvite } from './state/chatmail.js';
+import { roomLeft } from './state/room-left.js';
 import { roomMirror } from './state/room-mirror.js';
 import { routeHold } from './state/route-hold.js';
 import { installOmemoModeReset } from './state/omemo-mode-reset.js';
@@ -491,6 +492,8 @@ export async function main(): Promise<void> {
     // A room's level and pin read back from its bookmark when another
     // client changes them (state/room-mirror.ts): the main window's alone.
     if (!beside) roomMirror(store).watch();
+    // A room left on another device closes here too (state/room-left.ts).
+    if (!beside) roomLeft(store).watch();
     // The chats left on one OMEMO version put back to auto, once per
     // account (state/omemo-mode-reset.ts): the main window's alone.
     if (!beside) installOmemoModeReset(store);

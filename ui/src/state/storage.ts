@@ -6,6 +6,7 @@ import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAct
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import { startMark } from '../startup-trace.js';
+import type { RoomLeft } from './room-left.js';
 import type { RoomMirror } from './room-mirror.js';
 import type { PushTold } from './push-told.js';
 import { accountFiles } from './account-files.js';
@@ -1102,6 +1103,7 @@ export class StorageControl extends Observable {
             await desktopKey(this.#store).forget();
             // The page's own entries naming accounts and chats go too.
             this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
+            this.#store.peekFeature<RoomLeft>('room-left')?.forget();
             forgetLocal();
             // What the service worker names and mutes its notices by, and the push keys (push/keystore.ts).
             void wipe().catch((err: unknown) => console.warn('anotherim: what the pushes kept was not deleted', errorText(err)));

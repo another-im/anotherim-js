@@ -1,0 +1,152 @@
+import type { JsonValue } from '../protocol/frames.js';
+import { chatAcc, isClosedChat, roomOf } from '../protocol/model.js';
+import { bookmarks, bookmarkJoined, roomRow } from './bookmarks.js';
+import { chatActions } from './chat-actions.js';
+import { destroyedRooms } from './destroyed-rooms.js';
+import { roomFollow } from './room-follow.js';
+import { leavingHere, roomIn, roomsKept, setRoomIn } from './rooms-in.js';
+import type { Store } from './store.js';
+
+/**
+ * A room left on another device of the account closes here too.
+ *
+ * What says so is the room's XEP-0402 bookmark: a leave turns its autojoin
+ * off, or takes the bookmark away, and libtacky then leaves the room on
+ * every device. The row stayed, though: which chats are closed is each
+ * device's own (`chatlist close`). So the rooms we were in with autojoin on
+ * are kept on this device (state/rooms-in.ts), over restarts, and:
+ *
+ * - autojoin off in the bookmark of one of them, whether told now or found
+ *   in the list read at the next connect: its chat is closed;
+ * - its bookmark removed, told while we run: the same. Missing from a whole
+ *   list is no leave: a client or a server may have rewritten the bookmarks;
+ * - autojoin on again for one closed here for that: its chat is back.
+ *
+ * As with any closed chat the history stays, and a new message brings it
+ * back. If it is the chat on screen its pane closes and no other chat opens
+ * in its place, which would mark that one read with nobody there.
+ *
+ * Not closed: a room the user left on this device with Leave (it says so
+ * first, `leavingHere`), one destroyed (its chat says so), one still
+ * followed ("Leave, keep following"), and a MUX room whose membership
+ * ended, as this device cannot tell a leave elsewhere from a removal there.
+ */
+
+/** How long a leave is let settle: the subscription's end follows it, and a join may. */
+export const SETTLE_MS = 2000;
+/** How many such waits for libtacky to be out of the room itself. */
+export const OUT_WAITS = 5;
+
+const str = (v: JsonValue | undefined) => (typeof v === 'string' ? v : '');
+const key = (acc: string, room: string) => `${acc}\u001f${room}`;
+
+export class RoomLeft {
+    #store: Store;
+    #settleMs: number;
+    #watching = false;
+    /** The rooms being looked at (`#look`). */
+    #looking = new Set<string>();
+    /** The accounts being removed: nothing of theirs is kept any more. */
+    #leaving = new Set<string>();
+
+    constructor(store: Store, settleMs = SETTLE_MS) {
+        this.#store = store;
+        this.#settleMs = settleMs;
+    }
+
+    /** Close what other devices leave; the main window's. */
+    watch(): void {
+        if (this.#watching) return;
+        this.#watching = true;
+        const { backend, state } = this.#store;
+        const bm = bookmarks(this.#store);
+        destroyedRooms(this.#store);
+        bm.subscribe(() => this.#scan());
+        backend.on('bookmarks', 'Changed', (a) => {
+            const acc = str(a.acc);
+            const room = roomOf(str(a.jid));
+            if (a.action === 'remove' && roomIn(acc, room) === 'on') void this.#look(acc, room, true);
+        });
+        backend.on('mux', 'Left', (a) => {
+            const acc = str(a.acc);
+            const room = roomOf(str(a.room)).toLowerCase();
+            const s = this.#store.state;
+            leavingHere(acc, room);
+            for (const c of s.chats) if (c.mux_room?.toLowerCase() === room && chatAcc(c, s.activeAccount) === acc) leavingHere(acc, c.jid);
+        });
+        const ask = (acc: string) => {
+            this.#leaving.delete(acc);
+            bm.list(acc);
+        };
+        this.#store.onConnected((acc) => {
+            ask(acc);
+            this.#scan();
+        });
+        for (const [acc, conn] of Object.entries(state.connState)) if (conn === 'connected') ask(acc);
+        this.#scan();
+    }
+
+    /** `acc` is being removed, or every account: what its rooms say on the way out is not kept. */
+    forget(acc?: string): void {
+        for (const a of acc === undefined ? Object.keys(this.#store.state.connState) : [acc]) this.#leaving.add(a);
+    }
+
+    #scan(): void {
+        const bm = bookmarks(this.#store);
+        for (const acc of Object.keys(this.#store.state.connState)) {
+            if (this.#leaving.has(acc) || !bm.answered(acc)) continue;
+            // Left here and the bookmark gone with it: that leave is over.
+            for (const room of roomsKept(acc, 'left')) if (!bm.find(acc, room)) setRoomIn(acc, room, null);
+            for (const b of bm.peek(acc) ?? []) {
+                const was = roomIn(acc, b.jid);
+                if (!b.autojoin) {
+                    if (was === 'on') void this.#look(acc, b.jid);
+                    // Our own leave is in the bookmark now: a later one is told anew.
+                    else if (was === 'left') setRoomIn(acc, b.jid, null);
+                } else if (was === 'shut') {
+                    setRoomIn(acc, b.jid, bookmarkJoined(b) ? 'on' : null);
+                    this.#store.api.wire.chatlist.reopen({ acc, jid: `${b.jid}?join` }).catch(() => undefined);
+                } else if (!was && bookmarkJoined(b)) setRoomIn(acc, b.jid, 'on');
+            }
+        }
+    }
+
+    /** The room reads as left on another device: closed once that holds. */
+    async #look(acc: string, room: string, removed = false): Promise<void> {
+        const k = key(acc, room);
+        if (this.#looking.has(k)) return;
+        this.#looking.add(k);
+        try {
+            for (let i = 0; i < OUT_WAITS; i++) {
+                await new Promise((r) => setTimeout(r, this.#settleMs));
+                // Not connected: the next connect's list has it.
+                if (this.#leaving.has(acc) || this.#store.state.connState[acc] !== 'connected') return;
+                await bookmarks(this.#store).refresh(acc);
+                if (!this.#gone(acc, room, removed)) return;
+                const row = roomRow(this.#store, acc, room);
+                if (row?.room_state === 'joined' || row?.room_state === 'joining') continue;
+                const followed = await roomFollow(this.#store).stillFollowed(acc, room);
+                // Joined again, or left here, while that was asked.
+                if (!this.#gone(acc, room, removed)) return;
+                const now = roomRow(this.#store, acc, room);
+                const close = !!now && !isClosedChat(now) && !followed && !destroyedRooms(this.#store).get(acc, room);
+                setRoomIn(acc, room, close ? 'shut' : null);
+                if (close) chatActions(this.#store).close(acc, now.jid, false);
+                return;
+            }
+        } finally {
+            this.#looking.delete(k);
+        }
+    }
+
+    /** Whether the room is one we were in whose bookmark no longer joins it. */
+    #gone(acc: string, room: string, removed: boolean): boolean {
+        if (this.#leaving.has(acc) || roomIn(acc, room) !== 'on') return false;
+        const b = bookmarks(this.#store).find(acc, room);
+        return b ? !b.autojoin : removed;
+    }
+}
+
+export function roomLeft(store: Store): RoomLeft {
+    return store.feature('room-left', (s) => new RoomLeft(s));
+}

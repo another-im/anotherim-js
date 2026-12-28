@@ -44,7 +44,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Group chats
 
-- Join, discover, bookmark with autojoin
+- Join, discover, bookmark with autojoin; a room left on one device is left and closed on the others
 - Join room in one field: your server's rooms listed and filtered as
   you type, a name alone joins it there, another server by its domain,
   invite links with a token (XEP-0488)
