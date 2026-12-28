@@ -479,7 +479,7 @@ export class AimMuxSpace extends LitElement {
         const lacks = missingFeatures(store, acc, c);
         const muted = isMuted(c);
         const name = this.#channelLabel(c);
-        const sub = lacks.length ? needsAppText(lacks) : inRoom(c) ? '' : t('Not joined');
+        const sub = c.mux_ended ? t('You can no longer see this channel.') : lacks.length ? needsAppText(lacks) : inRoom(c) ? '' : t('Not joined');
         return html`<li data-jid=${c.jid}>
             <button
                 type="button"

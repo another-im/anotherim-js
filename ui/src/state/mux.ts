@@ -42,6 +42,7 @@ import {
     shownLevel,
     type MuxLevel,
     type MuxUnread,
+    endedRow,
 } from '../protocol/mux.js';
 import { chatLevel, isMuted, mutes, type ChatLevel } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
@@ -717,6 +718,7 @@ export class Mux extends Observable {
             const list = await this.#ask<MuxChannel[]>('channels', { acc, room: k });
             s.channels.set(k, Array.isArray(list) ? list : []);
             s.retryAt.delete(`c ${k}`);
+            this.#sightMoved(acc, k);
         } catch {
             s.retryAt.set(`c ${k}`, Date.now() + RETRY_MS);
         } finally {
@@ -1398,6 +1400,43 @@ export class Mux extends Observable {
         });
     }
 
+    /**
+     * The rows with the channels our rooms show us no more marked so
+     * (`endedRow`): the room's list was read, holds others, and not this
+     * one, which we are not in either. A gateway's room lists only some of
+     * its topics, and one we left keeps the list it had.
+     */
+    sighted(rows: ChatEntry[]): ChatEntry[] {
+        let out: ChatEntry[] | null = null;
+        rows.forEach((c, i) => {
+            const next = c.mux_room ? endedRow(c, this.#ended(c)) : c;
+            if (next !== c) (out ??= [...rows])[i] = next;
+        });
+        return out ?? rows;
+    }
+
+    #ended(c: ChatEntry): boolean {
+        const acc = chatAcc(c, this.#store.state.activeAccount);
+        const room = low(c.mux_room!);
+        if (!c.groupchat || low(c.jid) === room || c.room_state === 'joined' || c.room_state === 'joining') return false;
+        const s = this.#account(acc);
+        const list = s.channels.get(room);
+        if (!list) {
+            // Out of it since before this start, and counting: the room's list says whether it is still ours to see.
+            const asks = Number(c.unread) > 0 && (c.room_state === 'error' || c.room_state === 'disconnected') && this.#store.state.connState[acc] === 'connected';
+            if (asks && !throughGateway(this.#store, acc, room)) queueMicrotask(() => void this.channels(acc, room));
+            return false;
+        }
+        return list.length > 0 && s.membership.get(room) !== false && !list.some((x) => low(x.jid) === low(c.jid)) && !throughGateway(this.#store, acc, room);
+    }
+
+    /** A room's list was read: the rows marked anew, and a channel given back that we were in joined again. */
+    #sightMoved(acc: string, room: string): void {
+        const back = this.rowsOf(acc, room).filter((c) => c.mux_ended && c.autojoin && !this.#ended(c));
+        this.#store.resight();
+        for (const c of back) this.#store.backend.notify('muc', 'join', { acc, jid: roomOf(c.jid), nick: c.nick ?? '' });
+    }
+
     /** The chat rows of a room's channels the list has. */
     rowsOf(acc: string, room: string): ChatEntry[] {
         const k = low(room);
@@ -1916,7 +1955,7 @@ export class Mux extends Observable {
         rows.forEach((c, i) => {
             if (!c.mux_room || low(c.jid) === low(c.mux_room)) return;
             // One that was left counts no more.
-            if (c.source === 'bookmarks' && !c.autojoin) return;
+            if ((c.source === 'bookmarks' && !c.autojoin) || c.mux_ended) return;
             const u = this.#said(accOf(c), c.mux_room).get(low(c.jid));
             const starts = !!c.unread && this.#starting.size > 0 && this.#starting.has(foldKey(accOf(c), low(c.jid)));
             if (!u && !starts) return;

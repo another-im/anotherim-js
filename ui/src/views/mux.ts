@@ -1545,6 +1545,12 @@ export function muxRoomCard(store: Store, acc: string, chat: ChatEntry | undefin
  * chat already reads; this says why, and holds while the role is unknown.
  */
 registerComposerGate(({ store, acc, chat }) => {
+    // Out of our sight: its lines stay to be read, and there is nothing to join.
+    if (chat.mux_ended) {
+        return html`<div class="composer-gate mux-ended" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">
+            ${t('You can no longer see this channel.')}
+        </div>`;
+    }
     if (!chat.mux_room || chat.room_state !== 'joined') return null;
     const can = mux(store).can(acc, roomOf(chat.jid), 'send');
     if (can !== false) return null;

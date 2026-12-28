@@ -25,6 +25,7 @@ import type { AimChatPicker } from '../src/views/chat-picker.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import { retry } from '../src/views/chat-actions.js';
 import type { AimComposer } from '../src/views/composer.js';
+import { composerGate } from '../src/views/composer-gates.js';
 import { askLongWay } from '../src/views/long-message.js';
 import { MEDIA_TAB_KEY, type AimMediaSheet } from '../src/views/media-sheet.js';
 import { menuItems } from '../src/views/menus.js';
@@ -396,6 +397,44 @@ describe('the channels we see', () => {
         expect(w.sent.filter((x) => x === 'mux.channels')).toHaveLength(1);
         await w.rights({ jid: DEV, lost: [] });
         await waitUntil(() => listed() === true);
+    });
+});
+
+describe('a channel gone from our sight', () => {
+    it('counts nothing and gives the room no line; its lines stay, words in place of the composer; given back it is joined and counts again', async () => {
+        const w = await world();
+        const dev = () => w.store.state.chats.find((c) => roomOf(c.jid) === DEV)!;
+        const room = () => w.m.flat(w.store.state.chats, () => ACC).find((x) => (x as { jid: string }).jid === w.lobby().jid) as { unread: number; last_message?: { content?: { body?: string } } };
+        await waitUntil(() => !!w.m.channels(ACC, MUX_ROOM));
+        expect(dev().unread).toBe(2);
+        expect(room().unread).toBe(2);
+        expect(room().last_message?.content?.body).toBe('Tagging after lunch.');
+        w.m.permissions(ACC, DEV);
+        await waitUntil(() => w.m.can(ACC, DEV, 'view') === true);
+        await w.rights({ jid: DEV, lost: ['view'] });
+        await waitUntil(() => !!dev().mux_ended);
+        // Every sum is made of the rows (state/unread.ts, state/tray.ts, the workspaces').
+        expect(dev()).toMatchObject({ unread: 0, unread_mentions: 0 });
+        expect(room().unread).toBe(0);
+        expect(room().last_message?.content?.body).not.toBe('Tagging after lunch.');
+        const gate = composerGate({ store: w.store, acc: ACC, chat: dev(), messages: [] });
+        expect(gate!.values).toContain('You can no longer see this channel.');
+        w.sent.length = 0;
+        await w.rights({ jid: DEV, lost: [] });
+        await waitUntil(() => !dev().mux_ended);
+        expect(dev().unread).toBe(2);
+        expect(w.sent.filter((x) => x === 'muc.join')).toHaveLength(1);
+    });
+
+    it('is not a channel merely left, nor one of a list not read', async () => {
+        const w = await world();
+        const row = { ...w.store.state.chats.find((c) => roomOf(c.jid) === DEV)!, room_state: 'disconnected', unread: 0 };
+        expect(w.m.sighted([row])[0]).toBe(row);
+        await waitUntil(() => !!w.m.channels(ACC, MUX_ROOM));
+        expect(w.m.sighted([row])[0]).toBe(row);
+        const other = { ...row, jid: 'another.gone@mux.another.im?join' };
+        expect(w.m.sighted([other])[0]!.mux_ended).toBeTruthy();
+        expect(w.m.sighted([{ ...other, room_state: 'joined' }])[0]!.mux_ended).toBeUndefined();
     });
 });
 

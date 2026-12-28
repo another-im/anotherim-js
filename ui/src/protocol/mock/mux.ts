@@ -426,6 +426,12 @@ mockHandler('mock.mux_rights', (args, ctx) => {
     if (args.mute !== undefined) r.mute = args.mute === true;
     if (Array.isArray(args.lost)) (r.lost ??= new Map()).set(jid, args.lost.map(String));
     r.turns = (r.turns ?? 0) + 1;
+    // Its sight lost: put out of it, as the service does.
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === jid);
+    if (row && row.room_state === 'joined' && !permsIn(r, jid).includes('view')) {
+        row.room_state = 'disconnected';
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
     if (args.quiet !== true) permsEvent(ctx, room, r, jid);
     return null;
 });

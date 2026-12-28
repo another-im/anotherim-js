@@ -130,6 +130,11 @@ in an encrypted channel it cannot see what is sent.
   role was told. So the channel is asked again as it is opened, as the
   window comes back and before a file, a poll or a pin goes, 3 s at most.
   A right that moved also has the room's channel list read again.
+- A channel gone from our sight (`Mux.sighted`: out of the room's list, and
+  we are not in it) counts nothing and gives the room's row no line. Its
+  row stands last on the room's page, its lines can be read, words stand
+  in the composer's place. Given back, one we were in is joined again. A
+  gateway's topics are left out: their list is never whole.
 - Files are what the service takes for files: attachments, voice and video
   messages, stickers, GIFs, apps, long words as a text file, and a forward
   of any of these. A place, a contact and a forwarded poll (its words) are

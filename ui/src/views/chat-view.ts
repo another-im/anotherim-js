@@ -4472,7 +4472,8 @@ export class AimChatView extends LitElement {
     #olderPill() {
         const h = this.hist;
         if (!h || !this.store) return nothing;
-        const failed = !!h.loadError;
+        // A channel out of our sight: its archive is not ours to ask any more, which is no failure.
+        const failed = !!h.loadError && !this.chat?.mux_ended;
         // A page that waits for the network says Offline, never an error.
         if (h.olderExhausted || (!h.loadingOlder && !failed && !(h.offlineWait && !h.online))) {
             // No network: said here on a phone, where the list's account
