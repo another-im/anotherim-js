@@ -52,6 +52,7 @@ import { wireBool } from '../protocol/coerce.js';
 import { missingFeatures, needsAppText } from './requires.js';
 import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
+import { steadily } from './batch.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
 import { roomFollow } from './room-follow.js';
@@ -218,7 +219,9 @@ export class Mux extends Observable {
         });
         dropOldFolds();
         // The channels each room shows in the list come with its bookmark.
-        bookmarks(store).subscribe(() => this.changed());
+        // Theirs move with every room joined, and our permissions are told of each: once for a burst.
+        const soon = steadily(() => this.changed());
+        bookmarks(store).subscribe(soon);
         // The channels the workspaces' category rules take are joined as they come.
         workspaces(store).subscribe(this.#ruleSync);
         workspaces(store).subscribe(this.#frontChanged);
@@ -228,7 +231,8 @@ export class Mux extends Observable {
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
             store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
                 fn(a, this.#account(String(a.acc ?? '')));
-                this.changed();
+                if (name === 'PermissionsChanged') soon();
+                else this.changed();
             });
         on('RoomChanged', (a, s) => {
             const room = low(String(a.room ?? ''));

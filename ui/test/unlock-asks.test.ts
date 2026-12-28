@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import { Avatars } from '../src/state/avatars.js';
+import { steadily } from '../src/state/batch.js';
 import { mux } from '../src/state/mux.js';
+import { omemoRooms } from '../src/state/omemo-room.js';
 import { Store } from '../src/state/store.js';
 import { AimAvatar, resetNearby, useAvatars } from '../src/views/avatar.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -104,6 +106,30 @@ describe('a MUX space after a connect', () => {
         await other;
         transport.event('mux', 'Joined', { acc: ACC, room: 'pond@mux.another.im' });
         expect(asked('room')).toBe(3);
+    });
+});
+
+describe('the encryption of sixty rooms, told as they are joined', () => {
+    it('is one word of news each, told again none; and a listener on the steady lane hears the burst once', async () => {
+        const { transport, backend } = await fakeBackend();
+        const rooms = omemoRooms(new Store(backend));
+        let told = 0;
+        let drawn = 0;
+        rooms.subscribe(() => told++);
+        rooms.subscribe(steadily(() => drawn++));
+        await flush();
+        told = drawn = 0;
+        const status = { eligible: true, enabled: true, reasons: [], members: [] };
+        for (let round = 0; round < 3; round++)
+            for (let i = 0; i < 60; i++) transport.event('omemo', 'RoomStatus', { acc: ACC, jid: `r${i}@conference.x`, status });
+        await flush();
+        expect(told).toBe(60);
+        expect(drawn).toBe(1);
+        transport.event('omemo', 'RoomStatus', { acc: ACC, jid: 'r7@conference.x', status: { ...status, enabled: false } });
+        await flush();
+        expect(told).toBe(61);
+        expect(drawn).toBe(2);
+        expect(rooms.get(ACC, 'r7@conference.x').enabled).toBe(false);
     });
 });
 
