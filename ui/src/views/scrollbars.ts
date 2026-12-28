@@ -12,7 +12,16 @@
  * shadow root would be styled again at each start and stop (WebKitGTK
  * took ~38 ms for a chat on the mock, the element alone ~2 ms). Only the
  * look: nothing scrolls, or is kept, because of it.
+ *
+ * WebKitGTK draws the overlay bars last of all in the page, over whatever
+ * covers the view they belong to, and an outline round the thumb whatever
+ * its colour is: the chat's bar showed over a sheet that fills the window
+ * whenever the chat behind it scrolled or grew (issue #327; seen where the
+ * page is drawn without layers of its own, as with no GPU). What lies
+ * behind a layer (modal-layer.ts) has none there (`hideBars`).
  */
+
+import { webKitGtk } from './no-zoom.js';
 
 /** How long the thumb stays after the last scroll, as the system's overlay bars linger. */
 export const LINGER_MS = 1000;
@@ -26,6 +35,17 @@ type Axis = 'y' | 'x' | 'any';
 
 const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
 let last: { target: EventTarget | null; axis: Axis; el: HTMLElement | null } = { target: null, axis: 'any', el: null };
+
+/**
+ * `el` lies behind a layer, or no more: no scroll bar in it meanwhile. On
+ * WebKitGTK alone, where the bar takes no room of the view: a classic bar
+ * gone would lay the chat out anew. Set where `inert` is, which styles the
+ * same elements again anyway.
+ */
+export function hideBars(el: HTMLElement, hidden: boolean): void {
+    if (!hidden) el.style.removeProperty('--scrollbars');
+    else if (webKitGtk(navigator.userAgent)) el.style.setProperty('--scrollbars', 'none');
+}
 
 function scrolls(el: HTMLElement, axis: Axis): boolean {
     const y = axis !== 'x' && el.scrollHeight > el.clientHeight + 1;

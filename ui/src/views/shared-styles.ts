@@ -18,9 +18,10 @@ export const sharedStyles = css`
     }
 
     /* Scroll bars as Telegram for macOS's (scrollbars.ts): thin, no track, the thumb clear but while that view
-       scrolls (scrollbars.ts sets the colour on it meanwhile). A component's own rule (none, say) wins. */
+       scrolls (scrollbars.ts sets the colour on it meanwhile). A component's own rule (none, say) wins.
+       --scrollbars is none behind a layer on WebKitGTK, which would draw them over it (scrollbars.ts hideBars). */
     * {
-        scrollbar-width: thin;
+        scrollbar-width: var(--scrollbars, thin);
         scrollbar-color: transparent transparent;
     }
 

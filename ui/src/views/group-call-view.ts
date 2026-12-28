@@ -148,7 +148,6 @@ export class AimGroupCallView extends LitElement {
                 gap: 8px;
                 overflow-x: auto;
                 overscroll-behavior-x: contain;
-                scrollbar-width: thin;
             }
 
             .strip aim-call-tile {

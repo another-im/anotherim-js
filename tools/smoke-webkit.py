@@ -901,6 +901,38 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+
+
+# Whether the bar of the chat's feed is seen at the window's right edge, by
+# the pixels: that edge as it is, then with the feed at rest and holding no
+# bar at all; what differs is the feed's. Answers in window.__barSeen
+# ('' until it knows), which the check after it reads.
+class FeedBarSeen(GtkClick):
+    HOLD = f"(() => {{ clearInterval(window.__feedMoves); {CHAT}.querySelector('.scroll').style.overflowY = 'hidden'; return ''; }})()"
+    BACK = f"{CHAT}.querySelector('.scroll').style.overflowY = '';"
+
+    def __call__(self, view):
+        def edge(then):
+            def got(v, res):
+                s = v.get_snapshot_finish(res)
+                w, h, row, data = s.get_width(), s.get_height(), s.get_stride(), bytes(s.get_data())
+                then([data[y * row + (w - 14) * 4:y * row + w * 4] for y in range(h)])
+            view.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, got)
+
+        def tell(js):
+            view.evaluate_javascript(js, -1, None, None, None, None)
+
+        def held(_v, _res):
+            def later():
+                edge(lambda now: tell(f"{self.BACK} window.__barSeen = '{'yes' if sum(a != b for a, b in zip(was, now)) > 20 else 'no'}'"))
+                return False
+            GLib.timeout_add(300, later)
+
+        def first(rows):
+            was[:] = rows
+            view.evaluate_javascript(self.HOLD, -1, None, None, None, held)
+        was = []
+        edge(first)
 OPEN_NADIA = "anotherim.store.openChat('nadia@example.org')"
 
 
@@ -1441,15 +1473,6 @@ def own_verify_screens():
         ('cancelled on the other device, Close', f"{win}.querySelector('.lead.cancelled')?.textContent.trim() === 'Cancelled on the other device' && !!{win}.querySelector('.finish')"),
     ]))
     return out
-
-
-# A room made from a sheet lengthens the chat list behind it, and
-# WebKitGTK paints the list's overlay scrollbar over the sheet until it
-# fades (about two seconds): a grey bar down the dialog in the shot, not
-# an element of ours (gone with the list's overflow hidden, and
-# by itself once faded). The shot waits it out.
-LIST_SCROLLBAR_FADED = ("the list's overlay scrollbar faded (WebKitGTK paints it over a sheet for a moment)",
-                        "(window.__glrFade ??= Date.now()) && Date.now() - window.__glrFade > 2800")
 
 
 # A MUX room's lobby: the lobby's chat opened, and the panels beside it.
@@ -5503,7 +5526,6 @@ SCREENS = [
         "",
         f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
-        LIST_SCROLLBAR_FADED,
         ('the xmpp: link alone with its code and when it expires, no https page (the mock answers as mux 0.1, with a landing_url)', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.uri')?.value ?? ''; return l.startsWith('xmpp:another@mux.another.im?join;password=') && !r.querySelector('input.landing') && r.querySelectorAll('input').length === 1 && r.querySelector('aim-qr-code')?.value === l && !/https?:\\/\\//.test(r.innerHTML) && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Guest links: the same token as a browser link
@@ -5518,7 +5540,6 @@ SCREENS = [
         "",
         f"{sheet('aim-mux-invite')}.querySelector('.segmented.which button.web').click()",
         "",
-        LIST_SCROLLBAR_FADED,
         ('Browser picked: the guest page\'s link with the xmpp: link\'s token, its code, the one-line note', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/another@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note') && r.querySelector('.segmented.which button.web').getAttribute('aria-checked') === 'true' && [...r.querySelectorAll('.segmented.which button')].every((b) => b.getBoundingClientRect().right <= innerWidth); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A room of another server's MUX: the browser link is the web
@@ -5532,7 +5553,6 @@ SCREENS = [
         "",
         f"{sheet('aim-mux-invite')}.querySelector('.segmented.which button.web').click()",
         "",
-        LIST_SCROLLBAR_FADED,
         ('Browser picked: that server\'s web app\'s guest page for its room, with the xmpp: link\'s token', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.example\\.org\\/m\\/lounge@mux\\.example\\.org\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'guest invite{suffix}', width, 720, [
@@ -5541,7 +5561,6 @@ SCREENS = [
         ('the form: a name, the most uses the service allows by default (no limit where unbounded), no room yet', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('aim-sheet').getAttribute('data-sheet') === 'guest-invite' && r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.uses')?.value === '25' && !r.querySelector('.links'); }})()"),
         f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
-        LIST_SCROLLBAR_FADED,
         ('a meeting made and its personal link shared, the browser link first', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/[^/]+@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w; }})()"),
         ('its expiry as the app writes a time, no seconds', f"(() => {{ const e = {sheet('aim-mux-invite')}.querySelector('.expires')?.textContent ?? ''; return e.startsWith('Expires ') && !/\\d:\\d\\d:\\d\\d/.test(e); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
@@ -5561,7 +5580,6 @@ SCREENS = [
         "",
         "anotherim.store.ui.open('mux-invite', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        LIST_SCROLLBAR_FADED,
         ('Active links: friends 0 of 5 used and the unlabelled one, each with Revoke, dates without seconds', f"(() => {{ const r = {sheet('aim-mux-invite')}; const rows = [...r.querySelectorAll('.links .invite-row')]; const t = rows.map((x) => x.querySelector('.l2').textContent).join('|'); return rows.length === 2 && rows.some((x) => x.querySelector('.l1').textContent === 'friends' && x.querySelector('.l2').textContent.includes('0 of 5 used')) && rows.every((x) => !!x.querySelector('button.revoke')) && !/\\d:\\d\\d:\\d\\d/.test(t); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     ('guest invite menu', 1100, 720, [
@@ -19984,6 +20002,43 @@ SCREENS += [(f'room details description{suffix} {theme}', w, 760, [
     ]),
     ("the sheet's body does not scroll sideways", SIDEWAYS_NOT),
 ], '', None, theme) for part, w, theme, suffix in (('folded', 1100, 'day', ''), ('folded', 360, 'night', ' phone'), ('open', 360, 'day', ' phone open'))]
+
+# Nothing of the chat shows over what covers it (issue #327): WebKitGTK
+# draws an overlay scroll bar over whatever lies on the view it belongs to,
+# so the chat's showed over a sheet that fills a phone's window while the
+# chat behind it moved. By the pixels, the bar shown to be there before.
+FEED_MOVES = (f"clearInterval(window.__feedMoves); window.__barSeen = ''; window.__feedMoves = setInterval(() => {{ const e = {CHAT}.querySelector('.scroll'); "
+              "window.__feedStep = window.__feedStep === 3 ? -3 : 3; e.scrollTop -= window.__feedStep; }, 100)")
+OWN_BARS_FADED = ("the sheet's own bars faded", "Date.now() - (window.__ownFade ??= Date.now()) > 5000", "Date.now() - (window.__ownFade ??= Date.now()) <= 5000")
+OVER_CHAT = {
+    'webxdc': ([
+        "anotherim.backend.request('mock', 'webxdc', { jid: 'pavel@another.im' })", '',
+        f"{CHAT}.querySelector('.scroll').scrollTop = 1e9", '',
+        ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
+    ], [
+        f"{XDC_CARD}.querySelector('button.open').click()", '',
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()", '',
+    ], f"{XDC_CHROME}?.getAttribute('data-frame') === 'listening'"),
+    'settings': ([], ["anotherim.store.ui.open('preferences')", ''], f"!!{OVERLAYS}.querySelector('[data-kind=preferences] aim-sheet, aim-preferences')"),
+    'contact': ([], [OPEN_PAVEL_INFO, ''], f"!!{sheet('aim-contact-info')}"),
+    'viewer': ([], [OPEN_VIEWER.replace('INDEX', '0'), ''], f"{VIEWER}.querySelector('img.photo')?.naturalWidth === 1600"),
+    'call': ([], CALL_CONNECTED, f"!!{CALLVIEW}"),
+}
+SCREENS += [(f'chat bar under {what} {theme}', 360, 720, [
+    XDC_ON, OPEN_PAVEL, '',
+    *before,
+    FEED_MOVES, '',
+    FeedBarSeen(''),
+    ("the chat's own bar shows while it moves", "window.__barSeen === 'yes'"),
+    FEED_MOVES, '',
+    *opens,
+    ('it fills the window', opened),
+    OWN_BARS_FADED,
+    f"window.__feedAt = {CHAT}.querySelector('.scroll').scrollTop",
+    FeedBarSeen(''),
+    ("the chat's bar does not show over it, the chat moving behind", "window.__barSeen === 'no'"),
+    ('and the chat stays where it was', f"Math.abs({CHAT}.querySelector('.scroll').scrollTop - window.__feedAt) <= 3"),
+], '', None, theme) for what, (before, opens, opened) in OVER_CHAT.items() for theme in ('night', *(['day'] if what == 'webxdc' else []))]
 
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,

@@ -43,6 +43,7 @@
  * are up; the one in front is the one awake.
  */
 
+import { hideBars } from './scrollbars.js';
 import { keyboardPops } from './soft-keyboard.js';
 
 /** Never made inert behind a layer: they are drawn above every layer. */
@@ -410,11 +411,13 @@ function refresh() {
     for (const el of made) {
         if (want.has(el)) continue;
         el.inert = false;
+        hideBars(el, false);
         made.delete(el);
     }
     for (const el of want) {
         if (made.has(el) || el.inert) continue;
         el.inert = true;
+        hideBars(el, true);
         made.add(el);
     }
     restack(order, targetOf);

@@ -132,7 +132,6 @@ export class AimEmojiPicker extends LitElement {
                 overflow-x: auto;
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 flex: 0 0 auto;
-                scrollbar-width: thin;
             }
 
             .tabs button {
