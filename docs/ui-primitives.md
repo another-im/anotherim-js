@@ -16,7 +16,8 @@ The kit's tokens are the theme's under their existing names: `--surface`,
 `--negative`, the bubbles, `--scrim`, `--font`/`--font-mono`. Corners: 4
 a small label (`--radius-label`), 6 a control (`--radius-control`), 8 a
 surface or a bubble (`--radius-sheet`, `--radius-card`, `--radius-bubble`);
-only avatars, presence dots and counters are round.
+only avatars, presence dots, counters and the PIN keypad's keys
+(`pin-pad.ts`) are round.
 
 All depth hangs on one variable, `--fx` (1 on, 0 off): the dialog card's
 top highlight and the scrim's blur, the primary button's and the switch's
@@ -113,6 +114,10 @@ someone.
 Buttons (`shared-styles.ts`): `.btn` primary, `.btn--quiet` secondary,
 `.btn--danger`, all 36 px; `.tool` a 28 px square glyph button, `.icon-btn`
 a 32 px round one.
+
+The PIN's screens (`pinScreenStyles` in `gate-card-styles.ts`): `.screen`, a
+calm upper part (`.about`: a 36 px dim glyph over a 20 px title) and the
+keypad or `.answers`, full-width buttons one under the other, at its foot.
 
 Avatars: 22 px in a header's account chip, 40 px in a row, 88 px at the head
 of a page.

@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import type { Store } from '../state/store.js';
-import { gateCardStyles } from './gate-card-styles.js';
+import { gateCardStyles, pinScreenStyles } from './gate-card-styles.js';
 import { icon } from './icon.js';
 import { PinWait } from './pin-wait.js';
 import { sharedStyles } from './shared-styles.js';
@@ -29,8 +29,8 @@ export type PinMode = 'first' | 'encrypt' | 'create' | 'required' | 'change' | '
 type Step = 'old' | 'new' | 'again' | 'bio' | 'release';
 
 /**
- * The steps of making or changing the app's PIN, one card at a time: in the
- * storage gate's card, or a sheet's (`sheet`). The PINs entered are held
+ * The steps of making or changing the app's PIN, one screen at a time: the
+ * storage gate's, or a sheet's (`sheet`). The PINs entered are held
  * only between the steps and dropped with the answer.
  */
 @customElement('aim-pin-steps')
@@ -38,10 +38,12 @@ export class AimPinSteps extends LitElement {
     static override styles = [
         sharedStyles,
         gateCardStyles,
+        pinScreenStyles,
         css`
             :host {
                 display: flex;
-                justify-content: center;
+                flex: 1 0 auto;
+                flex-direction: column;
                 width: 100%;
             }
 
@@ -53,33 +55,16 @@ export class AimPinSteps extends LitElement {
                 display: none;
             }
 
+            /* In a sheet the header has the title. */
             .body {
-                display: grid;
+                display: flex;
+                flex-direction: column;
                 gap: 12px;
+                min-height: 100%;
             }
 
-            .under {
-                display: grid;
-                gap: 2px;
-            }
-
-            .under:empty {
+            .body h2 {
                 display: none;
-            }
-
-            /* Two long names: under each other where they do not fit in a row, never broken. */
-            .buttons.release {
-                flex-wrap: wrap;
-            }
-
-            .buttons.release .btn {
-                padding-inline: 12px;
-                white-space: nowrap;
-            }
-
-            .unrecoverable,
-            .reason {
-                text-align: center;
             }
 
             .spinner {
@@ -223,11 +208,18 @@ export class AimPinSteps extends LitElement {
         }
     }
 
+    /** The glyph and the title. */
+    #about(glyph: 'lock' | 'fingerprint') {
+        return html`<div slot="title" class="about">${icon(glyph, 36)}<h2>${this.#title()}</h2></div>`;
+    }
+
     #pad() {
         const c = this.#control;
         const old = this.step === 'old';
         const wait = old ? this.#wait.line(c) : '';
         const { min, max } = c.pinState;
+        const link = (cls: string, name: string, press: () => void) =>
+            html`<div slot="under" class="more"><button type="button" class=${cls} @click=${press}>${name}</button></div>`;
         return html`<aim-pin-pad
                 .min=${min}
                 .max=${max}
@@ -239,40 +231,43 @@ export class AimPinSteps extends LitElement {
                     c.clearPinError();
                 }}
                 @pin-entered=${(e: CustomEvent<{ pin: string }>) => this.#entered(e.detail.pin)}
-            ></aim-pin-pad>
-            <div class="under">
-                ${this.mode === 'required' && this.step === 'new' ? html`<p class="blurb reason">${t('It opens your messages when the fingerprint does not work.')}</p>` : nothing}
-                ${this.step === 'new' ? html`<p class="blurb unrecoverable">${t('A forgotten PIN cannot be recovered.')}</p>` : nothing}
-                ${this.step === 'again' ? html`<div class="more"><button type="button" class="back" @click=${() => this.#go('new')}>${t('Back')}</button></div>` : nothing}
-                ${this.mode === 'first' && this.step === 'new'
-                    ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => void this.#plain()}>${t("Don't use database encryption")}</button></div>`
-                    : nothing}
-            </div>
-            ${(this.mode === 'change' || this.mode === 'bio-off') && old && c.pinState.biometrics
-                ? html`<div class="more"><button type="button" class="forgot" @click=${() => this.#forgot()}>${t('Forgot PIN?')}</button></div>`
-                : nothing}`;
+            >
+                ${this.#about('lock')}
+                ${this.mode === 'required' && this.step === 'new' ? html`<p slot="note" class="note reason">${t('It opens your messages when the fingerprint does not work.')}</p>` : nothing}
+                ${this.step === 'new' ? html`<p slot="note" class="note unrecoverable">${t('A forgotten PIN cannot be recovered.')}</p>` : nothing}
+                ${this.step === 'again' ? link('back', t('Back'), () => this.#go('new')) : nothing}
+                ${this.mode === 'first' && this.step === 'new' ? link('no-encrypt', t("Don't use database encryption"), () => void this.#plain()) : nothing}
+                ${(this.mode === 'change' || this.mode === 'bio-off') && old && c.pinState.biometrics ? link('forgot', t('Forgot PIN?'), () => this.#forgot()) : nothing}
+            </aim-pin-pad>`;
     }
 
     #bio() {
         const c = this.#control;
         const make = (on: boolean) => this.#create(on);
-        return html`${c.pinError ? html`<p class="why" role="alert">${c.pinError}</p>` : nothing}
-            <div class="buttons">
-                <button type="button" class="btn btn--quiet not-now" ?disabled=${c.busy} @click=${() => make(false)}>${t('No')}</button>
+        return html`<div class="ask">
+            <div class="words">${this.#about('fingerprint')} ${c.pinError ? html`<p class="why" role="alert">${c.pinError}</p>` : nothing}</div>
+            <div class="answers">
                 <button type="button" class="btn yes" ?disabled=${c.busy} @click=${() => make(true)}>${t('Yes')}</button>
-            </div>`;
+                <button type="button" class="btn btn--quiet not-now" ?disabled=${c.busy} @click=${() => make(false)}>${t('No')}</button>
+            </div>
+        </div>`;
     }
 
     /** The prompt did not release the messages' key: why, and it again or the screen lock alone. No way on without either. */
     #release() {
         const c = this.#control;
-        return html`<p class=${c.pinError ? 'why' : 'blurb'} role=${c.pinError ? 'alert' : nothing}>
-                ${c.pinError || t('Your fingerprint, face or screen lock is needed once to set the PIN.')}
-            </p>
-            <div class="buttons release">
-                <button type="button" class="btn btn--quiet credential" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted, true)}>${t('Use screen lock')}</button>
+        return html`<div class="ask">
+            <div class="words">
+                ${this.#about('lock')}
+                <p class=${c.pinError ? 'why' : 'blurb'} role=${c.pinError ? 'alert' : nothing}>
+                    ${c.pinError || t('Your fingerprint, face or screen lock is needed once to set the PIN.')}
+                </p>
+            </div>
+            <div class="answers">
                 <button type="button" class="btn again" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted)}>${t('Try again')}</button>
-            </div>`;
+                <button type="button" class="btn btn--quiet credential" ?disabled=${c.busy} @click=${() => this.#create(this.#bioWanted, true)}>${t('Use screen lock')}</button>
+            </div>
+        </div>`;
     }
 
     /** "Don't use database encryption" (the first start's): the owner's question, No the safe answer, and Back or a tap beside it the same. */
@@ -299,7 +294,7 @@ export class AimPinSteps extends LitElement {
         const title = this.#title();
         if (this.sheet) {
             const c = this.#control;
-            return html`<aim-sheet data-sheet="app-pin" heading=${title}>
+            return html`<aim-sheet data-sheet="app-pin" whole-on-side heading=${title}>
                 <div class="body">
                     ${this.#body()}
                     ${c.busy
@@ -311,10 +306,7 @@ export class AimPinSteps extends LitElement {
                 </div>
             </aim-sheet>`;
         }
-        return html`<div class="card" role="dialog" aria-modal="true" aria-label=${title}>
-            <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
-            ${this.#body()}
-        </div>`;
+        return html`<div class="screen" role="dialog" aria-modal="true" aria-label=${title}>${this.#body()}</div>`;
     }
 }
 

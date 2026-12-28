@@ -7728,8 +7728,8 @@ def pin_keys(root, pin, ok=True):
             f"await e.updateComplete; {'p.querySelector(`.ok`).click();' if ok else ''} }})()")
 
 
-def pin_fits(root, card='.card'):
-    """The card and every key inside the window, each key a finger's size, the digits' text on no field."""
+def pin_fits(root, card='.screen'):
+    """The screen and every key inside the window, each key a finger's size, the digits' text on no field."""
     return (f"(() => {{ const r = {root}; const c = r.querySelector('{card}').getBoundingClientRect(); const p = r.querySelector('aim-pin-pad').shadowRoot; "
             "return c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight && !p.querySelector('input') "
             "&& [...p.querySelectorAll('.key')].every((k) => { const b = k.getBoundingClientRect(); return b.width >= 48 && b.height >= 48 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }); })()")
@@ -7745,7 +7745,7 @@ PIN_LOCKED = '&storage=call&keyonly&keyring=android&quiet'
 PIN_UPDATED = PIN_LOCKED + '&pin=none'
 # The PIN typed twice and the fingerprint declined.
 PIN_TWICE = [pin_keys(PIN_STEPS, '849205'), "", pin_keys(PIN_STEPS, '849205'), "", f"{PIN_STEPS}.querySelector('.not-now').click()", ""]
-PIN_BUTTONS = ('each button\'s name on one line, inside the card', f"(() => {{ const c = {PIN_STEPS}.querySelector('.card').getBoundingClientRect(); return [...{PIN_STEPS}.querySelectorAll('.buttons button')].every((x) => {{ const b = x.getBoundingClientRect(); return b.height < 50 && x.scrollWidth <= x.clientWidth + 1 && b.left >= c.left + 12 && b.right <= c.right - 12; }}); }})()")
+PIN_BUTTONS = ('each button\'s name on one line, inside the screen', f"(() => {{ const c = {PIN_STEPS}.querySelector('.screen').getBoundingClientRect(); return [...{PIN_STEPS}.querySelectorAll('.answers button')].every((x) => {{ const b = x.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(x); return new Set([...r.getClientRects()].filter((l) => l.width).map((l) => Math.round(l.top))).size === 1 && x.scrollWidth <= x.clientWidth + 1 && b.left >= c.left && b.right <= c.right; }}); }})()")
 PIN_HELD = "anotherim.store.state.storageStatus === 'unlocked' && anotherim.store.state.storageBlocked"
 # Settings, Privacy and security, over messages the PIN opened.
 PIN_SETTINGS = ["", pin_keys(GATE, '123456'), "", "anotherim.store.ui.open('preferences', { section: 'privacy' })", ""]
@@ -7754,7 +7754,7 @@ PIN_SETTINGS = ["", pin_keys(GATE, '123456'), "", "anotherim.store.ui.open('pref
 def pin_gate_fits():
     """The gate's keypad inside the window, each key a finger's size, and nothing of the page behind it drawn."""
     return (f"(() => {{ const l = {PIN_GATE}; const p = l.querySelector('aim-pin-pad').shadowRoot; "
-            f"return !{PREFS}.querySelector('.card, .see-also') && [...p.querySelectorAll('.key'), ...l.querySelectorAll('.more button')].every((k) => {{ const b = k.getBoundingClientRect(); return b.height >= 36 && b.width >= 48 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }}); }})()")
+            f"return !{PREFS}.querySelector('.card, .see-also') && [...p.querySelectorAll('.key, .ok'), ...l.querySelectorAll('.bio, .more button')].every((k) => {{ const b = k.getBoundingClientRect(); return b.height >= 36 && b.width >= 48 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight; }}); }})()")
 
 
 SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme == 'day' else ''] for screen in [
@@ -7762,6 +7762,7 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         "",
         ('the gate waits for a PIN, nothing encrypted', "anotherim.store.state.storageBlocked && anotherim.store.state.storageStatus === 'plaintext'"),
         ('the keypad fits', pin_fits(PIN_STEPS)),
+        ('each digit on a round ground', f"[...{PIN_STEPS}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('[data-key]')].every((k) => {{ const c = getComputedStyle(k, '::before'); return c.borderRadius === '50%' && Math.abs(parseFloat(c.width) - parseFloat(c.height)) < 1; }})"),
         ("a small link under it: don't encrypt", f"{PIN_STEPS}.querySelectorAll('.more button').length === 1 && !!{PIN_STEPS}.querySelector('.no-encrypt')"),
     ], PIN_NEW, None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568), (' landscape', 740, 340))],
     (f'app pin repeat{suffix}', 360, 760, [
@@ -7786,7 +7787,7 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         "",
         pin_keys(PIN_STEPS, '849205'),
         "",
-        ('a question, No and Yes', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.buttons button').length === 2"),
+        ('a question, No and Yes', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.answers button').length === 2"),
         ('nothing encrypted before the answer', "anotherim.store.state.storageStatus === 'plaintext'"),
     ], PIN_NEW, None, theme),
     (f'app pin made{suffix}', 360, 760, [
@@ -7829,9 +7830,9 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
     *[(f'app pin unlock{size}{suffix}', w, h, [
         "",
         ('the keypad over the closed messages fits', pin_fits(GATE)),
-        ('the fingerprint again and Forgot PIN, no Start over', f"!!{GATE}.querySelector('.more .bio') && !!{GATE}.querySelector('.more .forgot') && !{GATE}.querySelector('.start-over')"),
+        ('the fingerprint again and Forgot PIN, no Start over', f"!!{GATE}.querySelector('aim-pin-pad > .bio[aria-label]') && !!{GATE}.querySelector('.more .forgot') && !{GATE}.querySelector('.start-over')"),
         ('a cancelled prompt says nothing', f"{pin_line(GATE, 'error')} === ''"),
-    ], PIN_LOCKED + '&pin=bio&biofail=cancelled', None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568), (' landscape', 740, 340))],
+    ], PIN_LOCKED + '&pin=bio&biofail=cancelled', None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568), (' landscape', 740, 340), (' tablet', 800, 1280))],
     (f'app pin unlock fingerprint stuck{suffix}', 360, 760, [
         "",
         ('one line under the dots, the keypad on', f"{pin_line(GATE, 'error')} !== '' && !{GATE}.querySelector('aim-pin-pad').disabled"),
@@ -7855,7 +7856,7 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
     (f'app pin forgot{suffix}', 360, 760, [
         "",
         f"{GATE}.querySelector('.forgot').click()",
-        ('one line, Back, and Start over a link under it', f"{GATE}.querySelectorAll('.forgot-pin > p').length === 1 && !!{GATE}.querySelector('.forgot-pin .back') && !!{GATE}.querySelector('.more .start-over')"),
+        ('one line, Back, and Start over a link under it', f"{GATE}.querySelectorAll('.forgot-pin .words > p').length === 1 && !!{GATE}.querySelector('.forgot-pin .back') && !!{GATE}.querySelector('.more .start-over')"),
     ], PIN_LOCKED + '&pin=set', None, theme),
     *[(f'app pin required{size}{suffix}', w, h, [
         "",
@@ -7868,7 +7869,7 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         "",
         "",
         *PIN_TWICE,
-        ('the prompt closed: one line, the screen lock or again', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.card > p').length === 1 && {PIN_STEPS}.querySelectorAll('.buttons button').length === 2"),
+        ('the prompt closed: one line, the screen lock or again', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.words > p').length === 1 && {PIN_STEPS}.querySelectorAll('.answers button').length === 2"),
         f"{PIN_STEPS}.querySelector('.credential').click()",
         "",
         ('that closed too: both buttons still, no chats', f"!!{PIN_STEPS}.querySelector('.credential') && !!{PIN_STEPS}.querySelector('.again') && {PIN_HELD}"),
@@ -7945,7 +7946,9 @@ for _size, _root in (('', None), (' large text', '125')):
 # Russian line is most likely to break.
 SCREENS += [(sc[0] + ' large text', sc[1], sc[2], sc[3], sc[4], '125', sc[6]) for sc in list(SCREENS)
             if len(sc) == 7 and sc[0] in ('app pin create', 'app pin not encrypted sure', 'app pin unlock', 'app pin wait', 'app pin forgot', 'app pin fingerprint question', 'app pin required', 'app pin release', 'app pin gate', 'app pin account locked',
-                        'app pin create day', 'app pin not encrypted sure day', 'app pin unlock day', 'app pin required day')]
+                        'app pin create day', 'app pin not encrypted sure day', 'app pin unlock day', 'app pin required day',
+                        # 125 % is what the app opens at on a phone: the smallest one, and one on its side.
+                        *(f'app pin {x}{d}' for d in ('', ' day') for x in ('create small', 'create landscape', 'unlock small', 'unlock landscape', 'required small', 'gate small')))]
 
 # The settings for a picture of them (SHOTS=...): the desktop dialog on four
 # of its pages, and the phone's list and one page of it, in Day and in Night.

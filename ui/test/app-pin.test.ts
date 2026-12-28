@@ -333,6 +333,18 @@ describe('the unlock', () => {
         expect(control.pinWhy).toBe('unlock:not-confirmed');
     });
 
+    it('the fingerprint is the key in the keypad’s corner, with a name; without it the corner is empty', async () => {
+        const corner = async (pin: string) => {
+            const { store } = await phone({ pin, status: 'call', answers: (a) => (a === 'open-bio' ? 'cancelled' : undefined) });
+            const root = (await gate(store)).shadowRoot!;
+            await until(() => root.querySelector('aim-pin-pad'), 'the keypad');
+            return root.querySelector('aim-pin-pad > [slot=corner]');
+        };
+        const bio = (await corner('bio'))!;
+        expect([bio.className, bio.getAttribute('aria-label'), bio.textContent!.trim()]).toEqual(['bio', 'Use fingerprint', '']);
+        expect(await corner('set')).toBeNull();
+    });
+
     it('without the fingerprint nothing prompts; a wrong PIN is said, the right one opens', async () => {
         const { store, asked } = await phone({ pin: 'set', status: 'call' });
         const root = (await gate(store)).shadowRoot!;
