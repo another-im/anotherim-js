@@ -156,9 +156,15 @@ to it through libtacky's `muxvoice` module and its `groupcall` route:
 - A Muji call (a room's group call, not a voice channel) says
   `<Warning>` `call-large` ("A big call: sound and video may suffer")
   and a join past eight people ("The call is full").
+- A server may limit the people in a call (anotherim-server: 10). A MUX
+  voice channel refuses the join itself (`channel-full`, "The voice
+  channel is full"; a guest gets Join voice back). A MatrixRTC call's
+  LiveKit answers only HTTP 500, so the words are a guess
+  (`turnedAwayText`: "It may be full, try again later").
 - `ui/src/protocol/mock/mux-voice.ts`: Voice (pavel, mira, kalev) and
   Stage (oksana a speaker, liis's hand up) in `another`; `anotherim.backend
-  .notify('mock', 'voiceMoved', {jid, to})` moves us as a moderator would.
+  .notify('mock', 'voiceMoved', {jid, to})` moves us as a moderator would,
+  `voiceFull {jid, on}` makes a channel full.
 
 The media is the platform's: the desktop and Android shells' webrtc
 backend runs the LiveKit legs; the web page holds an SFU call's legs

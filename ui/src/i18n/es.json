@@ -591,6 +591,7 @@
   "Could not fetch it": "No se pudo obtener",
   "Could not get the results: {why}": "No se pudieron obtener los resultados: {why}",
   "Could not invite {who} to {room}: {why}": "No se pudo invitar a {who} a {room}: {why}",
+  "Could not join the call. It may be full, try again later.": "No se pudo unir a la llamada. Puede que esté llena, inténtalo más tarde.",
   "Could not join the call: {why}": "No se pudo unir a la llamada: {why}",
   "Could not join the room": "No se pudo entrar en la sala",
   "Could not join {room}: {why}": "No se pudo entrar en {room}: {why}",
@@ -3025,6 +3026,7 @@
   "Your permissions": "Tus permisos",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "Tu respuesta no se envió ({why}). Está de nuevo en el campo de mensaje del chat.",
   "Your screen": "Tu pantalla",
+  "Your server": "Tu servidor",
   "Your server did not accept the change for {name}.": "Tu servidor no aceptó el cambio para {name}.",
   "Your server did not accept the change for {n} contact.": {
     "one": "Tu servidor no aceptó el cambio para {n} contacto.",

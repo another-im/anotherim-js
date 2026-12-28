@@ -599,6 +599,7 @@
   "Could not fetch it": "Не вдалося отримати",
   "Could not get the results: {why}": "Не вдалося отримати результати: {why}",
   "Could not invite {who} to {room}: {why}": "Не вдалося запросити {who} до {room}: {why}",
+  "Could not join the call. It may be full, try again later.": "Не вдалося приєднатися до дзвінка. Можливо, він заповнений, спробуйте пізніше.",
   "Could not join the call: {why}": "Не вдалося приєднатися до дзвінка: {why}",
   "Could not join the room": "Не вдалося приєднатися до кімнати",
   "Could not join {room}: {why}": "Не вдалося увійти до {room}: {why}",
@@ -3070,6 +3071,7 @@
   "Your permissions": "Ваші права",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "Вашу відповідь не надіслано ({why}). Вона знову в полі повідомлення чату.",
   "Your screen": "Ваш екран",
+  "Your server": "Ваш сервер",
   "Your server did not accept the change for {name}.": "Ваш сервер не прийняв зміну для {name}.",
   "Your server did not accept the change for {n} contact.": {
     "one": "Ваш сервер не прийняв зміну для {n} контакту.",

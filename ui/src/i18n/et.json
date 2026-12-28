@@ -583,6 +583,7 @@
   "Could not fetch it": "Toomine ebaõnnestus",
   "Could not get the results: {why}": "Tulemusi ei õnnestunud saada: {why}",
   "Could not invite {who} to {room}: {why}": "Ei õnnestunud kutsuda {who} ruumi {room}: {why}",
+  "Could not join the call. It may be full, try again later.": "Kõnega liitumine ebaõnnestus. Võib-olla on see täis, proovi hiljem uuesti.",
   "Could not join the call: {why}": "Kõnega liitumine ebaõnnestus: {why}",
   "Could not join the room": "Ruumiga liitumine ebaõnnestus",
   "Could not join {room}: {why}": "Ruumiga {room} ei õnnestunud liituda: {why}",
@@ -2982,6 +2983,7 @@
   "Your permissions": "Sinu õigused",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "Sinu vastust ei saadetud ({why}). See on tagasi vestluse sõnumiväljal.",
   "Your screen": "Sinu ekraan",
+  "Your server": "Sinu server",
   "Your server did not accept the change for {name}.": "Sinu server ei võtnud kontakti {name} muudatust vastu.",
   "Your server did not accept the change for {n} contact.": {
     "one": "Sinu server ei võtnud {n} kontakti muudatust vastu.",

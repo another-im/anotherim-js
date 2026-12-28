@@ -1,4 +1,5 @@
 import { chatAcc, type ChatEntry, type Message } from '../protocol/model.js';
+import { isOwnServer } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { isSelfChat } from './self-chat.js';
@@ -59,6 +60,8 @@ export function strangerBounced(messages: readonly Message[]): boolean {
 export function presenceGate(chat: ChatEntry, messages: readonly Message[], askFirst: boolean, acc = '', gateway = false): GateState {
     if (chat.groupchat) return 'open';
     if (isSelfChat({ ...chat, jid: bareJid(chat.jid) }, bareJid(chatAcc(chat, acc)))) return 'open';
+    // Our own server writes to us itself and takes no contact request.
+    if (isOwnServer(bareJid(chatAcc(chat, acc)), chat.jid)) return 'open';
     const grant = chat.subscription ?? '';
     if (grant === 'to' || grant === 'both') return 'open';
     const bounced = strangerBounced(messages);

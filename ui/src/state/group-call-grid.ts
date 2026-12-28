@@ -5,7 +5,7 @@ import { roomOf, sameChat } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { callDevices, endMute } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
-import { leaveGroupCall, notEncryptedCallText } from './group-calls.js';
+import { leaveGroupCall, notEncryptedCallText, turnedAwayText } from './group-calls.js';
 import { inTauriShell } from './install.js';
 import { holdScreenOn } from './keep-screen-on.js';
 import { mediaErrorText } from './media-errors.js';
@@ -532,7 +532,7 @@ export class GroupCallGrid extends Observable {
         const told = this.#told.delete(k);
         if (c?.kind !== 'matrixrtc' || c.phase !== 'joining' || told || !reason || reason === 'left') return;
         const refused = reason === 'the room does not let you join its calls';
-        this.#store.ui.toast(refused ? t('You are not allowed to join calls here') : t('Could not join the call: {why}', { why: reason }), 5000);
+        this.#store.ui.toast(refused ? t('You are not allowed to join calls here') : turnedAwayText(reason) || t('Could not join the call: {why}', { why: reason }), 5000);
     }
 
     /**

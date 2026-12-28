@@ -156,6 +156,13 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(n.shown.at(-1)![1].body).toBe("Not shown: the sender's encryption key changed");
     });
 
+    it("a message of our own server's, whose name is its address: told under that, not \"x (x)\", also before its row is here", async () => {
+        const { transport, n } = await wired({ [ANN]: [], [WORK]: [] });
+        const server = ANN.split('@')[1]!;
+        transport.event('notify', 'Notify', { acc: ANN, jid: server, nick: server, body: '83 % of your space for messages is used', unread: 1, mention: false });
+        await vi.waitFor(() => expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([[server, '83 % of your space for messages is used']]), WAIT);
+    });
+
     it('shows a message in another chat, or with no chat open, while the window has the focus', async () => {
         const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA }), chatRow({ jid: ROOM, groupchat: true })], [WORK]: [] });
         const n = new Recorder();

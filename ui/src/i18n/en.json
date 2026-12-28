@@ -549,6 +549,7 @@
   "Could not get the history from the server": "",
   "Could not get the results: {why}": "",
   "Could not invite {who} to {room}: {why}": "",
+  "Could not join the call. It may be full, try again later.": "",
   "Could not join the call: {why}": "",
   "Could not join the room": "",
   "Could not join {room}: {why}": "",
@@ -3326,6 +3327,7 @@
   "Your photo from the identity documents register.": "",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "",
   "Your screen": "",
+  "Your server": "",
   "Your server can't reach Delta Chat.": "",
   "Your server did not accept the change for {name}.": "",
   "Your server did not accept the change for {n} contact.": {

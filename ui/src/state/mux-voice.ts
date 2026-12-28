@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import type { MuxLiveCall } from '../protocol/mux.js';
+import { turnedAwayText } from './group-calls.js';
 import { askMicrophone } from './native-calls.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
@@ -217,6 +218,10 @@ export class MuxVoice extends Observable {
             else if (phase !== 'ended') this.#occupants.set(k, occupantsOfState(a, this.#occupants.get(k)));
             this.changed();
         });
+        // A join refused before it had a <State> of its own (the call is full): asked no more, so the last view's unwatch goes through.
+        on('groupcall', 'Left', (acc, a) => {
+            if (str(a.kind) === 'muxvoice' && this.#joining.delete(key(acc, str(a.jid)))) this.#unwatchLater(acc, str(a.jid));
+        });
         on('groupcall', 'Warning', (acc, a) => {
             if (str(a.kind) !== 'muxvoice') return;
             const code = str(a.code);
@@ -231,7 +236,7 @@ export class MuxVoice extends Observable {
                 return;
             }
             // The service refused our encrypted join of the voice channel: its own words (libtacky's reason).
-            const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || str(a.reason);
+            const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || turnedAwayText(str(a.reason)) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });
         // A reconnect: the channels that failed to be read may answer now.

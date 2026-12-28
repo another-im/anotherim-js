@@ -122,6 +122,11 @@ export interface PersonLine {
     stale?: boolean;
 }
 
+/** The line under our own server's name (protocol/jid.ts isOwnServer), which writes to us itself and has no presence. */
+export function ownServerLine(): PersonLine {
+    return { kind: 'state', text: t('Your server'), tone: '', dot: false };
+}
+
 export function personLine(
     show: string | undefined,
     status: string,
