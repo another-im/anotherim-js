@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import { GATE_SHEET, settingsGate, type SettingsGate } from '../state/settings-gate.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import type { Store } from '../state/store.js';
-import { gateCardStyles } from './gate-card-styles.js';
+import { gateCardStyles, pinScreenStyles } from './gate-card-styles.js';
 import { icon } from './icon.js';
 import { PinWait } from './pin-wait.js';
 import { sharedStyles } from './shared-styles.js';
@@ -23,31 +23,18 @@ export class AimSettingsLock extends LitElement {
     static override styles = [
         sharedStyles,
         gateCardStyles,
+        pinScreenStyles,
         css`
+            /* The whole page or sheet it stands in the place of. */
             :host {
-                display: grid;
-                gap: 12px;
-                justify-items: center;
-                padding: 12px 0;
+                display: flex;
+                flex: 1 0 auto;
+                flex-direction: column;
+                min-height: 100%;
             }
 
             h3 {
-                display: flex;
-                align-items: center;
-                gap: 8px;
                 margin: 0;
-                font-size: var(--font-size-large);
-            }
-
-            .more button {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                min-height: 36px;
-            }
-
-            .more .bio {
-                text-decoration: none;
             }
         `,
     ];
@@ -101,8 +88,7 @@ export class AimSettingsLock extends LitElement {
         const c = this.#control;
         const pin = c.pinState;
         const wait = this.#wait.line(c);
-        return html`<h3>${icon('lock', 20)}${t('Enter your PIN')}</h3>
-            <aim-pin-pad
+        return html`<aim-pin-pad
                 .min=${pin.min}
                 .max=${pin.max}
                 ?disabled=${!!wait || c.pinTrying}
@@ -110,15 +96,17 @@ export class AimSettingsLock extends LitElement {
                 .hint=${wait || (c.pinTrying ? t('Checking…') : '')}
                 @pin-typing=${() => c.clearPinError()}
                 @pin-entered=${(e: CustomEvent<{ pin: string }>) => void this.#check(e.detail.pin)}
-            ></aim-pin-pad>
-            ${pin.biometrics
-                ? html`<div class="more">
-                      <button type="button" class="bio" ?disabled=${c.bioTrying || c.pinTrying} @click=${() => void this.#check('')}>
-                          ${icon('fingerprint', 20)}${t('Use fingerprint')}
-                      </button>
-                      <button type="button" class="forgot" @click=${() => this.store.ui.open('app-pin', { mode: 'forgot' })}>${t('Forgot PIN?')}</button>
-                  </div>`
-                : nothing}`;
+            >
+                <div slot="title" class="about">${icon('lock', 36)}<h3>${t('Enter your PIN')}</h3></div>
+                ${pin.biometrics
+                    ? html`<button slot="corner" type="button" class="bio" aria-label=${t('Use fingerprint')} ?disabled=${c.bioTrying || c.pinTrying} @click=${() => void this.#check('')}>
+                              ${icon('fingerprint', 28)}
+                          </button>
+                          <div slot="under" class="more">
+                              <button type="button" class="forgot" @click=${() => this.store.ui.open('app-pin', { mode: 'forgot' })}>${t('Forgot PIN?')}</button>
+                          </div>`
+                    : nothing}
+            </aim-pin-pad>`;
     }
 }
 
@@ -126,7 +114,7 @@ export class AimSettingsLock extends LitElement {
 registerDialog(
     GATE_SHEET,
     { surfaces: ['modal'], width: '380px' },
-    (_props, { store }) => html`<aim-sheet data-sheet=${GATE_SHEET} heading=${t("Confirm it's you")}><aim-settings-lock .store=${store}></aim-settings-lock></aim-sheet>`,
+    (_props, { store }) => html`<aim-sheet data-sheet=${GATE_SHEET} whole-on-side heading=${t("Confirm it's you")}><aim-settings-lock .store=${store}></aim-settings-lock></aim-sheet>`,
 );
 
 /** What stands behind the gate, or the gate in its place. In the light DOM: a dialog drawn through it is styled and found as before. */
@@ -165,6 +153,7 @@ export class AimBehindGate extends LitElement {
         if (!settingsGate(this.store).locked) return this.content();
         return html`<aim-sheet
             data-sheet=${GATE_SHEET}
+            whole-on-side
             heading=${this.heading}
             ?inline=${this.inline}
             @close=${(e: Event) => {

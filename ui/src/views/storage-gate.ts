@@ -7,7 +7,7 @@ import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js
 import { trayOf } from '../state/tray.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
-import { gateCardStyles } from './gate-card-styles.js';
+import { gateCardStyles, pinScreenStyles } from './gate-card-styles.js';
 import { PinWait } from './pin-wait.js';
 import './pin-pad.js';
 import type { PinMode } from './pin-steps.js';
@@ -101,20 +101,8 @@ export class AimStorageGate extends LitElement {
     static override styles = [
         sharedStyles,
         gateCardStyles,
+        pinScreenStyles,
         css`
-            aim-pin-steps {
-                margin-block: auto;
-            }
-
-            /* The keypad's quiet links, the fingerprint again among them. */
-            .more .bio {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                min-height: 36px;
-                text-decoration: none;
-            }
-
             /* The shell's whole column (it is a flex column), the card or
                the wait in its middle: auto margins, so a card taller than
                the window scrolls from its top instead of being cut off. */
@@ -133,6 +121,12 @@ export class AimStorageGate extends LitElement {
             .card,
             .loading {
                 margin-block: auto;
+            }
+
+            @media (max-height: 640px) {
+                :host {
+                    padding-block: 8px;
+                }
             }
 
             .warning {
@@ -664,8 +658,9 @@ export class AimStorageGate extends LitElement {
     }
 
     /**
-     * The messages closed behind the app's PIN: the keypad, one line, and
-     * under it the fingerprint again (where it is on) and "Forgot PIN?".
+     * The messages closed behind the app's PIN: the keypad with the
+     * fingerprint again in its corner (where it is on), one line, and under
+     * it "Forgot PIN?".
      * Start over only once the phone lost the PIN's key and nothing else
      * opens them.
      */
@@ -677,8 +672,7 @@ export class AimStorageGate extends LitElement {
         const hint = overLock
             ? t('Unlock your phone to open your messages.')
             : wait || (c.pinTrying ? t('Checking…') : '');
-        return html`<div class="card pin" role="dialog" aria-modal="true" aria-label=${t('Enter your PIN')}>
-            <div class="title">${icon('lock', 22)}<h2>${t('Enter your PIN')}</h2></div>
+        return html`<div class="screen pin" role="dialog" aria-modal="true" aria-label=${t('Enter your PIN')}>
             <aim-pin-pad
                 .min=${pin.min}
                 .max=${pin.max}
@@ -687,16 +681,18 @@ export class AimStorageGate extends LitElement {
                 .hint=${hint}
                 @pin-typing=${() => c.clearPinError()}
                 @pin-entered=${(e: CustomEvent<{ pin: string }>) => void c.openWithPin(e.detail.pin)}
-            ></aim-pin-pad>
-            <div class="more">
+            >
+                <div slot="title" class="about">${icon('lock', 36)}<h2>${t('Enter your PIN')}</h2></div>
                 ${pin.biometrics
-                    ? html`<button type="button" class="bio" ?disabled=${overLock || c.bioTrying || c.pinTrying} @click=${() => void this.#unlockMain()}>
-                          ${icon('fingerprint', 20)}${t('Use fingerprint')}
+                    ? html`<button slot="corner" type="button" class="bio" aria-label=${t('Use fingerprint')} ?disabled=${overLock || c.bioTrying || c.pinTrying} @click=${() => void this.#unlockMain()}>
+                          ${icon('fingerprint', 28)}
                       </button>`
                     : nothing}
-                <button type="button" class="forgot" @click=${() => (this.forgotPin = true)}>${t('Forgot PIN?')}</button>
-            </div>
-            ${gone ? this.#startOverLink(c) : nothing}
+                <div slot="under">
+                    <div class="more"><button type="button" class="forgot" @click=${() => (this.forgotPin = true)}>${t('Forgot PIN?')}</button></div>
+                    ${gone ? this.#startOverLink(c) : nothing}
+                </div>
+            </aim-pin-pad>
         </div>`;
     }
 
@@ -709,16 +705,20 @@ export class AimStorageGate extends LitElement {
             : passphrase
               ? t('Enter your passphrase to open your messages.')
               : t('Without the PIN the messages cannot be opened. Start over?');
-        return html`<div class="card forgot-pin" role="dialog" aria-modal="true" aria-label=${t('Forgot PIN?')}>
-            <div class="title">${icon('lock', 22)}<h2>${t('Forgot PIN?')}</h2></div>
-            <p class="blurb">${line}</p>
-            <div class="buttons">
-                <button type="button" class="btn btn--quiet back" @click=${() => (this.forgotPin = false)}>${t('Back')}</button>
-                ${passphrase
-                    ? html`<button type="button" class="btn use-passphrase" @click=${() => (this.usePassphrase = true)}>${t('Passphrase')}</button>`
-                    : nothing}
+        return html`<div class="screen forgot-pin" role="dialog" aria-modal="true" aria-label=${t('Forgot PIN?')}>
+            <div class="ask">
+                <div class="words">
+                    <div class="about">${icon('lock', 36)}<h2>${t('Forgot PIN?')}</h2></div>
+                    <p class="blurb">${line}</p>
+                </div>
+                <div class="answers">
+                    ${passphrase
+                        ? html`<button type="button" class="btn use-passphrase" @click=${() => (this.usePassphrase = true)}>${t('Passphrase')}</button>`
+                        : nothing}
+                    <button type="button" class="btn btn--quiet back" @click=${() => (this.forgotPin = false)}>${t('Back')}</button>
+                    ${this.#startOverLink(c)}
+                </div>
             </div>
-            ${this.#startOverLink(c)}
         </div>`;
     }
 

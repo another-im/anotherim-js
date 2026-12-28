@@ -507,6 +507,14 @@ export class AimPreferences extends LitElement {
                 margin: 0 0 12px;
             }
 
+            /* The PIN before a page (settings-lock.ts) takes the page's height. */
+            .settings:has(> aim-settings-lock) {
+                display: flex;
+                flex-direction: column;
+                box-sizing: border-box;
+                min-height: 100%;
+            }
+
             /* What a search left: each page's matching cards under its title. */
             .results {
                 display: flex;
@@ -1283,7 +1291,9 @@ export class AimPreferences extends LitElement {
             </aim-sheet>`;
         }
         const under = this.#under(open);
-        return html`<aim-sheet data-sheet="preferences" heading=${under ? under.title : open.title}>
+        // The PIN in the page's place (`aim-settings-lock`): on a phone on its side the keypad takes the window.
+        const asked = settingsGate(this.store).locked && (open.id === 'privacy' || (open.id === 'expert' && this.sub === 'raw'));
+        return html`<aim-sheet data-sheet="preferences" ?whole-on-side=${asked} heading=${under ? under.title : open.title}>
             <button slot="lead" type="button" class="tool back" title=${under ? open.title : t('Back')} @click=${() => (under ? under.back() : (this.section = ''))}>
                 ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
             </button>

@@ -267,6 +267,25 @@ export class AimSheet extends LitElement {
                 }
             }
 
+            /* The PIN's keypad (pin-pad.ts) on a phone lying on its side needs all its height. */
+            @media (max-height: 480px) and (orientation: landscape) {
+                :host([whole-on-side]) {
+                    --pad: 8px var(--gutter);
+                    padding: 0;
+                }
+
+                :host([whole-on-side]) .card {
+                    max-width: none;
+                    height: 100%;
+                    border: 0;
+                    border-radius: 0;
+                }
+
+                :host([whole-on-side]) header {
+                    min-height: 44px;
+                }
+            }
+
             /*
              * A bare card (the desktop preferences dialog): no header bar --
              * the content draws its own titles -- and the close button

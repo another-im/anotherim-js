@@ -239,6 +239,34 @@ so no system keyboard, no autofill, no clipboard, no keyboard learning.
 Each key is a labelled button; the dots say "3 digits entered" to a
 screen reader and never the digits.
 
+One keypad (`views/pin-pad.ts`) for every use: the unlock, a new PIN and
+its repeat, its change, the gate in Settings, the step after an update,
+the first start. It is the whole screen, not a card: the lock, the title,
+the dots and one line in the calm upper part, the round keys and OK in the
+thumb's reach, the quiet links last. The fingerprint is the key in the
+lower left corner, backspace the one in the lower right. The idea is
+Unstoppable Wallet's keypad (MIT; nothing of its code, pictures or texts is
+here); theirs sends itself at the sixth digit, ours has OK because a PIN is
+6 to 12 long, and ours never shuffles its keys.
+
+- A key is lit while the finger is on it and no longer: the page does that
+  itself, since Chromium keeps `:active` on after a short tap. A tap leaves
+  no focus ring either.
+- A touch counts as the finger leaves the key, so two thumbs typing over
+  each other lose no digit (an engine gives no click then). OK waits for its
+  click, so that nothing under it is pressed on the next page.
+- A keyboard's digits, Backspace and Enter work. Enter after typed digits is
+  OK even if the WebView has put its focus on the first key.
+- A line that comes under the dots moves nothing above it while there is
+  room, and the keys stand where they stood on the step before.
+- It takes no measure from the window (state/scale.ts). Where the height is
+  short (640 px and less) the lock goes and everything stands closer; a
+  phone on its side has the keys beside the words, a sheet the whole window
+  then. A tablet has it in the middle, a phone's height. With a system font
+  of 200 % the longest pages scroll.
+- The dots shake at a wrong PIN, not with reduced motion. No vibration: the
+  app has none for keys anywhere.
+
 ## Every state
 
 | State | What happens |
