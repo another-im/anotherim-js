@@ -1438,6 +1438,46 @@ describe('the call screen', () => {
         expect(d.querySelectorAll('.band .statusline')).toHaveLength(1);
     });
 
+    it('the measured height of the buttons stays when the first frame brings our picture its shape', async () => {
+        const seen: Array<{ el: Element; say: () => void }> = [];
+        vi.stubGlobal('ResizeObserver', class {
+            #say: () => void;
+            constructor(say: () => void) {
+                this.#say = say;
+            }
+            observe(el: Element) {
+                seen.push({ el, say: this.#say });
+            }
+            unobserve() {}
+            disconnect() {}
+        });
+        try {
+            const w = await window_();
+            w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test', video: '1' });
+            w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+            await w.settle();
+            w.store.callEngine.showStreams('s', stream(1), stream(1));
+            await w.settle();
+            const row = seen.filter((o) => o.el.classList.contains('controls')).at(-1)!;
+            Object.defineProperty(row.el, 'offsetHeight', { value: 224, configurable: true });
+            row.say();
+            // What the picture's rules read: the stage's own value, else the host's.
+            const height = () => (root(w).querySelector('.stage') as HTMLElement).style.getPropertyValue('--controls-h') || (w.view()! as unknown as HTMLElement).style.getPropertyValue('--controls-h');
+            expect(height()).toBe('224px');
+            const self = callSinks('s').self;
+            Object.defineProperty(self, 'videoWidth', { value: 480, configurable: true });
+            Object.defineProperty(self, 'videoHeight', { value: 640, configurable: true });
+            (w.view()! as unknown as { requestUpdate(): void }).requestUpdate();
+            self.dispatchEvent(new Event('resize'));
+            await w.settle();
+            await w.view()!.updateComplete;
+            expect((root(w).querySelector('.stage') as HTMLElement).style.getPropertyValue('--self-aspect')).toBe('0.750');
+            expect(height()).toBe('224px');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('our tile takes the camera\'s own shape, and a second camera puts Flip on it', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test', video: '1' });
