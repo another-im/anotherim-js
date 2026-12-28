@@ -138,11 +138,11 @@ smoke say the same. A server that does not send it leaves the loader
 under the site's policy, which refuses inline code: the app then does
 not run. A script, picture or style sheet the app adds itself (SystemJS's
 entry in a Vite legacy build) loads from its file as a blob: URL. Apps
-that import ES modules, start workers or keep IndexedDB do not work in a
-tab. This is best effort; a real fix is an app origin of
-its own (`*.xdc.<domain>`).
+that import ES modules, start workers or keep IndexedDB do not work so.
+A deployment with a host for apps gives them an origin of their own instead
+(below).
 
-What does not work in a tab, then: IndexedDB, Cache and service workers
+What does not work in one document, then: IndexedDB, Cache and service workers
 in the app; ES modules importing siblings, and Workers; a page of the app
 loading another of its pages by navigation; `fetch` of the app's files
 beyond 4 MiB each. The network is closed by the loader's policy alone (no
@@ -174,6 +174,31 @@ origin. A server other than ours keeps whatever rules it has.
 In a tab the reader is asked before an app's first run ("This app may learn
 your IP address.", `state/webxdc-consent.ts`), once for each account and
 content of the app, until the account is logged out. The shells do not ask.
+
+### An origin of its own
+
+Where `site.json` names a host for apps (`apps`, docs/building.md "A host for
+apps"), an app in a tab runs at `https://<instance>.<that host>` with the
+engine's own storage: IndexedDB, ES modules, Workers and pages opening one
+another work as in the shells. Its files never reach the server:
+
+- `ui/public/xdc-relay.html`, a page of ours, frames the origin and passes the
+  messages, as `web-frame.html` does for a web app: the page itself still
+  frames its own origin alone. Its script adds `frame-src` with that one
+  origin before the frame, so the app cannot navigate it elsewhere.
+- `ui/src/state/xdc-origin.ts` opens the origin's `/xdc-app/boot.html` in a
+  hidden frame first: it registers `sw.js` and puts the files into the
+  origin's cache. The server lets our site alone frame it.
+- `sw.js` answers every request out of that cache, always with the policy
+  written in it (`XDC_ORIGIN_CSP`), so an app that writes to the cache cannot
+  lift it. One that drops the worker finds a 404 from the server.
+- `NO_RTC_SCRIPT` goes first in each HTML page of the app.
+
+What the page kept for the app before moves over at the first start there.
+Logging an account out and Start over empty the origins it used
+(`anotherim.xdcOrigins`); after a logout, one that did not answer is tried
+again with the account's other files. With no host named, no answer from it in 5 seconds, or a browser
+that keeps no service worker there, the app is one document as above.
 
 ## What an app may do
 

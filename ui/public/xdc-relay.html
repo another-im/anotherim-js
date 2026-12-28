@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <!--
+            A webxdc app with an origin of its own in a browser tab (docs/webxdc.md
+            "An origin of its own"). The page frames its own origin alone; this page of
+            ours stands between, frames the app's origin and passes the messages both
+            ways. The script adds the policy that matters, frame-src with that one
+            origin, before the frame: the app cannot send its frame anywhere else.
+        -->
+        <meta http-equiv="Content-Security-Policy" content="script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+        <style>
+            html,
+            body,
+            iframe {
+                margin: 0;
+                border: 0;
+                width: 100%;
+                height: 100%;
+                display: block;
+                overflow: hidden;
+            }
+        </style>
+    </head>
+    <body>
+        <script src="xdc-relay.js"></script>
+    </body>
+</html>
