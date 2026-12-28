@@ -373,9 +373,11 @@ describe('GroupCallGrid', () => {
         const { transport, store } = await booted();
         const toast = vi.spyOn(store.ui, 'toast');
         // As libtacky fails a join: a <Warning>, the last <State>, then <Left>.
-        const fail = async (reason: string, code = '') => {
+        const fail = async (reason: string, code = '', more: Record<string, JsonValue> = {}, up = false) => {
+            // One that was up reads `joining` again while its media server is dialled anew.
+            if (up) transport.event('groupcall', 'State', state({ kind: 'matrixrtc', phase: 'live', participants: [] }));
             transport.event('groupcall', 'State', state({ kind: 'matrixrtc', phase: 'joining', participants: [] }));
-            if (reason !== 'left') transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind: 'matrixrtc', reason, ...(code ? { code } : {}) });
+            if (reason !== 'left') transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind: 'matrixrtc', reason, ...(code ? { code } : {}), ...more });
             transport.event('groupcall', 'State', state({ kind: 'matrixrtc', phase: 'ended', reason: reason === 'left' ? '' : reason, participants: [] }));
             transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, kind: 'matrixrtc', reason });
             await flush();
@@ -386,8 +388,15 @@ describe('GroupCallGrid', () => {
         expect(await fail('the room does not let you join its calls')).toEqual(['You are not allowed to join calls here']);
         expect(await fail('the room is not encrypted', 'room-unencrypted')).toEqual(["Can't join: this chat is not encrypted"]);
         expect(await fail("the call's media could not start")).toEqual(["Could not join the call: the call's media could not start"]);
-        // LiveKit at its limit of people: HTTP 500 and no more. Another failure of the way there keeps its words.
-        expect(await fail("the call's server dropped us (the server answered 500 Internal Server Error)")).toEqual(['Could not join the call. It may be full, try again later.']);
+        // Refused by its media server (libtacky 1.5-rc7): LiveKit at its limit of people says HTTP 500 and no more, a browser not even that.
+        const full = ['Could not join the call. It may be full, try again later.'];
+        expect(await fail("the call's server dropped us (the server answered 500 Internal Server Error)", 'sfu-refused', { status: 500 })).toEqual(full);
+        expect(await fail("the call's server dropped us (the browser could not open the WebSocket (1006))", 'sfu-refused')).toEqual(full);
+        expect(await fail("the call's server dropped us (the server answered 429 Too Many Requests)", 'sfu-refused', { status: 429 })).toEqual(full);
+        expect(await fail("the call's server dropped us (the server answered 401 Unauthorized)", 'sfu-refused', { status: 401 })).toEqual(['Could not join the call: its server refused it.']);
+        // One that was up, refused as it was dialled again.
+        expect(await fail("the call's server could not be reached again (the server answered 502 Bad Gateway)", 'sfu-refused', { status: 502 }, true)).toEqual(['The call was lost: its server is not reachable.']);
+        // Another failure of the way there keeps its words.
         expect(await fail("the call's server dropped us (no answer within 30s)")).toEqual(["Could not join the call: the call's server dropped us (no answer within 30s)"]);
         expect(await fail('left')).toEqual([]);
         // Up already: an end is no failed join.

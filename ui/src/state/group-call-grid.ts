@@ -5,7 +5,7 @@ import { roomOf, sameChat } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { callDevices, endMute } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
-import { leaveGroupCall, notEncryptedCallText, turnedAwayText } from './group-calls.js';
+import { leaveGroupCall, notEncryptedCallText, sfuRefusedText } from './group-calls.js';
 import { inTauriShell } from './install.js';
 import { holdScreenOn } from './keep-screen-on.js';
 import { mediaErrorText } from './media-errors.js';
@@ -495,6 +495,13 @@ export class GroupCallGrid extends Observable {
                 store.ui.toast(t("Can't call: your server has no relay"), 5000);
                 return;
             }
+            // The call's media server refused the connection, and the call ends; a MUX voice channel's is mux-voice.ts's.
+            if (str(a.code) === 'sfu-refused' && str(a.kind) === 'matrixrtc') {
+                const k = gridKey(acc, str(a.jid));
+                this.#told.add(k);
+                store.ui.toast(sfuRefusedText(Number(a.status) || 0, this.#cameUp.has(k)), 5000);
+                return;
+            }
             // The call's server did not take a track of ours: nobody gets it, the call goes on (libtacky 1.5).
             if (str(a.code) === 'track-refused') {
                 store.ui.toast(str(a.track) === 'microphone' ? t('The call did not take your microphone') : t('The call did not take your camera or screen'), 5000);
@@ -521,6 +528,8 @@ export class GroupCallGrid extends Observable {
 
     /** The MatrixRTC joins whose failure a <Warning> has said already. */
     #told = new Set<string>();
+    /** The calls that were live, though they read `joining` again while their media server is dialled anew. */
+    #cameUp = new Set<string>();
 
     /**
      * A MatrixRTC call that ends (REASON) before it came up, and not by our
@@ -532,7 +541,7 @@ export class GroupCallGrid extends Observable {
         const told = this.#told.delete(k);
         if (c?.kind !== 'matrixrtc' || c.phase !== 'joining' || told || !reason || reason === 'left') return;
         const refused = reason === 'the room does not let you join its calls';
-        this.#store.ui.toast(refused ? t('You are not allowed to join calls here') : turnedAwayText(reason) || t('Could not join the call: {why}', { why: reason }), 5000);
+        this.#store.ui.toast(refused ? t('You are not allowed to join calls here') : t('Could not join the call: {why}', { why: reason }), 5000);
     }
 
     /**
@@ -614,6 +623,7 @@ export class GroupCallGrid extends Observable {
             this.#drop(k);
             return;
         }
+        if (phase === 'live') this.#cameUp.add(k);
         const was = this.#calls.get(k);
         const { preview, screen_preview: screen } = a as Partial<Pick<GroupcallStateEvent, 'preview' | 'screen_preview'>>;
         const since = Number(a.since ?? 0);
@@ -758,6 +768,7 @@ export class GroupCallGrid extends Observable {
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
         this.#sharing.delete(k);
+        this.#cameUp.delete(k);
         if (!this.#calls.delete(k)) return;
         if (!this.#calls.size) {
             this.#screen?.();

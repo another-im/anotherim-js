@@ -3,7 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import type { MuxLiveCall } from '../protocol/mux.js';
-import { turnedAwayText } from './group-calls.js';
+import { sfuRefusedText } from './group-calls.js';
 import { askMicrophone } from './native-calls.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
@@ -168,6 +168,8 @@ export class MuxVoice extends Observable {
     #inCall = new Map<string, string>();
     /** Channels whose join we asked for and libtacky has not answered yet. */
     #joining = new Set<string>();
+    /** The calls we are in that came up: one its media server refuses later was lost, not refused. */
+    #live = new Set<string>();
     /**
      * Channels the last view let go of while we were in (or joining) their
      * call: the chat list's row turns into the call's right after the join.
@@ -183,7 +185,7 @@ export class MuxVoice extends Observable {
         this.#store = store;
         buildProtocols(store).subscribe(() => this.changed());
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard, this.#serverMuted)) this.changed();
+            if (dropAccount(acc, this.#infos, this.#asking, this.#occupants, this.#inCall, this.#failed, this.#roomOf, this.#unheard, this.#serverMuted, this.#live)) this.changed();
         });
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
@@ -196,6 +198,9 @@ export class MuxVoice extends Observable {
             const phase = str(a.phase);
             const mine = occupantOf(a.voice);
             if (phase === 'joining' || phase === 'live' || phase === 'ended') this.#joining.delete(k);
+            // It reads `joining` again while its media server is dialled anew.
+            if (phase === 'live') this.#live.add(k);
+            else if (phase !== 'joining') this.#live.delete(k);
             if ((phase === 'joining' || phase === 'live') && mine) {
                 this.#inCall.set(k, mine.occupant_id);
                 // A moderator's mute on us (or its lifting) said in words: the
@@ -235,8 +240,13 @@ export class MuxVoice extends Observable {
                 void this.#notEncrypted(acc, str(a.jid));
                 return;
             }
+            // The channel's media server refused the connection, and the call ends.
+            if (code === 'sfu-refused') {
+                store.ui.toast(sfuRefusedText(Number(a.status) || 0, this.#live.has(key(acc, str(a.jid)))), 5000);
+                return;
+            }
             // The service refused our encrypted join of the voice channel: its own words (libtacky's reason).
-            const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || turnedAwayText(str(a.reason)) || str(a.reason);
+            const words = code === 'e2ee-refused' ? str(a.reason) || t('The voice channel refused the join') : voiceWarningText(code) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });
         // A reconnect: the channels that failed to be read may answer now.

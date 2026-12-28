@@ -1176,12 +1176,22 @@ describe('a voice call against a transport the test answers', () => {
         const toast = vi.spyOn(store.ui, 'toast');
         transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'channel-full', reason: 'channel-full' });
         transport.event('groupcall', 'Warning', { acc: ACC, jid: 'room@conference.example', reason: 'a Muji warning' });
-        // The media server's own limit: no code, and only that it answered 500 (a browser: that nothing opened).
-        transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', reason: "the call's server dropped us (the browser could not open the WebSocket (1006))" });
+        // The media server's own refusal (libtacky 1.5-rc7), before the call came up and after.
+        const refused = (more: Record<string, JsonValue> = {}) =>
+            transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'sfu-refused', reason: "the call's server dropped us (the browser could not open the WebSocket (1006))", ...more });
+        transport.event('groupcall', 'State', live({ phase: 'joining', voice: { occupant_id: 'me' } }));
+        refused();
+        refused({ status: 403 });
+        transport.event('groupcall', 'State', live({ voice: { occupant_id: 'me' } }));
+        transport.event('groupcall', 'State', live({ phase: 'joining', voice: { occupant_id: 'me' } }));
+        refused({ status: 500 });
+        transport.event('groupcall', 'State', live({ phase: 'ended' }));
         await flush();
         expect(toast.mock.calls).toEqual([
             ['The voice channel is full', 5000],
             ['Could not join the call. It may be full, try again later.', 5000],
+            ['Could not join the call: its server refused it.', 5000],
+            ['The call was lost: its server is not reachable.', 5000],
         ]);
         mux(store).permissions(ACC, VOICE);
         await waitUntil(() => mux(store).permissions(ACC, VOICE) !== null);
