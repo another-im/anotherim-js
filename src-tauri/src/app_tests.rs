@@ -94,8 +94,15 @@ fn err(window: &WebviewWindow, cmd: &str, args: Value) -> String {
     }
 }
 
+/// The app `next` nudges.
+static HEARD: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+const NUDGE: &str = "app-tests-nudge";
+
 /// Every payload of `event`, to any target, from now on.
 fn hear(app: &AppHandle, event: &str) -> Receiver<Value> {
+    if HEARD.set(app.clone()).is_ok() {
+        app.listen_any(NUDGE, |_| {});
+    }
     let (tx, rx) = channel();
     let tx = Mutex::new(tx);
     app.listen_any(event.to_owned(), move |e| {
@@ -104,8 +111,22 @@ fn hear(app: &AppHandle, event: &str) -> Receiver<Value> {
     rx
 }
 
+/// The next one. An event emitted while another thread emits is queued by
+/// Tauri for listeners in Rust (these tests alone; a page hears it at once)
+/// till a later one that has any (tauri's event/listener.rs, `emit_filter`):
+/// `NUDGE` is that one, and brings nothing nobody emitted.
 fn next(rx: &Receiver<Value>) -> Value {
-    rx.recv_timeout(WAIT).expect("the event came")
+    use tauri::Emitter as _;
+    let end = Instant::now() + WAIT;
+    loop {
+        match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(v) => return v,
+            Err(e) if Instant::now() >= end => panic!("the event came: {e:?}"),
+            Err(_) => {
+                let _ = HEARD.get().map(|app| app.emit(NUDGE, ()));
+            }
+        }
+    }
 }
 
 /// Wait until `cond` holds, or fail saying `what`.
