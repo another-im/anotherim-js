@@ -337,6 +337,7 @@ describe('a room page with voice channels (the mock)', () => {
         expect(e2ee()!.title).toBe('Waiting for: occ-x');
         expect(codeEl()!.textContent!.trim()).toBe(code.join(' '));
         expect(codeEl()!.getAttribute('aria-label')).toBe(names.join(', '));
+        expect(codeEl()!.title).toBe('Compare: different emoji mean something is wrong');
         emit(keys('ready', []));
         await waitUntil(() => e2ee()?.dataset.keys === 'ready');
         expect(e2ee()!.textContent!.trim()).toBe('End-to-end encrypted');

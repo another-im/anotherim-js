@@ -508,6 +508,9 @@
   "Compare the fingerprints on both devices": "Порівняйте відбитки на обох пристроях",
   "Compare these emoji with {name}'s screen: the same, in the same order.": "Порівняйте ці емодзі з екраном {name}: ті самі, у тому ж порядку.",
   "Compare these with {peer}. If they differ, someone is between you.": "Порівняйте їх із {peer}. Якщо вони відрізняються, між вами хтось є.",
+  "Compare these with {peer}: different emoji mean something is wrong.": "Порівняйте їх із {peer}: якщо емодзі різні, щось не так.",
+  "Compare: different emoji mean something is wrong": "Порівняйте: якщо емодзі різні, щось не так",
+  "The call is encrypted.": "Дзвінок зашифровано.",
   "Compare this emoji with the other person's app.": {
     "one": "Порівняйте цей емодзі із застосунком співрозмовника.",
     "few": "Порівняйте ці {n} емодзі із застосунком співрозмовника.",
@@ -869,7 +872,6 @@
   "Every member sees every member's address.": "Усі учасники бачать адреси одне одного.",
   "Everybody does.": "Нею керують усі.",
   "Everyone": "Усі",
-  "Everyone in the call should see these emoji": "У всіх у дзвінку мають бути ці самі емодзі",
   "Everyone in the room": "Усі в кімнаті",
   "Everyone who verified you sees you unverified again.": "Усі, хто вас перевірив, знову побачать вас неперевіреним.",
   "Everyone with this hat": "Усі з цим капелюхом",

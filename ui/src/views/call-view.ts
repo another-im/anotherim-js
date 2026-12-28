@@ -1788,9 +1788,10 @@ export class AimCallView extends LitElement {
     }
 
     /**
-     * The security code, explained: what seeing the same seven emoji means,
+     * The security code, explained: what seeing the same eight emoji means,
      * with their names to read aloud, and how the peer's fingerprint reached
-     * us (sealed with OMEMO or not).
+     * us (sealed with OMEMO or not), which stands first with the older
+     * seven.
      */
     #keysPanel(c: Call) {
         const verdict =
@@ -1801,16 +1802,23 @@ export class AimCallView extends LitElement {
                   : c.trust === 'undecided'
                     ? html`<div class="verdict verdict--unverified">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is not verified yet')}</div>`
                     : html`<div class="verdict verdict--untrusted">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is {trust}', { trust: c.trust || t('of unknown trust') })}</div>`;
+        // The older code: what the call says of itself stands first, the trusted key or that it is encrypted.
+        const first = !c.sasWeak ? nothing : verdict !== nothing ? verdict : html`<div class="verdict">${icon('lock', 14)} ${t('The call is encrypted.')}</div>`;
         return html`<section class="panel panel--keys" role="dialog" aria-label=${t('Security emoji')}>
             ${this.#panelHead(t('Security emoji'))}
             <div class="content">
+                ${first}
                 <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: sasWords(c) })}>
                     ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
-                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
-                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: this.peerName || c.peer })}</div>
-                      ${c.sasWeak ? html`<div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>` : nothing}`}
-                ${verdict}
+                ${c.sasGateway
+                    ? this.#gatewayWords(c)
+                    : c.sasWeak
+                      ? html`<div class="compare">${t('Compare these with {peer}: different emoji mean something is wrong.', { peer: this.peerName || c.peer })}</div>
+                            <div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>`
+                      : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
+                            <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: this.peerName || c.peer })}</div>`}
+                ${first === nothing ? verdict : nothing}
             </div>
         </section>`;
     }

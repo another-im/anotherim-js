@@ -372,7 +372,7 @@ export class AimGroupCallView extends LitElement {
                       : nothing}
                 >${icon('lock', 14)}${words}</span
             >${code
-                ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Everyone in the call should see these emoji')}
+                ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Compare: different emoji mean something is wrong')}
                       >${code}</span
                   >`
                 : nothing}`;

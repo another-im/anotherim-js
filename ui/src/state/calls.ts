@@ -3372,13 +3372,10 @@ export function sasFromGateway(indices: unknown, emoji: unknown, names: unknown)
 
 /**
  * Whether our own SAS is the older, uncommitted one: indices given (so not a
- * gateway's) and `sas_committed` said false (since libtacky 1.3.5; a
- * backend that does not say it is not marked).
+ * gateway's) and `sas_committed` not said true (libtacky 1.3.5).
  */
 export function sasWeak(indices: unknown, committed: unknown): boolean {
-    if (!Array.isArray(indices) || indices.length === 0) return false;
-    if (committed === undefined || committed === null || committed === '') return false;
-    return !wireBool(committed);
+    return Array.isArray(indices) && indices.length > 0 && !wireBool(committed);
 }
 
 export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {

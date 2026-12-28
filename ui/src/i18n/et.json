@@ -496,6 +496,9 @@
   "Compare the fingerprints on both devices": "Võrdle sõrmejälgi mõlemas seadmes",
   "Compare these emoji with {name}'s screen: the same, in the same order.": "Võrdle neid emojisid {name} ekraaniga: samad, samas järjekorras.",
   "Compare these with {peer}. If they differ, someone is between you.": "Võrdle neid kasutajaga {peer}. Kui need erinevad, on keegi teie vahel.",
+  "Compare these with {peer}: different emoji mean something is wrong.": "Võrdle neid kasutajaga {peer}: erinevad emojid tähendavad, et midagi on valesti.",
+  "Compare: different emoji mean something is wrong": "Võrdle: erinevad emojid tähendavad, et midagi on valesti",
+  "The call is encrypted.": "Kõne on krüpteeritud.",
   "Compare this emoji with the other person's app.": {
     "one": "Võrdle seda emojit teise inimese rakendusega.",
     "other": "Võrdle neid {n} emojit teise inimese rakendusega."
@@ -845,7 +848,6 @@
   "Every member sees every member's address.": "Kõik liikmed näevad üksteise aadresse.",
   "Everybody does.": "Seda juhivad kõik.",
   "Everyone": "Kõik",
-  "Everyone in the call should see these emoji": "Kõigil kõnes peaksid olema samad emojid",
   "Everyone in the room": "Kõik ruumis olijad",
   "Everyone who verified you sees you unverified again.": "Kõik, kes sind kontrollisid, näevad sind jälle kontrollimatuna.",
   "Everyone with this hat": "Kõik selle mütsiga",

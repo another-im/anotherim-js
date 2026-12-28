@@ -959,7 +959,10 @@ describe('the call screen', () => {
         const panel = root(w).querySelector('.panel--keys')!;
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
         expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle']);
-        expect(panel.textContent).toContain('If you both see the same emoji, the call is end-to-end encrypted.');
+        // Seven: the older code's words, and that the call is encrypted first.
+        expect(panel.querySelector('.content')!.firstElementChild!.textContent!.trim()).toBe('The call is encrypted.');
+        expect(panel.querySelector('.compare')!.textContent).toMatch(/^Compare these with .+: different emoji mean something is wrong\.$/);
+        expect(panel.textContent).not.toContain('If you both see the same emoji');
         expect(panel.textContent).not.toContain('other person');
     });
 
@@ -995,14 +998,25 @@ describe('the call screen', () => {
         panel = root(w).querySelector('.panel--keys')!;
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
         expect(panel.querySelector('[data-sas-weak]')!.textContent).toBe('An older, weaker code: their app does not support the newer one.');
+        expect(panel.querySelector('.compare')!.textContent).toBe('Compare these with Pavel: different emoji mean something is wrong.');
+        expect(panel.textContent).not.toMatch(/If you both see|someone is between/);
+        expect(panel.querySelector('.content')!.firstElementChild!.textContent!.trim()).toBe('The call is encrypted.');
+        // A trusted OMEMO key: that stands first, said once.
+        w.transport.event('calls', 'Security', { ...eight, encryption: 'omemo', trust: 'trusted', sas: eight.sas.slice(0, 7), sas_emoji: eight.sas_emoji.slice(0, 7), sas_names: eight.sas_names.slice(0, 7), sas_committed: false });
+        await w.settle();
+        await w.view()!.updateComplete;
+        panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.querySelector('.content')!.firstElementChild!.textContent!.trim()).toBe('Verified with a trusted OMEMO key');
+        expect(panel.textContent!.split('Verified with a trusted OMEMO key')).toHaveLength(2);
+        expect(panel.textContent).not.toContain('The call is encrypted.');
     });
 
-    it('sasWeak: only our own indexed code said uncommitted; a gateway\'s, an older backend\'s silence and a "1" are not', () => {
+    it('sasWeak: our own indexed code not said committed; a gateway\'s and a "1" are not', () => {
         expect(sasWeak([1, 2, 3, 4, 5, 6, 7], false)).toBe(true);
         expect(sasWeak([1, 2, 3, 4, 5, 6, 7], '0')).toBe(true);
         expect(sasWeak([1, 2, 3, 4, 5, 6, 7, 8], true)).toBe(false);
         expect(sasWeak([1, 2, 3, 4, 5, 6, 7, 8], '1')).toBe(false);
-        expect(sasWeak([1, 2, 3, 4, 5, 6, 7], undefined)).toBe(false);
+        expect(sasWeak([1, 2, 3, 4, 5, 6, 7], undefined)).toBe(true);
         expect(sasWeak([], false)).toBe(false);
         expect(sasWeak(undefined, false)).toBe(false);
     });

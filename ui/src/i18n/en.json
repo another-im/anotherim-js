@@ -457,6 +457,7 @@
   "Compare the fingerprints on both devices": "",
   "Compare these emoji with {name}'s screen: the same, in the same order.": "",
   "Compare these with {peer}. If they differ, someone is between you.": "",
+  "Compare these with {peer}: different emoji mean something is wrong.": "",
   "Compare this emoji with the other person's app.": {
     "one": "Compare this emoji with the other person's app.",
     "other": "Compare these {n} emoji with the other person's app."
@@ -465,6 +466,7 @@
     "one": "Compare this emoji with the other person's {network} app.",
     "other": "Compare these {n} emoji with the other person's {network} app."
   },
+  "Compare: different emoji mean something is wrong": "",
   "Compromised": "",
   "Compromised keys: {n}": "",
   "Computer": "",
@@ -845,7 +847,6 @@
   "Every member sees every member's address.": "",
   "Everybody does.": "",
   "Everyone": "",
-  "Everyone in the call should see these emoji": "",
   "Everyone in the room": "",
   "Everyone in the room sees it": "",
   "Everyone who verified you sees you unverified again.": "",
@@ -2520,6 +2521,7 @@
   "The call did not reach them.": "",
   "The call did not take your camera or screen": "",
   "The call did not take your microphone": "",
+  "The call is encrypted.": "",
   "The call is full": "",
   "The call is in a room on {host}, which gets your address and your microphone when you join.": "",
   "The call was called off": "",

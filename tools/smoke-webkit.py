@@ -7055,6 +7055,7 @@ SCREENS = [
         ('the band shows the older seven', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🐓🌽🦁🚀🎁🤖🐢'"),
         f"{CALLVIEW}.querySelector('.keys').click()",
         ('seven emoji and the weaker line, inside the panel', f"(() => {{ const p = {CALLVIEW}.querySelector('.panel--keys'); const w = p.querySelector('[data-sas-weak]'); return p.querySelectorAll('.sas span').length === 7 && w?.textContent.trim() === 'An older, weaker code: their app does not support the newer one.' && w.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom + 1; }})()"),
+        ('what the call says of its key stands first, the words of the older code under the emoji', f"(() => {{ const p = {CALLVIEW}.querySelector('.panel--keys'); return p.querySelector('.content').firstElementChild.textContent.trim() === 'Encrypted; the OMEMO key is not verified yet' && p.querySelector('.compare').textContent === 'Compare these with Pavel: different emoji mean something is wrong.' && !p.textContent.includes('If you both see'); }})()"),
     ]),
     ('call security panel gateway', 1100, 720, [
         RING_GATEWAY,

@@ -502,6 +502,9 @@
   "Compare the fingerprints on both devices": "Compara las huellas en ambos dispositivos",
   "Compare these emoji with {name}'s screen: the same, in the same order.": "Compara estos emojis con la pantalla de {name}: los mismos, en el mismo orden.",
   "Compare these with {peer}. If they differ, someone is between you.": "Compáralos con {peer}. Si no coinciden, alguien se ha interpuesto en la conversación.",
+  "Compare these with {peer}: different emoji mean something is wrong.": "Compáralos con {peer}: si los emojis son distintos, algo va mal.",
+  "Compare: different emoji mean something is wrong": "Compáralos: si los emojis son distintos, algo va mal",
+  "The call is encrypted.": "La llamada está cifrada.",
   "Compare this emoji with the other person's app.": {
     "one": "Compara este emoji con la app de la otra persona.",
     "many": "Compara estos {n} emojis con la app de la otra persona.",
@@ -857,7 +860,6 @@
   "Every member sees every member's address.": "Todos los miembros ven las direcciones de los demás.",
   "Everybody does.": "La dirigen todos.",
   "Everyone": "Todos",
-  "Everyone in the call should see these emoji": "Todos en la llamada deberían ver estos emojis",
   "Everyone in the room": "Todos en la sala",
   "Everyone who verified you sees you unverified again.": "Quien te haya verificado volverá a verte sin verificar.",
   "Everyone with this hat": "Todos con este sombrero",
