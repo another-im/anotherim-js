@@ -1192,8 +1192,12 @@ export class AimAppShell extends LitElement {
         const off = code.subscribe((st) => {
             if (st.busy) return;
             off();
-            if (st.accepted) this.store.ui.toast(t('Contact request sent to {jid}.', { jid: st.accepted }));
-            else if (st.error) this.store.ui.toast(t('The invitation could not be accepted: {error}', { error: st.error }), 5000);
+            if (st.accepted) {
+                this.store.ui.toast(t('Contact request sent to {jid}.', { jid: st.accepted }));
+                // The list shows no contact before the first message, so their chat opens, as a contact link's does.
+                void this.store.openChat(st.accepted, acc);
+            }
+            if (st.error) this.store.ui.toast(t('The invitation could not be accepted: {error}', { error: st.error }), 5000);
         });
         code.accept(uri);
     }

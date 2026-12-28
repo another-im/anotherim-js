@@ -143,7 +143,11 @@ export class AimInviteSheet extends LitElement {
         super.connectedCallback();
         this.#code = new InviteCode(this.store.backend, this.acc);
         this.invite = this.#code.state;
-        this.#unsubscribe = this.#code.subscribe((s) => (this.invite = s));
+        this.#unsubscribe = this.#code.subscribe((s) => {
+            // Their chat under the sheet: the list shows no contact before the first message.
+            if (s.accepted && !this.invite.accepted) void this.store.openChat(s.accepted, this.acc);
+            this.invite = s;
+        });
         const mail = mailChats(this.store);
         this.#before = mail.newest(this.acc, 'inviter');
         this.#offMail = mail.subscribe(() => this.requestUpdate());

@@ -439,6 +439,7 @@ describe('the welcome screen in the shell', () => {
         await until(shell, () => {
             expect(store.state.accounts).toEqual(['me@example.org']);
             expect(store.ui.state.toast).toBe('Contact request sent to bob@example.org.');
+            expect(store.state.openChat).toBe('bob@example.org');
             expect(welcomeOf(shell)).toBeNull();
         });
         await backend.stop();
