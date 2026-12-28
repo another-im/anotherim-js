@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
+import { blocking } from '../state/blocking.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
 import { historySync, outdatedWords, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
@@ -215,6 +216,7 @@ export class AimAccountFields extends LitElement {
             s.onSaved(() => this.#forget()),
             this.#accounts.subscribe(() => this.rev++),
             historySync(this.store).subscribe(() => this.rev++),
+            blocking(this.store).subscribe(() => this.rev++),
             code.subscribe((st) => (this.link = st)),
             // The app's PIN asked again (the app left, Android): what was typed and the code on show go with the cards.
             settingsGate(store).subscribe(() => {
@@ -229,6 +231,7 @@ export class AimAccountFields extends LitElement {
         );
         // Each opening reads afresh: another frontend may have changed them.
         s.refresh();
+        void blocking(this.store).refresh(acc, 30_000);
         this.certs = null;
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
@@ -777,18 +780,21 @@ export class AimAccountFields extends LitElement {
     /**
      * What the account opens elsewhere, in one card (the owner, 2026-12-24: a
      * card for each row striped the page): its blocked contacts (NOTIFY.md §4:
-     * its XEP-0191 list, here because it says whose list it is), another
+     * its XEP-0191 list, here because it says whose list it is; only where the
+     * server blocks, as Block… everywhere), another
      * device's sign-in, its sticker packs.
      */
     #moreCard() {
         const acc = this.acc;
         return card({ title: t('Tools'), cls: 'blocked link-device tools', bare: true }, [
-            actionRow({
-                title: t('Blocked contacts'),
-                subtitle: t('They cannot message or call you.'),
-                cls: 'blocked-contacts',
-                onClick: () => this.store.ui.open('blocked-contacts', { acc }),
-            }),
+            blocking(this.store).supported(acc)
+                ? actionRow({
+                      title: t('Blocked contacts'),
+                      subtitle: t('They cannot message or call you.'),
+                      cls: 'blocked-contacts',
+                      onClick: () => this.store.ui.open('blocked-contacts', { acc }),
+                  })
+                : nothing,
             ...this.#linkDeviceRows(),
             actionRow({ title: t('Stickers'), cls: 'stickers', onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }) }),
         ]);

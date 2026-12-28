@@ -142,6 +142,7 @@ import { errorText } from '../state/observable.js';
 import { shownJid } from '../protocol/jid.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import { personNameOf } from '../state/person-name.js';
+import { blocking } from '../state/blocking.js';
 import { buildProtocols } from '../state/build-protocols.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
@@ -968,6 +969,7 @@ export class AimPreferences extends LitElement {
             retractHint(this.store).subscribe(bump),
             // Each account's privacy choices, read late and changed on other devices (libtacky issue #88).
             privacyChoices(this.store).subscribe(bump),
+            blocking(this.store).subscribe(bump),
             workspaceSync(this.store).subscribe(bump),
             autoTrust(this.store).subscribe(bump),
             // Display's Use workspaces (state/tags.ts enabled) and Tabbed interface.
@@ -1687,12 +1689,13 @@ export class AimPreferences extends LitElement {
         const active = this.store.state.activeAccount;
         const acc = active && listed.includes(active) ? active : (listed[0] ?? '');
         const name = acc ? ownPresence(this.store).name(acc) || shortJid(acc) : '';
+        blocking(this.store).ensure(acc);
         return html`<div class="result-group account-results" data-section="account">
             <h2 class="group-title">${t('Account settings')}</h2>
             <div class="settings ${this.wide ? 'paned' : ''}">
                 ${acc
                     ? card({ title: name, cls: 'account-links' }, [
-                          ...accountCards().filter((c) => c.card !== 'workspace-sync' || workspaceSync(this.store).offered(acc)).map((c) =>
+                          ...accountCards().filter((c) => (c.card !== 'workspace-sync' || workspaceSync(this.store).offered(acc)) && (c.card !== 'blocked' || blocking(this.store).supported(acc))).map((c) =>
                               actionRow({
                                   title: c.title,
                                   subtitle: c.subtitle || undefined,
