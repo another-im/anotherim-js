@@ -3709,11 +3709,7 @@ export class AimPreferences extends LitElement {
             writing
                 ? choiceRow({
                       title: t('Log level'),
-                      subtitle: fileLog
-                          ? t('Debug and Verbose include message text.')
-                          : t(
-                                'Debug and Verbose include message text, in the browser console.',
-                            ),
+                      subtitle: t('Debug and Verbose include message text and slow the app down.'),
                       name: 'log-level',
                       options: LEVEL_OPTIONS,
                       value: p.logLevel,

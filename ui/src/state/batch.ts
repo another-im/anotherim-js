@@ -90,6 +90,18 @@ export function steadySchedule(): Schedule {
     return steadyLane;
 }
 
+/**
+ * `fn` as a listener for what tells of every room or chat of a start by
+ * itself (60 rooms joined were 160 encryption words, each a redraw of the
+ * chat list and of the open chat): at most one run each STEADY_MS while they
+ * come, on the lane the list's rows land on, and one word after a quiet spell
+ * within a frame. For a redraw alone: what is shown is read as it runs.
+ */
+export function steadily(fn: () => void): () => void {
+    const soon = new Coalesced(fn, steadySchedule());
+    return () => soon.request();
+}
+
 /** At the end of the current task: the default under test. */
 export const microtask: Schedule = (run) => queueMicrotask(run);
 

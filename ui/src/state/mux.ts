@@ -52,6 +52,7 @@ import { wireBool } from '../protocol/coerce.js';
 import { missingFeatures, needsAppText } from './requires.js';
 import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
+import { steadily } from './batch.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
 import { roomFollow } from './room-follow.js';
@@ -115,6 +116,8 @@ interface Account {
     membership: Map<string, boolean>;
     /** When a failed read may be asked again (ms), by what was asked (`asking`'s keys). */
     retryAt: Map<string, number>;
+    /** When a room's facts (`r`) and members (`m`) were last read (ms), by `asking`'s keys. */
+    readAt: Map<string, number>;
     /** Our subscriptions by room (mux-0 §8.2), read when first asked, kept by the join, our changes and <SubscriptionsChanged>. */
     subs: Map<string, MuxSubscription[]>;
     /** A room's rules of default subscriptions, read when first asked. */
@@ -149,6 +152,10 @@ export const MEMBERS_PAGE = 100;
 
 /** How long a change of who belongs waits before the members are read again, so a burst asks once. */
 const MEMBERS_SOON_MS = 1000;
+/** An answer for our levels in a room this old at most serves the next that asks (`readSubscriptions`). */
+const SUBS_SHARED_MS = 3000;
+/** Facts and members of a room we were in already, read this lately, are not read again as its join is answered. */
+const JUST_READ_MS = 30_000;
 
 /** The fold state of the nested list older versions kept (the list nests no more), removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
@@ -212,7 +219,9 @@ export class Mux extends Observable {
         });
         dropOldFolds();
         // The channels each room shows in the list come with its bookmark.
-        bookmarks(store).subscribe(() => this.changed());
+        // Theirs move with every room joined, and our permissions are told of each: once for a burst.
+        const soon = steadily(() => this.changed());
+        bookmarks(store).subscribe(soon);
         // The channels the workspaces' category rules take are joined as they come.
         workspaces(store).subscribe(this.#ruleSync);
         workspaces(store).subscribe(this.#frontChanged);
@@ -222,7 +231,8 @@ export class Mux extends Observable {
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
             store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
                 fn(a, this.#account(String(a.acc ?? '')));
-                this.changed();
+                if (name === 'PermissionsChanged') soon();
+                else this.changed();
             });
         on('RoomChanged', (a, s) => {
             const room = low(String(a.room ?? ''));
@@ -246,6 +256,7 @@ export class Mux extends Observable {
         });
         on('SubscriptionsChanged', (a, s) => {
             const room = low(String(a.room ?? ''));
+            this.subscriptionsMoved(String(a.acc ?? ''), room);
             if (Array.isArray(a.subscriptions)) this.#mergeSubs(s, room, a.subscriptions as unknown as MuxSubscription[]);
         });
         on('PermissionsChanged', (a, s) => {
@@ -265,9 +276,12 @@ export class Mux extends Observable {
         on('Joined', (a, s) => {
             const room = low(String(a.room ?? ''));
             s.knocked.delete(room);
-            if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
+            // A member's join (one each connect, state/mux-named.ts) makes no member of anyone: what was read right before it stands.
+            const stood = s.rooms.get(room)?.member === true;
+            const just = (what: string) => stood && Date.now() - (s.readAt.get(`${what} ${room}`) ?? 0) < JUST_READ_MS;
+            if (s.rooms.has(room) && !just('r')) void this.refreshRoom(String(a.acc ?? ''), room);
             s.membership.set(room, true);
-            if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
+            if (s.members.has(room) && !just('m')) void this.refreshMembers(String(a.acc ?? ''), room);
             void this.refreshUnread(String(a.acc ?? ''), room);
         });
         on('Left', (a, s) => {
@@ -319,7 +333,10 @@ export class Mux extends Observable {
         store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
             const s = this.#accounts.get(String(a.acc ?? ''));
             // An answer nobody took is not the next stream's.
-            if (a.state !== 'connected') return void s?.answers.clear();
+            if (a.state !== 'connected') {
+                this.#subsRead.clear();
+                return void s?.answers.clear();
+            }
             if (s?.retryAt.size) {
                 s.retryAt.clear();
                 this.changed();
@@ -364,6 +381,7 @@ export class Mux extends Observable {
                 refusals: new Map(),
                 membership: new Map(),
                 retryAt: new Map(),
+                readAt: new Map(),
                 subs: new Map(),
                 rules: new Map(),
                 members: new Map(),
@@ -380,6 +398,7 @@ export class Mux extends Observable {
     }
 
     #ask<T>(method: string, args: Record<string, JsonValue>): Promise<T> {
+        if (method === 'set_subscription') this.subscriptionsMoved(String(args.acc ?? ''), String(args.room ?? ''));
         return this.#store.backend.request<T>('mux', method, args);
     }
 
@@ -577,6 +596,7 @@ export class Mux extends Observable {
             const r = await this.#ask<MuxRoom>('room', { acc, jid: k });
             if (!r || typeof r !== 'object') throw new Error('no room');
             s.rooms.set(k, { ...r, jid: r.jid || k });
+            s.readAt.set(`r ${k}`, Date.now());
             s.retryAt.delete(`r ${k}`);
             return s.rooms.get(k) ?? null;
         } catch {
@@ -686,6 +706,7 @@ export class Mux extends Observable {
             // Another page while this one was full and the room says there are more (or does not say).
             const more = got.length >= MEMBERS_PAGE && (count < 0 || list.length < count) && !!page?.last;
             s.members.set(k, { list, count, after: more ? String(page.last) : '' });
+            s.readAt.set(key, Date.now());
         } catch {
             if (!s.members.has(k)) s.members.set(k, { list: [], count: 0, after: '' });
         } finally {
@@ -1008,6 +1029,31 @@ export class Mux extends Observable {
         s.subs.set(room, have);
     }
 
+    #subsRead = new Map<string, { at: number; rows: Promise<MuxSubscription[]> }>();
+
+    /**
+     * Our levels in a room as its service has them now. After a connect two
+     * ask for every room, each for its own rule (state/mux-mentions.ts,
+     * state/room-follow.ts): one question serves both, unless a level moved
+     * since or `fresh` is wanted.
+     */
+    readSubscriptions(acc: string, room: string, fresh = false): Promise<MuxSubscription[]> {
+        const k = `${acc} ${low(room)}`;
+        const had = this.#subsRead.get(k);
+        if (had && !fresh && Date.now() - had.at < SUBS_SHARED_MS) return had.rows;
+        const entry = { at: Date.now(), rows: this.#ask<MuxSubscription[]>('subscriptions', { acc, room: low(room) }) };
+        this.#subsRead.set(k, entry);
+        entry.rows.catch(() => {
+            if (this.#subsRead.get(k) === entry) this.#subsRead.delete(k);
+        });
+        return entry.rows;
+    }
+
+    /** A level of ours in the room was set, or told to have moved: what was read is old. */
+    subscriptionsMoved(acc: string, room: string): void {
+        this.#subsRead.delete(`${acc} ${low(room)}`);
+    }
+
     /** Whether the room takes rules of default subscriptions (its disco#info says so). */
     hasDefaults(acc: string, room: string): boolean {
         return !!this.#account(acc).rooms.get(low(room))?.features?.includes(MUX_DEFAULT_SUBSCRIPTIONS);
@@ -1093,7 +1139,7 @@ export class Mux extends Observable {
         const k = low(room);
         const read = (rows: unknown) => (Array.isArray(rows) ? (rows as MuxSubscription[]).map((x) => ({ ...x, channel: low(x.channel) })) : []);
         const s = this.#account(acc);
-        const subs = read(await this.#ask<MuxSubscription[]>('subscriptions', { acc, room: k }));
+        const subs = read(await this.readSubscriptions(acc, k));
         s.subs.set(k, subs);
         for (const sub of subs) {
             if (sub.level !== 'mentions' || sub.origin !== 'explicit' || !this.#chatRow(acc, sub.channel) || !this.#blind(acc, k, sub.channel)) continue;

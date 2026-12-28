@@ -40,6 +40,9 @@ async function mounted(connected = true) {
     accountsState(store);
     if (connected) transport.event('conn', 'State', { acc: ACC, state: 'connected' });
     await flush();
+    // The privacy choices' read of this device: not left out, or the sheet's own would wait for it (Backend.SHARED).
+    if (transport.calls('omemo', 'device_id').length) transport.answer('omemo', 'device_id', 0);
+    await flush();
     transport.sent = [];
     const el = document.createElement('aim-own-sessions') as AimOwnSessions;
     el.store = store;

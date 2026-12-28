@@ -65,6 +65,7 @@ import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import { touchWords } from './pointer-words.js';
 import type { ChatRef, Store } from '../state/store.js';
+import { steadily } from '../state/batch.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
@@ -2269,6 +2270,8 @@ export class AimChatView extends LitElement {
         const store = this.store;
         if (!store || !this.isConnected) return;
         const bump = () => this.rev++;
+        // The two that tell of every room and chat as a session starts.
+        const often = steadily(bump);
         this.hist = store.history.state;
         this.peer = peerPresence(store).state;
         this.#unsubscribe = [
@@ -2328,8 +2331,8 @@ export class AimChatView extends LitElement {
             groupCallGrid(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
-            omemoChats(store).subscribe(bump),
-            omemoRooms(store).subscribe(bump),
+            omemoChats(store).subscribe(often),
+            omemoRooms(store).subscribe(often),
             clearFiles(store).subscribe(bump),
             ownChanges(store).subscribe(bump),
             roomsAway(store).subscribe(bump),

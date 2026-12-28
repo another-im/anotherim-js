@@ -44,6 +44,7 @@ import './presence-sheet.js';
 import { chatRowStyles, presenceWords } from './chat-row-styles.js';
 import { cornerMark } from './corner-mark.js';
 import { RowWindow } from './row-window.js';
+import { steadily } from '../state/batch.js';
 import { sharedStyles } from './shared-styles.js';
 import { emptyStyles, listEmpty } from './list-row.js';
 import { countText, unreadBadge } from './badge.js';
@@ -2114,7 +2115,7 @@ export class AimChatList extends LitElement {
                 // A MUX room's name and channel order, read late, regroup its rows.
                 const offMux = mux(this.store).subscribe(() => this.requestUpdate());
                 // Whether we encrypt in a room whose lobby is in the clear (its open padlock).
-                const offOmemo = omemoRooms(this.store).subscribe(() => this.requestUpdate());
+                const offOmemo = omemoRooms(this.store).subscribe(steadily(() => this.requestUpdate()));
                 // A voice channel's row: who is in its call, and whether we are.
                 const offVoice = muxVoice(this.store).subscribe(() => this.requestUpdate());
                 const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());

@@ -350,7 +350,7 @@ export class RoomFollow extends Observable {
             let set = again || !had || unchosen(await had);
             if (set) {
                 if (had) this.#levels.delete(key(acc, parent));
-                set = unchosen(await this.#muxRows(acc, parent)) && this.auto;
+                set = unchosen(await this.#muxRows(acc, parent, !!had || again)) && this.auto;
             }
             if (set) {
                 this.#levels.delete(key(acc, parent));
@@ -377,11 +377,11 @@ export class RoomFollow extends Observable {
     }
 
     /** Our levels in a MUX room, asked once for all its channels (`#levels`). */
-    #muxRows(acc: string, parent: string): Promise<MuxSubscription[]> {
+    #muxRows(acc: string, parent: string, fresh = false): Promise<MuxSubscription[]> {
         const k = key(acc, parent);
         let rows = this.#levels.get(k);
         if (!rows) {
-            rows = this.#store.backend.request<MuxSubscription[]>('mux', 'subscriptions', { acc, room: parent });
+            rows = mux(this.#store).readSubscriptions(acc, parent, fresh);
             this.#levels.set(k, rows);
         }
         return rows;
@@ -389,6 +389,7 @@ export class RoomFollow extends Observable {
 
     async #setMuxLevel(acc: string, parent: string, room: string): Promise<void> {
         await this.#store.backend.request('mux', 'set_subscription', { acc, room: parent, channel: room, level: 'all' });
+        mux(this.#store).subscriptionsMoved(acc, parent);
         this.#set(acc, room, '-');
     }
 

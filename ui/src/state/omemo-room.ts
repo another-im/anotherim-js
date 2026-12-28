@@ -389,9 +389,11 @@ export class OmemoRooms extends Observable {
     #set(acc: string, room: string, s: OmemoRoomState): void {
         const k = accChatKey(acc, room);
         this.#askingOff.delete(k);
-        const was = s.waiting ? this.#before.get(k) : undefined;
-        this.#state.set(k, was ?? s);
-        this.changed();
+        const next = (s.waiting ? this.#before.get(k) : undefined) ?? s;
+        const had = this.#state.get(k);
+        this.#state.set(k, next);
+        // Told the same again (each room several times as it is joined): nothing to draw.
+        if (!had || JSON.stringify(had) !== JSON.stringify(next)) this.changed();
     }
 
 }

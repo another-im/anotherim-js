@@ -56,7 +56,7 @@ describe('which window the page is', () => {
         const backend = new Backend(transport, { timeoutMs: 0, firstToken: firstToken(3) });
         await backend.start();
         backend.request('roster', 'get', { acc: ACCOUNT }).catch(() => undefined);
-        backend.request('roster', 'get', { acc: ACCOUNT }).catch(() => undefined);
+        backend.request('nick', 'get', { acc: ACCOUNT }).catch(() => undefined);
         expect(sent.map((f) => f[3])).toEqual([3 * 2 ** 40, 3 * 2 ** 40 + 1]);
         // The shell's arithmetic (page_windows.rs reply_window): the token's window.
         expect(Math.floor((sent[1]![3] as number) / 2 ** 40)).toBe(3);
