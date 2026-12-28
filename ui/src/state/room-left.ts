@@ -4,7 +4,7 @@ import { bookmarks, bookmarkJoined, roomRow } from './bookmarks.js';
 import { chatActions } from './chat-actions.js';
 import { destroyedRooms } from './destroyed-rooms.js';
 import { roomFollow } from './room-follow.js';
-import { leavingHere, roomIn, roomsKept, setRoomIn } from './rooms-in.js';
+import { leavingHere, roomIn, roomsIn, setRoomIn, setRoomsIn, type RoomIn } from './rooms-in.js';
 import type { Store } from './store.js';
 
 /**
@@ -95,19 +95,25 @@ export class RoomLeft {
         const bm = bookmarks(this.#store);
         for (const acc of Object.keys(this.#store.state.connState)) {
             if (this.#leaving.has(acc) || !bm.answered(acc)) continue;
+            // Every change of a bookmark or of a room's state comes here, and an account may have hundreds: one read, one write.
+            const kept = roomsIn(acc);
+            const to = new Map<string, RoomIn | null>();
+            const all = bm.peek(acc) ?? [];
+            const has = new Set(all.map((b) => b.jid.toLowerCase()));
             // Left here and the bookmark gone with it: that leave is over.
-            for (const room of roomsKept(acc, 'left')) if (!bm.find(acc, room)) setRoomIn(acc, room, null);
-            for (const b of bm.peek(acc) ?? []) {
-                const was = roomIn(acc, b.jid);
+            for (const [room, is] of kept) if (is === 'left' && !has.has(room)) to.set(room, null);
+            for (const b of all) {
+                const was = kept.get(b.jid.toLowerCase());
                 if (!b.autojoin) {
                     if (was === 'on') void this.#look(acc, b.jid);
                     // Our own leave is in the bookmark now: a later one is told anew.
-                    else if (was === 'left') setRoomIn(acc, b.jid, null);
+                    else if (was === 'left') to.set(b.jid, null);
                 } else if (was === 'shut') {
-                    setRoomIn(acc, b.jid, bookmarkJoined(b) ? 'on' : null);
+                    to.set(b.jid, bookmarkJoined(b) ? 'on' : null);
                     this.#store.api.wire.chatlist.reopen({ acc, jid: `${b.jid}?join` }).catch(() => undefined);
-                } else if (!was && bookmarkJoined(b)) setRoomIn(acc, b.jid, 'on');
+                } else if (!was && bookmarkJoined(b)) to.set(b.jid, 'on');
             }
+            setRoomsIn(acc, to);
         }
     }
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { bookmarks } from '../src/state/bookmarks.js';
 import { chatActions } from '../src/state/chat-actions.js';
@@ -82,7 +82,10 @@ async function start(rows: ChatEntry[] = [row()], held: unknown[] = [mark()], su
     return { t, store, left, tell, item, closed };
 }
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+});
 
 describe('a room left on another device', () => {
     it('closes here: autojoin turned off in its bookmark', async () => {
@@ -213,6 +216,27 @@ describe('a room stays in the list', () => {
         await s.tell('remove', []);
         expect(s.closed()).toEqual([]);
     });
+});
+
+it('three hundred bookmarks: what is kept is read once for a look over them, and written once', async () => {
+    const many = Array.from({ length: 300 }, (_, i) => mark({ jid: `r${i}@rooms.another.im`, ...(i % 2 ? OFF : {}) }));
+    const real = localStorage;
+    const n = { get: 0, set: 0 };
+    const count = (k: string, what: 'get' | 'set') => void (k === ROOMS_IN_KEY && n[what]++);
+    vi.stubGlobal('localStorage', {
+        getItem: (k: string) => (count(k, 'get'), real.getItem(k)),
+        setItem: (k: string, v: string) => (count(k, 'set'), real.setItem(k, v)),
+        removeItem: (k: string) => real.removeItem(k),
+    });
+    const s = await start([row()], many);
+    expect(n.set).toBe(1);
+    expect(Object.keys((JSON.parse(localStorage.getItem(ROOMS_IN_KEY)!) as Record<string, object>)[ACC]!)).toHaveLength(150);
+    // Nothing closes for a bookmark that never joined here.
+    expect(s.closed()).toEqual([]);
+    n.get = 0;
+    s.t.event('bookmarks', 'RoomState', { acc: ACC, jid: 'r2@rooms.another.im', state: 'joined' });
+    expect(n.get).toBe(1);
+    vi.unstubAllGlobals();
 });
 
 it('what is kept goes with the account, and nothing of it is kept on its way out', async () => {

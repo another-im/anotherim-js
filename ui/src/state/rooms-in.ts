@@ -27,18 +27,30 @@ export function roomIn(acc: string, jid: string): RoomIn | undefined {
 }
 
 export function setRoomIn(acc: string, jid: string, to: RoomIn | null): void {
-    const room = bare(jid);
-    const was = all();
-    if (!acc || !room || (was[acc]?.[room] ?? null) === to) return;
-    const { [room]: _, ...rest } = was[acc] ?? {};
-    const rooms: Record<string, RoomIn> = to ? { ...rest, [room]: to } : rest;
-    const { [acc]: __, ...others } = was;
-    localSetJson(ROOMS_IN_KEY, Object.keys(rooms).length ? { ...others, [acc]: rooms } : others);
+    setRoomsIn(acc, new Map([[jid, to]]));
 }
 
-/** The account's rooms kept as `what`. */
-export function roomsKept(acc: string, what: RoomIn): string[] {
-    return Object.entries(all()[acc] ?? {}).flatMap(([room, is]) => (is === what ? [room] : []));
+/** All of the account's rooms kept, by bare JID: read once, for a look over many. */
+export function roomsIn(acc: string): ReadonlyMap<string, RoomIn> {
+    return new Map(Object.entries(all()[acc] ?? {}));
+}
+
+/** Several rooms set at once, over what is kept at this moment: written once, and only for a change. */
+export function setRoomsIn(acc: string, to: ReadonlyMap<string, RoomIn | null>): void {
+    if (!acc || !to.size) return;
+    const was = all();
+    const rooms = new Map(Object.entries(was[acc] ?? {}));
+    let moved = false;
+    for (const [jid, is] of to) {
+        const room = bare(jid);
+        if (!room || (rooms.get(room) ?? null) === is) continue;
+        moved = true;
+        if (is) rooms.set(room, is);
+        else rooms.delete(room);
+    }
+    if (!moved) return;
+    const { [acc]: _, ...others } = was;
+    localSetJson(ROOMS_IN_KEY, rooms.size ? { ...others, [acc]: Object.fromEntries(rooms) } : others);
 }
 
 /** The user leaves the room here, said before the leave goes out. */
