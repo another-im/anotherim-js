@@ -3,13 +3,14 @@
  * taken, when, with what camera, by whom. Lossless: nothing is decoded and
  * no pixel's byte changes, whole pieces of the file are left out.
  *
- * - JPEG: kept are JFIF, an ICC profile, Adobe's colour mark and what the
- *   picture is drawn from. Exif, XMP, IPTC, comments, every other APPn and
+ * - JPEG: kept are JFIF without its thumbnail, an ICC profile, Adobe's colour
+ *   mark (its own 12 bytes) and what the picture is drawn from. Exif, XMP, IPTC, comments, every other APPn and
  *   whatever follows the picture's own end go (a motion photo's video, a
  *   second picture with an Exif of its own).
  * - PNG: kept are the critical chunks and those of colour, transparency and
  *   animation (`PNG_KEEP`); texts, eXIf, the time, unknown chunks go.
- * - WebP: EXIF, XMP and unknown chunks go, VP8X's flags with them.
+ * - WebP: EXIF, XMP and unknown chunks go, VP8X's flags with them; so they do
+ *   within an animation's frames.
  * - GIF: comments and application blocks go, but the loop count's and ICC.
  * - HEIC, AVIF: the picture's own items stay where they are in the file; every
  *   other byte of its data is blanked, an Exif made an empty one, the times
@@ -143,14 +144,31 @@ function jpeg(b: Uint8Array): Mended {
             own.set(tiff, 10);
             if (same(b.subarray(start, end), own)) out.keep(start, end);
             else out.put(own);
+        } else if (m === 0xe0 || m === 0xee) {
+            // What a decoder reads of each and no more; a shorter one it does not take for its mark.
+            const own = m === 0xe0 ? jfif(b.subarray(body, end)) : adobe(b.subarray(body, end));
+            if (!own) continue;
+            if (same(b.subarray(body, end), own)) out.keep(start, end);
+            else out.put(join([new Uint8Array([0xff, m, 0, own.length + 2]), own]));
         } else if (stays(b, m, body)) out.keep(start, end);
     }
 }
 
+/** JFIF's 14 bytes, the thumbnail's size none. */
+function jfif(body: Uint8Array): Uint8Array | null {
+    if (text(body, 0, 5) !== 'JFIF\0' || body.length < 14) return null;
+    const own = body.slice(0, 14);
+    own.fill(0, 12);
+    return own;
+}
+
+/** Adobe's 12 bytes, the last of them how the colours are told. */
+function adobe(body: Uint8Array): Uint8Array | null {
+    return text(body, 0, 5) === 'Adobe' && body.length >= 12 ? body.subarray(0, 12) : null;
+}
+
 function stays(b: Uint8Array, m: number, body: number): boolean {
-    if (m === 0xe0) return text(b, body, 5) === 'JFIF\0';
     if (m === 0xe2) return text(b, body, 12) === 'ICC_PROFILE\0';
-    if (m === 0xee) return text(b, body, 5) === 'Adobe';
     return !(m >= 0xe0 && m <= 0xef) && m !== 0xfe;
 }
 
@@ -250,11 +268,20 @@ function webp(b: Uint8Array): Mended {
         // A chunk of an odd length has a byte after it, which some leave out at the very end.
         const next = Math.min(end + (end & 1), total);
         const chunk = b.subarray(at, next);
+        const from = at;
         at = next;
         if (WEBP_KEEP.has(type)) {
             if (type === 'VP8X' && !head) {
                 if (chunk.length < 18) throw new Broken();
                 parts.push((head = chunk.slice()));
+            } else if (type === 'ANMF') {
+                const own = webpFrame(b.subarray(from + 8, end));
+                if (own) {
+                    parts.push(own);
+                    changed = kept = true;
+                    continue;
+                }
+                parts.push(chunk);
             } else parts.push(chunk);
             if (type !== 'VP8X') kept = true;
             if (end & 1 && next === end) {
@@ -285,6 +312,32 @@ function webp(b: Uint8Array): Mended {
     if (!changed) return 'same';
     const size = parts.reduce((n, p) => n + p.length, 4);
     return [join([ascii('RIFF'), le32(size), ascii('WEBP')]), ...parts];
+}
+
+/** What a frame of an animation is drawn from. */
+const WEBP_FRAME = new Set(['ALPH', 'VP8 ', 'VP8L']);
+
+/** An ANMF chunk of the frame `b` with nothing else in it; null where nothing else is. */
+function webpFrame(b: Uint8Array): Uint8Array | null {
+    const parts: Uint8Array[] = [b.subarray(0, 16)];
+    let changed = false;
+    for (let at = 16; at < b.length; ) {
+        const end = at + 8 + u32le(b, at + 4);
+        if (at + 8 > b.length || end > b.length) throw new Broken();
+        const next = Math.min(end + (end & 1), b.length);
+        if (WEBP_FRAME.has(text(b, at, 4))) {
+            parts.push(b.subarray(at, next));
+            if (end & 1 && next === end) {
+                parts.push(new Uint8Array(1));
+                changed = true;
+            }
+        } else changed = true;
+        at = next;
+    }
+    if (parts.length < 2) throw new Broken();
+    if (!changed) return null;
+    const body = join(parts);
+    return join([ascii('ANMF'), le32(body.length), body]);
 }
 
 // -- GIF -----------------------------------------------------------------
@@ -876,7 +929,7 @@ function mayHold(b: Uint8Array): boolean {
     if (!isHeif(b)) return false;
     // Named in the file, where it holds any: an AVIF or a HEIC a tool made mostly has none.
     const all = new TextDecoder('latin1').decode(b);
-    return ['Exif', 'rdf+xml', 'udta', 'crtt', 'mdft'].some((w) => all.includes(w)) || ['mvhd', 'tkhd', 'mdhd'].some((w) => dated(b, all, w));
+    return ['Exif', 'rdf+xml', 'udta', 'uuid', 'crtt', 'mdft'].some((w) => all.includes(w)) || ['mvhd', 'tkhd', 'mdhd'].some((w) => dated(b, all, w));
 }
 
 /** Whether a header of tracks, `word`, tells when they were made or changed. */

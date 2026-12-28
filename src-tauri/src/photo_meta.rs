@@ -97,7 +97,7 @@ fn names_any(b: &[u8]) -> bool {
         let to = at + if b.get(at + 4) == Some(&1) { 24 } else { 16 };
         b.get(at + 8..).is_some_and(|rest| rest[..rest.len().min(to - at - 8)].iter().any(|&x| x != 0))
     };
-    [&b"Exif"[..], b"rdf+xml", b"udta", b"crtt", b"mdft"].iter().any(|w| holds(b, w))
+    [&b"Exif"[..], b"rdf+xml", b"udta", b"uuid", b"crtt", b"mdft"].iter().any(|w| holds(b, w))
         || (0..b.len().saturating_sub(3)).any(|at| [b"mvhd", b"tkhd", b"mdhd"].iter().any(|w| &b[at..at + 4] == *w) && dated(at))
 }
 
@@ -155,10 +155,21 @@ fn jpeg(b: &[u8]) -> Option<Vec<u8>> {
                 out.extend_from_slice(b"Exif\0\0");
                 out.extend_from_slice(&upright(turn));
             }
+        } else if m == 0xe0 {
+            // JFIF's 14 bytes, the thumbnail's size none; a shorter one no decoder takes for it.
+            if body.starts_with(b"JFIF\0") && body.len() >= 14 {
+                out.extend_from_slice(&[0xff, 0xe0, 0, 16]);
+                out.extend_from_slice(&body[..12]);
+                out.extend_from_slice(&[0, 0]);
+            }
+        } else if m == 0xee {
+            // Adobe's 12, the last of them how the colours are told.
+            if body.starts_with(b"Adobe") && body.len() >= 12 {
+                out.extend_from_slice(&[0xff, 0xee, 0, 14]);
+                out.extend_from_slice(&body[..12]);
+            }
         } else if match m {
-            0xe0 => body.starts_with(b"JFIF\0"),
             0xe2 => body.starts_with(b"ICC_PROFILE\0"),
-            0xee => body.starts_with(b"Adobe"),
             _ => !(0xe0..=0xef).contains(&m) && m != 0xfe,
         } {
             out.extend_from_slice(&b[start..end]);
@@ -293,6 +304,11 @@ fn webp(b: &[u8]) -> Option<Vec<u8>> {
                 }
                 flags = Some(out.len() + 8);
             }
+            if kind == b"ANMF" {
+                webp_frame(&mut out, &b[at + 8..end])?;
+                at = next;
+                continue;
+            }
             out.extend_from_slice(&b[at..next]);
             if end & 1 == 1 && next == end {
                 out.push(0);
@@ -319,6 +335,33 @@ fn webp(b: &[u8]) -> Option<Vec<u8>> {
     let size = (out.len() - 8) as u32;
     out[4..8].copy_from_slice(&size.to_le_bytes());
     Some(out)
+}
+
+/// A frame of an animation: an ANMF chunk with what the frame is drawn from, nothing else.
+fn webp_frame(out: &mut Vec<u8>, b: &[u8]) -> Option<()> {
+    out.extend_from_slice(b"ANMF\0\0\0\0");
+    let from = out.len();
+    out.extend_from_slice(b.get(..16)?);
+    let mut at = 16;
+    let mut drawn = false;
+    while at < b.len() {
+        let end = (at + 8).checked_add(u32le(b, at + 4)? as usize)?;
+        if end > b.len() {
+            return None;
+        }
+        let next = (end + (end & 1)).min(b.len());
+        if [&b"ALPH"[..], b"VP8 ", b"VP8L"].contains(&&b[at..at + 4]) {
+            drawn = true;
+            out.extend_from_slice(&b[at..next]);
+            if end & 1 == 1 && next == end {
+                out.push(0);
+            }
+        }
+        at = next;
+    }
+    let size = (out.len() - from) as u32;
+    out[from - 4..from].copy_from_slice(&size.to_le_bytes());
+    drawn.then_some(())
 }
 
 fn gif(b: &[u8]) -> Option<Vec<u8>> {

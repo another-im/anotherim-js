@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { looksPicture, mendPhoto, PHOTO_HEAD, type Mended } from '../src/protocol/photo-meta.js';
-import { TAGGED, bytes, cat, editorGif, editorPng, exifSegment, heic, heifFile, latin, oddHeics, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raw, segment, sequence, shortHeic, swap, tiff, tiffTail, withChunks, withSegments } from './photo-files.js';
+import { TAGGED, box, bytes, cat, editorGif, editorPng, exifSegment, framedWebp, heic, heifFile, latin, oddHeics, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raw, segment, sequence, shortHeic, swap, thumbedJpeg, tiff, tiffTail, withChunks, withSegments } from './photo-files.js';
 
 const out = (m: Mended): Uint8Array => {
     if (typeof m === 'string') throw new Error(`${m}, not mended`);
@@ -43,6 +43,9 @@ const CASES: Record<string, Uint8Array> = {
     'a jpeg with an exif that names no orientation': withSegments(picture('jpeg'), exifSegment(tiff(0))),
     'a jpeg cut short in its scan': withSegments(picture('jpeg'), exifSegment(tiff(6))).subarray(0, -40),
     'a jpeg with adobe and jfxx': withSegments(picture('jpeg'), segment(0xe0, 'JFXX\0SECRETTHUMB'), segment(0xee, 'Adobe\0d\0\0\0\0\x01')),
+    'a jpeg with a thumbnail in its jfif': thumbedJpeg(),
+    'a jpeg with more in its adobe mark': withSegments(picture('jpeg'), segment(0xee, 'Adobe\0d\0\0\0\0\x01SECRETADOBE')),
+    'a jpeg with a short jfif and a short adobe mark': withSegments(picture('jpeg'), segment(0xe0, 'JFIF\0SECRET'), segment(0xee, 'AdobeSECRE')),
     'a clean jpeg': picture('jpeg'),
     'a clean progressive jpeg': picture('jpegProgressive'),
     'a clean jpeg with restarts': picture('jpegRestarts'),
@@ -59,6 +62,8 @@ const CASES: Record<string, Uint8Array> = {
     'a webp': phoneWebp(6),
     'a lossless webp': phoneWebp(1, 'webpLossless'),
     'an animated webp': phoneWebp(3, 'webpAnimated'),
+    'an animated webp with chunks in a frame': framedWebp(),
+    'an animated webp with a frame of nothing, broken': swap(picture('webpAnimated'), 'VP8 ', 'WHAT'),
     'a clean webp': picture('webp'),
     'a clean lossless webp': picture('webpLossless'),
     'a clean animated webp': picture('webpAnimated'),
@@ -90,6 +95,7 @@ const CASES: Record<string, Uint8Array> = {
     'a big tiff': bytes('II+\0\x08\0\0\0'),
     'an animated avif that tells when, broken': sequence(3_800_000_000),
     'a clean animated avif that does not': sequence(0),
+    'an avif with tracks and a uuid box, broken': cat(sequence(0), box('uuid', 'SECRET')),
     'a cr3, broken': bytes('\0\0\0\x18ftypcrx \0\0\0\x01crx isom'),
     'an x3f, broken': bytes('FOVb\0\0\x02\0'),
     'a jpeg xl in boxes, broken': bytes('\0\0\0\x0cJXL \r\n\x87\n'),
@@ -169,6 +175,10 @@ describe('mendPhoto', () => {
         expect(out(mendPhoto(phoneJpeg(1, 'jpegRestarts')))).toEqual(withSegments(picture('jpegRestarts'), icc));
         expect(out(mendPhoto(editorPng(1)))).toEqual(withChunks(picture('png'), pngChunk('gAMA', cat([0, 0, 0xb1, 0x8f]))));
         expect(out(mendPhoto(editorGif()))).toEqual(picture('gif'));
+        expect(out(mendPhoto(framedWebp()))).toEqual(picture('webpAnimated'));
+        expect(out(mendPhoto(thumbedJpeg()))).toEqual(picture('jpeg'));
+        // The mark that says how the colours are told stands, all 12 bytes of it.
+        expect(out(mendPhoto(CASES['a jpeg with more in its adobe mark']!))).toEqual(withSegments(picture('jpeg'), segment(0xee, 'Adobe\0d\0\0\0\0\x01')));
         // An extended WebP keeps its header, its flags told anew.
         const animated = out(mendPhoto(phoneWebp(1, 'webpAnimated')));
         expect(animated).toEqual(picture('webpAnimated'));

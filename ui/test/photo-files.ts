@@ -114,6 +114,21 @@ export function phoneWebp(orientation = 6, from: 'webp' | 'webpLossless' | 'webp
     return cat('RIFF', le(body.length, 4), body, 'SECRETTRAILER');
 }
 
+/** The animated WebP with chunks of its own in its first frame, behind what that is drawn from. */
+export function framedWebp(): Uint8Array {
+    const w = picture('webpAnimated');
+    const at = latin(w).indexOf('ANMF');
+    const size = new DataView(w.buffer, w.byteOffset).getUint32(at + 4, true);
+    const frame = cat(w.subarray(at + 8, at + 8 + size), riff('EXIF', tiff(1)), riff('MAKR', 'SECRETFRAME'));
+    const body = cat(w.subarray(8, at), riff('ANMF', frame), w.subarray(at + 8 + size));
+    return cat('RIFF', le(body.length, 4), body);
+}
+/** The JPEG with a thumbnail in its JFIF segment. */
+export function thumbedJpeg(): Uint8Array {
+    const j = picture('jpeg');
+    return cat([0xff, 0xd8], segment(0xe0, cat(j.subarray(6, 18), [2, 2], 'SECRETTHUMB!')), j.subarray(20));
+}
+
 /** A GIF with a comment and an XMP block before its trailer. */
 export function editorGif(): Uint8Array {
     const g = picture('gif');
