@@ -126,6 +126,10 @@ in an encrypted channel it cannot see what is sent.
   a right the catalogue names and ours do not. Not read, an answer with
   neither permissions nor a version, or a right the service does not know:
   nobody is held back.
+- 0.4-rc5 tells a changed right by itself; before it only a change of the
+  role was told. So the channel is asked again as it is opened, as the
+  window comes back and before a file, a poll or a pin goes, 3 s at most.
+  A right that moved also has the room's channel list read again.
 - Files are what the service takes for files: attachments, voice and video
   messages, stickers, GIFs, apps, long words as a text file, and a forward
   of any of these. A place, a contact and a forwarded poll (its words) are

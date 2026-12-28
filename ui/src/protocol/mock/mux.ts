@@ -77,6 +77,8 @@ interface MockMuxRoom {
     chatOff?: Set<string>;
     /** Rights our hats lost in a channel (`mock.mux_rights`), and rights its service never heard of. */
     lost?: Map<string, string[]>;
+    /** How often `mock.mux_rights` changed them: the version moves with it. */
+    turns?: number;
     unknown?: string[];
     /** Its service tells no rights at all: libtacky's empty answer. */
     mute?: boolean;
@@ -241,7 +243,7 @@ function heldIn(r: MockMuxRoom, jid: string): string[] {
 }
 
 function perms(r: MockMuxRoom, jid: string) {
-    return { version: r.mute ? '' : `p-${r.overwrites.get(low(jid))?.version ?? 1}`, allow: permsIn(r, jid) };
+    return { version: r.mute ? '' : `p-${(r.overwrites.get(low(jid))?.version ?? 1) + (r.turns ?? 0)}`, allow: permsIn(r, jid) };
 }
 
 function info(r: MockMuxRoom): MuxRoom {
@@ -423,6 +425,7 @@ mockHandler('mock.mux_rights', (args, ctx) => {
     if (Array.isArray(args.unknown)) r.unknown = args.unknown.map(String);
     if (args.mute !== undefined) r.mute = args.mute === true;
     if (Array.isArray(args.lost)) (r.lost ??= new Map()).set(jid, args.lost.map(String));
+    r.turns = (r.turns ?? 0) + 1;
     if (args.quiet !== true) permsEvent(ctx, room, r, jid);
     return null;
 });

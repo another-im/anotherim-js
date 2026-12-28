@@ -176,6 +176,8 @@ export function isKnock(condition: string, app: string): boolean {
 /** How long a channel's row is waited for after its first join before its chat opens anyway. */
 const ROW_WAIT_MS = 1500;
 
+/** How long a changed right waits for its like from the room's other channels before the list is read again. */
+const CHANNELS_SOON_MS = 300;
 /** How long a send waits for the channel to say what we may do there before it goes by what is known. */
 const RIGHTS_WAIT_MS = 3000;
 /** How long a failed read (a room, its channels, permissions, rules) waits before it is asked again. */
@@ -248,12 +250,16 @@ export class Mux extends Observable {
         on('PermissionsChanged', (a, s) => {
             const where = low(String(a.channel || a.room || ''));
             if (!where || !Array.isArray(a.allow)) return;
+            const before = s.perms.get(where)?.version;
+            const now = String(a.version ?? '');
             s.perms.set(where, { allow: a.allow.map(String), version: String(a.version ?? ''), until: Number(a.until ?? 0) || 0 });
             s.retryAt.delete(`p ${where}`);
+            // A hat or an overwrite moved, and maybe which channels we see: services up to 0.4-rc4 do not say so in the room's list.
+            if (before !== undefined && before !== now) this.#channelsSoon(String(a.acc ?? ''), low(String(a.room ?? '')));
             // The version is the whole room's: the channel in front may have changed with it.
             const front = this.#openChannel.split(' ')[1] ?? '';
             const had = front !== where && s.channels.get(low(String(a.room ?? '')))?.some((c) => low(c.jid) === front) ? s.perms.get(front) : undefined;
-            if (had && had.version !== String(a.version ?? '')) this.#lookAgain(true);
+            if (had && had.version !== now) this.#lookAgain(true);
         });
         on('Joined', (a, s) => {
             const room = low(String(a.room ?? ''));
@@ -719,6 +725,21 @@ export class Mux extends Observable {
         }
     }
 
+    #channelTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    /** A room's channels read again a moment on, once for a change told in every channel we stand in. */
+    #channelsSoon(acc: string, room: string): void {
+        const key = `${acc} ${room}`;
+        if (!this.#account(acc).channels.has(room) || this.#channelTimers.has(key)) return;
+        this.#channelTimers.set(
+            key,
+            setTimeout(() => {
+                this.#channelTimers.delete(key);
+                void this.refreshChannels(acc, room);
+            }, CHANNELS_SOON_MS),
+        );
+    }
+
     /** Our permissions in a room or a channel: from the join, an event, else asked once. */
     permissions(acc: string, jid: string): MuxPermissions | null {
         const s = this.#account(acc);
@@ -732,8 +753,9 @@ export class Mux extends Observable {
     #permsRun = new Map<string, Promise<void>>();
 
     /**
-     * Our permissions there asked again: the service (0.4-rc4) tells a
-     * change, in our presence, only where it changes our role too. One that
+     * Our permissions there asked again: services up to 0.4-rc4 tell a
+     * change, in our presence, only where it changes our role too, and a
+     * later one nobody who stands in no channel. One that
      * cannot be asked now leaves what is known.
      */
     refreshPermissions(acc: string, jid: string): Promise<void> {

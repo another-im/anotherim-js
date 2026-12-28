@@ -383,6 +383,22 @@ describe('polls and pins', () => {
     });
 });
 
+describe('the channels we see', () => {
+    it('are read again, once, as a right moves: services up to 0.4-rc4 say it nowhere else', async () => {
+        const w = await world();
+        const listed = () => w.m.channels(ACC, MUX_ROOM)?.some((c) => c.jid === DEV);
+        await waitUntil(() => listed() === true);
+        w.m.permissions(ACC, DEV);
+        await waitUntil(() => w.m.can(ACC, DEV, 'view') === true);
+        w.sent.length = 0;
+        await w.rights({ jid: DEV, lost: ['view'] });
+        await waitUntil(() => listed() === false);
+        expect(w.sent.filter((x) => x === 'mux.channels')).toHaveLength(1);
+        await w.rights({ jid: DEV, lost: [] });
+        await waitUntil(() => listed() === true);
+    });
+});
+
 describe("the room's page", () => {
     it('names the rights its service knows, and none it left out', async () => {
         const w = await world();
