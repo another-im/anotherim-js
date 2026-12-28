@@ -10,6 +10,7 @@ import {
     planPins, refusedForGood, Still, unpinsApart,
     type PinEntries, type PinEntry, type PinsBase, type PinsKept, type PinWrites,
 } from './workspace-pins.js';
+import { workspaceSync } from './workspace-sync.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
@@ -27,8 +28,9 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  *
  * The records sync across the account's devices (the owner, 2026-12-14:
  * "publish everything about a workspace and let it sync"): `value` less
- * the switch goes to every account's sync store (state/sync.ts, ns
- * `shared`, key `workspaces`, sealed), and each copy read in step with the
+ * the switch goes to the sync store (state/sync.ts, ns `shared`, key
+ * `workspaces`, sealed) of every account the user syncs them with
+ * (state/workspace-sync.ts), and each copy of theirs read in step with the
  * server is merged in (mergeWorkspaces: the newer `ts` per record, removals
  * stamped). This device's own: the switch (Use workspaces), the order of
  * the records here, which are windows of their own (`undocked`) and the
@@ -169,6 +171,10 @@ export class Tags extends Observable {
             this.#entries = null;
             if (remote && v && was) this.#stands(acc, key, v, was);
         });
+        // An account let in, or left out from now on.
+        workspaceSync(store).subscribe(() => this.#pull());
+        // The restored backup's records.
+        store.backend.on('storage', 'Imported', () => void this.refresh().catch(() => undefined));
         // Told of every change of the store, a draft's too: only ours are looked at.
         sync.subscribe(() => {
             const now = store.state.accounts.flatMap((a) => [a, sync.synced(a) ? '1' : '', sync.get(a, WORKSPACES_KEY)?.value ?? '']);
@@ -194,20 +200,32 @@ export class Tags extends Observable {
         void this.#send(mine.id, new Map([[mine.key, mine.entry.weight]])).then(() => this.#pull());
     }
 
-    /** The accounts whose copy was read in step with the server: only those are merged and written. */
+    /** The accounts whose store was read in step with the server. */
     #synced(): string[] {
         const sync = syncStore(this.#store);
         return this.#store.state.accounts.filter((a) => sync.synced(a));
     }
 
-    /** Merge every account's copy into ours (the order and the switch stay this device's), then send ours where it differs. */
+    /** Those of them the user syncs the workspaces with: only their copies are merged and written. */
+    #sharing(): string[] {
+        const share = workspaceSync(this.#store);
+        return this.#synced().filter((a) => share.on(a));
+    }
+
+    /** Whether there is more here than the main record as it was made: another one, a rule, a look, a pin. */
+    #made(): boolean {
+        if (this.#saved.value.gone.length) return true;
+        return this.#list.some((w) => w.filter.auto !== 'default' || w.name !== DEFAULT_NAME || Object.entries(w.filter).some(([k, v]) => k !== 'auto' && hasValue(v)));
+    }
+
+    /** Merge every such account's copy into ours (the order and the switch stay this device's), then send ours where it differs. */
     #pull(calm = false): void {
         if (!this.#loaded || this.#store.backend.stopped) return;
         const sync = syncStore(this.#store);
         const mine = this.#saved.value;
         let v = mine;
         const copies = [mine];
-        for (const acc of this.#synced()) {
+        for (const acc of this.#sharing()) {
             const raw = sync.get(acc, WORKSPACES_KEY)?.value;
             const theirs = raw ? parseWorkspaces(raw) : null;
             if (!theirs) continue;
@@ -461,7 +479,7 @@ export class Tags extends Observable {
      * would be newer than a pin made meanwhile on a device not heard yet.
      */
     #sweepPins(): void {
-        const accounts = isMainWindow() ? this.#synced().filter((a) => !this.#swept.has(a)) : [];
+        const accounts = isMainWindow() ? this.#sharing().filter((a) => !this.#swept.has(a)) : [];
         if (!accounts.length) return;
         const { workspaces, removed } = this.#saved.value;
         const now = Date.now() * 1000;
@@ -478,11 +496,12 @@ export class Tags extends Observable {
         }
     }
 
-    /** Send the records (without this device's switch) to every account whose copy differs. */
+    /** Send the records (without this device's switch) to every account they sync with whose copy differs. */
     #push(): void {
+        workspaceSync(this.#store).settle(this.#made());
         const sync = syncStore(this.#store);
         const text = canon(published(this.#saved.value));
-        for (const acc of this.#synced()) {
+        for (const acc of this.#sharing()) {
             if (sync.get(acc, WORKSPACES_KEY)?.value === text || this.#notTaken.get(acc) === text) continue;
             // Refused (too long): not asked again for the same text, or the read that follows a refusal would ask for ever.
             sync.set(acc, WORKSPACES_KEY, text).catch(() => this.#notTaken.set(acc, text));
@@ -602,6 +621,7 @@ export class Tags extends Observable {
     async refresh(): Promise<void> {
         const settings = this.#store.settings;
         clearTimeout(this.#readAgain);
+        if (!workspaceSync(this.#store).known) void workspaceSync(this.#store).read();
         const [raw, active] = await Promise.all([
             // Not answered is not "none kept": nothing is written over it, and it is read again.
             settings.read(WINDOWS).catch((err: unknown) => {
