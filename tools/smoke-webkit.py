@@ -8024,6 +8024,8 @@ BIG_WATCH = ("(() => { const W = window.__big = { req: {}, gaps: [], last: perfo
 SCREENS += [
     ('big room opens without a long task', 412, 900, [
         "anotherim.backend.notify('mock', 'bigRoom', { occupants: 500, messages: 2000, unread: 1500 })",
+        # A chat and a room first: the page's own first drawing of either is no part of what is measured.
+        OPEN_PAVEL, '', OPEN_ROOM, '',
         BIG_WATCH,
         f"anotherim.store.openChat('{BIG_ROOM}')",
         '',
