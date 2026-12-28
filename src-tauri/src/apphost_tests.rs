@@ -1045,9 +1045,9 @@ pub(super) fn apphost_page(cx: &Ctx) {
     let _ = own.close();
     until("the app gone", || app.get_webview_window(&label).is_none());
     let _ = chrome;
-    // An info line of the app's, pressed: the app starts where the line leads.
+    // An info line of the app's, led by who sent it, pressed: the app starts where the line leads.
     page_value(&main, &format!("anotherim.backend.request('mock', 'webxdc_update', {{ jid: '{ROOM}', app_id: 'chess-room', info: 'Your move', href: 'index.html?game=1#move' }})"));
-    const LINE: &str = "[...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-service-row')].map((r) => r.shadowRoot.querySelector('button.pill')).find((b) => b?.textContent.trim() === 'Your move')";
+    const LINE: &str = "[...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-service-row')].map((r) => r.shadowRoot.querySelector('button.pill')).find((b) => b?.textContent.trim() === 'Pavel: Your move')";
     until("the app's line in the chat", || page_value(&main, &format!("!!{LINE}")) == json!(true));
     let before = labels();
     page_value(&main, &format!("({LINE}.click(), true)"));
