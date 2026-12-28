@@ -130,6 +130,12 @@ export interface Message {
      */
     untrusted_sender?: boolean;
     /**
+     * Beside `untrusted_sender`: `unlisted`, when the sender's list of
+     * devices does not name the device (`unlistedSender`). It may be set
+     * after the row came and go again.
+     */
+    untrusted_reason?: string;
+    /**
      * On a row another device of the account handed over (libtacky's
      * `history`, state/history-sync.ts): that device's OMEMO device id. This
      * device did not decrypt it (`sender_fp` is empty), so the row wears
@@ -685,6 +691,15 @@ export function isService(m: NoticeLike): boolean {
 }
 
 type NoticeLike = { content?: { type?: string }; from_jid?: string; is_outgoing?: boolean };
+
+/**
+ * Whether the row came from a device its sender's list of devices does not
+ * name: one signed out since, or one somebody else put there; nobody can
+ * tell which. Its files are not fetched unasked.
+ */
+export function unlistedSender(m: Pick<Message, 'untrusted_sender' | 'untrusted_reason'>): boolean {
+    return m.untrusted_sender === true && m.untrusted_reason === 'unlisted';
+}
 
 /** Every content type this app draws (`Message['content']['type']`, all of it: the check below fails the build on one left out). */
 const CONTENT_TYPE_LIST = [

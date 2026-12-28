@@ -1011,3 +1011,34 @@ mockHandler('mock.pictureFrom', (_args, ctx) => {
     });
     return null;
 });
+
+/*
+ * Not a tacky call: lines from a device its sender's list of devices does
+ * not name (`untrusted_reason` `unlisted`), in Pavel's chat unless `jid`
+ * names another: his, ours, and a picture of his. With `id` the row there
+ * is marked (`on` false: the mark taken off again), told as `<Edited>`.
+ *
+ *     anotherim.backend.notify('mock', 'unlisted', {})
+ */
+mockHandler('mock.unlisted', (args, ctx) => {
+    const jid = ctx.jid || 'pavel@another.im';
+    const mark = { untrusted_sender: true, untrusted_reason: 'unlisted' };
+    if (args.id) {
+        const m = (ctx.history[jid] ?? []).find((x) => rowId(x) === String(args.id));
+        if (!m) throw new Error(`no message ${String(args.id)} in ${jid}`);
+        if (args.on === false) {
+            delete m.untrusted_sender;
+            delete m.untrusted_reason;
+        } else Object.assign(m, mark);
+        ctx.emit('message', 'Edited', { acc: ctx.acc, jid, timestamp: m.timestamp, message: { ...m } as unknown as JsonValue });
+        return null;
+    }
+    const sealed = { ...mark, encryption: 'omemo' as const, omemo_profiles: ['v2'], sender_fp: 'c4'.repeat(32) };
+    arrives(ctx, jid, { ...sealed, content: { type: 'text', body: 'I have a new number, write to me there' } });
+    arrives(ctx, jid, { ...sealed, is_outgoing: true, from_jid: ctx.acc, content: { type: 'text', body: 'Which one?' } });
+    arrives(ctx, jid, {
+        ...sealed,
+        content: { type: 'media', caption: '', attachments: [attachment({ type: 'image', url: `https://upload.another.im/card-${nowUs()}.png`, name: 'card.png', mime: 'image/png', size: 40_000, thumb_width: 64, thumb_height: 48 })] },
+    });
+    return null;
+});

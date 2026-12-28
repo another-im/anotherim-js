@@ -91,6 +91,8 @@ interface WantOpts {
      * a tap, its own gate knowing nothing of the list.
      */
     trusted?: boolean;
+    /** With `auto`: not fetched whatever the policy says; bytes already here are drawn (`Message.untrusted_reason`). */
+    held?: boolean;
 }
 
 /**
@@ -899,6 +901,10 @@ export class Attachments {
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct) {
+            if (opts.held) {
+                this.#refuse(url, opts);
+                return;
+            }
             const ok = opts.sticker
                 ? this.#stickerAllowed(url, opts.from ?? '', opts.occupantId ?? '')
                 : this.#autofetchAllowed(url, opts.from ?? '', opts.occupantId ?? '');

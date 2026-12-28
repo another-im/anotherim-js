@@ -23,7 +23,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { isAnimation, isAudio, isVideo, listsRoom, messageAttachments, roomOf, sameChat, storageGating, withoutRoomShadows } from '../protocol/model.js';
+import { isAnimation, isAudio, isVideo, listsRoom, messageAttachments, roomOf, sameChat, storageGating, unlistedSender, withoutRoomShadows } from '../protocol/model.js';
 import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSend } from '../protocol/api.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import type { Mention } from '../protocol/generated/api.js';
@@ -2655,7 +2655,8 @@ export class Store {
     fetchPreview(m: Message, a: Attachment): void {
         if (!a.url) return;
         this.#attachments.want(a.url, {
-            auto: !m.is_outgoing,
+            auto: !m.is_outgoing || unlistedSender(m),
+            held: unlistedSender(m),
             draw: true,
             from: m.from_jid || m.jid || '',
             ...(m.occupant_id ? { occupantId: m.occupant_id } : {}),
@@ -3344,7 +3345,9 @@ export class Store {
             // itself, so an app never lands on disk unasked.
             if (sharedTwice(m, a)) continue;
             this.#attachments.want(a.url, {
-                auto: !m.is_outgoing,
+                auto: !m.is_outgoing || unlistedSender(m),
+                // From a device its sender's list does not name, ours or theirs: on a tap alone.
+                held: unlistedSender(m),
                 // A sticker's picture under stickers' own choice (Settings,
                 // Chats, "Auto-download stickers from contacts").
                 sticker: m.sticker === true && a.type === 'image',

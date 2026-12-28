@@ -922,6 +922,37 @@ describe('ChatHistory and untrusted_sender', () => {
         transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: sealed(100) as unknown as JsonValue });
         expect(history.state.messages[0]!.untrusted_sender).toBeUndefined();
     });
+
+    it('takes the reason (`unlisted`) with the flag, by a patch, an <Edited> and a read again, and lets it go the same ways', async () => {
+        const { transport, backend } = await fakeBackend();
+        const inserted = vi.fn();
+        const history = new ChatHistory(backend, new TackyApi(backend), { onInserted: (rows) => inserted(rows.map((m) => m.timestamp)) });
+        const done = history.open(ACC, CHAT, false);
+        transport.answer('message', 'history', json([sealed(100), sealed(200)]));
+        await done;
+        inserted.mockClear();
+        const marks = () => history.state.messages.map((m) => [m.untrusted_sender, m.untrusted_reason]);
+        const none = [undefined, undefined];
+        const unlisted = { untrusted_sender: true, untrusted_reason: 'unlisted' };
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, ...unlisted });
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: sealed(200, unlisted) as unknown as JsonValue });
+        expect(marks()).toEqual([[true, 'unlisted'], [true, 'unlisted']]);
+        expect(inserted).not.toHaveBeenCalled();
+        // On the list again: the usual rules, and its files are judged as a new row's.
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, untrusted_sender: false, untrusted_reason: '' });
+        expect(marks()).toEqual([none, [true, 'unlisted']]);
+        expect(inserted.mock.calls).toEqual([[[100]]]);
+        // The reason alone goes: the key is one nobody decided about.
+        transport.event('omemo', 'TrustList', { acc: ACC, jid: CHAT, trustList: [] });
+        await flush();
+        transport.answer('message', 'history', json([sealed(100, unlisted), sealed(200, { untrusted_sender: true })]));
+        await flush();
+        expect(marks()).toEqual([[true, 'unlisted'], [true, undefined]]);
+        expect(inserted.mock.calls).toEqual([[[100]], [[200]]]);
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: sealed(100) as unknown as JsonValue });
+        expect(marks()).toEqual([none, [true, undefined]]);
+        expect(inserted.mock.calls.at(-1)).toEqual([[100]]);
+    });
 });
 
 describe('ChatHistory reachBack (the store\'s rows under a first page a hole cut short)', () => {

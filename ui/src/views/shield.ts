@@ -113,6 +113,20 @@ export function keyDanger(detail: string): 'refused' | 'changed' | '' {
     return incomingTrust(detail) === 'refused' ? 'refused' : '';
 }
 
+/**
+ * A row from a device its sender's list of devices does not name
+ * (`unlistedSender`). Only that is known: not that the device was signed out,
+ * nor that it was not.
+ */
+export function unlistedWords(): string {
+    return t('Device not confirmed');
+}
+
+/** The second line: whose list it is not on, ours for our own row. */
+export function unlistedWhy(own: boolean): string {
+    return own ? t('It is not on your list of devices.') : t("It is not on the sender's list of devices.");
+}
+
 /** A red row's line, by why it is red (`keyDanger`, or `plain` for one in the clear in an encrypted chat). */
 export function dangerWords(danger: 'refused' | 'changed' | 'plain'): string {
     switch (danger) {
@@ -366,6 +380,7 @@ export function shieldTrustWord(trust: ShieldTrust, detail = ''): string {
         case 'refused':
             return detail === 'compromised' ? t('Compromised') : t('Refused');
         default:
+            if (detail === 'unlisted') return unlistedWords();
             return detail === 'undecided' ? t('Undecided') : t('Trusted without checking');
     }
 }

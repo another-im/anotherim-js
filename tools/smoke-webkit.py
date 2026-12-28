@@ -10012,6 +10012,34 @@ def shield_screens(theme):
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
+
+# A line from a device the sender's list of devices does not name (libtacky's
+# `untrusted_reason` `unlisted`): two lines say so under the words, on his
+# message, on one of ours and under a picture, which waits for a tap; the
+# shield is the plain "!", the bubble is not red.
+UNLISTED = f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message?.untrusted_reason === 'unlisted')"
+
+
+def unlisted_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'device not confirmed{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "",
+            "anotherim.backend.request('mock', 'unlisted', { jid: 'pavel@another.im' })",
+            "",
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            ('three lines are marked, each in two lines of words', f"{UNLISTED}.map((r) => r.shadowRoot.querySelector('.unlisted-line span')?.innerText.replace('\\n', '|')).join() === \"Device not confirmed|It is not on the sender's list of devices.,Device not confirmed|It is not on your list of devices.,Device not confirmed|It is not on the sender's list of devices.\""),
+            ('no red, and the shield says it', f"{UNLISTED}.every((r) => !r.shadowRoot.querySelector('.bubble--danger') && r.shadowRoot.querySelector('.meta .omemo svg.shield').dataset.trust === 'unchecked' && r.shadowRoot.querySelector('.meta .omemo').getAttribute('aria-label').endsWith('Device not confirmed (OMEMO 2)'))"),
+            ('the words stay inside the bubble', f"{UNLISTED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble').getBoundingClientRect(); const l = r.shadowRoot.querySelector('.unlisted-line').getBoundingClientRect(); return l.left >= b.left && l.right <= b.right + 1 && l.bottom <= b.bottom; }})"),
+            ('the picture waits for a tap', f"anotherim.store.state.transfers[{UNLISTED}.at(-1).message.content.attachments[0].url]?.state === 'idle'"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += unlisted_screens('night') + unlisted_screens('day')
+
 # The time, the shield, the eye and its count on the time's line: one middle,
 # the time's figures' ink (baseline to figure top) -- every ink centre within
 # half a pixel of it (the owner, 2026-12-16: "the time, shield, eye and counter

@@ -2,7 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import { errorCondition, notSaved, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
-import { isDark, messageAttachments, roomOf } from '../protocol/model.js';
+import { isDark, messageAttachments, roomOf, unlistedSender } from '../protocol/model.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
 import type { MessageOwnReadReply } from '../protocol/generated/api.js';
@@ -1041,7 +1041,11 @@ export class ChatHistory {
                     });
                     return;
                 }
-                this.#patchRow(key, (m) => ({ ...m, ...patch }));
+                // The device it came from is on the sender's list again, or no longer (`untrusted_reason`).
+                const was = 'untrusted_sender' in patch ? this.#state.messages.find((m) => keyOf(m) === key) : undefined;
+                this.#patchRow(key, (m) => (was ? withSenderFlag({ ...m, ...patch }, patch) : { ...m, ...patch }));
+                const row = was && this.#state.messages.find((m) => keyOf(m) === key);
+                if (row && confirmedNow(was, row)) this.#hooks.onInserted?.([row]);
                 return;
             }
             case 'Reactions':
@@ -1244,8 +1248,8 @@ export class ChatHistory {
 
     /**
      * Read the window again from its oldest OMEMO or OpenPGP row that names a sending
-     * key, and take each row's `untrusted_sender` as it now is -- that flag
-     * alone: the rest of a row has its own events. Nothing is asked for a
+     * key, and take each row's `untrusted_sender` and its reason as they now are --
+     * those alone: the rest of a row has its own events. Nothing is asked for a
      * window with no such row; a read still out is cancelled for the newer
      * one, and a failed one leaves the marks as they were.
      */
@@ -1269,15 +1273,19 @@ export class ChatHistory {
         }
         if (this.#inflight.get('trust') !== gen) return;
         this.#inflight.delete('trust');
-        const now = new Map((Array.isArray(page) ? page : []).map((m) => [keyOf(m), m.untrusted_sender === true]));
+        const now = new Map((Array.isArray(page) ? page : []).map((m) => [keyOf(m), m]));
+        const cleared: Message[] = [];
         let changed = false;
         const rows = this.#state.messages.map((m) => {
-            const flag = now.get(keyOf(m));
-            if (flag === undefined || flag === (m.untrusted_sender === true)) return m;
+            const served = now.get(keyOf(m));
+            const row = served ? withSenderFlag(m, served) : m;
+            if (row === m) return m;
             changed = true;
-            return withSenderFlag(m, flag);
+            if (confirmedNow(m, row)) cleared.push(row);
+            return row;
         });
         if (changed) this.#patch({ messages: rows }, true);
+        if (cleared.length) this.#hooks.onInserted?.(cleared);
     }
 
     /** Ours when it names this chat, or it is the account-wide one and this is a 1:1. */
@@ -1353,6 +1361,7 @@ export class ChatHistory {
         const was = this.#state.messages;
         const shown = new Map(was.map((m) => [keyOf(m), m]));
         const fresh: Message[] = [];
+        const again: Message[] = [];
         const span = rows
             .filter((m) => m.timestamp <= end)
             .map((m) => {
@@ -1361,13 +1370,14 @@ export class ChatHistory {
                     fresh.push(m);
                     return m;
                 }
-                return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
+                if (confirmedNow(old, m)) again.push(m);
+                return decryptedInPlace(withSenderFlag(merged(old, m), m), m);
             });
         const next = [...was.filter((m) => m.timestamp < lo), ...span, ...was.filter((m) => m.timestamp > end)];
         // An oldest row that gave way may have its message just below the
         // window, under the holder's stamp: an older page asks again.
         this.#patch({ messages: next, ...(was[0]?.unreadable ? { olderExhausted: false } : {}) }, true);
-        if (fresh.length) this.#hooks.onInserted?.(fresh);
+        if (fresh.length || again.length) this.#hooks.onInserted?.([...fresh, ...again]);
     }
 
     /**
@@ -1410,9 +1420,9 @@ export class ChatHistory {
                 // A file announced before its source (an
                 // attachment with url '') whose source came: fetched under
                 // the policy as a new row's is (`onInserted`).
-                if (sourceCame(messages[at]!, m)) fresh.push(m);
+                if (sourceCame(messages[at]!, m) || confirmedNow(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
-                messages = insert(messages, decryptedInPlace(withSenderFlag(merged(messages[at]!, m), m.untrusted_sender === true), m));
+                messages = insert(messages, decryptedInPlace(withSenderFlag(merged(messages[at]!, m), m), m));
             } else {
                 messages = insert(messages, m);
                 fresh.push(m);
@@ -1444,6 +1454,7 @@ export class ChatHistory {
         const shown = new Map(was.map((m) => [keyOf(m), m]));
         const inPage = new Set(rows.map((m) => keyOf(m)));
         const fresh: Message[] = [];
+        const again: Message[] = [];
         const messages = rows.map((m) => {
             const old = shown.get(keyOf(m));
             if (!old) {
@@ -1451,7 +1462,8 @@ export class ChatHistory {
                 return m;
             }
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
-            return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
+            if (confirmedNow(old, m)) again.push(m);
+            return decryptedInPlace(withSenderFlag(merged(old, m), m), m);
         });
         for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m)) && (!isDark(m) || this.#liveUnreadable.has(keyOf(m)))) messages.push(m);
         this.#liveUnreadable.clear();
@@ -1462,7 +1474,7 @@ export class ChatHistory {
         this.#synced = top;
         const dropped = !keep && was.length > 0 && was[0]!.timestamp < rows[0]!.timestamp;
         this.#patch({ messages, atTail: true, ...(dropped ? { olderExhausted: false } : {}) }, true);
-        if (fresh.length) this.#hooks.onInserted?.(fresh);
+        if (fresh.length || again.length) this.#hooks.onInserted?.([...fresh, ...again]);
     }
 
     /** The ticks held through a catch-up, in one redraw. */
@@ -1529,6 +1541,11 @@ export function sourceCame(was: Message, next: Message): boolean {
     return after.some((a, i) => !!a.url && before[i] !== undefined && !before[i]!.url);
 }
 
+/** Whether the row's device is named by the sender's list now and was not before: its files are judged as a new row's (`onInserted`). */
+function confirmedNow(was: Message, now: Message): boolean {
+    return unlistedSender(was) && !unlistedSender(now);
+}
+
 /**
  * The keys libtacky derives from a row's words (its body, a file's caption)
  * and leaves out when the words have none: styling, mentions, hidden
@@ -1560,11 +1577,11 @@ function merged(was: Message, next: Message): Message {
     return m;
 }
 
-function withSenderFlag(m: Message, flag: boolean): Message {
-    if (flag) return m.untrusted_sender === true ? m : { ...m, untrusted_sender: true };
-    if (!('untrusted_sender' in m)) return m;
-    const { untrusted_sender: _gone, ...rest } = m;
-    return rest;
+function withSenderFlag(m: Message, served: Pick<Message, 'untrusted_sender' | 'untrusted_reason'>): Message {
+    const { untrusted_sender: flag, untrusted_reason: why, ...rest } = m;
+    if (served.untrusted_sender !== true) return flag === undefined && why === undefined ? m : rest;
+    if (flag === true && (why ?? '') === (served.untrusted_reason ?? '')) return m;
+    return { ...rest, untrusted_sender: true, ...(served.untrusted_reason ? { untrusted_reason: served.untrusted_reason } : {}) };
 }
 
 /**
