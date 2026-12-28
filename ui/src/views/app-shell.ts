@@ -39,6 +39,7 @@ import './backend-notice.js';
 import './captcha-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
+import './workspace-sync-prompt.js';
 import './matrix-sas.js';
 import './device-verify.js';
 import { connectivity } from '../state/connectivity.js';
@@ -667,6 +668,7 @@ export class AimAppShell extends LitElement {
             <aim-captcha-notice .store=${this.store}></aim-captcha-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
+            <aim-workspace-sync-prompt .store=${this.store} ?hold=${welcome !== nothing || this.sheet !== 'none'}></aim-workspace-sync-prompt>
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
             <aim-device-verify .store=${this.store}></aim-device-verify>
         `;

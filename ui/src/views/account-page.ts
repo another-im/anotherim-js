@@ -76,6 +76,8 @@ export function accountCards(): AccountCard[] {
             keywords: `${t('Read receipts')} ${t('…in public rooms')} ${t('Typing indicator')} ${t('Last seen time')} ${t('Privacy')}`,
         },
         { card: 'privacy-sync', title: t("Don't sync privacy choices"), subtitle: '', keywords: t('Privacy') },
+        // Where it says anything alone (WorkspaceSync.offered).
+        { card: 'workspace-sync', title: t('Sync workspaces'), subtitle: t("With this account's other devices") },
         { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
         { card: 'certificates', title: t('Certificates'), subtitle: t('Accepted without verification') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign in on another device with a code') },

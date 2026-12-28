@@ -11781,6 +11781,34 @@ def openpgp_screens(theme, width, suffix):
 
 SCREENS += [s for theme in ('night', 'day') for width, suffix in ((1100, ''), (360, ' phone')) for s in openpgp_screens(theme, width, suffix)]
 
+# Which accounts the workspaces sync with (issue #328, state/workspace-sync.ts): an account added beside ann while
+# there is a workspace asks once, over nothing; then the switch on its page says what was answered.
+WS_SYNC = f"{SHELL}.querySelector('aim-workspace-sync-prompt').shadowRoot.querySelector('aim-sheet')"
+WS_SYNC_SENT = "anotherim.store.feature('sync').get('bob@work.example', 'workspaces')"
+WS_SYNC_SW = f"{PREFS}.querySelector('.card.workspace-sync .switch.sync-workspaces')"
+SCREENS += [(f'workspace sync {_n}{_s}', _w, 720, [
+    WS_MAKE(['Work']),
+    "",
+    *TWO_ACCOUNTS,
+    # The mock tells an account's store in step at the start alone.
+    "anotherim.backend.request('mock', 'syncSynced', { acc: 'bob@work.example' })",
+    ('the question names the account, and nothing went to it', f"{WS_SYNC}?.querySelector('p').textContent.includes('bob@work.example') && !{WS_SYNC_SENT}"),
+    ('its card inside the window, both answers whole', f"(() => {{ const q = {WS_SYNC}, c = q.shadowRoot.querySelector('.card').getBoundingClientRect(); "
+     "return c.left >= 0 && c.right <= innerWidth + 0.5 && c.bottom <= innerHeight + 0.5 && [...q.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); "
+     "return r.width > 0 && r.left >= c.left && r.right <= c.right + 0.5 && r.bottom <= c.bottom + 0.5 && b.scrollWidth <= b.clientWidth + 1; }); })()"),
+    PAST_GUARD,
+    *([] if _n == 'question' else [
+        f"{WS_SYNC}.querySelector('button.dont-sync').click()",
+        ('answered, it is gone, still nothing sent', f"!{WS_SYNC} && !{WS_SYNC_SENT}"),
+        "anotherim.store.ui.open('preferences', { section: 'accounts' })",
+        f"{ACCT_ROW('bob@work.example')}.click()",
+        ("the switch on the account's page, off", f"{WS_SYNC_SW}?.getAttribute('aria-checked') === 'false'"),
+        f"{WS_SYNC_SW}.click()",
+        ('on, the workspaces go to it', f"{WS_SYNC_SW}.getAttribute('aria-checked') === 'true' && {WS_SYNC_SENT}?.value.includes('Work')"),
+        f"{WS_SYNC_SW}.scrollIntoView({{ block: 'center' }})",
+    ]),
+], '', None, _t) for _n in ('question', 'switch') for _t, _w, _s in (('night', 1100, ''), ('day', 380, ' phone'))]
+
 # Matrix's own end-to-end encryption (matrix-e2ee-design.md §5), on the mock's
 # Matrix world (mock/matrix.ts, added by `mock.matrix`): Bob of matrix.org in
 # an encrypted DM (two devices, neither verified), Dave in a plain one, and the

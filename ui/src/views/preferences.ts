@@ -66,6 +66,7 @@ import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, t
 import { workspaceAppearance } from '../state/workspace-appearance.js';
 import { TABS, workspaces } from '../state/workspaces.js';
 import { tags } from '../state/tags.js';
+import { workspaceSync } from '../state/workspace-sync.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssEnabled, customCssRemoved, customCssSafeMode, onCustomCss, setCustomCss, setCustomCssEnabled } from '../state/custom-css.js';
 import { dailyLogName, isDailyLog, openLog } from '../state/log-days.js';
@@ -959,6 +960,7 @@ export class AimPreferences extends LitElement {
             retractHint(this.store).subscribe(bump),
             // Each account's privacy choices, read late and changed on other devices (libtacky issue #88).
             privacyChoices(this.store).subscribe(bump),
+            workspaceSync(this.store).subscribe(bump),
             autoTrust(this.store).subscribe(bump),
             // Display's Use workspaces (state/tags.ts enabled) and Tabbed interface.
             chatlistView(this.store).subscribe(bump),
@@ -1680,7 +1682,7 @@ export class AimPreferences extends LitElement {
             <div class="settings ${this.wide ? 'paned' : ''}">
                 ${acc
                     ? card({ title: name, cls: 'account-links' }, [
-                          ...accountCards().map((c) =>
+                          ...accountCards().filter((c) => c.card !== 'workspace-sync' || workspaceSync(this.store).offered(acc)).map((c) =>
                               actionRow({
                                   title: c.title,
                                   subtitle: c.subtitle || undefined,
@@ -3086,7 +3088,7 @@ export class AimPreferences extends LitElement {
                           actionRow({ title: t('Privacy'), subtitle: t('Read receipts, typing, last seen'), glyph: 'lock', cls: 'gate-open', onClick: () => void settingsGate(this.store).ask() }),
                       ]),
                   ]
-                : [this.#strangersCard(acc), this.#seenCard(acc), this.#privacySyncCard(acc), this.#accountPrivacy(acc)]),
+                : [this.#strangersCard(acc), this.#seenCard(acc), this.#privacySyncCard(acc), this.#workspaceSyncCard(acc), this.#accountPrivacy(acc)]),
         ];
     }
 
@@ -3251,6 +3253,22 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => pc.setLocal(acc, on),
             }),
             others ? noteRow(tn('{n} other device keeps its own', '{n} other devices keep their own', others), { cls: 'privacy-others-local' }) : nothing,
+        ]);
+    }
+
+    /** "Sync workspaces" (state/workspace-sync.ts), this device's choice for the account. */
+    #workspaceSyncCard(acc: string) {
+        const share = workspaceSync(this.store);
+        if (!share.offered(acc)) return nothing;
+        return card({ title: t('Sync workspaces'), bare: true, cls: 'workspace-sync' }, [
+            toggleRow({
+                title: t('Sync workspaces'),
+                subtitle: t("With this account's other devices"),
+                checked: share.on(acc),
+                disabled: !share.known,
+                cls: 'sync-workspaces',
+                onChange: (on) => share.set(acc, on),
+            }),
         ]);
     }
 
@@ -4063,7 +4081,7 @@ export const SECTION_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /** An account page's cards, and one row of them, behind the app's PIN (state/settings-gate.ts). */
-const GATED_CARDS: ReadonlySet<string> = new Set(['account', 'sasl2', 'strangers', 'seen', 'privacy-sync', 'certificates']);
+const GATED_CARDS: ReadonlySet<string> = new Set(['account', 'sasl2', 'strangers', 'seen', 'privacy-sync', 'workspace-sync', 'certificates']);
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

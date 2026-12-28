@@ -16,11 +16,40 @@ the drawer; on, Default is drawn "All chats" and the drawer has it above
 the accounts, each of them that account's chats alone.
 
 Since 2026-12-14 the records sync again across the account's devices: the
-list less the switch goes to every account's sync store (ns `shared`, key
-`workspaces`, sealed) and every copy read in step with the server is merged
-in (per record the newer stamp; removals stamped). The switch, the records'
+list less the switch goes to the sync store (ns `shared`, key `workspaces`,
+sealed) of every account they sync with (below), and every copy read there in
+step with the server is merged in (per record the newer stamp; removals
+stamped). The switch, the records'
 order here, which are windows of their own and the one in front stay this
 device's. A device with the switch off keeps the records and deletes none.
+
+## Which accounts the workspaces sync with
+
+The list is one, and by default it is in the store of every account signed in
+here. "Sync workspaces" on an account's page (`state/workspace-sync.ts`) leaves
+one out: the list is neither written to its store nor read from it. What is in
+the store stays there, and the workspaces stay on the device and in the other
+accounts. On again, the two lists are merged. The switch is this device's, and
+shown where there is a second account or the only one is left out.
+
+An account added while there are workspaces here, the main one with a rule, a
+look or a pin counted, is asked about: "Sync" or "Don't sync". It does not
+matter how it was added. Until the answer the list is not written to its store
+or read from it. The main window asks, once the account's store is in step and
+nothing else is open. Closed without an answer, it asks again at the next
+start. With no workspaces here the account syncs without a question, once the
+lists of the other accounts have been read.
+
+The answers are the installation setting `workspace_sync`,
+`{"<account>": true | false}`; an account that is not in it does not sync.
+The accounts there at the update got a yes. An answer goes when its account is
+logged out, and is in a backup like any setting. From a backup without them the
+first account gets a yes and the others are asked about.
+
+Only the list is left out. A pin and a mute made by a workspace are entries in
+the store of the chat's own account, and stay there: they name the chat and
+the workspace's id, never its name or its rules. And the list names chats of
+every account, one left out too, to the accounts it does sync with.
 
 ## A window
 
