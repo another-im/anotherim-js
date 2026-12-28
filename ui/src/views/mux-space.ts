@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
-import { chatAcc, roomOf } from '../protocol/model.js';
+import { chatAcc, roomOf, waits } from '../protocol/model.js';
 import {
     channelName,
     channelOfRow,
@@ -34,7 +34,7 @@ import { presenceDot } from '../state/presence-dot.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { ui } from './primitives.js';
-import { badgeStyles, unreadBadge } from './badge.js';
+import { badgeStyles, chatBadge, unreadBadge } from './badge.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { presenceDotMark } from './presence-dot.js';
 import { icon, type IconName } from './icon.js';
@@ -386,8 +386,8 @@ export class AimMuxSpace extends LitElement {
             }
             if (!folded || isLiveVoice(x) || isLiveOccupant(x)) return true;
             if (isGhost(x) && x.unread) return true;
-            if (isGhost(x) || isVoiceRow(x)) return !!x.chat && (!!x.chat.unread || this.#isOpen(x.chat));
-            return !!x.unread || this.#isOpen(x);
+            if (isGhost(x) || isVoiceRow(x)) return !!x.chat && (waits(x.chat) || this.#isOpen(x.chat));
+            return waits(x) || this.#isOpen(x);
         });
     }
 
@@ -483,7 +483,7 @@ export class AimMuxSpace extends LitElement {
         return html`<li data-jid=${c.jid}>
             <button
                 type="button"
-                class="row channel ${this.#isOpen(c) ? 'on' : ''} ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'} ${lacks.length ? 'needs' : ''}"
+                class="row channel ${this.#isOpen(c) ? 'on' : ''} ${waits(c) ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'} ${lacks.length ? 'needs' : ''}"
                 aria-current=${this.#isOpen(c) ? 'true' : 'false'}
                 @click=${() => this.#openChat(acc, c.jid)}
                 @contextmenu=${(e: MouseEvent) => {
@@ -493,7 +493,7 @@ export class AimMuxSpace extends LitElement {
             >
                 <span class="ic">${this.#glyph('text', isPrivateChannel(meta), lobby, megolmMode(c))}</span>
                 <span class="tx"><span class="t1 name">${name}</span>${sub ? html`<span class="t2">${sub}</span>` : nothing}</span>
-                <span class="end">${clearMark(isClearRoom(store, acc, c))}${notifyMark(c)}${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}</span>
+                <span class="end">${clearMark(isClearRoom(store, acc, c))}${notifyMark(c)}${chatBadge(c, muted)}</span>
             </button>
         </li>`;
     }
@@ -522,7 +522,7 @@ export class AimMuxSpace extends LitElement {
             <div class="with">
                 <button
                     type="button"
-                    class="row ${text || !live ? 'unjoined' : ''} ${live ? '' : 'quiet'} ${lacks.length ? 'needs' : ''} ${chat?.unread || g.unread ? 'unread' : ''} ${chat && this.#isOpen(chat) ? 'on' : ''}"
+                    class="row ${text || !live ? 'unjoined' : ''} ${live ? '' : 'quiet'} ${lacks.length ? 'needs' : ''} ${(chat && waits(chat)) || g.unread ? 'unread' : ''} ${chat && this.#isOpen(chat) ? 'on' : ''}"
                     aria-disabled=${live ? 'false' : 'true'}
                     aria-label=${`${g.name}, ${line}`}
                     @click=${() => {
@@ -539,7 +539,7 @@ export class AimMuxSpace extends LitElement {
                 >
                     <span class="ic">${this.#glyph(g.kind, priv, false, g.kind !== 'voice' && megolmMode(g))}</span>
                     <span class="tx"><span class="t1 name">${g.name}</span><span class="t2">${line}</span></span>
-                    ${g.unread ? html`<span class="end">${unreadBadge(g.unread, { mentions: !!g.unread_mentions, muted: true })}</span>` : chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
+                    ${g.unread ? html`<span class="end">${unreadBadge(g.unread, { mentions: !!g.unread_mentions, muted: true })}</span>` : chat && waits(chat) ? html`<span class="end">${chatBadge(chat, isMuted(chat))}</span>` : text && listed?.encryption === 'none' ? html`<span class="end">${clearMark(true)}</span>` : nothing}
                 </button>
                 ${chat ? this.#chatButton(g.acc, g.jid, g.name) : nothing}
             </div>
@@ -580,7 +580,7 @@ export class AimMuxSpace extends LitElement {
                 >
                     <span class="ic">${icon('volumeUp', 20)}</span>
                     <span class="tx"><span class="t1 name">${name}</span><span class="t2 live-line">${line}</span></span>
-                    ${chat?.unread ? html`<span class="end">${unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) })}</span>` : nothing}
+                    ${chat && waits(chat) ? html`<span class="end">${chatBadge(chat, isMuted(chat))}</span>` : nothing}
                 </button>
                 ${chat ? this.#chatButton(v.acc, v.jid, name) : nothing}
                 <button type="button" class="tool live-menu" aria-haspopup="menu" aria-label=${t('Voice channel actions')} title=${t('Actions')} @click=${(e: MouseEvent) => menu(below(e.currentTarget as Element, { end: true }))}>
@@ -639,7 +639,7 @@ export class AimMuxSpace extends LitElement {
         const m = mux(store);
         if (q && !dms.length) return nothing;
         const folded = !q && m.categoryFolded(this.acc, this.jid, DM_FOLD);
-        const shown = folded ? dms.filter((c) => !!c.unread || this.#isOpen(c)) : dms;
+        const shown = folded ? dms.filter((c) => waits(c) || this.#isOpen(c)) : dms;
         return html`<ul class="dms" aria-label=${t('Direct messages')}>
             <li class="sec cat dm-head" data-category="dms">
                 <button type="button" class="fold" aria-expanded=${folded ? 'false' : 'true'} @click=${() => m.foldCategory(this.acc, this.jid, DM_FOLD, !folded)}>
@@ -665,7 +665,7 @@ export class AimMuxSpace extends LitElement {
         return html`<li class="dm" data-jid=${c.jid}>
             <button
                 type="button"
-                class="row ${this.#isOpen(c) ? 'on' : ''} ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''}"
+                class="row ${this.#isOpen(c) ? 'on' : ''} ${waits(c) ? 'unread' : ''} ${muted ? 'quiet' : ''}"
                 aria-current=${this.#isOpen(c) ? 'true' : 'false'}
                 @click=${() => this.#openChat(acc, c.jid)}
                 @contextmenu=${(e: MouseEvent) => {
@@ -675,7 +675,7 @@ export class AimMuxSpace extends LitElement {
             >
                 <span class="ic face"><aim-avatar .acc=${acc} .jid=${c.jid} .name=${name} nobadge></aim-avatar>${presenceDotMark(dot)}</span>
                 <span class="tx"><span class="t1 name">${name}</span></span>
-                <span class="end">${notifyMark(c)}${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}</span>
+                <span class="end">${notifyMark(c)}${chatBadge(c, muted)}</span>
             </button>
         </li>`;
     }

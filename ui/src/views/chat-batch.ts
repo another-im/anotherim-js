@@ -1,5 +1,4 @@
-import { keyOf } from '../protocol/message-key.js';
-import { chatAcc, chatKey, roomOf, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, chatKey, readable, roomOf, type ChatEntry } from '../protocol/model.js';
 import { isLobby, isMux } from '../protocol/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { t, tc, tn } from '../i18n/index.js';
@@ -366,15 +365,15 @@ export function muteBatch(store: Store, targets: readonly Target[]): MenuItem | 
     };
 }
 
-/** Mark read, for the picked rows with unread messages. */
+/** Mark read, for the picked rows with unread messages or marked unread. */
 export function readBatch(store: Store, targets: readonly Target[]): MenuItem | null {
-    const can = targets.filter(({ chat }) => chat.unread > 0 && !!chat.last_message);
+    const can = targets.filter(({ chat }) => readable(chat));
     if (!can.length) return null;
     return {
         label: t('Mark read'),
         icon: 'doneAll',
         run: () => {
-            for (const { acc, chat } of can) store.api.chatMarkRead(acc, chat.jid, keyOf(chat.last_message!));
+            for (const { acc, chat } of can) store.api.chatRead(acc, chat);
             chatSelection(store).clear();
         },
     };

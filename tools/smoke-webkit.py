@@ -3437,6 +3437,14 @@ SCREENS = [
         ('the chat read to its end has a badge of one, not in the mention colour', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge'); return !!b && b.textContent.trim() === '1' && !b.classList.contains('badge--mention'); }})()"),
         ('counted once: unread 1, of them 1 unread again, no mention', "(() => { const c = anotherim.store.state.chats.find((x) => x.jid === 'mira@example.org'); return c.unread === 1 && c.unread_mentions === 0 && c.unread_again === 1; })()"),
     ]),
+    # Marked unread on another device with nothing new (issue #345): a dot in
+    # the middle of a count's place, grey on a muted chat, and none once read.
+    ('marked unread', 380, 760, [
+        "window.__mark = (jid, over) => { const c = anotherim.store.state.chats.find((x) => x.jid === jid); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: 0, unread_mentions: 0, marked_unread: true, ...over } } }); }; __mark('pavel@another.im', {}); __mark('mira@example.org', { muted: 1, muted_until: 'never' })",
+        ('a dot on both rows, no digit', f"['pavel@another.im', 'mira@example.org'].every((j) => {{ const b = {LIST}.querySelector(`li[data-jid=\"${{j}}\"] .badge`); return !!b && b.matches('.badge--dot') && !b.textContent.trim() && b.offsetWidth === 10 && b.offsetHeight === 10; }})"),
+        ('the muted one grey, the other the accent', f"(() => {{ const c = (j) => getComputedStyle({LIST}.querySelector(`li[data-jid=\"${{j}}\"] .badge`)).backgroundColor; return c('pavel@another.im') !== c('mira@example.org') && {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge').matches('.badge--muted'); }})()"),
+        ('in the middle of the place a count takes', f"(() => {{ const at = (e) => {{ const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.width]; }}; const one = [...{LIST}.querySelectorAll('.marks .badge')].find((b) => /^\\d$/.test(b.textContent.trim())); const dot = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] .badge'); return !!one && Math.abs(at(one)[0] - at(dot)[0]) < 1; }})()"),
+    ]),
     ('unread again row', 1100, 720, [
         PEER_EDIT('Did the archive relink', 'The archive did not relink after the trim. Do not ship it.', "unread_again: 'late', at: ROW.timestamp + 2 * 3600000000"),
         ('counted in the chat before it is opened', "anotherim.store.state.chats.find((x) => x.jid === 'pavel@another.im').unread_again === 1"),

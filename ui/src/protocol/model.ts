@@ -1656,6 +1656,16 @@ export interface Transfer {
     error: string;
 }
 
+/** Whether a chat waits: it has unread messages, or its person marked it unread, here or on another device. */
+export function waits(c: Pick<ChatEntry, 'unread' | 'marked_unread'>): boolean {
+    return Number(c.unread) > 0 || !!c.marked_unread;
+}
+
+/** Whether `Api.chatRead` has something to read in a chat: a message to read up to, or the mark to take away. */
+export function readable(c: Pick<ChatEntry, 'unread' | 'marked_unread' | 'last_message'>): boolean {
+    return waits(c) && (!!c.last_message || !!c.marked_unread);
+}
+
 /** `chat_entry` -- one row of the chat list. */
 export interface ChatEntry {
     jid: string;
@@ -1784,7 +1794,7 @@ export interface ChatEntry {
      * (state/room-threads.ts); absent or false for every other row.
      */
     threaded?: boolean;
-    /** The user marked the chat unread (`chatlist mark_unread`); `unread` stays the real count. */
+    /** The user marked the chat unread, here or on another device (`chatlist mark_unread`); `unread` stays the real count. Drawn as a dot (badge.ts `chatBadge`). */
     marked_unread?: boolean;
     approved: boolean;
     groups: string[];

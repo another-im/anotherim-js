@@ -4,7 +4,7 @@ import type { Args } from './frames.js';
 import { maskCodes } from '../log-mask.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire, type MessageSendFileArgs } from './generated/api.js';
-import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
+import { keyArgs, keyOf, replyArgs, type MsgKey } from './message-key.js';
 import type {
     AccountOauthBeginArgs,
     AccountOauthFinishArgs,
@@ -752,6 +752,12 @@ export class TackyApi {
     chatMarkRead(acc: string, jid: string, key: MsgKey): void {
         quietly(this.wire.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_own_read');
         quietly(this.wire.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_displayed');
+    }
+
+    /** A chat read whole without opening it, up to its newest message, which takes its mark of unread away too; with no message, the mark alone. */
+    chatRead(acc: string, c: Pick<ChatEntry, 'jid' | 'last_message' | 'marked_unread'>): void {
+        if (c.last_message) this.chatMarkRead(acc, c.jid, keyOf(c.last_message));
+        else if (c.marked_unread) this.wire.tell.chatlist.mark_unread({ acc, jid: c.jid, on: false });
     }
 
     /** The marker and the read point for our other devices of a chat whose own read point is past `key` already. Only logged when it fails. */

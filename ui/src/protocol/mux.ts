@@ -1,5 +1,5 @@
 import type { ChatEntry } from './model.js';
-import { roomOf } from './model.js';
+import { roomOf, waits } from './model.js';
 import { parseXmppUri } from './xmpp-uri.js';
 
 /*
@@ -997,18 +997,20 @@ function rollUp(
     const unread = others.reduce((n, r) => n + (r.unread ?? 0), 0) + missed.reduce((n, u) => n + u.unread, 0);
     const mentions = others.reduce((n, r) => n + (r.unread_mentions ?? 0), 0) + missed.reduce((n, u) => n + u.mentions, 0);
     // A channel without a row is on a room's default, mentions only: quiet, as one with it.
-    const loudUnread = (!muted(head) && (head.unread ?? 0) > 0) || loud.some((r) => (r.unread ?? 0) > 0);
-    const quiet = loudUnread ? false : muted(head) || unread > 0;
+    const loudUnread = (!muted(head) && waits(head)) || loud.some(waits);
+    const marked = others.some((r) => !!r.marked_unread);
+    const quiet = loudUnread ? false : muted(head) || unread > 0 || marked;
     const at = (r: ChatEntry) => r.last_message?.timestamp ?? r.last_activity ?? 0;
     const newest = others.reduce<ChatEntry | null>((a, r) => (r.last_message && (!a || at(r) > at(a)) ? r : a), null);
     const newer = !!newest && at(newest) > at(head);
-    if (!unread && !mentions && !newer) return { row: head, from: '', quiet };
+    if (!unread && !mentions && !marked && !newer) return { row: head, from: '', quiet };
     return {
         quiet,
         row: {
             ...head,
             unread: (head.unread ?? 0) + unread,
             unread_mentions: (head.unread_mentions ?? 0) + mentions,
+            ...(marked ? { marked_unread: true } : {}),
             ...(newer ? { last_message: newest!.last_message, last_activity: Math.max(head.last_activity ?? 0, newest!.last_activity ?? 0) } : {}),
         },
         from: newer ? channelOfRow(newest!) : '',

@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { waits, type ChatEntry } from '../protocol/model.js';
 import { isPm } from './muc-pm.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
@@ -186,7 +186,8 @@ export class ChatlistView extends Observable {
      * `muted` the muted; and `messages`, what its badge shows (the owner,
      * 2026-12-17): the unread messages its rows show, summed -- a room on
      * mentions only and a muted chat too, each chat once (a MUX space's row
-     * is its channels' sum, protocol/mux.ts rollUp).
+     * is its channels' sum, protocol/mux.ts rollUp). Chats marked unread add no
+     * message: with those alone the badge is a dot.
      */
     unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number; messages: number } {
         let count = 0;
@@ -194,7 +195,7 @@ export class ChatlistView extends Observable {
         let messages = 0;
         const room = !!this.oneRoom();
         for (const r of rows) {
-            if (!(Number(r.unread) > 0 || r.marked_unread) || !underTab(id, r, room)) continue;
+            if (!waits(r) || !underTab(id, r, room)) continue;
             messages += Math.max(0, Number(r.unread) || 0);
             if (isMuted(r)) muted++;
             else count++;

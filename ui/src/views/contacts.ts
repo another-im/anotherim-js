@@ -1,7 +1,6 @@
-import { keyOf } from '../protocol/message-key.js';
 import type { MenuItem } from '../state/ui.js';
 import type { Store } from '../state/store.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { readable, type ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { chatActions, roomOf } from '../state/chat-actions.js';
 import { addContactChecked } from '../state/identify.js';
@@ -71,17 +70,16 @@ export function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
 
 contribute('chat-row', 110, ({ acc, chat }, store) => [pinEntry(acc, chat, store)], 'act');
 
-/* "Mark read": a chat with unread messages, read up to its newest without opening it. */
+/* "Mark read": a chat with unread messages or marked unread, read up to its newest without opening it. */
 contribute(
     'chat-row',
     130,
     ({ acc, chat }, store) => [
-        chat.unread > 0 &&
-            !!chat.last_message && {
-                label: t('Mark read'),
-                icon: 'doneAll',
-                run: () => store.api.chatMarkRead(acc, chat.jid, keyOf(chat.last_message)),
-            },
+        readable(chat) && {
+            label: t('Mark read'),
+            icon: 'doneAll',
+            run: () => store.api.chatRead(acc, chat),
+        },
     ],
     'act',
 );
