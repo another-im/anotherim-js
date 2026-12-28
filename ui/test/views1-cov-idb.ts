@@ -41,8 +41,8 @@ export function fakeIdb(): FakeIdb {
     function makeDb(data: { version: number; stores: Map<string, StoreData> }) {
         const db = {
             objectStoreNames: { contains: (n: string) => data.stores.has(n) },
-            createObjectStore(name: string, opts: { keyPath: string }) {
-                const s: StoreData = { keyPath: opts.keyPath, rows: new Map(), indexes: new Map() };
+            createObjectStore(name: string, opts?: { keyPath: string }) {
+                const s: StoreData = { keyPath: opts?.keyPath ?? '', rows: new Map(), indexes: new Map() };
                 data.stores.set(name, s);
                 return {
                     createIndex(iname: string, keyPath: string, o?: { unique?: boolean }) {
@@ -104,15 +104,21 @@ export function fakeIdb(): FakeIdb {
                 const store = {
                     get: (k: unknown) => request(() => s.rows.get(k)),
                     getAll: () => request(() => [...s.rows.values()]),
-                    put: (row: Row) =>
+                    // `key` for a store made without a keyPath.
+                    put: (row: Row, key?: unknown) =>
                         request(() => {
-                            const k = row[s.keyPath];
+                            const k = key ?? row[s.keyPath];
                             s.rows.set(k, structuredClone(row));
                             return k;
                         }),
                     delete: (k: unknown) =>
                         request(() => {
                             s.rows.delete(k);
+                            return undefined;
+                        }),
+                    clear: () =>
+                        request(() => {
+                            s.rows.clear();
                             return undefined;
                         }),
                     index: (iname: string) => ({

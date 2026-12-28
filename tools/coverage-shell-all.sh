@@ -180,11 +180,13 @@ for _ in $(seq 100); do
         string:im.another.messenger.SingleInstance 2>/dev/null | grep -q 'boolean true' && break
     sleep 0.1
 done
-# The old ID's autostart entry for the second launch to move, and, as the
+# The old ID's autostart entry for the second launch to move; it starts a
+# program that is there, or the first instance, whose start may not be over
+# yet, points it at itself (background.rs at_start). And, as the
 # Flatpak, the old sandbox's: a file it moves, and one whose new place
 # cannot be made (the data directory a file).
 mkdir -p "$HOME/.config/autostart"
-printf '[Desktop Entry]\nIcon=im.another.desktop\n' > "$HOME/.config/autostart/im.another.desktop.desktop"
+printf '[Desktop Entry]\nIcon=im.another.desktop\nExec=/bin/true\n' > "$HOME/.config/autostart/im.another.desktop.desktop"
 old=$HOME/.var/app/im.another.desktop
 mkdir -p "$old/config" "$old/data"
 echo kept > "$old/config/notes-im.another.desktop.txt"
@@ -230,7 +232,7 @@ TWO
     chmod +x "$out/second-launch.sh"
     dbus-run-session -- "$out/second-launch.sh" "$app" "$out" || { echo "coverage-shell-all: the second launch did not hand over" >&2; tail -20 "$out/stderr-bin.txt" >&2; exit 1; }
     grep -q '^Icon=im.another.messenger$' "$home/.config/autostart/im.another.messenger.desktop" 2>/dev/null \
-        && ! grep -q '^Exec=' "$home/.config/autostart/im.another.messenger.desktop" \
+        && grep -q '^Exec=/bin/true$' "$home/.config/autostart/im.another.messenger.desktop" \
         || { echo "coverage-shell-all: the old ID's autostart entry was not moved" >&2; exit 1; }
     [ "$(cat "$home/.config/notes-im.another.messenger.txt" 2>/dev/null)" = kept ] \
         || { echo "coverage-shell-all: the old sandbox's file was not moved" >&2; exit 1; }
