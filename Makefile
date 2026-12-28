@@ -296,7 +296,7 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) $(BACKEND_PROTOCOLS) \
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm apphost-seal \
+.PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm apphost-seal test-bus-restart \
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-names check-version-code check-macos audit release-check i18n-extract i18n-check log-words log-words-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
@@ -557,7 +557,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes push_told ipc_body media_permission context_menu file_chooser tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item autostart_run url_scheme log_file log_mask startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic clock_logic touch_reuse notice_mac notice_ids notice_signals push_linger xml_log_logic build_info apphost_logic log_days backend_handover private_files xfer_runs account_files store_lock uninstall webapp_log web_process
+SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes push_told ipc_body media_permission context_menu file_chooser tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item autostart_run url_scheme log_file log_mask startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic clock_logic touch_reuse notice_mac notice_ids notice_signals bus_logic push_linger xml_log_logic build_info apphost_logic log_days backend_handover private_files xfer_runs account_files store_lock uninstall webapp_log web_process
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -634,6 +634,11 @@ apphost-seal: build-mock
 	tools/apphost-seal.sh
 	APPHOST_REAL=1 tools/apphost-seal.sh build/apphost-seal-real
 	APPHOST_PAGE=1 tools/apphost-seal.sh build/apphost-page
+
+## test-bus-restart: the session bus ends under the running app and comes back: the tray icon, the notices,
+##   the second launch's name (tools/bus-restart-test.sh; a dbus-daemon of its own, never the session's)
+test-bus-restart:
+	tools/bus-restart-test.sh
 
 ## test-secret-service: the shell's keys written to real Secret Service daemons,
 ##   KWallet's ksecretd and gnome-keyring, each on a session bus of its own in

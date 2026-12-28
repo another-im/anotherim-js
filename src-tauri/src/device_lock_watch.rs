@@ -58,36 +58,27 @@ mod linux {
     use zbus::MatchRule;
     use zbus::message::Type;
 
+    use crate::bus::{Event, SYSTEM, follow};
+
     pub fn install() {
         let spawned = std::thread::Builder::new().name("logind".into()).spawn(|| {
-            let conn = match crate::bus::system() {
-                Ok(c) => c,
-                Err(err) => {
-                    eprintln!("anotherim: no wake heard after a sleep: {err}");
-                    return;
-                }
+            let rule = || {
+                Ok(MatchRule::builder()
+                    .msg_type(Type::Signal)
+                    .sender("org.freedesktop.login1")?
+                    .interface("org.freedesktop.login1.Manager")?
+                    .member("PrepareForSleep")?
+                    .build())
             };
-            let rule = MatchRule::builder()
-                .msg_type(Type::Signal)
-                .sender("org.freedesktop.login1")
-                .and_then(|b| b.interface("org.freedesktop.login1.Manager"))
-                .and_then(|b| b.member("PrepareForSleep"))
-                .map(|b| b.build());
-            let signals = match crate::bus::signals(&conn, rule) {
-                Ok(it) => it,
-                Err(err) => {
-                    eprintln!("anotherim: no wake heard after a sleep: {err}");
-                    return;
-                }
-            };
-            for msg in signals {
-                let Ok(msg) = msg else { continue };
-                let Ok(start) = msg.body().deserialize::<bool>() else { continue };
+            let err = follow(&SYSTEM, None, rule, |event| {
+                let Event::Signal(msg) = event else { return };
+                let Ok(start) = msg.body().deserialize::<bool>() else { return };
                 crate::lock_log::note(&format!("logind said PrepareForSleep({start})"));
                 if let Some((module, method)) = crate::device_lock::linux_sleep_frame(start) {
                     let _ = crate::app::shell_request(module, method, "{}");
                 }
-            }
+            });
+            eprintln!("anotherim: no wake heard after a sleep: {err}");
         });
         if let Err(err) = spawned {
             eprintln!("anotherim: no wake heard after a sleep: {err}");

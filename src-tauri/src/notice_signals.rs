@@ -59,6 +59,13 @@ impl Listener {
         }
     }
 
+    /// The server we know is not the one on the bus we are connected to now
+    /// (the bus restarted, say): whoever has its unique name is a stranger.
+    pub fn forget(&mut self) {
+        self.owner = None;
+        self.tokens.clear();
+    }
+
     /// Whether a signal from `sender` is the server's.
     pub fn from_server(&self, sender: Option<&str>) -> bool {
         matches!((self.owner.as_deref(), sender), (Some(o), Some(s)) if o == s)
@@ -160,6 +167,16 @@ mod tests {
         assert_eq!(l.kept(), 1, "the same server again keeps its tokens");
         l.answered(":1.10");
         assert_eq!(l.kept(), 0, "a new one's are its own");
+    }
+
+    #[test]
+    fn a_restarted_bus_gives_the_servers_name_to_anyone() {
+        let mut l = Listener::default();
+        l.answered(":1.5");
+        l.token(SERVER, 1, "t".into());
+        assert!(l.from_server(SERVER) && !l.from_server(None));
+        l.forget();
+        assert_eq!((l.action(SERVER, 1, "answer"), l.kept()), (None, 0));
     }
 
     #[test]

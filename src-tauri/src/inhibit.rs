@@ -8,7 +8,8 @@
 //! inside and outside the Flatpak; the request object it answers is closed
 //! to end it), else org.freedesktop.ScreenSaver's `Inhibit` (idle; a desktop
 //! without the portal). Both end with the connection that asked, so they go
-//! over bus.rs's kept session connection, and a crash ends them too.
+//! over bus.rs's kept session connection, and a crash ends them too; asked
+//! again when that connection was opened anew during a call.
 //! Everything runs on a thread of its own: a call window's events come on
 //! GTK's thread, which no D-Bus round trip should hold.
 //!
@@ -19,20 +20,32 @@ use std::sync::mpsc::{Sender, channel};
 
 use crate::inhibit_logic::{self, Held, Step};
 
-static WORKER: Mutex<Option<Sender<usize>>> = Mutex::new(None);
+static WORKER: Mutex<Option<Sender<Post>>> = Mutex::new(None);
+
+/// What the worker is told.
+enum Post {
+    /// How many calls there are.
+    Calls(usize),
+    /// The session connection is a new one: what the old one held is over.
+    Reconnected,
+}
 
 /// There are now `calls` calls: take or end the inhibition.
 pub fn calls(calls: usize) {
     let mut guard = WORKER.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
-        let (tx, rx) = channel::<usize>();
+        let (tx, rx) = channel::<Post>();
         let spawned = std::thread::Builder::new().name("inhibit".into()).spawn(move || {
             let mut held: Option<Held> = None;
             let mut n = 0u64;
-            while let Ok(mut count) = rx.recv() {
+            let mut count = 0;
+            while let Ok(first) = rx.recv() {
                 // Only the latest count matters.
-                while let Ok(later) = rx.try_recv() {
-                    count = later;
+                for post in std::iter::once(first).chain(rx.try_iter()) {
+                    match post {
+                        Post::Calls(calls) => count = calls,
+                        Post::Reconnected => held = None,
+                    }
                 }
                 match inhibit_logic::step(held.is_some(), count) {
                     Step::Take => {
@@ -51,10 +64,14 @@ pub fn calls(calls: usize) {
         if spawned.is_err() {
             return;
         }
+        let again = tx.clone();
+        crate::bus::each_session("inhibit-bus", move |_, _| {
+            let _ = again.send(Post::Reconnected);
+        });
         *guard = Some(tx);
     }
     if let Some(tx) = guard.as_ref() {
-        let _ = tx.send(calls);
+        let _ = tx.send(Post::Calls(calls));
     }
 }
 

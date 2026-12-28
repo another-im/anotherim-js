@@ -3660,6 +3660,129 @@ fn odd_ends(cx: &Ctx) {
     assert_eq!(cx.notices.shown.lock().unwrap().len(), shown);
 }
 
+// -- the bus ends under the app (issue #334) -------------------------------------
+
+/// The session bus of a run that ends it: `ANOTHERIM_TEST_BUS`, the socket
+/// `DBUS_SESSION_BUS_ADDRESS` names, where the test starts a dbus-daemon of
+/// its own (tools/bus-restart-test.sh). Never the bus the test was given.
+fn own_bus() -> Option<std::path::PathBuf> {
+    std::env::var_os("ANOTHERIM_TEST_BUS").map(Into::into)
+}
+
+static DAEMON: Mutex<Option<std::process::Child>> = Mutex::new(None);
+
+fn start_bus() {
+    let Some(at) = own_bus() else { return };
+    let address = format!("unix:path={}", at.display());
+    assert_eq!(std::env::var("DBUS_SESSION_BUS_ADDRESS").unwrap(), address);
+    let _ = std::fs::remove_file(&at);
+    let daemon = std::process::Command::new("dbus-daemon").args(["--session", "--nofork", "--nopidfile", "--address", &address]).spawn().expect("dbus-daemon");
+    *DAEMON.lock().unwrap() = Some(daemon);
+    until("the bus", || zbus::blocking::Connection::session().is_ok());
+}
+
+fn stop_bus() {
+    let mut daemon = DAEMON.lock().unwrap().take().expect("a bus of the test's own");
+    daemon.kill().unwrap();
+    daemon.wait().unwrap();
+}
+
+/// Our session connection dropped by the bus, then the bus restarted: the
+/// app stays, and what it had on the bus is there again.
+fn bus_restart(cx: &Ctx) {
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    const SERVER: &str = "org.freedesktop.Notifications";
+    const SERVER_PATH: &str = "/org/freedesktop/Notifications";
+    const SAVER: &str = "org.freedesktop.ScreenSaver";
+    let app = &cx.app;
+    let main = cx.main();
+    let key = "ann@example.org\u{1f}bob@example.org";
+    let owns = |conn: &zbus::blocking::Connection, name: &str| crate::bus::owner(conn, name);
+    let clicks = hear(app, "notification://activated");
+    let click = |server: &zbus::blocking::Connection, id: u32| {
+        server.emit_signal(None::<&str>, SERVER_PATH, SERVER, "ActionInvoked", &(id, "default")).unwrap();
+    };
+    let show = |notices: &Notices, body: &str| {
+        let before = notices.shown.lock().unwrap().len();
+        ok(&main, "notify_show", json!({ "key": key, "title": "Bob", "body": body }));
+        until("the notice", || notices.shown.lock().unwrap().len() > before);
+        notices.shown.lock().unwrap().last().unwrap().clone()
+    };
+    let watcher = Watcher::default();
+    let watching = serve(WATCHER, "/StatusNotifierWatcher", watcher.clone());
+    let items = |w: &Watcher| w.items.lock().unwrap().clone();
+    until("the tray item", || items(&watcher).len() == 1);
+    let saver = Saver::default();
+    let saving = serve(SAVER, "/org/freedesktop/ScreenSaver", saver.clone());
+    crate::inhibit::calls(1);
+    until("awake for the call", || saver.inhibited.lock().unwrap().len() == 1);
+
+    // 1. The bus drops the app's shared connection alone. The server that
+    //    shows its notice is still there: the click counts.
+    let up = show(&cx.notices, "one");
+    let was = crate::bus::session().unwrap().unique_name().unwrap().to_string();
+    let _ = crate::bus::session().unwrap().close();
+    until("the tray item again", || items(&watcher).len() == 2);
+    let now = crate::bus::session().unwrap().unique_name().unwrap().to_string();
+    assert_ne!(now, was);
+    let old = items(&watcher)[0].0.clone();
+    until("one tray item, not two", || owns(&cx.bus, &old).is_none());
+    until("awake again", || saver.inhibited.lock().unwrap().len() == 2);
+    std::thread::sleep(Duration::from_millis(300));
+    click(&cx.bus, up.id);
+    assert_eq!(next(&clicks)["key"], json!(key), "a notice from before");
+    let again = show(&cx.notices, "two");
+    assert_eq!(again.replaces, up.id, "still the chat's one notice");
+
+    // 2. The tray's host alone restarts: the item registers with the next.
+    drop(watching);
+    let hosts = hear(app, "tray://host");
+    let watcher = Watcher::default();
+    let _watching = serve(WATCHER, "/StatusNotifierWatcher", watcher.clone());
+    until("the item at the new host", || items(&watcher).len() == 1);
+    until("the page told", || next(&hosts) == json!({ "supported": true }));
+
+    // 3. The bus itself restarts, away for a while.
+    stop_bus();
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(err(&main, "notify_show", json!({ "key": key, "title": "Bob", "body": "to nobody" })).contains("no session bus"));
+    start_bus();
+    let notices = Notices::default();
+    let server = serve(SERVER, SERVER_PATH, notices.clone());
+    let watcher = Watcher::default();
+    let _watching = serve(WATCHER, "/StatusNotifierWatcher", watcher.clone());
+    until("the item on the new bus", || !items(&watcher).is_empty());
+    until("a second launch finds it", || owns(&server, "im.another.messenger.SingleInstance").is_some());
+    until("pushes find it", || owns(&server, "im.another.messenger").is_some());
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(items(&watcher).len(), 1, "registered once");
+    // The old notice went with its server: its id is anyone's now.
+    let fresh = show(&notices, "three");
+    assert_eq!(fresh.replaces, 0);
+    quiet(&clicks);
+    click(&server, fresh.id);
+    assert_eq!(next(&clicks)["key"], json!(key), "a notice of the new server");
+    // The menu's Quit and the rest answer on the new item.
+    let (sender, _) = items(&watcher)[0].clone();
+    let title = server
+        .call_method(Some(sender.as_str()), "/StatusNotifierItem", Some("org.freedesktop.DBus.Properties"), "Get", &("org.kde.StatusNotifierItem", "Title"))
+        .unwrap();
+    assert_eq!(String::try_from(title.body().deserialize::<OwnedValue>().unwrap()).unwrap(), "another.im");
+    // A second launch, handed over on the new bus.
+    main.hide().unwrap();
+    until("hidden", || !main.is_visible().unwrap());
+    server
+        .call_method(Some("im.another.messenger.SingleInstance"), "/im/another/messenger/SingleInstance", Some("org.SingleInstance.DBus"), "ExecuteCallback", &(vec!["anotherim"], "/"))
+        .unwrap();
+    until("brought up", || main.is_visible().unwrap());
+    // A portal asked on the new connection.
+    let portal = serve(crate::portal::DEST, crate::portal::PATH, Portal::default());
+    assert_eq!(ok(&main, "window_frame_desktop", json!({}))["button_layout"], json!(crate::frame_logic::button_layout(Some("close,minimize:appmenu"))), "the settings portal answers");
+    drop(portal);
+    crate::inhibit::calls(0);
+    drop(saving);
+}
+
 // -- the test --------------------------------------------------------------------
 
 /// The app host's seal (apphost.rs), a hostile app in a real app window.
@@ -3677,6 +3800,7 @@ fn the_app_on_a_real_display() {
         return;
     }
     store::install();
+    start_bus();
     let seeded = seed_config();
     let push = crate::app::started_for_a_push();
     // The push start clicked carries a link too; the one left alone none.
@@ -3698,7 +3822,9 @@ fn the_app_on_a_real_display() {
     let failed: Arc<Mutex<Option<Box<dyn std::any::Any + Send>>>> = Arc::default();
     let (failure, scx) = (failed.clone(), cx.clone());
     let scenarios = std::thread::spawn(move || {
-        let steps: &[(&str, fn(&Ctx))] = if push && linked {
+        let steps: &[(&str, fn(&Ctx))] = if own_bus().is_some() {
+            &[("bus_restart", bus_restart), ("quit", quit)]
+        } else if push && linked {
             &[("push_start", push_start)]
         } else if push {
             &[("push_leave", push_leave)]

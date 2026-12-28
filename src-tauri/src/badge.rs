@@ -200,21 +200,18 @@ mod linux {
     use std::sync::mpsc::{self, Sender};
     use std::sync::{Mutex, OnceLock};
 
-    use zbus::blocking::Connection;
     use zbus::zvariant::Value;
 
     use crate::launcher;
 
-    /// The bus and the IDs, found once; `None` when there is no session bus.
-    fn target() -> &'static Option<(Connection, Vec<String>)> {
-        static TARGET: OnceLock<Option<(Connection, Vec<String>)>> = OnceLock::new();
-        TARGET.get_or_init(|| {
-            let conn = crate::bus::session().ok()?;
+    /// The IDs, found once.
+    fn ids() -> &'static [String] {
+        static IDS: OnceLock<Vec<String>> = OnceLock::new();
+        IDS.get_or_init(|| {
             let var = |k: &str| std::env::var(k).ok();
             let dirs = launcher::data_dirs(var("XDG_DATA_HOME").as_deref(), var("HOME").as_deref(), var("XDG_DATA_DIRS").as_deref());
             let appimage = crate::build_info::own_appimage();
-            let ids = launcher::desktop_ids(var("FLATPAK_ID").as_deref(), appimage.as_deref(), &dirs);
-            Some((conn, ids))
+            launcher::desktop_ids(var("FLATPAK_ID").as_deref(), appimage.as_deref(), &dirs)
         })
     }
 
@@ -264,20 +261,23 @@ mod linux {
 
     /// Follow `com.canonical.Unity`'s owner (on the process's session
     /// connection, bus.rs), and have the count sent again each time a dock
-    /// takes it.
+    /// takes it, and when our connection is a new one, which a dock that
+    /// stayed forgets the old one's count for.
     fn watch_docks() {
         const UNITY: &str = "com.canonical.Unity";
         let spawned = std::thread::Builder::new().name("launcher-docks".into()).spawn(|| {
-            let Ok(conn) = crate::bus::session() else { return };
-            let Ok(changes) = crate::bus::signals(&conn, crate::bus::owner_changes(UNITY)) else { return };
-            for msg in changes {
-                let Ok(msg) = msg else { continue };
-                if let Ok((name, _old, new)) = msg.body().deserialize::<(String, String, String)>() {
-                    if name == UNITY && !new.is_empty() {
-                        send(Post::Again);
+            use crate::bus::{Event, Place, SESSION, follow, owner_changes};
+            follow(&SESSION, None, || owner_changes(UNITY), |event| match event {
+                Event::Up(_, Place::First) | Event::Gone => {}
+                Event::Up(..) => send(Post::Again),
+                Event::Signal(msg) => {
+                    if let Ok((name, _old, new)) = msg.body().deserialize::<(String, String, String)>() {
+                        if name == UNITY && !new.is_empty() {
+                            send(Post::Again);
+                        }
                     }
                 }
-            }
+            });
         });
         if let Err(err) = spawned {
             eprintln!("anotherim: docks are not followed for the launcher badge: {err}");
@@ -285,9 +285,9 @@ mod linux {
     }
 
     fn update(count: i64) {
-        let Some((conn, ids)) = target() else { return };
+        let Ok(conn) = crate::bus::session() else { return };
         let (count, visible) = launcher::count_props(count);
-        for id in ids {
+        for id in ids() {
             let mut props: HashMap<&str, Value<'_>> = HashMap::new();
             props.insert("count", Value::I64(count));
             props.insert("count-visible", Value::Bool(visible));

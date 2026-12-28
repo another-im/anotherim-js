@@ -74,7 +74,6 @@ pub fn request(what: &str, call: impl FnOnce(&Connection, &str) -> zbus::Result<
         signals = crate::bus::signals(&conn, response_rule(handle.as_str()))?;
     }
     for msg in signals {
-        let Ok(msg) = msg else { continue };
         let header = msg.header();
         let (sender, path) = (header.sender().map(|s| s.to_string()), header.path().map(|p| p.to_string()));
         if !portal_logic::from_portal(sender.as_deref(), path.as_deref(), &owner, handle.as_str()) {

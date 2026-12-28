@@ -13,11 +13,15 @@
 //! Only the server's signals are handed on (B2-H1): the rule names the
 //! server's well-known name, its path and its interface, and each signal's
 //! sender must be the unique name that answered our last `Notify`
-//! (`answered`), cleared when it leaves the bus (`owner_gone`).
+//! (`answered`), cleared when it leaves the bus (`owner_gone`) and when a
+//! new connection finds another in its place.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard, Once};
 
+use zbus::blocking::Connection;
+
+use crate::bus::{self, Event, Place};
 use crate::notice_signals::{Listener, Signal};
 
 const DEST: &str = "org.freedesktop.Notifications";
@@ -53,28 +57,42 @@ pub fn owner_gone(old: &str) {
     listener().gone(old);
 }
 
+/// Whether the server we know is the one on `conn`'s bus.
+fn known(conn: &Connection) -> bool {
+    let owner = bus::owner(conn, DEST);
+    listener().from_server(owner.as_deref())
+}
+
+/// Whether the notices shown before the connection was opened again are
+/// still up, as far as can be told: the same server on the same bus. (GNOME
+/// Shell takes them down with our old name even so, and a server that sends
+/// a click to the name that asked reaches nobody; KDE's and mako's come.)
+pub fn notices_kept(conn: &Connection, place: Place) -> bool {
+    match place {
+        Place::First => true,
+        Place::SameBus => known(conn),
+        Place::NewBus => false,
+    }
+}
+
 fn start() {
     let started = std::thread::Builder::new().name("notice-signals".into()).spawn(|| {
-        let Ok(conn) = crate::bus::session() else { return };
-        let rule = zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender(DEST)
-            .and_then(|b| b.path(PATH))
-            .and_then(|b| b.interface(DEST))
-            .map(|b| b.build());
-        let signals = match rule.and_then(|r| zbus::blocking::MessageIterator::for_match_rule(r, &conn, Some(QUEUED))) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!("anotherim: notices: no listener for clicks: {e}");
-                return;
+        let rule = || Ok(zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).sender(DEST)?.path(PATH)?.interface(DEST)?.build());
+        let err = bus::follow(&bus::SESSION, Some(QUEUED), rule, |event| match event {
+            // Before any signal of the new connection is read.
+            Event::Up(conn, place) => {
+                if place != Place::First && !known(conn) {
+                    listener().forget();
+                }
             }
-        };
-        for msg in signals {
-            let Ok(msg) = msg else { continue };
-            if let Some(signal) = decide(&msg) {
-                SUBSCRIBERS.lock().unwrap_or_else(|e| e.into_inner()).retain(|tx| tx.send(signal.clone()).is_ok());
+            Event::Signal(msg) => {
+                if let Some(signal) = decide(msg) {
+                    SUBSCRIBERS.lock().unwrap_or_else(|e| e.into_inner()).retain(|tx| tx.send(signal.clone()).is_ok());
+                }
             }
-        }
+            Event::Gone => {}
+        });
+        eprintln!("anotherim: notices: no listener for clicks: {err}");
     });
     if let Err(e) = started {
         eprintln!("anotherim: notices: no listener for clicks: {e}");
