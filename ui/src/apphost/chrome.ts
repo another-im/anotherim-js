@@ -332,7 +332,7 @@ export class AimApphostChrome extends LitElement {
             // The relay page of ours: its own message, and the app's it passes on.
             if (ev.origin !== location.origin) return;
             const r = data as { xdcRelay?: unknown; data?: unknown } | null;
-            if (r?.xdcRelay === 'ready') win.postMessage({ xdcRelay: 'open', origin: this.relay }, location.origin);
+            if (r?.xdcRelay === 'ready') win.postMessage({ xdcRelay: 'open', origin: this.relay, path: this.start ?? '' }, location.origin);
             if (r?.xdcRelay !== 'from') return;
             data = r.data;
         }

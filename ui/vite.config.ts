@@ -6,6 +6,7 @@ import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { execFileSync, spawn } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
 import { XDC_FRAME_CSP } from './src/protocol/webxdc.js';
+import { XDC_BOOT_CSP, XDC_RELAY_CSP } from './src/protocol/xdc-origin.js';
 import { mockWebFrameHtml, mockWebFrameJs } from './src/protocol/web-frame-mock.js';
 
 /**
@@ -81,7 +82,8 @@ function guestLinks(): Plugin {
 /**
  * A webxdc app's frame in a browser tab (public/xdc-frame.html,
  * docs/webxdc.md): `make dev` serves it with the policy of its own the web
- * image's nginx and tools/serve.py give it (protocol/webxdc.ts XDC_FRAME_CSP).
+ * image's nginx and tools/serve.py give it (protocol/webxdc.ts XDC_FRAME_CSP);
+ * so too an app's own origin, http://<name>.apps.localhost, and its relay page.
  */
 function xdcFrame(): Plugin {
     return {
@@ -89,8 +91,20 @@ function xdcFrame(): Plugin {
         apply: 'serve',
         configureServer(server) {
             server.middlewares.use((req, res, next) => {
-                if ((req.url ?? '').split(/[?#]/, 1)[0]!.endsWith('/xdc-frame.html')) {
-                    res.setHeader('Content-Security-Policy', XDC_FRAME_CSP);
+                const path = (req.url ?? '').split(/[?#]/, 1)[0]!;
+                if (/^[^:]+\.apps\.localhost(:|$)/.test(req.headers.host ?? '')) {
+                    // An app's own origin (tools/serve.py): the loader's three files.
+                    const type = { '/xdc-app/boot.html': 'text/html', '/xdc-app/boot.js': 'text/javascript', '/xdc-app/sw.js': 'text/javascript' }[path];
+                    res.setHeader('Content-Security-Policy', `${XDC_BOOT_CSP}http://localhost:* http://127.0.0.1:*`);
+                    res.setHeader('Service-Worker-Allowed', '/');
+                    if (type) res.setHeader('Content-Type', type);
+                    else res.statusCode = 404;
+                    res.end(type ? readFileSync(resolve(__dirname, `public${path}`)) : '');
+                    return;
+                }
+                const csp = path.endsWith('/xdc-frame.html') ? XDC_FRAME_CSP : path.endsWith('/xdc-relay.html') ? XDC_RELAY_CSP.replace('https:', 'https: http://*.localhost:*') : '';
+                if (csp) {
+                    res.setHeader('Content-Security-Policy', csp);
                     res.setHeader('Referrer-Policy', 'no-referrer');
                 }
                 next();

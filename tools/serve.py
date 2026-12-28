@@ -66,7 +66,7 @@ WEB_FRAME_CSP = (
 )
 # An app with an origin of its own (docs/webxdc.md): the page of ours that
 # frames that origin, and what the origin itself answers with
-# (docker/web-image.apps.conf). Here it is http://<instance>.apps.localhost.
+# (docker/web-image.apps.conf). Here it is http://<name>.apps.localhost.
 XDC_RELAY_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
     "frame-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
@@ -90,9 +90,9 @@ if os.environ.get("ANOTHER_IM_SERVE_CONNECT"):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    # Whether the host asked for is an app's own: nothing but its loader is there.
+    # Whether the host asked for is one under the apps' host: nothing but the loader is there.
     def app_origin(self):
-        return re.match(r"^[0-9a-f]{32}\.", self.headers.get("Host") or "") is not None
+        return re.match(r"^([0-9a-f]{32}\.|.*\.apps\.localhost(:|$))", self.headers.get("Host") or "") is not None
 
     def end_headers(self):
         # A browser that cached tacky.wasm across a rebuild is the single most

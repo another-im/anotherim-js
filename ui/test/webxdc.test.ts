@@ -14,6 +14,7 @@ import {
     WEBXDC_API,
     XDC_FRAME_CSP,
     NO_RTC_SCRIPT,
+    SEAL_SCRIPT,
     bundleXdc,
     frameInstance,
     instanceId,
@@ -288,7 +289,7 @@ describe('the app helpers', () => {
         ]);
         const html = bundleXdc(files, 'OURS();');
         expect(html.indexOf('OURS();')).toBeLessThan(html.indexOf('window.x = 1'));
-        expect(html).toMatch(/<head><script>\(function \(\) \{\n {2}var names = \["RTCPeerConnection"/);
+        expect(html.startsWith(`<script>${SEAL_SCRIPT}</script>`)).toBe(true);
         expect(html).not.toContain('THEIRS');
         expect(html).not.toContain('src="webxdc.js"');
         expect(html).toContain('<\\/script>');
@@ -551,7 +552,9 @@ describe('the links to a chrome', () => {
         const script = btoa(webxdcScript({ selfAddr: 'a', selfName: 'n', isAppSender: false, storage: {} }));
         const label = await link.open(spec([...spec().files!, { name: 'webxdc.js', mime: 'text/javascript', data: script }]));
         const s = directSession(label)!;
-        expect(s.frame).toBe(`https://web.example/app/xdc-frame.html#${'c'.repeat(32)}`);
+        // A new name each opening.
+        expect(s.frame).toMatch(/^https:\/\/web\.example\/app\/xdc-frame\.html#[0-9a-f]{32}$/);
+        expect(s.frame).not.toContain('c'.repeat(32));
         expect(s.bundle).toContain('<p>hi</p>');
         expect(s.bundle).toContain('window.webxdc');
         link.send(label, 'early');
@@ -885,7 +888,26 @@ describe('the controller', () => {
         await host.open(ACC, PAVEL, m, a);
         expect(atob(f.opened[0]!.files!.find((x) => x.name === 'webxdc.js')!.data)).toContain('"storage":null');
         expect(f.opened[0]!.storage).toEqual({ best: '7' });
+        // Kept until the origin says it has it.
+        expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBe('{"best":"7"}');
+        f.opened[0]!.moved!();
         expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBeNull();
+    });
+
+    it('does not open an app whose own origin does not answer, and leaves what the page kept', async () => {
+        const { store, m, a } = await onMock();
+        const instance = await instanceId(ACC, PAVEL, m.thread!);
+        localStorage.setItem(`anotherim.xdc.${instance}`, '{"best":"7"}');
+        const f = fakeLink('direct');
+        (f.link as AppHostLink).ownOrigin = async () => Promise.reject(new Error('No answer. Try again.'));
+        const host = new WebxdcHost(store, f.link);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const toast = vi.spyOn(store.ui, 'toast');
+        await host.open(ACC, PAVEL, m, a);
+        expect(f.opened).toHaveLength(0);
+        expect(toast.mock.calls.at(-1)![0]).toBe('Could not open the app: No answer. Try again.');
+        expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBe('{"best":"7"}');
+        localStorage.removeItem(`anotherim.xdc.${instance}`);
     });
 
     it('keeps a browser tab’s app storage per instance', async () => {
@@ -1181,7 +1203,7 @@ describe('the side pane', () => {
             host.closeAll();
         };
         await open();
-        expect(ask.mock.calls[0]![0]).toMatchObject({ text: 'This app may learn your IP address.', confirm: 'Open' });
+        expect(ask.mock.calls[0]![0]).toMatchObject({ text: 'This app may learn your IP address and send data out.', confirm: 'Open' });
         expect(f.opened).toHaveLength(0);
         ask.mockResolvedValue(true);
         await open();
@@ -1191,9 +1213,13 @@ describe('the side pane', () => {
         const [, line] = JSON.parse(localStorage.getItem('aim.xdc.allowed')!)[0].split('\u001f');
         expect(await appDigest([{ name: 'index.html', mime: '', data: 'YQ==' }])).not.toBe(line);
         expect([appAllowed(ACC, line), appAllowed('bob@another.im', line)]).toEqual([true, false]);
-        forgetLocal(ACC);
+        // Asked anew where the answer was to other words.
+        localStorage.setItem('aim.xdc.allowed', JSON.stringify([`${ACC}\u001f${line}`]));
         await open();
         expect(ask).toHaveBeenCalledTimes(3);
+        forgetLocal(ACC);
+        await open();
+        expect(ask).toHaveBeenCalledTimes(4);
         await backend.stop();
     });
 

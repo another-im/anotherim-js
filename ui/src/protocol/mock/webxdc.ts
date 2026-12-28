@@ -1,5 +1,6 @@
 import type { JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
+import { site } from '../../state/site.js';
 import { attachment, media, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { DEMO_ICON, HOSTILE_WAYS, demoEntries, demoFile, hostileApp, type HostileWay } from './webxdc-demo.js';
@@ -185,6 +186,12 @@ mockHandler('webxdc.send_realtime', (args, ctx) => {
 mockHandler('mock.webxdc_update', (args, ctx) => {
     const jid = str(args.jid);
     file(ctx, jid, str(args.app_id), { sender: `xmpp:${jid}`, is_own: false, payload: 'null', info: str(args.info), href: str(args.href), document: '', summary: '', notify: str(args.notify), ...(typeof args.timestamp === 'number' ? { timestamp: args.timestamp } : {}) });
+    return true;
+});
+
+/** `mock webxdc_host {apps}`: the deployment's host for apps, as its site.json would name it (docs/webxdc.md "An origin of its own"). */
+mockHandler('mock.webxdc_host', (args) => {
+    site.use([{ domain: 'another.im', websocket: '', apps: str(args.apps) }]);
     return true;
 });
 

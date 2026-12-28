@@ -84,7 +84,8 @@ export function isInstance(id: string): boolean {
  * the desktop shell's `webxdc://<id>.localhost/` (Windows:
  * `http://webxdc.<id>.localhost/`), the Android shell's
  * `https://<id>.xdc.localhost/`, and a browser tab's loader page
- * `xdc-frame.html#<id>` beside the page (`XDC_FRAME_PAGE`).
+ * `xdc-frame.html#<id>` beside the page (`XDC_FRAME_PAGE`; the id there is
+ * of the one opening).
  */
 export function frameInstance(url: string, page: string): string | null {
     let u: URL;
@@ -577,6 +578,64 @@ export const NO_RTC_SCRIPT = String.raw`(function () {
   try { Object.defineProperty(Navigator.prototype, "mediaDevices", { get: function () { return undefined; }, configurable: false }); } catch (e) {}
 })();`;
 
+/**
+ * What goes first in every page of an app in a browser tab
+ * (docs/webxdc.md "A browser tab"): NO_RTC_SCRIPT, and cookies put out of
+ * use (a host for apps has them for all its apps together), the same in each
+ * window the page opens inside itself. The app's own origin has it in
+ * ui/public/xdc-app/sw.js.
+ */
+export const SEAL_SCRIPT = String.raw`(function seal(window) {
+  var Navigator = window.Navigator, document = window.document, own = document.currentScript;
+  if (own) own.remove();
+  ${NO_RTC_SCRIPT}
+  try {
+    document.cookie;
+    Object.defineProperty(window.Document.prototype, "cookie", { get: function () { return ""; }, set: function () {}, configurable: false });
+  } catch (e) {}
+  // The natives as they are before the app can put its own in their place.
+  var call = window.Reflect.apply, element = window.Element.prototype;
+  var all = [document.querySelectorAll, window.DocumentFragment.prototype.querySelectorAll];
+  var get = element.getAttribute, set = element.setAttribute, find = window.String.prototype.indexOf, attach = element.attachShadow;
+  var win = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, "contentWindow").get;
+  var first = "<script>(" + seal + ")(window)<" + "/script>";
+  function frame(f) {
+    var text = call(get, f, ["srcdoc"]);
+    if (text !== null && call(find, text, [first]) !== 0) call(set, f, ["srcdoc", first + text]);
+    try {
+      var w = call(win, f, []);
+      if (w && w.document && w.RTCPeerConnection) seal(w);
+    } catch (e) {}
+  }
+  function watch(root) {
+    var scan = function () {
+      var list = call(all[root === document ? 0 : 1], root, ["iframe"]);
+      for (var i = 0; i < list.length; i++) frame(list[i]);
+    };
+    new window.MutationObserver(scan).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["srcdoc"] });
+  }
+  watch(document);
+  element.attachShadow = function () {
+    var root = call(attach, this, arguments);
+    watch(root);
+    return root;
+  };
+  ["contentWindow", "contentDocument"].forEach(function (name) {
+    var proto = window.HTMLIFrameElement.prototype, was = Object.getOwnPropertyDescriptor(proto, name).get;
+    Object.defineProperty(proto, name, { get: function () { frame(this); return call(was, this, []); }, enumerable: true, configurable: false });
+  });
+})(window);`;
+
+/**
+ * A page with SEAL_SCRIPT at its very start: its
+ * doctype again before the script (none, and it stays the quirks page it was).
+ */
+export function sealHtml(html: string): string {
+    const doctype = /^(?:\s|<!--(?:(?!-->)[^])*-->)*(<!doctype[^>]*>)/i.exec(html)?.[1] ?? '';
+    return `${doctype}<script>${SEAL_SCRIPT}</script>${html}`;
+}
+
+
 const toBase64 = (bytes: Uint8Array): string => {
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -644,10 +703,11 @@ export function bundleXdc(files: ReadonlyMap<string, Uint8Array>, api: string): 
         if (name === 'index.html' || name === 'webxdc.js' || bytes.length > 4 * 1024 * 1024) continue;
         vfs[name] = toBase64(bytes);
     }
-    const head = `<script>${escapeScript(NO_RTC_SCRIPT)}</script><script>${escapeScript(api)}</script><script>${escapeScript(vfsShim(JSON.stringify(vfs)))}</script>`;
-    if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
-    if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${head}</head>`);
-    return head + html;
+    const head = `<script>${escapeScript(api)}</script><script>${escapeScript(vfsShim(JSON.stringify(vfs)))}</script>`;
+    if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (m) => m + head);
+    else if (/<html[^>]*>/i.test(html)) html = html.replace(/<html[^>]*>/i, (m) => `${m}<head>${head}</head>`);
+    else html = head + html;
+    return sealHtml(html);
 }
 
 /** `fetch` and `XMLHttpRequest` for the app's own paths, answered out of the bundle. */

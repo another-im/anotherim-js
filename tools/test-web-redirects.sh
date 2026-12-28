@@ -89,6 +89,8 @@ app $id.apps.example /xdc-app/boot.html 200 "^content-security-policy: default-s
 app $id.apps.example /xdc-app/sw.js 200 '^service-worker-allowed: /'
 app $id.apps.example /xdc-app/sw.js 200 '^content-type: application/javascript'
 for p in / /index.html /xdc-frame.html /xdc-app/ /xdc-app/other.js /site.json; do app $id.apps.example $p 404 "^content-security-policy: default-src 'none'"; done
+# Another name under the apps' host is not the site.
+for p in / /index.html /site.json; do app www.apps.example $p 404 "^content-security-policy: default-src 'none'"; done
 app chat.example.org / 200 "^content-security-policy:.*frame-src 'self'"
 # The deployment's own servers: a 404 without the file, never the app; the file as JSON, revalidated.
 frame '/site.json' '' 404 ''

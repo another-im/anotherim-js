@@ -3858,7 +3858,7 @@
   },
   "Close the app? Changes you made may not be saved.": "Закрити застосунок? Зміни можуть не зберегтися.",
   "Open {app}?": "Відкрити {app}?",
-  "This app may learn your IP address.": "Цей застосунок може дізнатися вашу IP-адресу.",
+  "This app may learn your IP address and send data out.": "Цей застосунок може дізнатися вашу IP-адресу й надсилати дані назовні.",
   "Open web page?": "Відкрити вебсторінку?",
   "{bot} opens its own web page. It will see your IP address and your name.": "{bot} відкриває свою вебсторінку. Вона побачить вашу IP-адресу та ваше ім’я.",
   "This app is not supported here.": "Цей застосунок тут не підтримується.",

@@ -113,7 +113,7 @@ window".
 | App's origin | `webxdc://<instance>.localhost` (Windows `http://webxdc.<instance>.localhost`) | `https://<instance>.xdc.localhost` | none (opaque, sandboxed) |
 | Files | served from memory by the shell | served from memory by the shell | one document, written into `xdc-frame.html` |
 | Storage | the engine's, per instance | the engine's, per instance | `localStorage` stood in for, kept by the page per instance (512 KiB); no IndexedDB |
-| Network | CSP, blackhole proxy, no WebRTC, navigation guard (the shell) | CSP, network loads blocked, FILL500 (the shell) | CSP and sandbox only |
+| Network | CSP, blackhole proxy, no WebRTC, navigation guard (the shell) | CSP, network loads blocked, FILL500 (the shell) | CSP, sandbox and a script ("A browser tab") |
 
 The frame's `sandbox` is `allow-scripts allow-forms allow-modals`,
 with `allow-same-origin` only where the app's origin is its own (the
@@ -145,10 +145,16 @@ A deployment with a host for apps gives them an origin of their own instead
 What does not work in one document, then: IndexedDB, Cache and service workers
 in the app; ES modules importing siblings, and Workers; a page of the app
 loading another of its pages by navigation; `fetch` of the app's files
-beyond 4 MiB each. The network is closed by the loader's policy alone (no
-proxy: what the engine's CSP enforces); a script that runs before the app's
-own takes WebRTC's constructors off the app's window (`NO_RTC_SCRIPT`, the
-shells' words).
+beyond 4 MiB each.
+
+A browser tab has the browser's own means and no more: the loader's policy
+refuses every load and connection a CSP knows of (there is no proxy as in the
+shells), and a script that goes first in every page of the app
+(`SEAL_SCRIPT`, `sealHtml`) takes WebRTC from it as far as a script can. The
+shells do more ("Sealed, per platform"). So before an app first runs in a tab
+the reader is told that it may learn their IP address and send data out.
+`make xdc-seal` checks the script in Chromium, and in Firefox where `FIREFOX`
+names one.
 
 The app's frame navigating itself is held by the page, not by the frame's
 own policy: the page's `frame-src 'self'` (said aloud in index.html,
@@ -172,33 +178,56 @@ header, the smoke's `webxdc seal same` sees it). An engine that sends no
 origin. A server other than ours keeps whatever rules it has.
 
 In a tab the reader is asked before an app's first run ("This app may learn
-your IP address.", `state/webxdc-consent.ts`), once for each account and
+your IP address and send data out.", `state/webxdc-consent.ts`), in the one
+document and on an origin of its own alike, once for each account and
 content of the app, until the account is logged out. The shells do not ask.
 
 ### An origin of its own
 
 Where `site.json` names a host for apps (`apps`, docs/building.md "A host for
-apps"), an app in a tab runs at `https://<instance>.<that host>` with the
+apps"), an app in a tab runs at `https://<name>.<that host>` with the
 engine's own storage: IndexedDB, ES modules, Workers and pages opening one
 another work as in the shells. Its files never reach the server:
 
 - `ui/public/xdc-relay.html`, a page of ours, frames the origin and passes the
   messages, as `web-frame.html` does for a web app: the page itself still
   frames its own origin alone. Its script adds `frame-src` with that one
-  origin before the frame, so the app cannot navigate it elsewhere.
+  origin before the frame, so the app cannot navigate it elsewhere. It opens
+  the app at the place it is told (an update's `href`), checked to be on that
+  origin.
+- The name is 32 random hex digits. `anotherim.xdcOrigins` in the page's
+  localStorage is the only record of which instance lives where; the whole
+  origin is in it, so an app stays where it is when the deployment names
+  another host.
 - `ui/src/state/xdc-origin.ts` opens the origin's `/xdc-app/boot.html` in a
   hidden frame first: it registers `sw.js` and puts the files into the
   origin's cache. The server lets our site alone frame it.
 - `sw.js` answers every request out of that cache, always with the policy
   written in it (`XDC_ORIGIN_CSP`), so an app that writes to the cache cannot
-  lift it. One that drops the worker finds a 404 from the server.
-- `NO_RTC_SCRIPT` goes first in each HTML page of the app.
+  lift it. `SEAL_SCRIPT` goes first in each HTML page it answers; a document
+  of any other kind (SVG, XML, a picture) gets no script and no origin. One
+  that drops the worker finds a 404 from the server.
+- Cookies belong to the host all apps share, so `SEAL_SCRIPT` puts
+  `document.cookie` out of use, and `boot.js` deletes those it can see at each
+  start and when the origin is emptied. An app that gets at them all the same
+  can leave a mark for the others, or so many that the host's server refuses
+  every request (431): apps do not open then until the browser's data for that
+  host is deleted.
+- `connect-src 'self'` lets an app ask its own host's server: a WebSocket, or
+  the loader's three files. The server sees that, and answers nothing else.
 
-What the page kept for the app before moves over at the first start there.
-Logging an account out and Start over empty the origins it used
-(`anotherim.xdcOrigins`); after a logout, one that did not answer is tried
-again with the account's other files. With no host named, no answer from it in 5 seconds, or a browser
-that keeps no service worker there, the app is one document as above.
+What the page kept for the app before moves over at the first start there,
+and is deleted once `boot.js` says it has it. From then on the app lives
+there: when its origin does not answer in 5 seconds (offline, the host down)
+it does not open ("No answer. Try again."), rather than start with an empty
+storage beside the one it has. Logging an account out and Start over empty the
+origins; one that does not answer stays on record and, after a logout, is
+tried again with the account's other files.
+
+An app that does not live there yet is one document as above with no host
+named, no answer from it in 5 seconds, or in a browser that keeps no service
+worker there. So it is in Safari always: a frame of another site keeps its
+storage there only until Safari quits (webkit.org/tracking-prevention).
 
 ## What an app may do
 
@@ -232,7 +261,8 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
   The shells' frame loads that address, which the chrome has from the init,
   so it draws no frame before it. A browser tab has the one document: the
   query and the fragment are put into its address by `webxdc.js` before the
-  app runs, and another page of the app is index.html there. An app that
+  app runs, and another page of the app is index.html there; on an origin of
+  its own the relay page loads the address. An app that
   runs already is brought to the front as it is.
 - `notify` goes out as the app gave it, texts cut to one line of 200
   characters. libtacky picks the one for us (our `selfAddr`, else `*`) and
@@ -250,8 +280,8 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
 
 What webxdc.org's spec asks and this client does not do:
 
-- In a browser tab: IndexedDB, a page of the app opening another of its
-  pages, ES modules, Workers ("A browser tab").
+- In a browser tab without an origin for the app: IndexedDB, a page of the app
+  opening another of its pages, ES modules, Workers ("A browser tab").
 - `selfAddr` in a one-to-one chat is `xmpp:` and our address, as XEP-0491
   says, so it is the same in every app; the spec wants another for each. In a
   room without occupant ids an account that has no OMEMO has another id on

@@ -544,7 +544,7 @@ export class WebxdcHost {
                 isAppSender: !!m.is_outgoing,
                 ...(direct && !own ? { storage: kept } : {}),
                 // A tab has the one document: a place in another page of the app is its index.html there.
-                // With no place, a bare one: the loader's address ends in the instance, which is no route of the app's.
+                // With no place, a bare one: the loader's address ends in a name of ours, which is no route of the app's.
                 ...(direct && !own ? { start: /^index\.html[?#]/.test(start) ? start.slice('index.html'.length) : '#' } : {}),
             });
             files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
@@ -572,9 +572,7 @@ export class WebxdcHost {
             };
             this.#sessions.set(instance, s);
             try {
-                await this.#dock.start(s, { instance, kind: 'xdc', title: name, files, ...(own ? { storage: kept } : {}), ...(logging ? { log: true } : {}) });
-                // The app's own origin has it now.
-                if (own) this.#dropStorage(instance);
+                await this.#dock.start(s, { instance, kind: 'xdc', title: name, files, ...(own ? { storage: kept, moved: () => this.#dropStorage(instance) } : {}), ...(logging ? { log: true } : {}) });
             } catch (err) {
                 if (this.#sessions.get(instance) !== s) return;
                 this.#ended(s);
@@ -599,7 +597,7 @@ export class WebxdcHost {
     async #allowed(acc: string, name: string, files: AppFile[]): Promise<boolean> {
         const digest = await appDigest(files);
         if (appAllowed(acc, digest)) return true;
-        const yes = await this.#store.ui.confirm({ title: t('Open {app}?', { app: name }), text: t('This app may learn your IP address.'), confirm: t('Open') });
+        const yes = await this.#store.ui.confirm({ title: t('Open {app}?', { app: name }), text: t('This app may learn your IP address and send data out.'), confirm: t('Open') });
         if (yes) allowApp(acc, digest);
         return yes;
     }

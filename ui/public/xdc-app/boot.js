@@ -14,8 +14,28 @@
     var key = function (name) {
         return '/' + name.split('/').map(encodeURIComponent).join('/');
     };
-    // The app's files and nothing else in the cache.
+    // Cookies are of the host all apps share: none is left of one opening for the next, as far as this page sees them.
+    var noCookies = function () {
+        var names = document.cookie.split(';').map(function (c) {
+            return c.split('=')[0].trim();
+        });
+        var host = location.hostname.split('.');
+        var domains = host.map(function (_, i) {
+            return '; domain=' + host.slice(i).join('.');
+        });
+        names.forEach(function (n) {
+            domains.concat('').forEach(function (d) {
+                ['/', '/xdc-app', '/xdc-app/', location.pathname].forEach(function (p) {
+                    ['', '; SameSite=None; Secure', '; SameSite=None; Secure; Partitioned'].forEach(function (a) {
+                        document.cookie = n + '=; max-age=0; path=' + p + d + a;
+                    });
+                });
+            });
+        });
+    };
+    // The app's files and nothing else in the cache. Whether what the page kept is here now.
     var install = function (d, site) {
+        noCookies();
         return worker()
             .then(function () {
                 return caches.open('xdc');
@@ -42,14 +62,15 @@
             })
             .then(function () {
                 // What the app kept while the page stood in for its storage, once.
-                if (d.storage && localStorage.length === 0) {
-                    Object.keys(d.storage).forEach(function (k) {
-                        localStorage.setItem(k, d.storage[k]);
-                    });
-                }
+                if (!d.storage || localStorage.length !== 0) return false;
+                Object.keys(d.storage).forEach(function (k) {
+                    localStorage.setItem(k, d.storage[k]);
+                });
+                return true;
             });
     };
     var forget = function () {
+        noCookies();
         localStorage.clear();
         sessionStorage.clear();
         var dbs = indexedDB.databases ? indexedDB.databases() : Promise.resolve([]);
@@ -99,8 +120,8 @@
                 return work(d, ev.origin);
             })
             .then(
-                function () {
-                    say({ xdcBoot: 'done' });
+                function (moved) {
+                    say({ xdcBoot: 'done', moved: moved === true });
                 },
                 function (e) {
                     say({ xdcBoot: 'failed', error: String((e && e.message) || e) });

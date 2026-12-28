@@ -26,23 +26,23 @@ export const BOOT_WAIT_MS = 5000;
 /** And, once up, to do what it was asked. */
 export const BOOT_WORK_MS = 30_000;
 
-/** Ask an app's origin; rejects where it does not answer or could not. */
-export function askOrigin(origin: string, ask: BootAsk, base: string = document.baseURI): Promise<void> {
+/** Ask an app's origin; whether an install's `storage` went over. Rejects where it does not answer or could not. */
+export function askOrigin(origin: string, ask: BootAsk, base: string = document.baseURI): Promise<boolean> {
     return new Promise((resolve, reject) => {
         const frame = document.createElement('iframe');
         frame.style.display = 'none';
         frame.setAttribute('aria-hidden', 'true');
-        const end = (error?: string) => {
+        const end = (error?: string, moved = false) => {
             clearTimeout(timer);
             window.removeEventListener('message', hear);
             frame.remove();
-            if (error === undefined) resolve();
+            if (error === undefined) resolve(moved);
             else reject(new Error(error));
         };
         let timer = setTimeout(() => end('no answer from the apps’ host'), BOOT_WAIT_MS);
         const hear = (ev: MessageEvent) => {
             if (!frame.contentWindow || ev.source !== frame.contentWindow || ev.origin !== location.origin) return;
-            const m = ev.data as { xdcRelay?: unknown; data?: { xdcBoot?: unknown; error?: unknown } | null } | null;
+            const m = ev.data as { xdcRelay?: unknown; data?: { xdcBoot?: unknown; error?: unknown; moved?: unknown } | null } | null;
             if (m?.xdcRelay === 'ready') {
                 frame.contentWindow.postMessage({ xdcRelay: 'open', origin, boot: true }, location.origin);
                 return;
@@ -55,7 +55,7 @@ export function askOrigin(origin: string, ask: BootAsk, base: string = document.
                     frame.contentWindow.postMessage({ xdcRelay: 'to', data: ask }, location.origin);
                     return;
                 case 'done':
-                    end();
+                    end(undefined, m.data.moved === true);
                     return;
                 case 'failed':
                     end(String(m.data.error ?? 'failed'));

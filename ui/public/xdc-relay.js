@@ -14,6 +14,14 @@
             (/^https:\/\/[0-9a-f]{32}(\.[a-z0-9-]+)+(:\d{1,5})?$/.test(origin) || /^http:\/\/[0-9a-f]{32}(\.[a-z0-9-]+)*\.localhost(:\d{1,5})?$/.test(origin))
         );
     };
+    // A place in the app (`index.html?day=5#x`), never another origin; src/protocol/webxdc.ts appHref made it.
+    var place = function (path, origin) {
+        try {
+            var u = new URL('/' + (typeof path === 'string' && path ? path : 'index.html'), origin);
+            if (u.origin === origin && u.pathname.indexOf('/xdc-app/') !== 0) return u.href;
+        } catch (e) {}
+        return origin + '/index.html';
+    };
     addEventListener('message', function (ev) {
         var d = ev.data;
         if (frame && ev.source === frame.contentWindow) {
@@ -31,7 +39,7 @@
             frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-same-origin');
             frame.setAttribute('allow', '');
             frame.setAttribute('referrerpolicy', 'no-referrer');
-            frame.src = app + (d.boot === true ? '/xdc-app/boot.html' : '/index.html');
+            frame.src = d.boot === true ? app + '/xdc-app/boot.html' : place(d.path, app);
             document.body.appendChild(frame);
         } else if (d.xdcRelay === 'to' && frame && frame.contentWindow) {
             frame.contentWindow.postMessage(d.data, app);
