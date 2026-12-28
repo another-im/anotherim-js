@@ -465,7 +465,7 @@ export function liveChannelMenu(store: Store, acc: string, channel: string, room
     // Its chat (mux-voice-0 §12), beside the call.
     if (muxVoice(store).hasChat(acc, channel)) items.push({ label: t('Open chat'), icon: 'chatBubble', run: () => void mux(store).openChannel(acc, channel) });
     const info = muxVoice(store).info(acc, channel);
-    if (call && info?.screen !== false && (store.state.mediaEngine === 'native' || store.callEngine.canShareScreen))
+    if (call?.canScreen && info?.screen !== false)
         items.push(
             call.screen
                 ? { label: t('Stop sharing'), icon: 'screenShare', run: () => void grid.toggleScreen(k) }
