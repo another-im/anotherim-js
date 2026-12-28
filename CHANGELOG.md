@@ -6,9 +6,9 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## 1.5.0-beta4 — unreleased
+## 1.5.0-beta4 — 2026-12-28
 
-Built on libtacky 1.5-rc6. A beta, for testing; 0.10.6 is the release. It lists
+Built on libtacky 1.5-rc6 (4e6f8bbe4). A beta, for testing; 0.10.6 is the release. It lists
 what changed since 1.5.0-beta3.
 
 ### Upgrading
