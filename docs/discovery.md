@@ -116,6 +116,12 @@ also when that was while the app was closed
 (`ui/src/state/room-mirror.ts`; the user, 2026-10-25, reversing
 2026-10-22's ruling that left them alone).
 
+A room left on another device (its bookmark's autojoin turned off, or the
+bookmark removed) is left here by libtacky and its chat closed
+(`ui/src/state/room-left.ts`), at the next connect if this device was
+offline; joined again there, the chat is back. The history stays. A room
+still followed after the leave, one destroyed, and a MUX room keep their row.
+
 ## New chat
 
 The account in front's alone, no account row and no tabs

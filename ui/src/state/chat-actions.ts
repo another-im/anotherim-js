@@ -16,6 +16,7 @@ import { isSelfChat, selfTitle } from './self-chat.js';
 import { chatlistView, sameTask } from './chatlist-view.js';
 import { pinKey, workspaces, type Workspace } from './workspaces.js';
 import { roomMirror } from './room-mirror.js';
+import { joiningHere, leavingHere } from './rooms-in.js';
 import { gateways } from './gateways.js';
 import { roomFollow } from './room-follow.js';
 import { isNickCharsRefusal, nickCharsRefusal, refusedNickChars } from './nick-chars.js';
@@ -191,6 +192,7 @@ export class ChatActions extends Observable {
      * for the same reason as a contact's name.
      */
     joinRoom(acc: string, jid: string, nick = '', password = ''): void {
+        joiningHere(acc, jid);
         roomFollow(this.#store).joining(acc, jid);
         this.#edit('bookmarks', 'item', acc, {
             jid,
@@ -242,6 +244,7 @@ export class ChatActions extends Observable {
      */
     leaveRoom(acc: string, jid: string, keepFollowing = false): void {
         if (!acc || !jid) return;
+        leavingHere(acc, jid);
         this.#edit('bookmarks', 'leave', acc, { jid });
         roomFollow(this.#store).left(acc, jid, keepFollowing);
     }
@@ -258,6 +261,7 @@ export class ChatActions extends Observable {
     /** The bookmark gone, which leaves the room: its subscription goes as a leave's does. */
     removeBookmark(acc: string, jid: string): void {
         if (!acc || !jid) return;
+        leavingHere(acc, jid);
         this.#edit('bookmarks', 'remove', acc, { jid });
         roomFollow(this.#store).left(acc, jid);
     }
