@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { holdLayer } from '../src/views/modal-layer.js';
-import { hideBars, LINGER_MS, THUMB } from '../src/views/scrollbars.js';
+import { hideBars, holdLayer } from '../src/views/modal-layer.js';
+import { LINGER_MS, THUMB } from '../src/views/scrollbars.js';
 
 /*
  * The overlay-style scroll bars (views/scrollbars.ts): the thumb shown on
