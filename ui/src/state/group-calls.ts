@@ -50,6 +50,18 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
 /** libtacky's refusal of a call that could not be encrypted ({TACKY GROUPCALL ENCRYPTED}). */
 const NOT_ENCRYPTED: RefusalSigns = { code: /^TACKY GROUPCALL ENCRYPTED$/, text: /cannot encrypt a call|GROUPCALL ENCRYPTED/ };
 
+/**
+ * The words for a join the call's media server turned away itself; '' for
+ * any other end. LiveKit answers a call at its limit of people with a bare
+ * HTTP 500, and a browser says no more than that the WebSocket did not
+ * open: that the call is full is likely, not known.
+ */
+export function turnedAwayText(reason: string): string {
+    return /^the call's server dropped us \((?:the server answered 5\d\d\b|the browser could not open the WebSocket)/.test(reason)
+        ? t('Could not join the call. It may be full, try again later.')
+        : '';
+}
+
 /** Why a call in a Matrix room or chat that is not encrypted is not joined: our media are always encrypted, the others' there never are. */
 export function notEncryptedCallText(): string {
     return t("Can't join: this chat is not encrypted");

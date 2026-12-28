@@ -20,7 +20,7 @@ import { addContactNamed } from '../state/contact-name.js';
 import { ownName } from '../state/person-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { offersCommands, peerPresence } from '../state/peer-presence.js';
-import { heardIdle, personLine } from '../state/idle.js';
+import { heardIdle, ownServerLine, personLine } from '../state/idle.js';
 import { occupantShow } from '../state/presence-dot.js';
 import { bareJid } from './jid.js';
 import { autoDownloadItem } from './trust-sender.js';
@@ -67,7 +67,7 @@ import './profile-editor.js';
 import './own-sessions.js';
 import { isMtproto, mtproto, mtprotoPeer, secretChatLabel } from '../state/mtproto.js';
 import { statusText } from '../state/one-status.js';
-import { shownJid } from '../protocol/jid.js';
+import { isOwnServer, shownJid } from '../protocol/jid.js';
 
 /** One resource of theirs, as the "Devices" list draws it (views/device-rows.ts). */
 export type OnlineDevice = DeviceRow;
@@ -1025,6 +1025,7 @@ export class AimContactInfo extends LitElement {
      * row's show.
      */
     #peerLine(entry: ChatEntry | null): { text: string; tone: string; dot?: string } {
+        if (isOwnServer(this.acc, this.jid)) return { text: ownServerLine().text, tone: '' };
         const p = peerPresence(this.store).state;
         const tracked = p.acc === this.acc && p.jid === this.jid.toLowerCase();
         const best = this.devices[0];

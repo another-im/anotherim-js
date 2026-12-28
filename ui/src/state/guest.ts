@@ -179,6 +179,13 @@ export class Guest extends Observable {
                 this.changed();
             }
         });
+        // A join refused before the call came up (it is full): Join voice again, not "Connecting…" for good.
+        b.on('groupcall', 'Left', (a: Record<string, JsonValue>) => {
+            if (!mine(a) || !this.voice || String(a.jid ?? '').toLowerCase() !== this.voice.toLowerCase()) return;
+            if (!this.voiceAsked || this.#callSeen || this.reconnecting) return;
+            this.voiceAsked = false;
+            this.changed();
+        });
         // Which server this web app is of may be known only now (state/site.ts).
         site.subscribe(() => {
             if (this.phase !== 'page' || this.acc || (this.problem !== '' && this.problem !== 'foreign')) return;

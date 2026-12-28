@@ -78,7 +78,7 @@ import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { roomRemovals } from '../state/room-removals.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
-import { heardIdle, personLine, type PersonLine } from '../state/idle.js';
+import { heardIdle, ownServerLine, personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -190,7 +190,7 @@ import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
-import { shownJid } from '../protocol/jid.js';
+import { isOwnServer, shownJid } from '../protocol/jid.js';
 import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
 import { followMenu } from './menu-follow.js';
@@ -3872,6 +3872,7 @@ export class AimChatView extends LitElement {
      * gives way to the typing one.
      */
     #peerLine(chat: ChatEntry): PersonLine {
+        if (isOwnServer(this.acc, chat.jid)) return ownServerLine();
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         // The header's own reading says offline while the session is not
         // sure yet; the row keeps the last known one then (state/last-presence.ts).
@@ -3916,7 +3917,9 @@ export class AimChatView extends LitElement {
             <span class="pop-jid">${shownJid(chat.jid)}</span>
             ${rows.length
                 ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r, chat.name)}</span>`)
-                : html`<span class="res res--none">${showText('offline')}</span>`}
+                : isOwnServer(this.acc, chat.jid)
+                  ? nothing
+                  : html`<span class="res res--none">${showText('offline')}</span>`}
         </span>`;
     }
 

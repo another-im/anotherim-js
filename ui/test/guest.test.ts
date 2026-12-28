@@ -341,6 +341,27 @@ describe('the join page', () => {
         await backend.stop();
     });
 
+    it('a full voice channel: said, Join voice there again, and in once there is room', async () => {
+        const { backend, shell, store, asked } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        const voice = 'standup.meeting@mux.another.im';
+        const toast = vi.spyOn(store.ui, 'toast');
+        await backend.request('mock', 'voiceFull', { acc: 'another.im', jid: voice, on: 1 });
+        await until(() => expect(inPage(shell, '.join-voice')).not.toBeNull());
+        (inPage(shell, '.join-voice') as HTMLButtonElement).click();
+        await until(() => expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join')).toBe(true));
+        await until(() => expect(toast.mock.calls.map(([w]) => w)).toContain('The voice channel is full'));
+        await until(() => expect(inPage(shell, '.join-voice')?.textContent?.trim()).toBe('Join voice'));
+        expect(guest(store).phase).toBe('in');
+        await backend.request('mock', 'voiceFull', { acc: 'another.im', jid: voice, on: 0 });
+        (inPage(shell, '.join-voice') as HTMLButtonElement).click();
+        await until(() => expect(groupCallGrid(store).call(gridKey('another.im', voice))).not.toBeNull());
+        await backend.stop();
+    });
+
     it('hanging up in the call goes back to the text channel, Join voice there again; a resume joins no call', async () => {
         const { backend, shell, sent, store, asked } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());

@@ -33,6 +33,11 @@ export function domainOf(acc: string): string {
     return at < 0 ? acc : acc.slice(at + 1);
 }
 
+/** Whether `jid` is the account's own server itself: its bare domain, no address on it, no resource, no subdomain. */
+export function isOwnServer(acc: string, jid: string): boolean {
+    return acc.includes('@') && normJid(jid) === normJid(domainOf(acc.split('/')[0]!));
+}
+
 /** Whether two JIDs are one address once normalised (`normJid`). */
 export function sameJid(a: string, b: string): boolean {
     return a === b || normJid(a) === normJid(b);

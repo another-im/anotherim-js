@@ -386,6 +386,9 @@ describe('GroupCallGrid', () => {
         expect(await fail('the room does not let you join its calls')).toEqual(['You are not allowed to join calls here']);
         expect(await fail('the room is not encrypted', 'room-unencrypted')).toEqual(["Can't join: this chat is not encrypted"]);
         expect(await fail("the call's media could not start")).toEqual(["Could not join the call: the call's media could not start"]);
+        // LiveKit at its limit of people: HTTP 500 and no more. Another failure of the way there keeps its words.
+        expect(await fail("the call's server dropped us (the server answered 500 Internal Server Error)")).toEqual(['Could not join the call. It may be full, try again later.']);
+        expect(await fail("the call's server dropped us (no answer within 30s)")).toEqual(["Could not join the call: the call's server dropped us (no answer within 30s)"]);
         expect(await fail('left')).toEqual([]);
         // Up already: an end is no failed join.
         transport.event('groupcall', 'State', state({ kind: 'matrixrtc', participants: [] }));

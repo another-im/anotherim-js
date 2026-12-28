@@ -596,6 +596,7 @@
   "Could not fetch it": "Не удалось загрузить",
   "Could not get the results: {why}": "Не удалось получить результаты: {why}",
   "Could not invite {who} to {room}: {why}": "Не удалось пригласить {who} в {room}: {why}",
+  "Could not join the call. It may be full, try again later.": "Не удалось присоединиться к звонку. Возможно, он заполнен, попробуйте позже.",
   "Could not join the call: {why}": "Не удалось присоединиться к звонку: {why}",
   "Could not join the room": "Не удалось войти в комнату",
   "Could not join {room}: {why}": "Не удалось войти в {room}: {why}",
@@ -3067,6 +3068,7 @@
   "Your permissions": "Ваши права",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "Ваш ответ не отправлен ({why}). Он снова в поле сообщения чата.",
   "Your screen": "Ваш экран",
+  "Your server": "Ваш сервер",
   "Your server did not accept the change for {name}.": "Ваш сервер не принял изменение для {name}.",
   "Your server did not accept the change for {n} contact.": {
     "one": "Ваш сервер не принял изменение для {n} контакта.",

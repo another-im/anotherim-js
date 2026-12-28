@@ -213,6 +213,14 @@ describe('the chat header', () => {
         expect([off.text, off.dot, off.tone]).toEqual(['Not available', 'dot--off', 'presence--off']);
     });
 
+    it('our own server, which writes to us itself: Your server, no dot and no Offline; a look-alike is anybody', async () => {
+        const own = await header('another.im', {});
+        expect([own.text, own.dot, own.tone]).toEqual(['Your server', null, 'presence--off']);
+        expect(own.view.shadowRoot!.querySelector('.presence-pop')!.textContent).not.toContain('Offline');
+        for (const jid of ['another.im.example', 'x.another.im', 'an0ther.im']) expect((await header(jid, {})).text).toBe('Not available');
+        expect((await contactPage(chatRow({ jid: 'another.im', acc: ACC, source: 'free' }))).line().text).toBe('Your server');
+    });
+
     it('a presence the session is not sure of yet: the row’s last known one, dimmed, over the tracker’s offline (state/last-presence.ts)', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(NOW);

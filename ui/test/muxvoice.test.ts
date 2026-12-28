@@ -258,6 +258,27 @@ describe('following a voice channel while in its call', () => {
         await flush();
         expect(asked('muxvoice', 'unwatch').at(-1)).toEqual({ acc: ACC, jid: STAGE });
     });
+
+    it('lets go of a channel whose join was refused as full, and joins it once there is room', async () => {
+        const { backend, store, asked } = await world();
+        backend.notify('mock', 'mux_room', { listed: [VOICE, STAGE] });
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const mv = muxVoice(store);
+        await backend.request('mock', 'voiceFull', { acc: ACC, jid: VOICE, on: 1 });
+        mv.watch(ACC, VOICE);
+        await mv.join(ACC, VOICE, MUX_ROOM);
+        await waitUntil(() => toast.mock.calls.length > 0);
+        await flush();
+        expect(toast.mock.calls).toEqual([['The voice channel is full', 5000]]);
+        mv.unwatch(ACC, VOICE);
+        await flush();
+        expect(asked('muxvoice', 'unwatch')).toEqual([{ acc: ACC, jid: VOICE }]);
+        await backend.request('mock', 'voiceFull', { acc: ACC, jid: VOICE, on: 0 });
+        await mv.join(ACC, VOICE, MUX_ROOM);
+        await waitUntil(() => mv.inCall(ACC, VOICE));
+    });
 });
 
 describe("a voice channel's options (libtacky 1.3.0-rc9)", () => {
@@ -1155,8 +1176,13 @@ describe('a voice call against a transport the test answers', () => {
         const toast = vi.spyOn(store.ui, 'toast');
         transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', code: 'channel-full', reason: 'channel-full' });
         transport.event('groupcall', 'Warning', { acc: ACC, jid: 'room@conference.example', reason: 'a Muji warning' });
+        // The media server's own limit: no code, and only that it answered 500 (a browser: that nothing opened).
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', reason: "the call's server dropped us (the browser could not open the WebSocket (1006))" });
         await flush();
-        expect(toast.mock.calls).toEqual([['The voice channel is full', 5000]]);
+        expect(toast.mock.calls).toEqual([
+            ['The voice channel is full', 5000],
+            ['Could not join the call. It may be full, try again later.', 5000],
+        ]);
         mux(store).permissions(ACC, VOICE);
         await waitUntil(() => mux(store).permissions(ACC, VOICE) !== null);
         const o = occupantOf({ occupant_id: 'op', nick: 'pavel' } as unknown as JsonValue)!;

@@ -65,6 +65,8 @@ interface Channel {
     watching?: Set<string>;
     /** The occupant ids we muted for ourselves (`set_listen`): State `listen_off`, cleared when the call ends. */
     listenOff?: Set<string>;
+    /** At its limit of people: a join is refused (`mock.voiceFull`). */
+    full?: boolean;
 }
 
 const SELF = 'occ-ann';
@@ -260,10 +262,30 @@ function leave(ctx: MockContext, c: Channel, reason = ''): void {
     tell(ctx, c);
 }
 
+/*
+ * A voice channel full (`on` 1) or with room again (`on` 0):
+ *
+ *     anotherim.backend.request('mock', 'voiceFull', { jid: 'another.voice@mux.another.im', on: 1 })
+ */
+mockHandler('mock.voiceFull', (args, ctx) => {
+    const c = channelAt(ctx, String(args.jid ?? 'another.voice@mux.another.im'));
+    if (c) c.full = args.on === true || args.on === 1 || args.on === '1';
+    return null;
+});
+
 const groupJoin = findMockHandler('groupcall.join');
 mockHandler('groupcall.join', (args, ctx) => {
     const c = !args.chat && args.jid ? channelAt(ctx, String(args.jid)) : null;
     if (!c) return groupJoin?.(args, ctx);
+    if (c.full && !c.joined) {
+        // As libtacky says it: the join is answered, the refusal comes after, with no <State> of ours.
+        const what = { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', reason: 'The call is full' };
+        ctx.later(() => {
+            ctx.emit('groupcall', 'Warning', { ...what, code: 'channel-full' });
+            ctx.emit('groupcall', 'Left', { ...what, chat: c.jid });
+        }, 20);
+        return c.jid;
+    }
     join(ctx, c);
     return c.jid;
 });
