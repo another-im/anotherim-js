@@ -179,6 +179,22 @@ describe('the welcome screen in the shell', () => {
         await backend.stop();
     });
 
+    it('a first sign-in stopped over the connection says so, and nothing of a wrong password', async () => {
+        const { shell, store, backend, event } = await boot({ accounts: [] }, notConnected);
+        const { welcome, submit, banner } = await firstRunForm(shell);
+        const acc = 'me@another.im';
+        const off = store.subscribe((s) => {
+            if (!s.accounts.includes(acc)) return;
+            off();
+            event('conn', 'AuthError', { acc, message: 'authentication failed: x', code: 'DOWNGRADE_REFUSED' });
+        });
+        await submit('me');
+        await until(shell, () => expect(banner()).toBe('Sign-in stopped. This may be an attack on the connection. Your password was not sent.'));
+        await until(shell, () => expect(store.state.accounts).toEqual([]));
+        expect(welcomeOf(shell)).toBe(welcome);
+        await backend.stop();
+    });
+
     it('keeps a refusal heard before the list names the account on the screen too', async () => {
         const { shell, store, backend, event } = await boot({ accounts: [] }, notConnected);
         const { welcome, submit, banner } = await firstRunForm(shell);

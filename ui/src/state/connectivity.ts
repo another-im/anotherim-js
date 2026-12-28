@@ -163,7 +163,7 @@ export class Connectivity extends Observable {
                     this.#refused.add(acc);
                     // A Tcl backend's boolean may come as 1 or 0.
                     const relink = (a as AuthErrorWithRelink).relink;
-                    if (relink !== undefined && !!Number(relink)) this.#relink.add(acc);
+                    if (relink !== undefined && !!Number(relink) && a.code !== 'DOWNGRADE_REFUSED') this.#relink.add(acc);
                     else this.#relink.delete(acc);
                     if (isReplacedAuthError(a as AuthErrorWithRelink)) this.#replaced.add(acc);
                     else this.#replaced.delete(acc);

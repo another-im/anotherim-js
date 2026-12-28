@@ -10,6 +10,7 @@ import { presenceTone } from '../state/chat-actions.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
 import { ui } from './primitives.js';
+import { signInProtocolError } from '../state/sign-in-protocol.js';
 import { profileHeadStyles, TileWords, tileWordStyles } from './profile-head.js';
 import './avatar.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -243,6 +244,11 @@ export class AimAccountHead extends LitElement {
             .line.jid {
                 unicode-bidi: isolate;
             }
+
+            .line.stopped {
+                white-space: normal;
+                text-align: center;
+            }
         `,
     ];
 
@@ -287,6 +293,7 @@ export class AimAccountHead extends LitElement {
                 ${this.#picture(name)} ${this.#name(name, chosen)}
                 <bdi class="line jid" dir="ltr">${acc}</bdi>
                 ${line ? html`<span class="line status-line ${tone ? `tone-${tone}` : ''}">${line}</span>` : nothing}
+                ${a.signInStopped(acc) ? html`<span class="line tone-bad stopped" role="status">${signInProtocolError({ code: 'DOWNGRADE_REFUSED' })}</span>` : nothing}
             </div>
             <div class="tiles actions">
                 ${tile('my-profile', 'person', t('My profile'), () => this.store.ui.open('contact-info', { acc, jid: acc }))}

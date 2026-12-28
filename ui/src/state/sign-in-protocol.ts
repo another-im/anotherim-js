@@ -7,8 +7,11 @@ import type { Ui } from './ui.js';
  * the server offers it, and libtacky keeps what each sign-in reached (SASL2,
  * SCRAM or better, the channel binding) as the account's pin: a server that
  * later offers less is refused before anything is sent (`conn <AuthError>`
- * code DOWNGRADE_REFUSED), which may be an attack, so the words say that and
- * never suggest turning anything off. An account set to require SASL2 by an
+ * code DOWNGRADE_REFUSED). The same code ends a sign-in, the first one too,
+ * whose server saw another list of mechanisms (XEP-0474) or another TLS
+ * version (XEP-0515) than we did (libtacky 1.5-rc7): no proof of the password
+ * went out. Either may be an attack, so the words say that, never that the
+ * password is wrong, and never suggest turning anything off. An account set to require SASL2 by an
  * earlier build refuses a server without it (SASL2_REQUIRED). Off: RFC 6120
  * SASL only, for a server that cannot do SASL2's way (ejabberd with LDAP),
  * at the cost of FAST, Bind 2 and the quick resume (SASL2_ONLY when the
@@ -23,11 +26,16 @@ import type { Ui } from './ui.js';
 /** Where the reader turns the switch: the account's page, or the sign-in card's advanced settings. */
 export type SwitchPlace = 'account' | 'signin';
 
+/** What a sign-in stopped as DOWNGRADE_REFUSED means, for a line under "Sign-in stopped". */
+export function tamperedWords(): string {
+    return t('This may be an attack on the connection. Your password was not sent.');
+}
+
 /** The readable words for a refusal that is the sign-in protocol's, "" for any other (`code` of `conn <AuthError>`). */
 export function signInProtocolError(ev: { code?: unknown }, place: SwitchPlace = 'account'): string {
     switch (String(ev.code ?? '')) {
         case 'DOWNGRADE_REFUSED':
-            return t('The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.');
+            return `${t('Sign-in stopped')}. ${tamperedWords()}`;
         case 'SASL2_REQUIRED':
             return t('The server has no modern sign-in, which this account requires. Nothing was sent.');
         case 'SASL2_ONLY':

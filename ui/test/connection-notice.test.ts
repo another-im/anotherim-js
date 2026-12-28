@@ -414,21 +414,24 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
     });
 
-    it('says a weaker sign-in than before was refused and may be an attack, in sight, offering nothing to turn off', async () => {
+    it('says a sign-in was stopped and may be an attack, in sight, offering another try and nothing about the password or to turn off', async () => {
         const { transport, store, conn } = await setup();
-        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: the server now offers less', code: 'DOWNGRADE_REFUSED' });
+        // A linked device's too: no word of linking it again, whatever the refusal says of its token.
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'authentication failed: the server saw another TLS version', code: 'DOWNGRADE_REFUSED', relink: 1 });
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
-        expect(conn.trouble).toMatchObject({ acc: ACC, code: 'DOWNGRADE_REFUSED' });
+        expect(conn.trouble).toMatchObject({ acc: ACC, code: 'DOWNGRADE_REFUSED', relink: false });
         const el = await mount(store);
         // Both lines are text in the bar, not a tooltip.
-        expect(words(el)).toBe('Weaker sign-in refused The server offers less than before. This may be an attack.');
-        expect(words(el)).not.toMatch(/turn off/i);
-        // Nor is the pin's reset offered here: only the account page has it.
-        expect(text(el)).not.toMatch(/forget/i);
-        expect([...el.shadowRoot!.querySelectorAll('button')].map((b) => b.className.split(/\s+/).filter((c) => c !== 'action' && c !== 'retry').join(''))).toEqual(['settings', 'dismiss']);
-        const open = vi.spyOn(store.ui, 'open');
-        el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
-        expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
+        expect(words(el)).toBe('Sign-in stopped This may be an attack on the connection. Your password was not sent.');
+        expect(text(el)).not.toMatch(/turn off|wrong|forget/i);
+        expect([...el.shadowRoot!.querySelectorAll('button')].map((b) => b.className)).toEqual(['retry reconnect', 'dismiss']);
+        // Nothing tries again by itself; the button does, once.
+        const tries = () => transport.calls('account', 'enable').length;
+        const before = tries();
+        await new Promise((r) => setTimeout(r, 30));
+        expect(tries()).toBe(before);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.reconnect')!.click();
+        await vi.waitFor(() => expect(tries()).toBe(before + 1));
     });
 
     it('says the server needs SASL2 for SASL2_ONLY, and opens the password for any other refusal', async () => {

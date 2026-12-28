@@ -12405,8 +12405,8 @@ SCREENS += [
 # list's menu, title, search and compose and the chat's header (0.9.6, desu);
 # now a slim bar of its own under the list's header: every header button is
 # still the topmost thing at its centre and the bar meets none of them. Its x
-# puts it away, the header's warning mark brings it back, and Account
-# settings opens the account. Desktop and phone, Night and Day.
+# puts it away, the header's warning mark brings it back, and Try again
+# connects. Desktop and phone, Night and Day.
 SASL2_REFUSE = [
     "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'AuthError', args: { acc: 'ann@another.im', message: 'authentication failed: the server now offers less than this account signed in with before', code: 'DOWNGRADE_REFUSED' } })",
     "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
@@ -12420,7 +12420,7 @@ HIT_FREE_JS = ("window.__topAt = (x, y) => { let root = document; let el = null;
 SASL2_BAR = f"{NOTICE}.shadowRoot.querySelector('.bubble')"
 LIST_HEAD_FREE = ('every button of the list\'s header is uncovered and the bar meets none', f"__free([...{LIST}.querySelectorAll('header button')], {SASL2_BAR})")
 CHAT_HEAD_FREE = ('every button of the chat\'s header is uncovered and the bar meets none', f"__free([...{CHAT}.querySelectorAll('header button')], {SASL2_BAR})")
-SASL2_SHOWN = ('a bar under the list\'s header: weaker sign-in refused, may be an attack, Account settings and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'Weaker sign-in refused' && r.querySelector('.why').textContent.includes('may be an attack') && r.querySelector('button.settings')?.textContent.trim() === 'Account settings' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
+SASL2_SHOWN = ('a bar under the list\'s header: sign-in stopped, may be an attack, Try again and an x', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; const b = r.querySelector('.bubble')?.getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const l = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').getBoundingClientRect(); return !n.hidden && r.querySelector('.line').textContent.trim() === 'Sign-in stopped' && r.querySelector('.why').textContent.includes('may be an attack') && r.querySelector('button.reconnect')?.textContent.trim() === 'Try again' && !!r.querySelector('button.dismiss') && b.top >= h.bottom - 0.5 && b.left >= l.left - 0.5 && b.right <= l.right + 0.5 && document.documentElement.scrollWidth <= innerWidth; }})()")
 SCREENS += [
     *[(f'sign-in protocol notice {_w} {_t}', _w, 720, [
         *([OPEN_PAVEL, ""] if _w > 720 else []),
@@ -12442,7 +12442,7 @@ SCREENS += [
         SASL2_SHOWN,
         f"{NOTICE}.shadowRoot.querySelector('button.dismiss').click()",
         "",
-        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'Weaker sign-in refused'"),
+        ('the x puts it away, a warning mark in the list\'s header instead', f"{NOTICE}.hidden && {LIST}.querySelector('aim-connection-mark').shadowRoot.querySelector('button.mark')?.title === 'Sign-in stopped'"),
         # A reconnect refused the same way does not bring it back.
         "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'connecting' } })",
         *SASL2_REFUSE,
