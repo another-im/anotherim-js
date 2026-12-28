@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """`make xdc-seal`: opens tools/xdc-seal-page.mjs's page in Chromium (CHROME)
 and in Firefox (FIREFOX, where given), served as tools/serve.py serves it, and
-checks that each window of an app is as a page of it should be, in the one
-document and on an origin of its own (docs/webxdc.md "A browser tab"). The
-page around it must differ, or the browser proves nothing.
+checks that each window of an app is as its page should be (docs/webxdc.md
+"A browser tab"). The page around it must differ, or the browser proves nothing.
 
     tools/xdc-seal.py DIR
 """
@@ -21,7 +20,7 @@ import urllib.parse
 from serve import Handler, Server
 
 WINDOWS = ("page", "window", "window in a window", "window by script", "window in a window by script")
-WANTED = {("control", "this page"): "function", **{(m, w): "undefined" for m in ("one document", "own origin") for w in WINDOWS}}
+WANTED = {"this page": "function", **{w: "undefined" for w in WINDOWS}}
 
 
 class Threads(socketserver.ThreadingMixIn, Server):
@@ -34,8 +33,8 @@ def run(root, argv):
     class Page(Handler):
         def do_GET(self):
             if self.path.startswith("/said?"):
-                mode, name, has = json.loads(urllib.parse.unquote(self.path[6:]))
-                said[(mode, name)] = has
+                name, has = json.loads(urllib.parse.unquote(self.path[6:]))
+                said[name] = has
             super().do_GET()
 
         def log_message(self, *args):
@@ -66,6 +65,6 @@ for name, argv in browsers.items():
     for key, want in WANTED.items():
         got = said.get(key, "nothing said")
         failed += got != want
-        print(f"{' ok ' if got == want else 'FAIL'}  {name}, {key[0]}, {key[1]}: {got}")
+        print(f"{' ok ' if got == want else 'FAIL'}  {name}, {key}: {got}")
 print(f"xdc-seal: {failed} failed")
 sys.exit(1 if failed else 0)

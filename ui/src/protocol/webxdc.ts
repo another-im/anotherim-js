@@ -579,33 +579,22 @@ export const NO_RTC_SCRIPT = String.raw`(function () {
 })();`;
 
 /**
- * What goes first in every page of an app in a browser tab
- * (docs/webxdc.md "A browser tab"): NO_RTC_SCRIPT, and cookies put out of
- * use (a host for apps has them for all its apps together), the same in each
- * window the page opens inside itself. The app's own origin has it in
- * ui/public/xdc-app/sw.js.
+ * What goes first in the document of an app in a browser tab
+ * (docs/webxdc.md "A browser tab"): NO_RTC_SCRIPT, the same in each window
+ * the document opens inside itself.
  */
 export const SEAL_SCRIPT = String.raw`(function seal(window) {
   var Navigator = window.Navigator, document = window.document, own = document.currentScript;
   if (own) own.remove();
   ${NO_RTC_SCRIPT}
-  try {
-    document.cookie;
-    Object.defineProperty(window.Document.prototype, "cookie", { get: function () { return ""; }, set: function () {}, configurable: false });
-  } catch (e) {}
   // The natives as they are before the app can put its own in their place.
   var call = window.Reflect.apply, element = window.Element.prototype;
   var all = [document.querySelectorAll, window.DocumentFragment.prototype.querySelectorAll];
   var get = element.getAttribute, set = element.setAttribute, find = window.String.prototype.indexOf, attach = element.attachShadow;
-  var win = Object.getOwnPropertyDescriptor(window.HTMLIFrameElement.prototype, "contentWindow").get;
   var first = "<script>(" + seal + ")(window)<" + "/script>";
   function frame(f) {
     var text = call(get, f, ["srcdoc"]);
     if (text !== null && call(find, text, [first]) !== 0) call(set, f, ["srcdoc", first + text]);
-    try {
-      var w = call(win, f, []);
-      if (w && w.document && w.RTCPeerConnection) seal(w);
-    } catch (e) {}
   }
   function watch(root) {
     var scan = function () {
@@ -620,21 +609,16 @@ export const SEAL_SCRIPT = String.raw`(function seal(window) {
     watch(root);
     return root;
   };
-  ["contentWindow", "contentDocument"].forEach(function (name) {
-    var proto = window.HTMLIFrameElement.prototype, was = Object.getOwnPropertyDescriptor(proto, name).get;
-    Object.defineProperty(proto, name, { get: function () { frame(this); return call(was, this, []); }, enumerable: true, configurable: false });
-  });
 })(window);`;
 
 /**
- * A page with SEAL_SCRIPT at its very start: its
- * doctype again before the script (none, and it stays the quirks page it was).
+ * A page with SEAL_SCRIPT at its very start, its doctype again before the
+ * script (none, and it stays the quirks page it was).
  */
 export function sealHtml(html: string): string {
     const doctype = /^(?:\s|<!--(?:(?!-->)[^])*-->)*(<!doctype[^>]*>)/i.exec(html)?.[1] ?? '';
     return `${doctype}<script>${SEAL_SCRIPT}</script>${html}`;
 }
-
 
 const toBase64 = (bytes: Uint8Array): string => {
     let s = '';

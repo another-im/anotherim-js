@@ -16,6 +16,7 @@ import {
     NO_RTC_SCRIPT,
     SEAL_SCRIPT,
     bundleXdc,
+    sealHtml,
     frameInstance,
     instanceId,
     isWebxdc,
@@ -295,6 +296,19 @@ describe('the app helpers', () => {
         expect(html).toContain('<\\/script>');
         expect(html).toContain('data:image/png;base64,');
         expect(() => bundleXdc(new Map(), '')).toThrow(/index.html/);
+    });
+
+    it('has the script first in every page', () => {
+        const seal = `<script>${SEAL_SCRIPT}</script>`;
+        for (const page of ['<!-- a note --><p>x', '<html><head data-x="1"><title>t</title></head></html>']) {
+            expect(sealHtml(page)).toBe(seal + page);
+            expect(bundleXdc(new Map([['index.html', new TextEncoder().encode(page)]]), '').startsWith(seal)).toBe(true);
+        }
+        // Behind its doctype, or it would be a quirks page.
+        const page = '<!-- a > b -->\n<!DOCTYPE html><p>x';
+        expect(sealHtml(page)).toBe(`<!DOCTYPE html>${seal}${page}`);
+        // One script: nothing in it ends it early.
+        expect(SEAL_SCRIPT).not.toMatch(/<\/script/i);
     });
 
     it('takes WebRTC off the app\u2019s window, by the shells\u2019 own words', () => {
@@ -875,39 +889,6 @@ describe('the controller', () => {
         f.chrome('app-1', { t: 'link', url: 'https://example.org/x?y=1' });
         await waitUntil(() => confirm.mock.calls.length === 1);
         expect(confirm.mock.calls[0]![0].text).toBe('This opens https://example.org/x?y=1 on example.org, an external website. It may compromise your privacy.');
-    });
-
-    it('leaves an app with an origin of its own the engine’s storage, and hands it what the page kept', async () => {
-        const { store, m, a } = await onMock();
-        const instance = await instanceId(ACC, PAVEL, m.thread!);
-        localStorage.setItem(`anotherim.xdc.${instance}`, '{"best":"7"}');
-        const f = fakeLink('direct');
-        (f.link as AppHostLink).ownOrigin = async () => true;
-        const host = new WebxdcHost(store, f.link);
-        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
-        await host.open(ACC, PAVEL, m, a);
-        expect(atob(f.opened[0]!.files!.find((x) => x.name === 'webxdc.js')!.data)).toContain('"storage":null');
-        expect(f.opened[0]!.storage).toEqual({ best: '7' });
-        // Kept until the origin says it has it.
-        expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBe('{"best":"7"}');
-        f.opened[0]!.moved!();
-        expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBeNull();
-    });
-
-    it('does not open an app whose own origin does not answer, and leaves what the page kept', async () => {
-        const { store, m, a } = await onMock();
-        const instance = await instanceId(ACC, PAVEL, m.thread!);
-        localStorage.setItem(`anotherim.xdc.${instance}`, '{"best":"7"}');
-        const f = fakeLink('direct');
-        (f.link as AppHostLink).ownOrigin = async () => Promise.reject(new Error('No answer. Try again.'));
-        const host = new WebxdcHost(store, f.link);
-        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
-        const toast = vi.spyOn(store.ui, 'toast');
-        await host.open(ACC, PAVEL, m, a);
-        expect(f.opened).toHaveLength(0);
-        expect(toast.mock.calls.at(-1)![0]).toBe('Could not open the app: No answer. Try again.');
-        expect(localStorage.getItem(`anotherim.xdc.${instance}`)).toBe('{"best":"7"}');
-        localStorage.removeItem(`anotherim.xdc.${instance}`);
     });
 
     it('keeps a browser tab’s app storage per instance', async () => {

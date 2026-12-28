@@ -1,6 +1,5 @@
 import { DEFAULT_SERVER } from '../build-config.js';
 import type { DeviceLoginUri } from '../protocol/xmpp-uri.js';
-import { appsHost } from '../protocol/xdc-origin.js';
 import { Observable } from './observable.js';
 import { validServer } from './signin-methods.js';
 
@@ -20,9 +19,6 @@ import { validServer } from './signin-methods.js';
  *   and the build name none, and keeps it as its own: the file gone or
  *   changed later is nothing to it. An account already here is left alone.
  *
- * The first entry's `apps`, where it has one, is the host webxdc apps have
- * origins of their own under (docs/webxdc.md "An origin of its own").
- *
  * Nothing waits for it at the start. No answer in time, a refusal, a page in
  * its place or a list that is none leaves everything as without it.
  */
@@ -30,7 +26,6 @@ import { validServer } from './signin-methods.js';
 export interface SiteEntry {
     domain: string;
     websocket: string;
-    apps?: string;
 }
 
 /** How long the file may take, its body included. */
@@ -81,9 +76,8 @@ export function parseSite(text: string): SiteEntry[] {
         const e = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
         const domain = domainOf(e.domain);
         const websocket = websocketOf(e.websocket);
-        const apps = i === 0 ? appsHost(e.apps) : '';
         if (domain && websocket) {
-            if (!out.some((x) => x.domain === domain)) out.push({ domain, websocket, ...(apps ? { apps } : {}) });
+            if (!out.some((x) => x.domain === domain)) out.push({ domain, websocket });
         } else if (i === 0) throw new Error('its first entry is not valid');
     });
     if (!out.length) throw new Error('empty');
@@ -102,11 +96,6 @@ export class Site extends Observable {
     /** The servers to choose from by name, `server` first. */
     get servers(): readonly string[] {
         return this.#entries.length ? this.#entries.map((e) => e.domain) : [DEFAULT_SERVER];
-    }
-
-    /** The host webxdc apps have their own origins under, '' for none. */
-    get apps(): string {
-        return this.#entries[0]?.apps ?? '';
     }
 
     /** The WebSocket address the file gives for exactly this domain (or an account of it), '' for none. */

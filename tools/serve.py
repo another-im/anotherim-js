@@ -64,15 +64,6 @@ WEB_FRAME_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
     "frame-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 )
-# An app with an origin of its own (docs/webxdc.md): the page of ours that
-# frames that origin, and what the origin itself answers with
-# (docker/web-image.apps.conf). Here it is http://<name>.apps.localhost.
-XDC_RELAY_CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-    "frame-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
-)
-XDC_BOOT_CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors "
-SITES = "http://localhost:* http://127.0.0.1:*"
 XDC_FRAME_CSP = (
     "default-src 'none'; "
     "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
@@ -90,44 +81,26 @@ if os.environ.get("ANOTHER_IM_SERVE_CONNECT"):
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    # Whether the host asked for is one under the apps' host: nothing but the loader is there.
-    def app_origin(self):
-        return re.match(r"^([0-9a-f]{32}\.|.*\.apps\.localhost(:|$))", self.headers.get("Host") or "") is not None
-
     def end_headers(self):
         # A browser that cached tacky.wasm across a rebuild is the single most
         # confusing thing that can happen here: the page looks fine and the
         # backend is last week's.
         self.send_header("Cache-Control", "no-store")
         path = self.path.partition("?")[0].partition("#")[0]
-        if self.app_origin():
-            self.send_header("Content-Security-Policy", XDC_BOOT_CSP + SITES)
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
-            if path == "/xdc-app/sw.js":
-                self.send_header("Service-Worker-Allowed", "/")
-            super().end_headers()
-            return
-        relay = path.endswith("/xdc-relay.html")
         xdc = path.endswith("/xdc-frame.html")
         web = path.endswith("/web-frame.html")
-        self.send_header("Content-Security-Policy", XDC_FRAME_CSP if xdc else WEB_FRAME_CSP if web else relay_csp() if relay else CSP)
-        if xdc or web or relay:
+        self.send_header("Content-Security-Policy", XDC_FRAME_CSP if xdc else WEB_FRAME_CSP if web else CSP)
+        if xdc or web:
             self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a
     # trap worth closing before it is one.
     def send_head(self):
-        if self.app_origin():
-            if self.path.partition("?")[0] not in ("/xdc-app/boot.html", "/xdc-app/boot.js", "/xdc-app/sw.js"):
-                self.send_error(404)
-                return None
-            return super().send_head()
         # Nothing of the site goes into a frame but the loader pages
         # (docs/webxdc.md, docs/webapps.md): an app navigating its frame to a
         # page of ours gets nothing (docker/web-image.nginx.conf does the same).
-        if self.headers.get("Sec-Fetch-Dest") == "iframe" and not self.path.partition("?")[0].endswith(("/xdc-frame.html", "/web-frame.html", "/xdc-relay.html")):
+        if self.headers.get("Sec-Fetch-Dest") == "iframe" and not self.path.partition("?")[0].endswith(("/xdc-frame.html", "/web-frame.html")):
             self.send_error(403)
             return None
         # A conference link (ui/src/state/guest-link.ts): /m/ROOM/TOKEN and
@@ -149,11 +122,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not os.path.exists(path) and "." not in os.path.basename(path):
             self.path = "/"
         return super().send_head()
-
-
-def relay_csp():
-    """XDC_RELAY_CSP, and http on *.localhost, which only this server has."""
-    return XDC_RELAY_CSP.replace("frame-src https:", "frame-src https: http://*.localhost:*")
 
 
 def guest_redirect(path):

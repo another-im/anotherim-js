@@ -21,8 +21,6 @@ export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 export const WEBAPP_CONSENT_KEY = 'anotherim.webappConsent';
 /** The apps from chats let open in a browser tab (webxdc-consent.ts): "acc\u001fdigest". */
 export const XDC_CONSENT_KEY = 'aim.xdc.allowed';
-/** The origins apps from chats live on, by instance (apphost-link.ts). It names no account. Not forgetLocal's: Start over still needs it after that, and each instance leaves it as its origin is emptied. */
-export const XDC_ORIGINS_KEY = 'anotherim.xdcOrigins';
 export const ROOM_VIEW_KEY = 'anotherim.roomView';
 export const OUTDATED_KEY = 'anotherim.outdatedDismissed';
 /** Where a MUX room page's folded categories are kept (mux.ts `categoryFolded`), and the spaces unfolded in the list (`unfolded`): keys "acc room". */
