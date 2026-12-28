@@ -4,7 +4,7 @@ import type { Store } from '../state/store.js';
 import { isMailNotice, type ChatEntry, type Message } from '../protocol/model.js';
 import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
-import { sharedPins } from '../state/shared-pins.js';
+import { PinWithheld, sharedPins } from '../state/shared-pins.js';
 import { refusedAs } from '../state/reason.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatOf, confirmSharedUnpin, mayUnpin, pinEntries, pinLine, pinnedLabel, sharedWord, unpinEntry, unpinLabel, type PinEntry } from './pin-entries.js';
@@ -309,7 +309,7 @@ export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Messag
     const k = keyOf(m);
     const shared = sp.canPin(acc, chat);
     // The account's move into its sync store not done: said so, not a refusal (state/sync.ts).
-    const fail = () => store.ui.toast(t('The message could not be pinned.'));
+    const fail = (err?: unknown) => store.ui.toast(err instanceof PinWithheld ? err.message : t('The message could not be pinned.'));
     const own: MenuItem = {
         label: shared ? t('Pin for me') : t('Pin'),
         icon: 'pushPin',
@@ -323,7 +323,7 @@ export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Messag
             icon: 'pushPin',
             run: () =>
                 void sp.pin(acc, chat.jid, k).catch((err: unknown) =>
-                    refusedAs(err, { code: /^CHATS ENCRYPT$/, text: /not sent without encryption/ }) ? store.ui.toast(t('Not pinned: it could not be encrypted.')) : fail(),
+                    refusedAs(err, { code: /^CHATS ENCRYPT$/, text: /not sent without encryption/ }) ? store.ui.toast(t('Not pinned: it could not be encrypted.')) : fail(err),
                 ),
         },
     ];
@@ -345,7 +345,7 @@ export function unpinChoice(store: Store, acc: string, chat: ChatEntry, m: Messa
             void (async () => {
                 if (shared && !(await confirmSharedUnpin(store, chat))) return;
                 await Promise.all([own ? p.unpin(acc, chat.jid, k) : null, shared ? sp.unpin(acc, chat.jid, k) : null]);
-            })().catch(() => store.ui.toast(t('The message could not be unpinned.'))),
+            })().catch((err: unknown) => store.ui.toast(err instanceof PinWithheld ? err.message : t('The message could not be unpinned.'))),
     };
 }
 

@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { withheldNow, withheldText } from './mux-rights.js';
 import type { Sticker, StickerAdded, StickerPack, StickersCreateProgressEvent } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
 import { httpGet } from '../protocol/http.js';
@@ -160,7 +161,8 @@ export class Stickers extends Observable {
      * answers the row's stamp. `replyTo` (a row's key) makes it a XEP-0461
      * reply to that row, as `messageSend` does words.
      */
-    send(acc: string, jid: string, packId: string, stickerId: string, replyTo: MsgKey = ''): Promise<number> {
+    async send(acc: string, jid: string, packId: string, stickerId: string, replyTo: MsgKey = ''): Promise<number> {
+        if (await withheldNow(this.#store, acc, jid, 'attach')) throw new Error(withheldText('attach'));
         this.#remember(acc, stickerId);
         return this.#store.api.wire.stickers.send({ acc, jid, pack_id: packId, sticker_id: stickerId, ...replyArgs(replyTo) });
     }

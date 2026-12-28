@@ -11,6 +11,7 @@ import type { LongWay, QueuedFile, ReplyTarget } from './drafts.js';
 import { asPicked, drafts, dropQueued, label, queueFiles, replaceQueued, sendQueued } from './drafts.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption, type Part } from './long-message.js';
 import { fileWords } from './file-words.js';
+import { heldBack } from './mux-rights.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
 import { Soon, threadList } from './thread-list.js';
@@ -258,7 +259,7 @@ export class Threads extends Observable {
      */
     attach(files: Iterable<File>): void {
         const pane = this.#pane;
-        if (!pane) return;
+        if (!pane || heldBack(this.#store, pane.acc, pane.jid, 'attach')) return;
         const add = queueFiles(files, () => `tq-${++this.#seq}`);
         if (!add.length) return;
         this.#tray = [...this.#tray, ...add];
@@ -558,6 +559,7 @@ export class Threads extends Observable {
         if (!pane || this.#store.refuseGone(pane.acc, pane.jid)) return;
         const tray = this.#tray;
         const reply = this.#reply;
+        if ((tray.length || long === 'file') && heldBack(this.#store, pane.acc, pane.jid, 'attach')) return;
         const files = asPicked(tray, tray.map((q) => q.file), original);
         // Long words (state/long-message.ts), as the chat's composer sends them (Drafts.send).
         let parts: Part[] = [];

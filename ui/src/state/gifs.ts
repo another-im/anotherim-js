@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { heldBackNow } from './mux-rights.js';
 import { Observable, errorText } from './observable.js';
 import { forgetGifs, idbShelf, type GifRecord, type GifShelf } from './gif-shelf.js';
 import { ShelfFull, ShelfTooLarge, ShelfUnsupported, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, syncFull, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
@@ -240,7 +241,7 @@ class Gifs extends Observable implements GifStore {
         if (this.#legacy) await this.#readLegacy();
         const g = await this.#blob(acc, id);
         if (!g) throw new Error(this.list(acc).some((x) => x.id === id) ? t('Not available') : t('This GIF is no longer saved.'));
-        this.#sendTo(acc, chat, new File([g.blob], fileName(g.name, g.mime), { type: g.mime }));
+        await this.#sendTo(acc, chat, new File([g.blob], fileName(g.name, g.mime), { type: g.mime }));
         if (!this.#left(acc).some((r) => r.id === id)) void this.#shelf.touch(acc, id);
     }
 
@@ -250,11 +251,12 @@ class Gifs extends Observable implements GifStore {
             this.#store.ui.toast(t('A GIF is a .gif, .webm or .mp4 file.'), 4000);
             return;
         }
-        this.#sendTo(acc, chat, file.type === type ? file : new File([file], file.name, { type }));
+        await this.#sendTo(acc, chat, file.type === type ? file : new File([file], file.name, { type }));
     }
 
     /** Into the open chat, as any file goes (its size bound the upload's), marked a GIF. */
-    #sendTo(acc: string, chat: string, file: File): void {
+    async #sendTo(acc: string, chat: string, file: File): Promise<void> {
+        if (await heldBackNow(this.#store, acc, chat, 'attach')) return;
         const s = this.#store.state;
         if (s.activeAccount !== acc || s.openChat !== chat) throw new Error('a GIF goes to the open chat');
         this.#store.sendFile([file], { animation: true });

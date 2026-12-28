@@ -859,12 +859,13 @@ export function roomRows(given: readonly ChatEntry[], opts: RoomListOpts): ListI
         const group = groups.get(k)!.filter((r) => channelOfRow(r) === room || !listed.has(channelOfRow(r)));
         const { chats, rest: plain } = splitVoiceChats(room, group, all);
         const head = plain.find(isLobby) ?? plain[0] ?? [...chats.values()][0]!;
-        const others = [...plain, ...chats.values()].filter((r) => r !== head);
+        // A channel out of our sight is none of the room's any more: no line, no count.
+        const others = [...plain, ...chats.values()].filter((r) => r !== head && !r.mux_ended);
         const count = Math.max(others.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
         // The newest message across the room's channels, and their unread (a muted channel's not).
         // ...and what the room says of its channels without a row, but for those shown on their own.
         const have = new Set(rows.filter((r) => opts.acc(r) === acc && r.groupchat).map(channelOfRow));
-        const missed = [...(opts.said?.(acc, room) ?? [])].filter(([j]) => j !== room && !have.has(j) && !listed.has(j)).map(([, u]) => u);
+        const missed = [...(opts.said?.(acc, room) ?? [])].filter(([j]) => j !== room && !have.has(j) && !listed.has(j) && (!all || all.some((x) => x.jid.toLowerCase() === j))).map(([, u]) => u);
         const { row: shownHead, from, quiet } = rollUp(head, others, muted, missed);
         const item: ListItem = { ...shownHead, mux_place: { head: { room, channels: count, quiet, ...(live ? { live } : {}), ...(from ? { from } : {}) } } };
         (live ? top : out).push(item);
@@ -945,7 +946,7 @@ function withHeads(acc: string, room: string, items: ListItem[], all: readonly M
     for (const x of items) {
         if (!isLiveOccupant(x) && !isCategoryHead(x)) {
             const j = isGhost(x) || isLiveVoice(x) || isVoiceRow(x) ? x.jid : channelOfRow(x);
-            const cat = j === room ? '' : (catOf.get(j) ?? (isRow(x) ? (x.mux_category ?? '').trim() : ''));
+            const cat = j === room ? '' : (catOf.get(j) ?? (isRow(x) && !x.mux_ended ? (x.mux_category ?? '').trim() : ''));
             if (cat !== at) {
                 if (cat) out.push({ mux_cat: true, acc, room, jid: room, name: cat });
                 at = cat;
@@ -964,6 +965,17 @@ function withHeads(acc: string, room: string, items: ListItem[], all: readonly M
  */
 export function foldable(c: ChatEntry): boolean {
     return !!c.mux_room && (!c.pinned || isLobby(c));
+}
+
+/** A channel's row as one its room shows us no more, or as it was: it counts nothing while it is. */
+export function endedRow(c: ChatEntry, ended: boolean): ChatEntry {
+    if (ended) {
+        const { unread, unread_mentions, marked_unread } = c;
+        return c.mux_ended ? c : { ...c, unread: 0, unread_mentions: 0, marked_unread: false, mux_ended: { unread, unread_mentions, marked_unread } };
+    }
+    if (!c.mux_ended) return c;
+    const { mux_ended, ...rest } = c;
+    return { ...rest, ...mux_ended };
 }
 
 /**

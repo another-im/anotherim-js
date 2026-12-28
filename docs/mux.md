@@ -114,6 +114,44 @@ and the bookmarks for each channel's chat.
   change is `mux set_default_subscriptions` with the version read.
   `mux <SubscriptionsChanged>` keeps our rows current.
 
+## What a channel keeps from us
+
+`attach`, `send-polls` and `pin` (mux-perm-0 §3) are held to by the app too
+(`state/mux-rights.ts`): the service refuses them only from 0.4-rc5 on, and
+in an encrypted channel it cannot see what is sent.
+
+- `Mux.withholds` goes by libtacky's answers alone: `mux permissions` of
+  the channel (its overwrites applied by the service), kept current by
+  `<PermissionsChanged>`, and `mux catalogue` of the room. Held back is only
+  a right the catalogue names and ours do not. Not read, an answer with
+  neither permissions nor a version, or a right the service does not know:
+  nobody is held back.
+- 0.4-rc5 tells a changed right by itself; before it only a change of the
+  role was told. So the channel is asked again as it is opened, as the
+  window comes back and before a file, a poll or a pin goes, 3 s at most.
+  A right that moved also has the room's channel list read again.
+- A channel gone from our sight (`Mux.sighted`: out of the room's list, and
+  we are not in it) counts nothing and gives the room's row no line. Its
+  row stands last on the room's page, its lines can be read, words stand
+  in the composer's place. Given back, one we were in is joined again. A
+  gateway's topics are left out: their list is never whole.
+- Files are what the service takes for files: attachments, voice and video
+  messages, stickers, GIFs, apps, long words as a text file, and a forward
+  of any of these. A place, a contact and a forwarded poll (its words) are
+  none.
+- Said where something is missed: the paperclip opens its menu, whose File
+  says why; the Media sheet's other tabs do; a paste, a drop, a share, a
+  forward and a Retry say it in a line. A draft with files (also another
+  device's) stays whole until the files are taken out.
+- A pin for everyone needs the `pin` right and the role libtacky goes by
+  (moderator, admin or owner).
+- A file, a poll or a pin that came from somebody without the right is shown.
+- The room's page names the rights we hold of those in the catalogue.
+- Mock: `anotherim.backend.notify('mock', 'mux_rights', { jid:
+  'another@mux.another.im', lost: ['attach', 'send-polls', 'pin'] })`;
+  `unknown: [...]` for a service that does not know a right, `mute: true`
+  for one that tells none.
+
 ## Voice channels
 
 A channel of kind `voice` (the MUX design §7, the service's

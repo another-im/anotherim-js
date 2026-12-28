@@ -1,4 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { heldBackNow, withheld, withheldText } from '../state/mux-rights.js';
 import { markMentionsRead, nextMention, unreadMentions } from '../state/mention-jump.js';
 import { PIN_LINE, pinLineTarget, withPinLines } from '../state/pin-lines.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
@@ -4471,7 +4472,8 @@ export class AimChatView extends LitElement {
     #olderPill() {
         const h = this.hist;
         if (!h || !this.store) return nothing;
-        const failed = !!h.loadError;
+        // A channel out of our sight: its archive is not ours to ask any more, which is no failure.
+        const failed = !!h.loadError && !this.chat?.mux_ended;
         // A page that waits for the network says Offline, never an error.
         if (h.olderExhausted || (!h.loadingOlder && !failed && !(h.offlineWait && !h.online))) {
             // No network: said here on a phone, where the list's account
@@ -5342,6 +5344,8 @@ export class AimChatView extends LitElement {
         // stickers and notes there rather than send them in the clear), and
         // tells nobody that someone is typing.
         const secret = isSecret(chat);
+        // A MUX channel may keep files from us, voice messages and stickers among them.
+        const noFiles = withheld(store, this.acc, chat.jid, 'attach');
         // The account not connected: the sends look inactive and ask first (state/offline-send.ts).
         const { acc } = this;
         const hold = sendHold(store, acc);
@@ -5359,7 +5363,7 @@ export class AimChatView extends LitElement {
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
-            .note=${isClearRoom(store, this.acc, chat) && !out ? t('Not end-to-end encrypted') : ''}
+            .note=${noFiles && !out && (d.tray.length || d.forward?.withFiles) ? withheldText('attach') : isClearRoom(store, this.acc, chat) && !out ? t('Not end-to-end encrypted') : ''}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
             @sender-pick=${this.#onSenderPick}
@@ -5367,7 +5371,7 @@ export class AimChatView extends LitElement {
             .hold=${hold}
             .chatRef=${{ acc, jid: chat.jid }}
             .sendGate=${() => askOfflineSend(store, acc)}
-            .fileGate=${(n: number, note = false) => (note ? askPlainRoomFiles(store, acc, chat.jid, n) : this.#fileGate(store, acc, chat.jid))}
+            .fileGate=${async (n: number, note = false) => !(await heldBackNow(store, acc, chat.jid, 'attach')) && (note ? askPlainRoomFiles(store, acc, chat.jid, n) : this.#fileGate(store, acc, chat.jid))}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5380,6 +5384,7 @@ export class AimChatView extends LitElement {
             @send-menu=${(e: CustomEvent<SendMenuDetail>) => this.#onSendMenu(e.detail)}
             @media=${(e: CustomEvent<{ tab?: MediaTab }>) => this.#openMedia(e.detail?.tab)}
             ?attachMenu=${!secret}
+            ?noFiles=${noFiles}
             .commands=${chat.groupchat || secret ? [] : botCommands(store).slash(this.acc, chat.jid)}
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
                 openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
@@ -5387,8 +5392,8 @@ export class AimChatView extends LitElement {
             .staged=${this.staged}
             .pictures=${pictureEdit(store)}
             @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).tray, e.detail.id)}
-            ?voice=${!secret && !isMtproto(chat) && canRecord()}
-            ?video=${!secret && !isMtproto(chat) && canRecordVideo()}
+            ?voice=${!secret && !noFiles && !isMtproto(chat) && canRecord()}
+            ?video=${!secret && !noFiles && !isMtproto(chat) && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
             @voice-note=${(e: CustomEvent<NoteDetail>) => {
                 const to = e.detail.to ?? { acc, jid: chat.jid };
@@ -5487,10 +5492,11 @@ export class AimChatView extends LitElement {
         const { text: words, tray } = drafts(store).get(acc, jid);
         // The chat may have changed under the question, or its words or files (another device's draft): what was asked about is not there to send.
         const still = () => this.acc === acc && this.chat?.jid === jid && drafts(store).get(acc, jid).text === words && !tookOut(store, drafts(store), acc, jid, tray);
-        const way = await askLongWay(store, acc, detail.body);
+        const way = await askLongWay(store, acc, detail.body, 0, withheld(store, acc, jid, 'attach'));
         if (!way || !still()) return;
         // As a text file, with no file in the tray (the composer asked for
         // those): asked as a file into a chat in the clear is.
+        if (way === 'file' && (await heldBackNow(store, acc, jid, 'attach'))) return;
         if (way === 'file' && !drafts(store).get(acc, jid).tray.some((q) => !q.cloud || drafts(store).files?.sendable(q.id)) && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
         if (!still()) return;
         this.#compose(store, jid, detail, way === 'message' ? undefined : way);
@@ -5513,7 +5519,7 @@ export class AimChatView extends LitElement {
         const thread = pane ? { thread: pane.thread, ...(pane.parent ? { threadParent: pane.parent } : {}) } : {};
         if (way === 'file') {
             const at = { acc: this.acc, jid: this.chat?.jid ?? '' };
-            if (!(await askPlainRoomFiles(store, at.acc, at.jid, 1)) || !this.#still(at)) return;
+            if ((await heldBackNow(store, at.acc, at.jid, 'attach')) || !(await askPlainRoomFiles(store, at.acc, at.jid, 1)) || !this.#still(at)) return;
             store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply, ...thread });
             return;
         }

@@ -75,6 +75,13 @@ interface MockMuxRoom {
     subs?: Map<string, MuxSubscription>;
     /** Its voice channels whose chat is off (`voice-chat` 0, mux-voice-0 §12; `another`'s Stage); every other has one. */
     chatOff?: Set<string>;
+    /** Rights our hats lost in a channel (`mock.mux_rights`), and rights its service never heard of. */
+    lost?: Map<string, string[]>;
+    /** How often `mock.mux_rights` changed them: the version moves with it. */
+    turns?: number;
+    unknown?: string[];
+    /** Its service tells no rights at all: libtacky's empty answer. */
+    mute?: boolean;
     /** What its `<joined/>` names beside the lobby at every join (a gateway's lively topics), and what `mux summary` says of its channels. */
     named?: MuxSubscription[];
     unread?: Map<string, { unread: number; mentions: number }>;
@@ -216,6 +223,13 @@ function manager(r: MockMuxRoom): boolean {
 
 /** mux-perm-0 §5, as far as the mock's presets go: the base by affiliation, the channel's hat overwrites for everyone and moderators. */
 function permsIn(r: MockMuxRoom, jid: string): string[] {
+    if (r.mute) return [];
+    const lost = r.lost?.get(low(jid));
+    const gone = new Set([...(lost?.length ? [...lost, 'administrator'] : []), ...(r.unknown ?? [])]);
+    return heldIn(r, jid).filter((p) => !gone.has(p));
+}
+
+function heldIn(r: MockMuxRoom, jid: string): string[] {
     if (r.me === 'owner') return [...ALL, 'administrator'];
     let base = new Set(r.me === 'admin' ? ADMIN : r.me === 'member' ? MEMBER : []);
     const o = r.overwrites.get(low(jid));
@@ -229,7 +243,7 @@ function permsIn(r: MockMuxRoom, jid: string): string[] {
 }
 
 function perms(r: MockMuxRoom, jid: string) {
-    return { version: `p-${r.overwrites.get(low(jid))?.version ?? 1}`, allow: permsIn(r, jid) };
+    return { version: r.mute ? '' : `p-${(r.overwrites.get(low(jid))?.version ?? 1) + (r.turns ?? 0)}`, allow: permsIn(r, jid) };
 }
 
 function info(r: MockMuxRoom): MuxRoom {
@@ -388,6 +402,38 @@ mockHandler('mux.permissions', (args, ctx) => {
     const [, r] = roomOfChannel(ctx, String(args.jid ?? ''));
     if (!r.me) throw new Error('forbidden');
     return perms(r, String(args.jid)) as unknown as JsonValue;
+});
+
+/** `<catalogue/>`: every right the service knows, its label in English. */
+mockHandler('mux.catalogue', (args, ctx) => {
+    const r = roomAt(ctx, String(args.room ?? ''));
+    if (r.mute) throw new Error('feature-not-implemented');
+    return ALL.filter((id) => !r.unknown?.includes(id)).map((id) => ({ id, scope: 'channel', kinds: ['text'], label: id.replace(/-/g, ' ') })) as unknown as JsonValue;
+});
+
+/**
+ * Not a backend method: `lost`, the rights a moderator takes from us in the
+ * channel `jid`, told at once as the service does in our presence; `unknown`,
+ * rights the service never heard of; `mute`, a service that tells none;
+ * `quiet`, the change not told, as 0.4-rc4 does where our role stays.
+ *
+ *     anotherim.backend.notify('mock', 'mux_rights', { jid: 'another@mux.another.im', lost: ['attach', 'send-polls', 'pin'] })
+ */
+mockHandler('mock.mux_rights', (args, ctx) => {
+    const jid = low(String(args.jid ?? MUX_ROOM));
+    const [room, r] = roomOfChannel(ctx, jid);
+    if (Array.isArray(args.unknown)) r.unknown = args.unknown.map(String);
+    if (args.mute !== undefined) r.mute = args.mute === true;
+    if (Array.isArray(args.lost)) (r.lost ??= new Map()).set(jid, args.lost.map(String));
+    r.turns = (r.turns ?? 0) + 1;
+    // Its sight lost: put out of it, as the service does.
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === jid);
+    if (row && row.room_state === 'joined' && !permsIn(r, jid).includes('view')) {
+        row.room_state = 'disconnected';
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
+    if (args.quiet !== true) permsEvent(ctx, room, r, jid);
+    return null;
 });
 
 const SLUG = /^[a-z0-9_-]{1,32}$/;

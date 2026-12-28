@@ -1,4 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { heldBack } from './mux-rights.js';
 import { messageAttachments, type Attachment, type Message } from '../protocol/model.js';
 import { heldFile } from './held-file.js';
 import { Observable } from './observable.js';
@@ -89,7 +90,7 @@ export class ClearFiles extends Observable {
     #send(acc: string, jid: string, m: Message, files: File[], landed: () => void, back: () => void): void {
         const { activeAccount, openChat } = this.#store.state;
         // Left meanwhile: a file goes into the chat that is open.
-        if (activeAccount !== acc || openChat !== jid) return back();
+        if (activeAccount !== acc || openChat !== jid || heldBack(this.#store, acc, jid, 'attach')) return back();
         const out = new Set(files);
         const ended = (file: File, sent: boolean) => {
             if (!sent) return back();

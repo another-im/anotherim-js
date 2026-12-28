@@ -1,4 +1,6 @@
 import { buildProtocols } from '../state/build-protocols.js';
+import { chatNameOf } from '../state/person-name.js';
+import { withheldNow, withheldText } from '../state/mux-rights.js';
 import { matrixE2eEnabled } from '../state/preferences.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -1106,7 +1108,7 @@ export class AimChatPicker extends LitElement {
             // Only the message's own account's rows can be ticked: its list,
             // in order, whichever account the selector shows now.
             const targets = this.rows(this.acc).filter((r) => this.picked.includes(r.jid));
-            if (!this.encryptedFiles) {
+            if (!this.encryptedFiles && !this.#mayHoldFiles(targets, !!this.preview?.withFiles)) {
                 this.#forwardTo(targets);
                 return;
             }
@@ -1114,8 +1116,10 @@ export class AimChatPicker extends LitElement {
             // fresh, unencrypted upload: asked once for all of them. Cancel
             // leaves the picker as it was.
             this.#asking = true;
-            void plainTargets(this.store, this.acc, targets)
+            void this.#filesHeld(targets, !!this.preview?.withFiles)
+                .then((held) => (held ? null : this.encryptedFiles ? plainTargets(this.store, this.acc, targets) : []))
                 .then(async (plain) => {
+                    if (!plain) return false;
                     if (!plain.length) return true;
                     const ok = await confirmPlainForward(this.store, plain, this.encryptedFiles);
                     if (ok) plainForwardAsked(this.store, this.acc, plain);
@@ -1130,6 +1134,19 @@ export class AimChatPicker extends LitElement {
         const c = this.chosen;
         if (!c || this.starting) return;
         if (c.kind === 'row' && this.mode === 'share') {
+            const files = this.attach.length > 0 || !!shareIn(this.store)?.pending?.files.length;
+            if (this.#mayHoldFiles([c], files) && !this.#sharable.has(c.jid)) {
+                if (this.#asking) return;
+                this.#asking = true;
+                void this.#filesHeld([c], files)
+                    .then((held) => {
+                        if (held || !this.isConnected || this.chosen !== c) return;
+                        this.#sharable.add(c.jid);
+                        this.#confirm();
+                    })
+                    .finally(() => (this.#asking = false));
+                return;
+            }
             this.#shared = true;
             const room = this.first && roomOf(c.jid) === this.first ? roomRow(this.store, c.acc, this.first) : undefined;
             // Not in it yet: the join sheet, the files into its chat once it is joined there.
@@ -1153,6 +1170,26 @@ export class AimChatPicker extends LitElement {
         }
         this.#startAddress();
     };
+
+    /** The chats a share's files were found to be allowed into. */
+    #sharable = new Set<string>();
+
+    /** Whether a channel among the chats picked could keep the files from us. */
+    #mayHoldFiles(targets: readonly { jid: string }[], files: boolean): boolean {
+        const muxed = (jid: string) => this.store.state.chats.some((x) => !!x.mux_room && roomOf(x.jid) === roomOf(jid));
+        return files && targets.some((r) => muxed(r.jid));
+    }
+
+    /** Whether one does, said with its name; the picker stays, for another pick. */
+    async #filesHeld(targets: readonly { jid: string; acc?: string }[], files: boolean): Promise<boolean> {
+        if (!this.#mayHoldFiles(targets, files)) return false;
+        const no = await Promise.all(targets.map((r) => withheldNow(this.store, r.acc || this.acc, r.jid, 'attach')));
+        const at = no.indexOf(true);
+        if (at < 0) return false;
+        const { acc, jid } = targets[at]!;
+        this.store.ui.toast(`${chatNameOf(this.store, acc || this.acc, jid)}: ${withheldText('attach')}`, 5000);
+        return true;
+    }
 
     /**
      * One chat: it opens with the forward waiting over its composer for a

@@ -1,4 +1,5 @@
 import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
+import { rowHeldBack } from '../state/mux-rights.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isMailNotice, isNotice, isReply, isTooLarge, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
@@ -259,6 +260,7 @@ export function uploadGone(gone: Record<string, true>, m: Message): boolean {
  */
 export function retry(store: Store, acc: string, chat: string, m: Message): void {
     if (sealedWords(m) && !m.encryption) return saySealedWords(store);
+    if (rowHeldBack(store, acc, chat, m)) return;
     if (wentUpClear(m)) {
         // Its link never goes: the file goes up anew, and this row, which said it had not, goes once that one is there.
         void clearFiles(store).again(acc, chat, m, () => void deleteLocally(store, acc, [{ chat, message: m }], { asked: true }));
@@ -692,6 +694,7 @@ function deleteRows(store: Store, m: Message): { rows: Message[]; files: Record<
  * "Send without encryption…": the words go out in the clear, asked first.
  */
 export async function confirmResendPlain(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    if (rowHeldBack(store, acc, chat, m)) return;
     const ok = await store.ui.confirm({
         title: t('Send without encryption?'),
         text: t('The server and anyone between can read it.'),

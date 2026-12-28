@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { withheld, withheldNow, withheldText } from '../../state/mux-rights.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import type { ChatEntry } from '../../protocol/model.js';
@@ -103,10 +104,11 @@ export function pollSendArgs(acc: string, jid: string, d: PollDraft): PollsSendA
  * (poll-fluux-0.md: rooms, and 1:1 chats as libtacky's extension). Not a
  * room's private message, not a secret chat (libtacky refuses one there),
  * not a Matrix chat and not a chat through a gateway, which the protocol
- * says nothing of.
+ * says nothing of, nor a MUX channel that keeps polls from us.
  */
 export function pollsAllowed(store: Store, acc: string, chat: ChatEntry): boolean {
     if (isMtproto(chat) || isSecret(chat) || isPm(chat) || rowIsMegolm(chat)) return false;
+    if (withheld(store, acc, chat.jid, 'send-polls')) return false;
     return !gatewayFor(store, acc, chat.jid) && !mailChats(store).carries(acc, chat.jid);
 }
 
@@ -349,6 +351,11 @@ export class AimPollSheet extends LitElement {
         }
         this.busy = true;
         try {
+            // The right may have gone while the sheet stood open.
+            if (await withheldNow(this.store, this.acc, this.jid, 'send-polls')) {
+                this.problem = withheldText('send-polls');
+                return;
+            }
             await this.store.api.wire.polls.send(pollSendArgs(this.acc, this.jid, this.draft));
             this.#close();
         } catch (err) {

@@ -1,4 +1,5 @@
 import type { Store } from '../state/store.js';
+import { withheldText } from '../state/mux-rights.js';
 import type { LongWay } from '../state/drafts.js';
 import { FILE_ONLY_BYTES, learnedLimit, longThreshold, partLimit, splitMessage, utf8Length } from '../state/long-message.js';
 import { t, tn } from '../i18n/index.js';
@@ -24,14 +25,21 @@ export function splitLabel(n: number): string {
  * Esc. The shared dialog (`ui.choose`), the same on a desktop and a phone.
  * Past FILE_ONLY_BYTES only the file is offered.
  */
-export async function askLongWay(store: Store, acc: string, body: string, serverMax = 0): Promise<LongWay | 'message' | null> {
+export async function askLongWay(store: Store, acc: string, body: string, serverMax = 0, noFiles = false): Promise<LongWay | 'message' | null> {
     const bytes = utf8Length(body);
     const text = t('This message is long ({size}).', { size: sizeText(bytes) });
     if (bytes <= longThreshold(serverMax || learnedLimit(acc))) {
+        // No text file here: one message is the one way.
+        if (noFiles) return 'message';
         const choice = await store.ui.choose({ title: t('Long message'), text, confirm: t('Send as a text file'), alternate: t('Send as a message') });
         return choice === 'confirm' ? 'file' : choice === 'alternate' ? 'message' : null;
     }
     const n = bytes > FILE_ONLY_BYTES ? 0 : partCount(acc, body, serverMax);
+    if (noFiles) {
+        if (n >= 2) return (await store.ui.confirm({ title: t('Long message'), text, confirm: splitLabel(n) })) ? 'split' : null;
+        store.ui.toast(`${text} ${withheldText('attach')}`, 5000);
+        return null;
+    }
     if (n < 2) {
         const ok = await store.ui.confirm({ title: t('Long message'), text, confirm: t('Send as a text file') });
         return ok ? 'file' : null;

@@ -1,4 +1,6 @@
 import { metered } from './metered.js';
+import { heldBack, withheld, withheldText } from './mux-rights.js';
+import type { Mux } from './mux.js';
 import type { Drafts } from './drafts.js';
 import { errorCode, detailed, errorCondition, matrixOff, notHere, offToDownload, rawReason, reason, reasonWords } from './reason.js';
 import type { BuildProtocols } from './build-protocols.js';
@@ -1173,7 +1175,7 @@ export class Store {
      * clear to the user's server.
      */
     #refuseFiles(acc: string, chat: string): boolean {
-        if (this.refuseGone(acc, chat)) return true;
+        if (this.refuseGone(acc, chat) || heldBack(this, acc, chat, 'attach')) return true;
         if (!this.#secretChat(acc, chat)) return false;
         this.ui.toast(t('A secret chat carries text only.'), 5000);
         return true;
@@ -2529,7 +2531,7 @@ export class Store {
     restartUpload(id: string): void {
         const u = this.#state.uploads.find((x) => x.id === id);
         const file = this.#uploadFiles.get(id);
-        if (!u || !file) return;
+        if (!u || !file || heldBack(this, u.acc ?? this.#state.activeAccount, u.chat, 'attach')) return;
         if (u.error) {
             this.retryUpload(id);
             return;
@@ -2551,6 +2553,7 @@ export class Store {
      * order, and libtacky ends the cancelled one before it reads the next.
      */
     restartTransfer(acc: string, chat: string, key: MsgKey, ts = 0): void {
+        if (heldBack(this, acc, chat, 'attach')) return;
         if (!this.#rowUploads.cancel(acc, key, ts)) this.#direct.cancel(key, ts);
         this.api.messageRetryUpload(acc, chat, key);
     }
@@ -3077,6 +3080,10 @@ export class Store {
         // A note, or a file tried again: kept on its row, nothing put up.
         if (this.#secretChat(acc, chat)) {
             this.#patchUpload(id, (u) => ({ ...u, error: t('A secret chat carries text only.') }));
+            return;
+        }
+        if (withheld(this, acc, chat, 'attach')) {
+            this.#patchUpload(id, (u) => ({ ...u, error: withheldText('attach') }));
             return;
         }
         if (this.peekFeature<BuildProtocols>('build-protocols')?.gone(acc, chat)) {
@@ -4163,9 +4170,19 @@ export class Store {
         if (chats) this.#patch({ chats });
     }
 
+    /** Which channels a MUX room shows us may have moved: the rows looked at again, told only if one changed. */
+    resight(): void {
+        const rows = this.peekFeature<Mux>('mux')?.sighted(this.#state.chats);
+        if (rows && rows !== this.#state.chats) this.#patch({ chats: rows });
+    }
+
     #patch(part: Partial<AppState>): void {
         // A 1:1 row with a listed room's address is never a chat of its own (model.ts withoutRoomShadows).
-        if (part.chats) part = { ...part, chats: withoutRoomShadows(part.chats) };
+        if (part.chats) {
+            const rows = withoutRoomShadows(part.chats);
+            // A MUX channel out of our sight counts nothing, whoever sums the rows (state/mux.ts).
+            part = { ...part, chats: this.peekFeature<Mux>('mux')?.sighted(rows) ?? rows };
+        }
         this.#state = { ...this.#state, ...part };
         for (const fn of [...this.#listeners]) fn(this.#state);
     }

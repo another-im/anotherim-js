@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
+import type { MuxPermission } from '../protocol/generated/api.js';
 import { isNickCharsRefusal } from './nick-chars.js';
 import { errorCondition, rawReason, reason } from './reason.js';
 import type { ChatEntry } from '../protocol/model.js';
@@ -41,6 +42,7 @@ import {
     shownLevel,
     type MuxLevel,
     type MuxUnread,
+    endedRow,
 } from '../protocol/mux.js';
 import { chatLevel, isMuted, mutes, type ChatLevel } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
@@ -102,6 +104,8 @@ interface Account {
     channels: Map<string, MuxChannel[]>;
     /** Our permissions by room or channel JID (lower case). */
     perms: Map<string, MuxPermissions>;
+    /** The permissions a room's service knows (`mux catalogue`), by room. */
+    catalogues: Map<string, MuxPermission[]>;
     asking: Set<string>;
     /** Rooms whose join waits for a moderator. */
     knocked: Set<string>;
@@ -173,6 +177,10 @@ export function isKnock(condition: string, app: string): boolean {
 /** How long a channel's row is waited for after its first join before its chat opens anyway. */
 const ROW_WAIT_MS = 1500;
 
+/** How long a changed right waits for its like from the room's other channels before the list is read again. */
+const CHANNELS_SOON_MS = 300;
+/** How long a send waits for the channel to say what we may do there before it goes by what is known. */
+const RIGHTS_WAIT_MS = 3000;
 /** How long a failed read (a room, its channels, permissions, rules) waits before it is asked again. */
 const RETRY_MS = 30_000;
 
@@ -209,6 +217,7 @@ export class Mux extends Observable {
         workspaces(store).subscribe(this.#ruleSync);
         workspaces(store).subscribe(this.#frontChanged);
         store.subscribe(this.#ruleSync);
+        store.subscribe(() => this.#lookAgain());
         this.subscribe(this.#ruleSync);
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
             store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
@@ -242,8 +251,16 @@ export class Mux extends Observable {
         on('PermissionsChanged', (a, s) => {
             const where = low(String(a.channel || a.room || ''));
             if (!where || !Array.isArray(a.allow)) return;
+            const before = s.perms.get(where)?.version;
+            const now = String(a.version ?? '');
             s.perms.set(where, { allow: a.allow.map(String), version: String(a.version ?? ''), until: Number(a.until ?? 0) || 0 });
             s.retryAt.delete(`p ${where}`);
+            // A hat or an overwrite moved, and maybe which channels we see: services up to 0.4-rc4 do not say so in the room's list.
+            if (before !== undefined && before !== now) this.#channelsSoon(String(a.acc ?? ''), low(String(a.room ?? '')));
+            // The version is the whole room's: the channel in front may have changed with it.
+            const front = this.#openChannel.split(' ')[1] ?? '';
+            const had = front !== where && s.channels.get(low(String(a.room ?? '')))?.some((c) => low(c.jid) === front) ? s.perms.get(front) : undefined;
+            if (had && had.version !== now) this.#lookAgain(true);
         });
         on('Joined', (a, s) => {
             const room = low(String(a.room ?? ''));
@@ -341,6 +358,7 @@ export class Mux extends Observable {
                 rooms: new Map(),
                 channels: new Map(),
                 perms: new Map(),
+                catalogues: new Map(),
                 asking: new Set(),
                 knocked: new Set(),
                 refusals: new Map(),
@@ -700,6 +718,7 @@ export class Mux extends Observable {
             const list = await this.#ask<MuxChannel[]>('channels', { acc, room: k });
             s.channels.set(k, Array.isArray(list) ? list : []);
             s.retryAt.delete(`c ${k}`);
+            this.#sightMoved(acc, k);
         } catch {
             s.retryAt.set(`c ${k}`, Date.now() + RETRY_MS);
         } finally {
@@ -708,32 +727,127 @@ export class Mux extends Observable {
         }
     }
 
+    #channelTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    /** A room's channels read again a moment on, once for a change told in every channel we stand in. */
+    #channelsSoon(acc: string, room: string): void {
+        const key = `${acc} ${room}`;
+        if (!this.#account(acc).channels.has(room) || this.#channelTimers.has(key)) return;
+        this.#channelTimers.set(
+            key,
+            setTimeout(() => {
+                this.#channelTimers.delete(key);
+                void this.refreshChannels(acc, room);
+            }, CHANNELS_SOON_MS),
+        );
+    }
+
     /** Our permissions in a room or a channel: from the join, an event, else asked once. */
     permissions(acc: string, jid: string): MuxPermissions | null {
         const s = this.#account(acc);
         const k = low(jid);
         const p = s.perms.get(k);
-        if (!p && this.#may(s, `p ${k}`) && acc) {
-            s.asking.add(`p ${k}`);
-            this.#ask<MuxPermissions>('permissions', { acc, jid: k })
-                .then((v) => {
-                    if (v && Array.isArray(v.allow)) s.perms.set(k, v);
-                })
-                // Not a verdict on membership (a public room answers anyone): asked again later, or at the next connect.
-                .catch(() => s.retryAt.set(`p ${k}`, Date.now() + RETRY_MS))
-                .finally(() => {
-                    s.asking.delete(`p ${k}`);
-                    this.changed();
-                });
-        }
+        if (!p && this.#may(s, `p ${k}`) && acc) void this.refreshPermissions(acc, k);
         return p ?? null;
     }
+
+    /** The questions for our permissions that are out, by `acc jid`. */
+    #permsRun = new Map<string, Promise<void>>();
+
+    /**
+     * Our permissions there asked again: services up to 0.4-rc4 tell a
+     * change, in our presence, only where it changes our role too, and a
+     * later one nobody who stands in no channel. One that
+     * cannot be asked now leaves what is known.
+     */
+    refreshPermissions(acc: string, jid: string): Promise<void> {
+        const s = this.#account(acc);
+        const k = low(jid);
+        const run = `${acc} ${k}`;
+        const out = this.#permsRun.get(run);
+        if (out) return out;
+        s.asking.add(`p ${k}`);
+        const asked = this.#ask<MuxPermissions>('permissions', { acc, jid: k })
+            .then((v) => {
+                if (v && Array.isArray(v.allow)) s.perms.set(k, v);
+                s.retryAt.delete(`p ${k}`);
+            })
+            // Not a verdict on membership (a public room answers anyone): asked again later, or at the next connect.
+            .catch(() => void s.retryAt.set(`p ${k}`, Date.now() + RETRY_MS))
+            .finally(() => {
+                this.#permsRun.delete(run);
+                s.asking.delete(`p ${k}`);
+                this.changed();
+            });
+        this.#permsRun.set(run, asked);
+        return asked;
+    }
+
+    #openChannel = '';
+    /** The MUX channel in front asked again as it is opened, and as the window comes back to it. */
+    #lookAgain = (force = false): void => {
+        const { activeAccount: acc, openChat, chats, connState } = this.#store.state;
+        const row = openChat ? chats.find((c) => !!c.mux_room && c.jid === openChat && chatAcc(c, acc) === acc) : undefined;
+        const at = row && connState[acc] === 'connected' ? `${acc} ${low(row.jid)}` : '';
+        if (at === this.#openChannel && !force) return;
+        this.#openChannel = at;
+        if (at) void this.refreshPermissions(acc, row!.jid);
+    };
 
     /** Whether we hold `perm` there: undefined while unknown. */
     can(acc: string, jid: string, perm: string): boolean | undefined {
         const p = this.permissions(acc, jid);
-        if (!p) return undefined;
+        // Neither a permission nor a version: the service said nothing of ours (libtacky's answer without a <permissions/>).
+        if (!p || (!p.allow.length && !p.version)) return undefined;
         return p.allow.includes(perm) || p.allow.includes('administrator');
+    }
+
+    /** The permissions the room's service knows, in its order: asked once, null until read. */
+    catalogue(acc: string, room: string): MuxPermission[] | null {
+        const s = this.#account(acc);
+        const k = low(room);
+        const c = s.catalogues.get(k);
+        if (!c && this.#may(s, `g ${k}`) && acc) void this.refreshCatalogue(acc, k);
+        return c ?? null;
+    }
+
+    async refreshCatalogue(acc: string, room: string): Promise<void> {
+        const s = this.#account(acc);
+        const k = low(room);
+        s.asking.add(`g ${k}`);
+        try {
+            const list = await this.#ask<MuxPermission[]>('catalogue', { acc, room: k });
+            s.catalogues.set(k, Array.isArray(list) ? list : []);
+            s.retryAt.delete(`g ${k}`);
+        } catch {
+            s.retryAt.set(`g ${k}`, Date.now() + RETRY_MS);
+        } finally {
+            s.asking.delete(`g ${k}`);
+            this.changed();
+        }
+    }
+
+    /**
+     * Whether the service keeps `perm` from us in a channel: it knows the
+     * permission and does not name it among ours. False while either is
+     * unknown, so nobody is held back by a guess.
+     */
+    withholds(acc: string, room: string, channel: string, perm: string): boolean {
+        return this.can(acc, channel, perm) === false && !!this.catalogue(acc, room)?.some((p) => p.id === perm);
+    }
+
+    /** `withholds` by the service's answer of this moment, waited for `ms` at most; by what is known while there is no connection. */
+    async withholdsNow(acc: string, room: string, channel: string, perm: string, ms = RIGHTS_WAIT_MS): Promise<boolean> {
+        if (this.#store.state.connState[acc] === 'connected') {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const read = async () => {
+                await this.refreshPermissions(acc, channel);
+                if (this.can(acc, channel, perm) === false && !this.#account(acc).catalogues.has(low(room))) await this.refreshCatalogue(acc, room);
+            };
+            await Promise.race([read(), new Promise((r) => (timer = setTimeout(r, ms)))]);
+            clearTimeout(timer);
+        }
+        return this.withholds(acc, room, channel, perm);
     }
 
     /**
@@ -1286,6 +1400,43 @@ export class Mux extends Observable {
         });
     }
 
+    /**
+     * The rows with the channels our rooms show us no more marked so
+     * (`endedRow`): the room's list was read, holds others, and not this
+     * one, which we are not in either. A gateway's room lists only some of
+     * its topics, and one we left keeps the list it had.
+     */
+    sighted(rows: ChatEntry[]): ChatEntry[] {
+        let out: ChatEntry[] | null = null;
+        rows.forEach((c, i) => {
+            const next = c.mux_room ? endedRow(c, this.#ended(c)) : c;
+            if (next !== c) (out ??= [...rows])[i] = next;
+        });
+        return out ?? rows;
+    }
+
+    #ended(c: ChatEntry): boolean {
+        const acc = chatAcc(c, this.#store.state.activeAccount);
+        const room = low(c.mux_room!);
+        if (!c.groupchat || low(c.jid) === room || c.room_state === 'joined' || c.room_state === 'joining') return false;
+        const s = this.#account(acc);
+        const list = s.channels.get(room);
+        if (!list) {
+            // Out of it since before this start, and counting: the room's list says whether it is still ours to see.
+            const asks = Number(c.unread) > 0 && (c.room_state === 'error' || c.room_state === 'disconnected') && this.#store.state.connState[acc] === 'connected';
+            if (asks && !throughGateway(this.#store, acc, room)) queueMicrotask(() => void this.channels(acc, room));
+            return false;
+        }
+        return list.length > 0 && s.membership.get(room) !== false && !list.some((x) => low(x.jid) === low(c.jid)) && !throughGateway(this.#store, acc, room);
+    }
+
+    /** A room's list was read: the rows marked anew, and a channel given back that we were in joined again. */
+    #sightMoved(acc: string, room: string): void {
+        const back = this.rowsOf(acc, room).filter((c) => c.mux_ended && c.autojoin && !this.#ended(c));
+        this.#store.resight();
+        for (const c of back) this.#store.backend.notify('muc', 'join', { acc, jid: roomOf(c.jid), nick: c.nick ?? '' });
+    }
+
     /** The chat rows of a room's channels the list has. */
     rowsOf(acc: string, room: string): ChatEntry[] {
         const k = low(room);
@@ -1735,6 +1886,7 @@ export class Mux extends Observable {
 
     /** The window looked at again: what the rooms said may have been read on another device, asked once a minute at most. */
     #focused = (): void => {
+        this.#lookAgain(true);
         for (const [acc, s] of this.#accounts) {
             if (this.#store.state.connState[acc] !== 'connected') continue;
             const rooms = new Set([...s.unsaid, ...[...s.said].filter(([, said]) => said.size).map(([room]) => room)]);
@@ -1803,7 +1955,7 @@ export class Mux extends Observable {
         rows.forEach((c, i) => {
             if (!c.mux_room || low(c.jid) === low(c.mux_room)) return;
             // One that was left counts no more.
-            if (c.source === 'bookmarks' && !c.autojoin) return;
+            if ((c.source === 'bookmarks' && !c.autojoin) || c.mux_ended) return;
             const u = this.#said(accOf(c), c.mux_room).get(low(c.jid));
             const starts = !!c.unread && this.#starting.size > 0 && this.#starting.has(foldKey(accOf(c), low(c.jid)));
             if (!u && !starts) return;

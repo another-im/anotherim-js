@@ -1735,6 +1735,11 @@ export interface ChatEntry {
      * written there in either). Absent for other chats.
      */
     mux_encryption?: string;
+    /**
+     * The page's own mark (state/mux.ts `sighted`): a channel its room shows us
+     * no more. Its row counts nothing then; what it counted waits here.
+     */
+    mux_ended?: Pick<ChatEntry, 'unread' | 'unread_mentions' | 'marked_unread'>;
     /** Such a room, not encrypted, we encrypted in before: `ask` or `required` (state/lobby-choice.ts); absent with nothing to ask. */
     mux_lobby_choice?: string;
     /**

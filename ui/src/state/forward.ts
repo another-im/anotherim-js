@@ -7,6 +7,7 @@ import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
 import { accChatKey } from './per-account.js';
 import { FILE_NEVER_PLAIN, neverPlainFiles } from './preferences.js';
+import { hasFiles } from './mux-rights.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { chatNameOf, personNameOf } from './person-name.js';
@@ -209,6 +210,8 @@ export interface PendingForward {
     thumb: string;
     /** How each message names its author where addresses are not shown (state/forward-names.ts). */
     as?: SentAs[];
+    /** A file or a sticker is among them (state/mux-rights.ts). */
+    withFiles?: boolean;
 }
 
 /** What the bar shows of a forward: `PendingForward` without where it comes from. */
@@ -247,6 +250,7 @@ export function forwardAuthor(store: Store, acc: string, chat: string, m: Messag
  */
 export function forwardPreview(store: Store, acc: string, chat: string, messages: readonly Message[]): ForwardPreview {
     const as = messages.map((m) => sentAs(store, acc, chat, m));
+    const withFiles = messages.some(hasFiles);
     const names: string[] = [];
     for (const m of messages) {
         const who = forwardAuthor(store, acc, chat, m);
@@ -264,12 +268,12 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
         break;
     }
     if (messages.length !== 1) {
-        return { author, body: tn('{n} message', '{n} messages', messages.length), kind: '', thumb, as, ...(src ? { src } : {}) };
+        return { author, body: tn('{n} message', '{n} messages', messages.length), kind: '', thumb, as, ...(withFiles ? { withFiles } : {}), ...(src ? { src } : {}) };
     }
     const m = messages[0]!;
     const words = m.sticker && !m.retracted ? stickerWord(m) : messageBody(m) || messageAttachments(m)[0]?.name || '';
     const q = quoteParts(words, m, '', author);
-    return { author, body: q.words.replace(/\s+/g, ' ').trim(), kind: q.kind, thumb, as, ...(src ? { src } : {}) };
+    return { author, body: q.words.replace(/\s+/g, ' ').trim(), kind: q.kind, thumb, as, ...(withFiles ? { withFiles } : {}), ...(src ? { src } : {}) };
 }
 
 /**

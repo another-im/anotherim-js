@@ -1,4 +1,6 @@
 import { LitElement, css, html } from 'lit';
+import { mux } from '../state/mux.js';
+import { withheld, withheldNow } from '../state/mux-rights.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
@@ -273,11 +275,22 @@ export class AimMediaSheet extends LitElement {
         this.#off = [
             gifs(this.store).subscribe(() => this.requestUpdate()),
             apps(this.store).subscribe(() => this.requestUpdate()),
+            // The right to send files here may come or go (state/mux-rights.ts).
+            mux(this.store).subscribe(() => this.requestUpdate()),
             this.store.settings.subscribe((key) => key === GIF_AUTOPLAY && this.requestUpdate()),
         ];
         void this.store.settings.read(GIF_AUTOPLAY).catch(() => '');
         this.addEventListener('keydown', this.#onKey);
+        // Stickers, GIFs and apps are files: with none to send, it opens on what can go.
+        if (this.#noFiles()) {
+            this.tab = 'emoji';
+            void withheldNow(this.store, this.acc, this.jid, 'attach');
+        }
         if (this.tab === 'emoji') void import('./emoji-picker.js');
+    }
+
+    #noFiles(): boolean {
+        return withheld(this.store, this.acc, this.jid, 'attach');
     }
 
     override disconnectedCallback() {
@@ -355,6 +368,7 @@ export class AimMediaSheet extends LitElement {
     }
 
     #body() {
+        if (this.tab !== 'emoji' && this.#noFiles()) return html`<div>${listEmpty(t('Stickers, GIFs and apps are files. You may not send files here.'))}</div>`;
         switch (this.tab) {
             case 'emoji':
                 return html`<aim-emoji-picker .store=${this.store} @pick=${this.#onEmoji}></aim-emoji-picker>`;
