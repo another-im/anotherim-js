@@ -20041,6 +20041,63 @@ SCREENS += [(f'chat bar under {what} {theme}', 360, 720, [
     ('and the chat stays where it was', f"Math.abs({CHAT}.querySelector('.scroll').scrollTop - window.__feedAt) <= 3"),
 ], '', None, theme) for what, (before, opens, opened) in OVER_CHAT.items() for theme in ('night', *(['day'] if what == 'webxdc' else []))]
 
+# A call in a low window, a phone on its side or a small desktop window (issue
+# #341): every button of the row whole, in the window and pressable, from the
+# ring to the end, whatever the height is down to 240 px of the page's own
+# (869x300 at 125%), also with the system's words half as large again.
+def ROW_WHOLE(root, box):
+    return (f"(() => {{ const w = {root}, b = {box}; if (b.classList?.contains('idle')) {{ {WAKE}; throw new Error('the buttons are faded'); }} "
+            "const s = b.getBoundingClientRect(), row = [...w.querySelectorAll('.controls .cbtn')]; if (!row.length) throw new Error('no buttons'); "
+            "for (const x of row) { const r = x.querySelector('.disc').getBoundingClientRect(); let e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); while (e?.shadowRoot) { const i = e.shadowRoot.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!i || i === e) break; e = i; } "
+            "const why = r.width < 40 ? 'small' : r.top < s.top - 0.5 || r.bottom > Math.min(s.bottom, innerHeight) + 0.5 || r.left < s.left - 0.5 || r.right > Math.min(s.right, innerWidth) + 0.5 ? 'out of view' : !e || !x.contains(e) ? 'covered by ' + e?.localName + '.' + e?.className : ''; "
+            "if (why) throw new Error(x.dataset.action + ' ' + why + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); } return true; })()")
+
+
+# The name and the clock under none of the buttons, and nothing of the band under the row.
+BAND_CLEAR = (f"(() => {{ const q = (s) => [...{CALLVIEW}.querySelectorAll(s)].map((e) => e.getBoundingClientRect()); const top = Math.min(...q('.controls .disc').map((r) => r.top)); "
+              "return q('.band > *').every((r) => r.top >= 0 && r.bottom <= top + 0.5); })()")
+CALL_ROW = ROW_WHOLE(CALLVIEW, STAGE)
+HANG_UP = f"{CALLVIEW}.querySelector('[data-action=hangup]').click()"
+
+
+def low_call_screens(w, h, scale, text, theme):
+    sfx = f'{w}x{h}' + (f' scale {scale}' if scale != 100 else '') + (f' text {text}' if text != 1.0 else '')
+    one = {
+        'rings': [RING, '', ('Decline and Answer', CALL_ROW), ('the name over them', BAND_CLEAR)],
+        'out': ["anotherim.store.startCall('pavel@another.im')", '', ('Mute and Hang up while it rings there', CALL_ROW), ('the name over them', BAND_CLEAR)],
+        'voice': [*CALL_CONNECTED, '', ('Mute and Hang up', CALL_ROW), ('the name, the clock and the emoji over them', BAND_CLEAR),
+                  f"{CALLVIEW}.querySelector('.keys').click()", '',
+                  ('the emoji explained inside the window', inside(STAGE, '.panel--keys')),
+                  f"{CALLVIEW}.querySelector('.panel--keys [data-action=close-panel]').click()", ''],
+        'video': [*CALL_CONNECTED, f"anotherim.backend.notify('mock', 'nativeVideo', {{ sid: {SID} }})", '', ('every button', CALL_ROW), ('our picture inside the stage', inside(STAGE, 'canvas.self'))],
+        'two videos': [*CALL_BOTH, ('every button', CALL_ROW), ('both small pictures inside the stage', inside(STAGE, 'canvas.self, canvas.remote'))],
+        'ended': [*CALL_CONNECTED, HANG_UP, '', ('Call again and Close', CALL_ROW)],
+    }
+    share = "anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 6, kind: 'matrixrtc', share: 1 })"
+    voice = [
+        "anotherim.backend.notify('mock', 'mux_room', { voice_chat: true })", '',
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')", '',
+        "void anotherim.store.feature('mux-voice').join('ann@another.im', 'another.voice@mux.another.im', 'another@mux.another.im')", '',
+    ]
+    group = f"{OVERLAYS}.querySelector('[data-kind=groupcall] aim-group-call-view')"
+    tile = "(() => { const r = [...%s.querySelectorAll('.area aim-call-tile')][0].getBoundingClientRect(); return r.width > 60 && r.height > 40; })()"
+    many = {
+        'group': [share, '', ('every button', ROW_WHOLE(MUJIGRID, group)), ('a tile over them', tile % MUJIGRID),
+                  f"{MUJIGRID}.querySelector('aim-call-tile').click()", '', ('one tile large: every button', ROW_WHOLE(MUJIGRID, group)), ('a tile over them still', tile % MUJIGRID)],
+        'voice channel': [*voice, ('every button', ROW_WHOLE(GCV, f'{GCV}.host')), ('a tile over them', tile % GCV)],
+    }
+    out = []
+    for kind, steps in {**one, **many}.items():
+        name = f'low call {kind} {sfx}'
+        if text != 1.0:
+            TEXT_ZOOM[name] = text
+        out.append((name, w, h, steps, '&nativecalls' if kind in ('voice channel', 'two videos') else '', scale, theme))
+    return out
+
+
+for _w, _h, _scale, _text, _theme in ((869, 350, 100, 1.0, 'day'), (869, 350, 125, 1.5, 'night'), (869, 300, 125, 1.0, 'day'), (640, 300, 100, 1.0, 'night'), (380, 480, 100, 1.0, 'day'), (380, 480, 125, 1.5, 'night')):
+    SCREENS += low_call_screens(_w, _h, _scale, _text, _theme)
+
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.

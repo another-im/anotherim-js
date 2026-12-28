@@ -71,3 +71,24 @@ export const callButtonStyles = css`
         text-shadow: inherit;
     }
 `;
+
+/**
+ * A low screen's buttons, a phone on its side or a small window (issue #341):
+ * the discs alone, whatever size the system's words are; the label is still
+ * the button's name. For the host's own `@container (max-height: ...)`.
+ */
+export const discsAlone = css`
+    .controls .cbtn {
+        position: relative;
+        width: 56px;
+    }
+
+    .controls .cbtn .label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+`;

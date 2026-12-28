@@ -3,7 +3,11 @@ package im.another.messenger
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -77,4 +81,34 @@ class CallScreenShotTest {
     val green = xOf(b, 0x28874E)
     assertTrue("red $red green $green", red in 1 until green)
   }
+
+  /** On its side (issue #341): both buttons whole on the screen, the face over neither them nor the name, with large words too. */
+  private fun onItsSide(name: String, fontScale: Float) {
+    @Suppress("DEPRECATION")
+    Robo.app.resources.apply { configuration.fontScale = fontScale; updateConfiguration(configuration, displayMetrics) }
+    shot(name)
+    val c = Robolectric.buildActivity(
+      IncomingCallActivity::class.java,
+      Intent(Robo.app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, CallCoordinator.ringKey("ann@another.im", "pavel@another.im")),
+    ).setup().visible()
+    val root = c.get().window.decorView
+    fun box(v: View) = Rect().also { v.getDrawingRect(it); (root as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+    val name0 = box(root.findViewWithTag(IncomingCallActivity.TAG_NAME))
+    val face = box(root.findViewWithTag<View>(IncomingCallActivity.TAG_FACE).parent as View)
+    for (action in listOf(IncomingCallActivity.ACTION_DECLINE, IncomingCallActivity.ACTION_ANSWER)) {
+      val b = box(root.findViewWithTag(action))
+      assertTrue("$action $b in ${root.width}x${root.height}", b.height() > 0 && b.top >= 0 && b.bottom <= root.height && b.left >= 0 && b.right <= root.width)
+      assertTrue("$action $b, the face $face", face.bottom <= b.top)
+      val label = (root.findViewWithTag<View>(action) as ViewGroup).getChildAt(1) as TextView
+      assertEquals("${label.text} on one line", 1, label.lineCount)
+    }
+    assertTrue("the name $name0, the face $face", name0.bottom <= face.top)
+    c.destroy()
+  }
+
+  @Config(qualifiers = "w850dp-h392dp-land-notnight-xxhdpi")
+  @Test fun aPhoneOnItsSideHasBothButtons() = onItsSide("incoming-land", 1f)
+
+  @Config(qualifiers = "w800dp-h340dp-land-night-xxhdpi")
+  @Test fun aPhoneOnItsSideWithLargeWordsHasBothButtons() = onItsSide("incoming-land-large", 1.5f)
 }

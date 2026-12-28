@@ -154,7 +154,7 @@ export class AimVoicePlace extends LitElement {
     override render() {
         const c = this.call;
         if (!c) return nothing;
-        if (this.view === 'call') return html`<aim-group-call-view .store=${this.store} .key=${c.key}></aim-group-call-view>`;
+        if (this.view === 'call') return html`<aim-group-call-view placed .store=${this.store} .key=${c.key}></aim-group-call-view>`;
         return this.#strip(c);
     }
 
