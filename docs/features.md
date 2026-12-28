@@ -110,7 +110,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Files and media
 
 - HTTP upload, encrypted files
-- Clean photo metadata (Privacy and security, on by default): JPEG, PNG, WebP, GIF, HEIC, AVIF and TIFF go without Exif, XMP, IPTC and comments, pixels untouched; a raw, an animated AVIF or a file with something unknown in it goes as it is, and the app says so where such data may be in it; a file that came with no type is known by its first bytes; "Send as a file" in the Send menu sends the original (not tried on a phone)
+- Clean photo metadata (Privacy and security, on by default): JPEG, PNG, WebP, GIF, HEIC, AVIF and TIFF go without Exif, XMP, IPTC and comments, pixels untouched, an animated AVIF too; a camera's raw or a file with something unknown in it goes as it is, and the app says so where such data may be in it; for a raw (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and the like) the Send menu has "Send as JPEG": the camera's own JPEG out of it, clean; a file that came with no type is known by its first bytes; "Send as a file" in the Send menu sends the original (not tried on a phone)
 - Direct device-to-device transfer (apps only)
 - Voice messages in Ogg Opus, round video messages; one plays at a time,
   then the next unplayed one below it

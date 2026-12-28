@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { looksPicture, mendPhoto, PHOTO_HEAD, type Mended } from '../src/protocol/photo-meta.js';
-import { TAGGED, box, bytes, cat, editorGif, editorPng, exifSegment, framedWebp, heic, heifFile, latin, oddHeics, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raw, segment, sequence, shortHeic, swap, thumbedJpeg, tiff, tiffTail, withChunks, withSegments } from './photo-files.js';
+import { looksPicture, mendPhoto, PHOTO_HEAD, rawJpeg, type Mended } from '../src/protocol/photo-meta.js';
+import { MOVING_AVIF, TAGGED, box, bytes, cat, cr3, editorGif, editorPng, exifSegment, framedWebp, heic, heifFile, latin, oddHeics, orf, phoneHeic, phoneJpeg, phoneWebp, picture, plainTiff, pngChunk, raf, raw, rawsJpeg, rw2, segment, sequence, shortHeic, swap, thumbedJpeg, tiff, tiffRaw, tiffTail, withChunks, withSegments } from './photo-files.js';
 
 const out = (m: Mended): Uint8Array => {
     if (typeof m === 'string') throw new Error(`${m}, not mended`);
@@ -31,6 +31,22 @@ const jpegTiff = (jpeg: Uint8Array): Uint8Array => {
     v.setUint32(18 + 4 * 12 + 8, tiffTail(1), true);
     v.setUint32(18 + 6 * 12 + 8, jpeg.length, true);
     return b;
+};
+
+/** Raws, each with its JPEG or none worth sending. */
+const RAWS: Record<string, Uint8Array> = {
+    'a dng, broken': tiffRaw(rawsJpeg(), { turn: 6 }),
+    'a dng whose jpeg has a thumbnail in its jfif, broken': tiffRaw(cat([0xff, 0xd8], segment(0xe0, 'JFIF\0\x01\x01\0\0\x01\0\x01\x01\x01abc'), rawsJpeg().subarray(20)), { turn: 6 }),
+    'a nef, broken': tiffRaw(rawsJpeg(3), { turn: 6, at: 'pair' }),
+    'a cr3 with a jpeg, broken': cr3(rawsJpeg(), 8),
+    'a raf with a jpeg, broken': raf(rawsJpeg(6)),
+    'an rw2 with a jpeg, broken': rw2(rawsJpeg(1)),
+    'an orf with a jpeg, broken': orf(rawsJpeg()),
+    'a dng whose directories go round, broken': tiffRaw(rawsJpeg(), { loop: true }),
+    'a raw with a thumbnail, broken': tiffRaw(picture('jpeg')),
+    'a raw whose jpeg has no end, broken': tiffRaw(rawsJpeg().subarray(0, -2)),
+    'a raw whose jpeg lies past its end, broken': tiffRaw(rawsJpeg()).subarray(0, -40),
+    'a tiff of no raw with a jpeg below, broken': tiffRaw(rawsJpeg(), { plain: true }),
 };
 
 /** Every case, for this file and for the shell's half (src-tauri/src/photo_meta.rs). */
@@ -93,6 +109,12 @@ const CASES: Record<string, Uint8Array> = {
     'a tiff with a value past its end, broken': plainTiff([[315, 2, 99, 100]]),
     'a tiff cut short, broken': plainTiff().subarray(0, 60),
     'a big tiff': bytes('II+\0\x08\0\0\0'),
+    'an animated avif a tool tagged': raw(MOVING_AVIF),
+    'an animated avif with user data in its tracks': swap(swap(raw(MOVING_AVIF), 'stss', 'udta'), 'vmhd', 'free'),
+    'an animated avif with a sound, broken': swap(raw(MOVING_AVIF), 'vmhd', 'smhd'),
+    'an animated avif whose frames lie past its end, broken': raw(MOVING_AVIF).subarray(0, -40),
+    'an animated avif whose frames are not all told of, broken': swap(raw(MOVING_AVIF), 'stsz', 'skip'),
+    'a still avif with tracks, broken': bytes(latin(raw(MOVING_AVIF)).replaceAll(/avis|msf1/g, 'mif1')),
     'an animated avif that tells when, broken': sequence(3_800_000_000),
     'a clean animated avif that does not': sequence(0),
     'an avif with tracks and a uuid box, broken': cat(sequence(0), box('uuid', 'SECRET')),
@@ -106,6 +128,7 @@ const CASES: Record<string, Uint8Array> = {
     'an orf big-endian': bytes('MMOR\0\0\0\x08'),
     'an rw2': bytes('IIU\0\x18\0\0\0'),
     'a raf': bytes('FUJIFILMCCD-RAW 0201'),
+    ...RAWS,
     'no picture': bytes('jpeg-bytes'),
     'nothing': new Uint8Array(0),
 };
@@ -135,7 +158,8 @@ describe('mendPhoto', () => {
         const path = new URL('./fixtures/photo-meta.json', import.meta.url);
         const made = Object.entries(CASES).map(([name, file]) => {
             const m = mendPhoto(file);
-            return { name, in: b64(file), out: typeof m === 'string' ? m : b64(out(m)), picture: looksPicture(file.subarray(0, PHOTO_HEAD)) };
+            const jpeg = rawJpeg(file);
+            return { name, in: b64(file), out: typeof m === 'string' ? m : b64(out(m)), ...(jpeg ? { jpeg: b64(cat(...jpeg)) } : {}), picture: looksPicture(file.subarray(0, PHOTO_HEAD)) };
         });
         // PHOTO_FIXTURE=1 writes it anew, after a change of what is dropped.
         if (process.env.PHOTO_FIXTURE) writeFileSync(path, `${JSON.stringify(made, null, 1)}\n`);
@@ -204,6 +228,46 @@ describe('mendPhoto', () => {
         expect(latin(short)).toContain('\0\0\0\0MM\0*\0\0\0\0');
     });
 
+    it('keeps every frame of an animated AVIF where it was, its times zero and its words gone', () => {
+        const [was, is] = [raw(MOVING_AVIF), out(mendPhoto(raw(MOVING_AVIF)))];
+        expect(is.length).toBe(was.length);
+        const v = new DataView(was.buffer);
+        const at = (word: string) => latin(was).indexOf(word) + 4;
+        const [sizes, first] = [at('stsz') + 4, v.getUint32(at('stco') + 8)];
+        const n = v.getUint32(sizes + 4);
+        expect(n).toBe(3);
+        const end = Array.from({ length: n }, (_, i) => v.getUint32(sizes + 8 + i * 4)).reduce((a, b) => a + b, first);
+        expect(latin(is.subarray(first, end))).toBe(latin(was.subarray(first, end)));
+        for (const head of ['mvhd', 'tkhd', 'mdhd']) {
+            const long = was[at(head)] === 1 ? 16 : 8;
+            const times = (b: Uint8Array) => b.subarray(at(head) + 4, at(head) + 4 + long);
+            expect([times(was).some((x) => x !== 0), times(is).some((x) => x !== 0)], head).toEqual([true, false]);
+        }
+        expect(latin(is)).not.toMatch(/SECRET|xpacket|AOM/);
+    });
+
+    it('finds the JPEG in a raw, clean and turned as the raw lies', () => {
+        const turned = (n: number) => latin(cat(...(mendPhoto(rawsJpeg(n)) as Uint8Array[])));
+        const got = Object.entries(RAWS).map(([name, b]) => {
+            const jpeg = rawJpeg(b);
+            if (jpeg) expect(mendPhoto(cat(...jpeg)), name).toBe('same');
+            return jpeg && latin(cat(...jpeg));
+        });
+        expect(got).toEqual([
+            turned(6),
+            turned(6),
+            // Its own Exif has the word.
+            turned(3),
+            turned(8),
+            turned(6),
+            latin(rawsJpeg()),
+            latin(rawsJpeg()),
+            latin(rawsJpeg()),
+            ...new Array<null>(4).fill(null),
+        ]);
+        for (const [name, file] of Object.entries(CASES)) if (!(name in RAWS)) expect(rawJpeg(file), name).toBe(null);
+    });
+
     it('takes the tags out of every page of a TIFF, the turn and the samples stand', () => {
         const told = CASES['a scan with an exif and a gps directory']!;
         // As if they had never been written: only the room of their rows is left.
@@ -220,12 +284,14 @@ describe('mendPhoto', () => {
     it('answers for a damaged file, whatever is damaged in it, and calls none clean that it read halfway', () => {
         let seed = 317;
         const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % n;
-        const files = [raw(TAGGED.heic), raw(TAGGED.avif), raw(TAGGED.tiff), phoneHeic(), shortHeic(), CASES['a scan of jpeg strips']!, CASES['a scan with an exif and a gps directory']!];
+        const files = [raw(MOVING_AVIF), ...Object.values(RAWS), raw(TAGGED.heic), raw(TAGGED.avif), raw(TAGGED.tiff), phoneHeic(), shortHeic(), CASES['a scan of jpeg strips']!, CASES['a scan with an exif and a gps directory']!];
         const from = performance.now();
         for (let i = 0; i < 6000; i++) {
             const bad = files[i % files.length]!.slice(0, i % 9 ? undefined : random(1500));
             for (let k = random(4); k >= 0; k--) bad[random(Math.min(bad.length, 900)) || 0] = [0, 1, 0xff, 0x7f, random(256)][random(5)]!;
             const m = mendPhoto(bad);
+            const jpeg = rawJpeg(bad);
+            if (jpeg) expect(mendPhoto(cat(...jpeg)), String(i)).toBe('same');
             if (typeof m === 'string') continue;
             const once = out(m);
             expect(once.length).toBeLessThanOrEqual(bad.length);
@@ -245,6 +311,12 @@ describe('mendPhoto', () => {
         const from = performance.now();
         expect(mendPhoto(dirs)).toBe('unread');
         expect(mendPhoto(small)).toBe('same');
+        // A raw whose directories are all of the most entries and each tells of others.
+        const many = dirs.slice();
+        for (let at = 8; at + 12 < n; at += 12) many.set([0x4a, 1, 4, 0, 0xff, 0xff, 0, 0, 16, 0, 0, 0], at + 2);
+        many.set([0xff, 0xff], 8);
+        expect(rawJpeg(dirs)).toBe(null);
+        expect(rawJpeg(many)).toBe(null);
         expect(performance.now() - from).toBeLessThan(3000);
     });
 

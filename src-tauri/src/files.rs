@@ -330,6 +330,25 @@ pub fn file_adopt_photo(app: AppHandle, path: String, name: String, clean: bool,
     Ok(serde_json::json!({ "path": kept.to_string_lossy(), "size": bytes.len(), "unread": mended == Mended::Unread }))
 }
 
+/// The clean JPEG in a camera's raw the shell holds (photo_meta.rs `raw_jpeg`),
+/// to be sent in its place (issue #332); empty for any other file, of which
+/// no more than the first bytes are read.
+#[tauri::command(async)]
+pub fn file_photo_jpeg(app: AppHandle, path: String) -> Result<tauri::ipc::Response, String> {
+    use std::io::Read;
+    let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
+    let src = crate::outbox::adoptable(&incoming, Path::new(&path))?;
+    let told = |e: std::io::Error| format!("{}: {e}", src.display());
+    let mut file = std::fs::File::open(&src).map_err(told)?;
+    let mut bytes = Vec::new();
+    (&mut file).take(crate::photo_meta::HEAD as u64).read_to_end(&mut bytes).map_err(told)?;
+    if !crate::photo_meta::may_be_raw(&bytes) {
+        return Ok(tauri::ipc::Response::new(Vec::new()));
+    }
+    file.read_to_end(&mut bytes).map_err(told)?;
+    Ok(tauri::ipc::Response::new(crate::photo_meta::raw_jpeg(&bytes).unwrap_or_default()))
+}
+
 /// Whether `dir` is one `hold_copy` made: `drop-…` under `incoming`.
 fn is_drop_dir(dir: &Path) -> bool {
     dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(DROP_PREFIX))

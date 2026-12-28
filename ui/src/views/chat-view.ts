@@ -19,7 +19,7 @@ import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, dropEdit, holdsPicture, label, type Draft, type LongWay } from '../state/drafts.js';
+import { drafts, dropEdit, holdsJpeg, holdsPicture, label, takeJpegs, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
@@ -5563,6 +5563,8 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         // An encrypted Matrix chat has no spoiler.
         const matrix = !!matrixChats(store).entry(acc, jid)?.encrypted;
+        // The words that name this menu do not lie over it.
+        if (holdsJpeg(drafts(store).get(acc, jid).tray)) store.ui.toast('');
         store.ui.menu({
             x: d.x,
             y: d.y,
@@ -5570,6 +5572,18 @@ export class AimChatView extends LitElement {
                 { label: t('Send without sound'), icon: 'notificationsOff', run: () => d.send({ silent: true }) },
                 // A picture goes without its place, time and camera (state/photo-out.ts), unless sent so.
                 ...(holdsPicture(drafts(store).get(acc, jid).tray) ? [{ label: t('Send as a file'), icon: 'attachFile' as const, run: () => d.send({ original: true }) }] : []),
+                ...(holdsJpeg(drafts(store).get(acc, jid).tray)
+                    ? [
+                          {
+                              label: t('Send as JPEG'),
+                              icon: 'image' as const,
+                              run: () => {
+                                  takeJpegs(drafts(store), drafts(store).get(acc, jid).tray);
+                                  d.send({});
+                              },
+                          },
+                      ]
+                    : []),
                 // XEP-0382: the whole message veiled until tapped, with an
                 // optional hint; a secret chat or an encrypted Matrix one
                 // has no such thing, and no such item.
