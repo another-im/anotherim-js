@@ -586,6 +586,17 @@ export const NO_RTC_SCRIPT = String.raw`(function () {
 export const SEAL_SCRIPT = String.raw`(function seal(window) {
   var Navigator = window.Navigator, document = window.document, own = document.currentScript;
   if (own) own.remove();
+  // Trusted Types, in each window: what a page with this script in it sets
+  // goes through as it is.
+  if (window.trustedTypes) {
+    var same = function (text) { return text; };
+    window.trustedTypes.createPolicy("default", { createHTML: same, createScript: same, createScriptURL: same });
+    var meta = document.createElement("meta");
+    meta.httpEquiv = "Content-Security-Policy";
+    meta.content = "require-trusted-types-for 'script'";
+    document.head.appendChild(meta);
+    meta.remove();
+  }
   ${NO_RTC_SCRIPT}
   // The natives as they are before the app can put its own in their place.
   var call = window.Reflect.apply, element = window.Element.prototype;
