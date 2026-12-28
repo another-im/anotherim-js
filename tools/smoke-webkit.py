@@ -19310,9 +19310,21 @@ MOCK_DAY_TZ_JS = ("window.__ANOTHERIM_MOCK_TZ__ = (() => { "
                   "return { 'pavel@another.im': ['Europe/Tallinn', 'America/New_York', 'Asia/Tokyo'].find(day) || 'Europe/Tallinn' }; })();")
 
 
-def run_screen(name, width, height, steps, query='', scale=None, theme=None):
+# Not one frame of the pictures a screen draws for a call (FAKE_VIDEO) has
+# come, though their tracks are live: WebKit's media in the container did
+# not start (seen once in 100 runs, 2026-12-28).
+NO_FRAME = """String((() => { const all = []; const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === 'video' && !e.hidden && e.srcObject?.getVideoTracks().some((t) => t.readyState === 'live')) all.push(e); if (e.shadowRoot) walk(e.shadowRoot); } }; walk(document);
+return all.length > 0 && all.every((v) => v.readyState === 0 && v.videoWidth === 0 && !v.getVideoPlaybackQuality?.().totalVideoFrames); })())"""
+
+
+def run_screen(name, width, height, steps, query='', scale=None, theme=None, held=None):
     """Runs one screen in a fresh window and WebView; returns the seconds it
-    spent waiting for the page to settle."""
+    spent waiting for the page to settle. A check that fails while not one
+    frame of a call's pictures has come (NO_FRAME) starts the screen once
+    more, with the checks as they are; `held` is then what held the first
+    time, not counted twice."""
+    again = held is None and (name, width, height, steps, query, scale, theme)
+    before, held = frozenset(held or ()), set()
     if phone_width and width <= 420:
         width = phone_width
     loop = GLib.MainLoop()
@@ -19475,11 +19487,27 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
                 t0 = [time.monotonic()]
                 began = t0[0]
 
-                def read(v):
-                    if v == 'true' or fit or (time.monotonic() - t0[0]) * 1000 >= CHECK_MS:
+                def said(v):
+                    if v != 'true' or label not in before:
                         check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v)
-                        clock['v'] += 50
-                        next_step()
+                    if v == 'true':
+                        held.add(label)
+                    clock['v'] += 50
+                    next_step()
+
+                def no_frame(n, v):
+                    if n != 'true':
+                        said(v)
+                        return
+                    print(f' --   {name}: not one frame of its pictures came; the screen is run once more')
+                    results['again'] = True
+                    loop.quit()
+
+                def read(v):
+                    if v != 'true' and again and not fit and (time.monotonic() - t0[0]) * 1000 >= CHECK_MS:
+                        evaluate(NO_FRAME, lambda n: no_frame(n, v))
+                    elif v == 'true' or fit or (time.monotonic() - t0[0]) * 1000 >= CHECK_MS:
+                        said(v)
                     elif busy is not None:
                         evaluate(f'String(!!({busy}))', lambda b: waiting(b, v))
                     else:
@@ -19557,6 +19585,8 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     gc.collect()
     while GLib.MainContext.default().pending():
         GLib.MainContext.default().iteration(False)
+    if results.get('again'):
+        return waited[0] + run_screen(*again, held=held)
 
     try:
         p = json.loads(results.get('probe', '{}'))
