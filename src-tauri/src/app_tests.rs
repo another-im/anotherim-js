@@ -3018,8 +3018,15 @@ fn webkit_children() -> Vec<(String, String)> {
     found
 }
 
-/// A push as the distributor hands it to the connector.
+/// A push as the distributor hands it to the connector, once the app has its
+/// name on the bus: a bus that starts the app for a push waits for it too.
 fn push_message(cx: &Ctx, bytes: Vec<u8>) {
+    until("the connector on the bus", || {
+        cx.bus
+            .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "NameHasOwner", &("im.another.messenger",))
+            .and_then(|m| m.body().deserialize::<bool>())
+            .unwrap()
+    });
     let mut args: HashMap<&str, ZValue<'_>> = HashMap::new();
     args.insert("token", ZValue::from("anotherim-test"));
     args.insert("message", ZValue::from(bytes));
