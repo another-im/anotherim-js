@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -29,6 +29,7 @@ import { Joiner, readFrameMessage, readToChrome, readToMain } from '../src/appho
 import { androidLink, directLink, directSession, fileParts, tauriLink, type AppHostLink, type AppHostSpec } from '../src/state/apphost-link.js';
 import { appAllowed, appDigest } from '../src/state/webxdc-consent.js';
 import { forgetLocal } from '../src/state/local-keys.js';
+import { xdcSwitch } from '../src/state/webxdc-switch.js';
 import { Bucket, WebxdcHost, iconUrl, webxdc } from '../src/state/webxdc.js';
 import { appCards, cardKey, instanceKey } from '../src/state/webxdc-cards.js';
 import { keyOf } from '../src/protocol/message-key.js';
@@ -53,6 +54,9 @@ import type { AimServiceRow } from '../src/views/rows/service-row.js';
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
+
+// Apps are off in a browser tab until switched on.
+beforeEach(() => xdcSwitch.set(true));
 
 afterEach(() => {
     document.body.innerHTML = '';
@@ -1204,6 +1208,68 @@ describe('the side pane', () => {
         await backend.stop();
     });
 
+    it('a browser tab with apps switched off, as it is until somebody switches them on: none runs, by the card or by a line, and each way leads to the switch', async () => {
+        const { store, m, a, appId } = await onMock();
+        const f = fakeLink('direct');
+        const host = new WebxdcHost(store, f.link);
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const settings = vi.spyOn(store.ui, 'open').mockImplementation(() => undefined as never);
+        localStorage.removeItem('aim.xdc.on');
+        await host.open(ACC, PAVEL, m, a);
+        await host.open(ACC, PAVEL, m, a, 'index.html#x');
+        await host.openAt(ACC, PAVEL, appId, 'index.html#x');
+        expect([f.opened.length, ask.mock.calls.length]).toEqual([0, 0]);
+        expect(settings.mock.calls).toEqual(Array(3).fill(['preferences', { section: 'expert', row: '.webxdc-on' }]));
+        // The card is told of all the same.
+        await host.describe(ACC, PAVEL, m, a);
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, keyOf(m)))).toMatchObject({ state: 'ready', name: 'Counter' });
+        xdcSwitch.set(true);
+        await host.open(ACC, PAVEL, m, a);
+        expect(f.opened).toHaveLength(1);
+    });
+
+    it('a browser tab: apps switched off, the one open closes and one on its way does not open; what they keep stays', async () => {
+        const { store, m, a } = await onMock();
+        const f = fakeLink('direct');
+        const host = new WebxdcHost(store, f.link);
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const close = vi.spyOn(f.link, 'close');
+        await host.open(ACC, PAVEL, m, a);
+        f.chrome('app-1', { t: 'storage', data: { pressed: '2' } });
+        xdcSwitch.set(false);
+        expect(close.mock.calls).toEqual([['app-1']]);
+        const key = `anotherim.xdc.${await instanceId(ACC, PAVEL, m.thread!)}`;
+        expect(localStorage.getItem(key)).toBe('{"pressed":"2"}');
+        xdcSwitch.set(true);
+        forgetLocal(ACC);
+        ask.mockImplementation(async () => {
+            xdcSwitch.set(false);
+            return true;
+        });
+        await host.open(ACC, PAVEL, m, a);
+        expect(f.opened).toHaveLength(1);
+        localStorage.removeItem(key);
+    });
+
+    it('the shells have no such switch: their apps run whatever this browser keeps', async () => {
+        xdcSwitch.set(false);
+        for (const kind of ['tauri', 'android'] as const) {
+            const { store, m, a } = await onMock();
+            const f = fakeLink(kind);
+            const close = vi.spyOn(f.link, 'close');
+            await new WebxdcHost(store, f.link).open(ACC, PAVEL, m, a);
+            xdcSwitch.set(false);
+            expect([f.opened.length, close.mock.calls.length]).toEqual([1, 0]);
+        }
+    });
+
+    it('Start over switches apps off again, a logout does not', () => {
+        forgetLocal(ACC);
+        expect(xdcSwitch.on).toBe(true);
+        forgetLocal();
+        expect(xdcSwitch.on).toBe(false);
+    });
+
     it('the shells never ask', async () => {
         for (const kind of ['tauri', 'android'] as const) {
             const { store, m, a } = await onMock();
@@ -1257,6 +1323,21 @@ describe('the card', () => {
         await el.updateComplete;
         return { el, actions, loads, root: el.shadowRoot! };
     }
+
+    it('says in Open’s place that apps are off in the browser, its press on the way to the switch; Save app stays', async () => {
+        const { el, root, actions } = await card('done');
+        xdcSwitch.set(false);
+        await el.updateComplete;
+        expect(root.querySelector('button.open')).toBeNull();
+        const off = root.querySelector<HTMLButtonElement>('button.off')!;
+        expect(off.textContent!.trim()).toBe('Apps are off in the browser');
+        off.click();
+        expect(actions.at(-1)).toMatchObject({ action: 'app-open' });
+        expect(root.querySelector('button.save')).not.toBeNull();
+        xdcSwitch.set(true);
+        await el.updateComplete;
+        expect(root.querySelector('button.open')).not.toBeNull();
+    });
 
     it('offers Download for an app not here, never Open, and only asks whether this device has it', async () => {
         const { root, actions, loads } = await card();

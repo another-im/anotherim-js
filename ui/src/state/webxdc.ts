@@ -18,6 +18,7 @@ import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
 import { windowAttention } from './window-attention.js';
 import { allowApp, appAllowed, appDigest } from './webxdc-consent.js';
+import { xdcSwitch } from './webxdc-switch.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -152,6 +153,10 @@ export class WebxdcHost {
         this.#now = now;
         this.#link = link ?? platformLink();
         this.#cache = appCache(store);
+        // Switched off in a browser tab: what runs, or is about to, ends; what it keeps stays.
+        xdcSwitch.subscribe(() => {
+            if (this.#off) this.closeAll();
+        });
         // An app came in: a card that had none here may have it now.
         this.#cache.subscribe(() => appCards.dropWhere('away'));
         this.#dock = new AppDock<Session>(store, this.#link, {
@@ -443,13 +448,24 @@ export class WebxdcHost {
         return '';
     }
 
+    /** Apps are switched off here (webxdc-switch.ts): in a browser tab alone. */
+    get #off(): boolean {
+        return this.#link.kind === 'direct' && !xdcSwitch.on;
+    }
+
     /**
      * Run an app: describe it, read its files out of libtacky, hand them
      * with our `webxdc.js` to a chrome, and keep the chrome's traffic going.
      * An instance already open is brought to the front instead, as it is.
      * `href`: the place in the app to start at (an update's), else index.html.
+     * Every way to an app comes through here: while they are switched off, it
+     * leads to the switch.
      */
     async open(acc: string, chat: string, m: Message, a: Attachment, href = ''): Promise<void> {
+        if (this.#off) {
+            this.#store.ui.open('preferences', { section: 'expert', row: '.webxdc-on' });
+            return;
+        }
         const coming: Coming = { acc, chat };
         this.#coming.add(coming);
         try {

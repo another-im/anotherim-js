@@ -134,6 +134,7 @@ import './chat-preview.js';
 import './device-test.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
+import { browserTab, xdcSwitch } from '../state/webxdc-switch.js';
 import './sheets/log-view.js';
 import './sheets/log-report.js';
 import { errorText } from '../state/observable.js';
@@ -220,14 +221,6 @@ const THEME_OPTIONS: ReadonlyArray<{ label: string; value: 'system' | Theme }> =
     { label: t('Day'), value: 'day' },
     { label: t('Night'), value: 'night' },
 ];
-
-/**
- * A page in a browser tab rather than in the desktop or Android app: where
- * what the page keeps is the browser's, and says so.
- */
-function browserTab(): boolean {
-    return !TauriTransport.available() && !androidShell();
-}
 
 // The interface scale's four steps (`state/scale.ts`), labelled in per cent; a number is no one's word to translate.
 const SCALE_OPTIONS = SCALES.map((value) => ({ label: `${value}%`, value }));
@@ -831,8 +824,12 @@ export class AimPreferences extends LitElement {
     /** One of that page's cards to open it at (`accountCards`). */
     @property({ type: String }) accountCard = '';
 
+    /** A row of `section` to open at (a selector). */
+    @property({ type: String }) row = '';
+
     override firstUpdated() {
         if (this.account) void this.#openAccount(this.account, this.accountCard);
+        else if (this.row) void this.#jump({ label: '', where: '', section: this.section, row: this.row });
     }
 
     @state() private rev = 0;
@@ -973,6 +970,7 @@ export class AimPreferences extends LitElement {
             onWallpaperChange(bump),
             onScaleChange(bump),
             onCustomCss(bump),
+            xdcSwitch.subscribe(bump),
             settingsGate(this.store).subscribe(bump),
             // Passed once, the gate holds until Settings is closed.
             settingsGate(this.store).hold(),
@@ -1216,6 +1214,7 @@ export class AimPreferences extends LitElement {
                         this.#section(t('Experimental features'), 'experimental', [
                             exp[0],
                             exp[1],
+                            exp[4],
                             this.#otrRow(p),
                             actionRow({ title: t('Raw settings editor'), cls: 'raw-open', onClick: () => void this.#enter('raw') }),
                             this.#customCssRow(),
@@ -2510,7 +2509,8 @@ export class AimPreferences extends LitElement {
      * Last, "Room notifications while the app is closed", on by default
      * and in the browser too: a joined room on a MUC/Sub service is
      * followed as well, so its messages reach the push with the app closed
-     * (state/room-follow.ts).
+     * (state/room-follow.ts). And "Apps in chats (webxdc)", a browser tab's
+     * alone and off by default (state/webxdc-switch.ts).
      */
     #experimentalRows(p: Preferences): unknown[] {
         const built = buildProtocols(this.store);
@@ -2543,6 +2543,13 @@ export class AimPreferences extends LitElement {
                 checked: p.get(FOLLOW_ROOMS) !== '0',
                 cls: 'follow-rooms',
                 onChange: (on) => p.set(FOLLOW_ROOMS, on ? '1' : '0'),
+            }),
+            !browserTab() ? nothing : toggleRow({
+                title: t('Apps in chats (webxdc)'),
+                subtitle: t('An app may learn your IP address and send data out.'),
+                checked: xdcSwitch.on,
+                cls: 'webxdc-on',
+                onChange: (on) => xdcSwitch.set(on),
             }),
         ];
     }
@@ -4087,6 +4094,7 @@ registerDialog(
             .section=${String(props.section ?? '')}
             .account=${String(props.acc ?? '')}
             .accountCard=${String(props.card ?? '')}
+            .row=${String(props.row ?? '')}
         ></aim-preferences>`,
 );
 

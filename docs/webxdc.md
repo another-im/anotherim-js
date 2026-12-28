@@ -176,6 +176,16 @@ header, the smoke's `webxdc seal same` sees it). An engine that sends no
 `Sec-Fetch-Dest` gets the page itself, inside the sandbox, without its
 origin. A server other than ours keeps whatever rules it has.
 
+Apps are off in a browser tab until they are switched on: "Apps in chats
+(webxdc)" in Settings, Advanced settings, Experimental features
+(`state/webxdc-switch.ts`), a switch of this browser's (localStorage
+`aim.xdc.on`) that Start over drops and the desktop and Android apps do not
+have. `WebxdcHost.open`, which every way to an app comes through, then leads
+to the switch instead. The chat loses nothing by it: the card keeps its
+picture, name and Save app, with "Apps are off in the browser" in Open's
+place, info lines and notices come as before, an app can be sent. Switching
+off closes the apps that are open and deletes nothing they keep.
+
 In a tab the reader is asked before an app's first run ("This app may learn
 your IP address and send data out.", `state/webxdc-consent.ts`), once for each account and
 content of the app, until the account is logged out. The shells do not ask.
@@ -230,6 +240,7 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
 
 What webxdc.org's spec asks and this client does not do:
 
+- In a browser tab apps run only once they are switched on ("A browser tab").
 - In a browser tab: IndexedDB, a page of the app opening another of its
   pages, ES modules, Workers ("A browser tab").
 - `selfAddr` in a one-to-one chat is `xmpp:` and our address, as XEP-0491

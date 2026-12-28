@@ -142,6 +142,10 @@ Put a TLS proxy in front: the store, the service worker, the camera and the
 microphone need https. The client finds the XMPP WebSocket through the
 domain's host-meta, else at `wss://<domain>/xmpp-websocket`.
 
+Apps from chats (webxdc) are off in the browser client until a user switches
+them on in Settings (docs/webxdc.md "A browser tab"); there is nothing to set
+up for them on the server.
+
 A deployment of its own names its servers in `site.json` beside the page
 (`ui/src/state/site.ts`), its own domain first:
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -17,6 +17,9 @@ import { Store } from '../src/state/store.js';
 import '../src/views/rows/webxdc-card.js';
 import type { AimWebxdcCard } from '../src/views/rows/webxdc-card.js';
 import { waitUntil } from './timing.js';
+import { xdcSwitch } from '../src/state/webxdc-switch.js';
+
+beforeEach(() => xdcSwitch.set(true));
 
 /* One copy of an app for the whole application (docs/webxdc.md "One copy per app"). */
 

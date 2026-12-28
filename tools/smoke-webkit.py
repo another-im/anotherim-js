@@ -18824,7 +18824,10 @@ XDC_CARD = f"(() => {{ const r = {ROWS}.find((x) => x.shadowRoot.querySelector('
 XDC_PANE = f"({SHELL}.querySelector('aim-chat-view > aside[data-kind=apphost] aim-apphost-pane') || {OVERLAYS}.querySelector('aim-apphost-pane'))"
 XDC_CHROME = f"{XDC_PANE}?.shadowRoot.querySelector('aim-apphost-chrome')"
 XDC_SHEET = f"{XDC_PANE}?.shadowRoot.querySelector('aim-sheet')"
+# Apps are off in a browser tab until switched on (state/webxdc-switch.ts).
+XDC_ON = "localStorage.setItem('aim.xdc.on', '1')"
 XDC_SETUP = [
+    XDC_ON,
     OPEN_PAVEL,
     "",
     "anotherim.backend.request('mock', 'webxdc', { jid: 'pavel@another.im' })",
@@ -18889,6 +18892,47 @@ def webxdc_screens(theme, width=1100):
 SCREENS += webxdc_screens('night') + webxdc_screens('day') + webxdc_screens('night', 380)
 
 
+# Apps switched off, as they are in a browser tab at first: the card with its
+# name, picture and words, a button that says so in Open's place, and a press
+# on it brings the switch into view; on, the card offers Open.
+XDC_SWITCH = "[...(function* all(r) { for (const e of r.querySelectorAll('*')) { yield e; if (e.shadowRoot) yield* all(e.shadowRoot); } })(document)].find((e) => e.classList?.contains('webxdc-on'))"
+
+
+def webxdc_off_screens(width):
+    phone = ' phone' if width < 600 else ''
+    setup = ["localStorage.removeItem('aim.xdc.on')", *XDC_SETUP[1:]]
+    return [
+        (f'webxdc off card{phone}', width, 720, [
+            *setup,
+            ('the card has its picture, name and last line, and can be saved', f"(() => {{ const c = {XDC_CARD}; return c.querySelector('img.app-icon')?.naturalWidth === 48 && c.querySelector('.title').textContent.trim() === 'Counter' && c.querySelector('.info').textContent.trim() === 'ann counted to 3' && !!c.querySelector('button.save'); }})()"),
+            ("it says in Open's place that apps are off", f"!{XDC_CARD}.querySelector('button.open') && {XDC_CARD}.querySelector('button.off').textContent.trim() === 'Apps are off in the browser'"),
+            f"{XDC_CARD}.querySelector('button.off').scrollIntoView({{ block: 'center' }})",
+            "",
+            ('its buttons inside it, whole', f"(() => {{ const h = {XDC_CARD}.host.getBoundingClientRect(); return [...{XDC_CARD}.querySelectorAll('.actions button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= h.left - 1 && r.right <= h.right + 1 && b.scrollWidth <= b.clientWidth + 1; }}); }})()"),
+        ], '', None, 'night'),
+        (f'webxdc off switch{phone}', width, 720, [
+            *setup,
+            f"{XDC_CARD}.querySelector('button.off').click()",
+            "",
+            "",
+            ('a press leads to the switch, off, in view, nothing run', f"(() => {{ const r = {XDC_SWITCH}; if (!r || {XDC_CHROME}) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && r.getAttribute('aria-checked') === 'false' && r.closest('.row').textContent.includes('An app may learn your IP address and send data out.'); }})()"),
+        ], '', None, 'night'),
+        (f'webxdc switched on{phone}', width, 720, [
+            *setup,
+            f"{XDC_CARD}.querySelector('button.off').click()",
+            "",
+            "",
+            f"({XDC_SWITCH}).click()",
+            "",
+            ('switched on, the card offers Open', f"!!{XDC_CARD}?.querySelector('button.open') && !{XDC_CARD}.querySelector('button.off') && ({XDC_SWITCH}).getAttribute('aria-checked') === 'true'"),
+            "localStorage.removeItem('aim.xdc.on')",
+        ], '', None, 'night'),
+    ]
+
+
+SCREENS += webxdc_off_screens(1100) + webxdc_off_screens(380)
+
+
 # The web build's seal (docs/webxdc.md): a hostile app (mock `webxdc
 # {hostile}`) tries each way out of its frame -- navigating itself, by
 # location, a refresh meta, an anchor, a form; the window around it; a
@@ -18907,6 +18951,7 @@ def seal_screen(way):
               if way == 'same' else
               [('nothing reached another origin', f"{reached}.length === 0")])
     return (f'webxdc seal {way}', 1100, 720, [
+        XDC_ON,
         OPEN_PAVEL,
         "",
         f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'hostile-{way}', hostile: '{way}' }})",
@@ -18955,6 +19000,7 @@ PACKED_XDC = {'name': 'Chess', 'icon': '', 'files': {
     'manifest.toml': _b64('name = "Chess"\n'),
 }}
 SCREENS += [('webxdc packed app in a room', 1100, 720, [
+    XDC_ON,
     OPEN_ROOM,
     "",
     f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'tacky@conference.another.im', app_id: 'chess-room', app: {json.dumps(PACKED_XDC)} }})",
@@ -18980,6 +19026,7 @@ PLACE_XDC = {'name': 'Calendar', 'icon': '', 'files': {
 }}
 XDC_LINE = f"[...{CHAT}.querySelectorAll('aim-service-row')].map((r) => r.shadowRoot.querySelector('button.pill')).filter((b) => b)"
 SCREENS += [('webxdc info line', 1100, 720, [
+    XDC_ON,
     OPEN_PAVEL,
     "",
     f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'calendar', app: {json.dumps(PLACE_XDC)} }})",

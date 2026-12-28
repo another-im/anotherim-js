@@ -3,6 +3,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { isSubscriptionType, isUnknownNotice, subscriptionLine, type Message } from '../../protocol/model.js';
 import { formatLocale, t, tn } from '../../i18n/index.js';
+import { appsOff } from '../../state/webxdc-switch.js';
 import { cardEvent } from './card-styles.js';
 import { ephemeralLabel } from '../../state/ephemeral.js';
 import { ttlLabel } from '../../state/mtproto.js';
@@ -92,7 +93,7 @@ export class AimServiceRow extends LitElement {
             </button>`;
         }
         if (m.content?.type === 'webxdc_info' && m.content.app_id) {
-            return html`<button class="pill" type="button" title=${t('Open')} @click=${this.#openApp}>
+            return html`<button class="pill" type="button" title=${appsOff() ? t('Apps are off in the browser') : t('Open')} @click=${this.#openApp}>
                 ${icon(glyph, 14)}<span class="what">${line}</span>
             </button>`;
         }

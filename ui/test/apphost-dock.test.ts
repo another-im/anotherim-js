@@ -23,6 +23,7 @@ import { WebxdcHost } from '../src/state/webxdc.js';
 import { registeredSheets } from '../src/views/sheets/registry.js';
 import { forgetLocal } from '../src/state/local-keys.js';
 import { waitUntil } from './timing.js';
+import { xdcSwitch } from '../src/state/webxdc-switch.js';
 
 /*
  * An app over the side pane (state/apphost-dock.ts), the chat apps' and the
@@ -36,6 +37,7 @@ const R = { x: 700, y: 60, width: 400, height: 600 };
 
 beforeEach(() => {
     forgetLocal();
+    xdcSwitch.set(true);
     // Wide enough for a column, and every element where it says it is.
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1200 });
 });
