@@ -3783,6 +3783,45 @@ fn bus_restart(cx: &Ctx) {
     drop(saving);
 }
 
+/// The bus gone for good and the display still there: the page works, a
+/// window hidden in the tray comes back (nothing else could bring it), and
+/// SIGTERM, a logout's or `systemctl stop`'s, quits as ever.
+fn bus_gone(cx: &Ctx) {
+    let main = cx.main();
+    let _watching = serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", Watcher::default());
+    until("a tray host", || ok(&main, "tray_status", json!({}))["supported"] == json!(true));
+    main.hide().unwrap();
+    until("hidden", || !main.is_visible().unwrap());
+    stop_bus();
+    // Not for a restart's moment, which bus.rs waits out.
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(!main.is_visible().unwrap(), "shown for a bus that may be back");
+    until("shown again", || main.is_visible().unwrap());
+    ok(&main, "tacky_send", json!({ "frame": r#"["roster","list",{},7]"# }));
+    let told = hear(&cx.app, "app://quit");
+    // SAFETY: the app catches it (quit_signal.rs).
+    assert_eq!(unsafe { libc::raise(libc::SIGTERM) }, 0);
+    next(&told);
+}
+
+/// `ANOTHERIM_TEST_BUS_END` names a file: the bus gone, written once the app
+/// is as it is with a window, a call and an app open; the script then takes
+/// the display away, and the process with its helpers must be gone. Here
+/// only what did not happen is said.
+fn session_end(cx: &Ctx) {
+    let main = cx.main();
+    ok(&main, "call_window_open", json!({ "key": "c1", "acc": "ann@example.org", "sid": "s1", "title": "Call with Bob", "raise": false }));
+    let html = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, "<p>app</p>");
+    let instance = "a".repeat(32);
+    ok(&main, "apphost_files", json!({ "instance": instance, "files": [{ "name": "index.html", "mime": "", "data": html }] }));
+    ok(&main, "apphost_open", json!({ "instance": instance, "kind": "xdc", "title": "App" }));
+    until("WebKit's processes", || webkit_children().len() >= 3);
+    stop_bus();
+    std::fs::write(std::env::var_os("ANOTHERIM_TEST_BUS_END").unwrap(), webkit_children().iter().map(|(_, pid)| format!("{pid}\n")).collect::<String>()).unwrap();
+    std::thread::sleep(WAIT);
+    panic!("still here without a display");
+}
+
 // -- the test --------------------------------------------------------------------
 
 /// The app host's seal (apphost.rs), a hostile app in a real app window.
@@ -3823,7 +3862,7 @@ fn the_app_on_a_real_display() {
     let (failure, scx) = (failed.clone(), cx.clone());
     let scenarios = std::thread::spawn(move || {
         let steps: &[(&str, fn(&Ctx))] = if own_bus().is_some() {
-            &[("bus_restart", bus_restart), ("quit", quit)]
+            if std::env::var_os("ANOTHERIM_TEST_BUS_END").is_some() { &[("session_end", session_end)] } else { &[("bus_restart", bus_restart), ("bus_gone", bus_gone)] }
         } else if push && linked {
             &[("push_start", push_start)]
         } else if push {
@@ -3898,7 +3937,8 @@ fn the_app_on_a_real_display() {
         assert!(fake_tacky::log("").is_empty(), "a push start left alone made no backend");
         return;
     }
-    assert_eq!(fake_tacky::log("").last(), Some(&Event::DestroyedWaiting(10_000)), "the backend was stopped on the way out, waited for");
+    let bound = if own_bus().is_some() { crate::app::SIGNAL_WAIT_MS } else { 10_000 };
+    assert_eq!(fake_tacky::log("").last(), Some(&Event::DestroyedWaiting(bound)), "the backend was stopped on the way out, waited for");
     // With the backend gone, the shell's requests are refused at once.
     assert_eq!(crate::app::shell_request("roster", "get", "{}").unwrap_err(), "backend is not running");
 }
