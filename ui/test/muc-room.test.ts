@@ -1257,6 +1257,11 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'dave@x', error: 'not-allowed', text: 'Invitations are not allowed in this conference' });
         await flush();
         expect(store.ui.state.toast).toBe(`Could not invite dave@x to ${ROOM}: Invitations are not allowed in this conference`);
+        // A stranger's words, issue #346: on one line, nothing in them that turns the line round, and no longer than ours.
+        transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'dave@x', error: 'resource-constraint', text: 'The gateway\n is starting,\u202e try again' });
+        await flush();
+        expect(store.ui.state.toast).toBe(`Could not invite dave@x to ${ROOM}: The gateway is starting, try again`);
+        expect([...inviteRefusalText('not-allowed', 'No. '.repeat(900))]).toHaveLength(200);
         // Issue #250 K216: a contact is named as the chat names them, not by the address.
         store.state.chats = [chatRow({ acc: ACC, jid: 'erin@x', name: 'Erin', name_source: 'roster' })];
         transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'erin@x', error: 'not-allowed', text: '' });
