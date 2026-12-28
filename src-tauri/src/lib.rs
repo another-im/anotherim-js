@@ -89,9 +89,12 @@ mod background_portal;
 mod notify_mac;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
 mod notice_mac;
-// The process's kept D-Bus connections on Linux (session and system).
+// The process's kept D-Bus connections on Linux (session and system), over
+// bus_logic's waits, which are plain `std` (`make test-shell`).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod bus;
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod bus_logic;
 // The one listener on the notification server's signals (Linux), over
 // notice_signals' decisions, which are plain `std` (`make test-shell`).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]

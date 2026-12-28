@@ -701,9 +701,12 @@ fn on_unregistered(app: &AppHandle, token: &str) {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod platform {
     use std::collections::HashMap;
+    use std::time::Instant;
 
     use tauri::AppHandle;
     use zbus::zvariant::{OwnedValue, Value};
+
+    use crate::bus_logic::Backoff;
 
     const DIST_PATH: &str = "/org/unifiedpush/Distributor";
     const DIST_IFACE: &str = "org.unifiedpush.Distributor2";
@@ -796,17 +799,31 @@ mod platform {
         std::thread::Builder::new()
             .name("unifiedpush".into())
             .spawn(move || {
-                let conn = zbus::blocking::connection::Builder::session()
-                    .and_then(|b| b.name(name.as_str()))
-                    .and_then(|b| b.serve_at("/org/unifiedpush/Connector", Connector { app }))
-                    .and_then(|b| b.build());
-                match conn {
-                    // Held, not dropped: the object is served while it lives.
-                    Ok(conn) => loop {
-                        std::thread::park();
-                        let _ = &conn;
-                    },
-                    Err(e) => eprintln!("anotherim: unifiedpush: not serving the connector: {e}"),
+                let mut backoff = Backoff::new();
+                let mut served = false;
+                loop {
+                    let began = Instant::now();
+                    let conn = zbus::blocking::connection::Builder::session()
+                        .and_then(|b| b.name(name.as_str()))
+                        .and_then(|b| b.serve_at("/org/unifiedpush/Connector", Connector { app: app.clone() }))
+                        .and_then(|b| b.build());
+                    match conn {
+                        // Held, not dropped: the object is served while it
+                        // lives. Ended with the bus, it is served anew
+                        // (bus.rs, whose own connection says it in the log).
+                        Ok(conn) => {
+                            served = true;
+                            conn.closed();
+                            let _ = conn.close();
+                            backoff.ended(began.elapsed());
+                        }
+                        Err(e) if !served || matches!(e, zbus::Error::NameTaken) => {
+                            eprintln!("anotherim: unifiedpush: not serving the connector: {e}");
+                            return;
+                        }
+                        Err(_) => {}
+                    }
+                    std::thread::sleep(backoff.wait());
                 }
             })
             .ok();

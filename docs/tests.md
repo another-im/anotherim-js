@@ -42,6 +42,7 @@ Counted on 2026-12-28 for 1.5.0-beta4 (libtacky 4e6f8bbe, 1.5-rc6). The coverage
 | Types and catalogues | `make check` | -- | -- | 2026-12-28: passed, 3,592 strings in all five languages |
 | Shell, plain-std modules | `make test-shell` | 72 | 641 | 2026-12-28: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
+| The session bus ended and restarted under the app | `make test-bus-restart` | 1 | 1 | -- |
 | Android JVM unit tests | gradle in the android image (`make coverage-android`) | 99 | 1,300 | 2026-12-28: all passed (one build, one suite) |
 | wasm worker under node | `make test-worker` | 7 | -- | 2026-12-28: all passed |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 34,181 checks | 2026-12-28: all passed; 1 screen in a second run, by itself |

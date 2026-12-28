@@ -1667,8 +1667,26 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
     });
 }
 
-/// A second launch reaching this instance (the single-instance plug-in's
-/// callback): `rise`, unless it asked for a hidden start (`--background`):
+/// What a second launch handed over, its arguments (the single-instance
+/// plug-in's callback, or activation.rs's own on a bus that came back).
+#[cfg(not(target_os = "android"))]
+#[cfg_attr(target_os = "openbsd", allow(dead_code))] // no single-instance plug-in there
+pub(crate) fn launched_again(app: &AppHandle, argv: Vec<String>) {
+    // `anotherim xmpp:...` from a link clicked elsewhere: kept for
+    // the page, which is told one is waiting (`deep_link.rs`).
+    if let Some(uri) = crate::deep_link::link_in(argv.iter().skip(1)) {
+        crate::deep_link::put(uri);
+        let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
+    }
+    // The window used last, of those shown; else the main one,
+    // with the second launch's startup token (activation.rs).
+    // A push start makes the whole app first (`rise`).
+    // A second launch with `--background` (the session's autostart
+    // reaching a push start, or a script) shows nothing (`relaunched`).
+    relaunched(app, argv);
+}
+
+/// A second launch reaching this instance (`launched_again`): `rise`, unless it asked for a hidden start (`--background`):
 /// then a push start is made with its window hidden, as setup does for a
 /// hidden start, and an app already made is left as it is. On the main
 /// thread, where `RISEN` is decided.
@@ -1821,6 +1839,13 @@ pub(crate) fn own_instance() -> Option<String> {
         return None;
     }
     crate::profile::store().map(|s| format!("store-{}", s.tag(crate::profile::Os::this())))
+}
+
+/// Whether a second launch is handed to this instance over the
+/// single-instance plug-in (`builder` says for which it is).
+#[cfg(not(any(target_os = "android", target_os = "openbsd")))]
+pub(crate) fn one_instance() -> bool {
+    !crate::profile::own_store() || (cfg!(target_os = "linux") && own_instance().is_some())
 }
 
 /// How long a start waits for the instance holding its store to quit.
@@ -2021,26 +2046,13 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     // Not on OpenBSD, where the plugin does not compile (Cargo.toml): the
     // store's lock is what refuses a second launch there.
     #[cfg(not(any(target_os = "android", target_os = "openbsd")))]
-    let builder = if crate::profile::own_store() && !(cfg!(target_os = "linux") && own_instance().is_some()) {
+    let builder = if !one_instance() {
         builder
     } else {
         let plugin = tauri_plugin_single_instance::Builder::new();
         #[cfg(target_os = "linux")]
         let plugin = plugin.dbus_id(crate::activation::instance_bus());
-        builder.plugin(plugin.callback(|app, argv, _cwd| {
-            // `anotherim xmpp:...` from a link clicked elsewhere: kept for
-            // the page, which is told one is waiting (`deep_link.rs`).
-            if let Some(uri) = crate::deep_link::link_in(argv.iter().skip(1)) {
-                crate::deep_link::put(uri);
-                let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
-            }
-            // The window used last, of those shown; else the main one,
-            // with the second launch's startup token (activation.rs).
-            // A push start makes the whole app first (`rise`).
-            // A second launch with `--background` (the session's autostart
-            // reaching a push start, or a script) shows nothing (`relaunched`).
-            relaunched(app, argv);
-        }).build())
+        builder.plugin(plugin.callback(|app, argv, _cwd| launched_again(app, argv)).build())
     };
     #[cfg(not(target_os = "android"))]
     let builder = builder
@@ -2186,6 +2198,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // closed (quit_signal.rs, interop#88): a logout's or a kill's.
             #[cfg(all(unix, not(target_os = "android")))]
             crate::quit_signal::watch(app.handle().clone());
+            // The bus restarted under the app neither ends it nor leaves a
+            // second launch without an instance to reach (issue #334).
+            #[cfg(target_os = "linux")]
+            crate::activation::outlive_the_bus(app.handle());
             // Started by the UnifiedPush distributor for a push:
             // no window, no backend, until a notice is clicked or the app
             // is launched (`rise`); only the connector and the notices.

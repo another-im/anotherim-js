@@ -638,17 +638,25 @@ mod platform {
         std::thread::Builder::new()
             .name("notice-daemon".into())
             .spawn(move || {
-                let Ok(conn) = session() else { return };
-                let Ok(signals) = crate::bus::signals(&conn, crate::bus::owner_changes(DEST)) else { return };
-                for msg in signals {
-                    let Ok(msg) = msg else { continue };
-                    if let Ok((_name, old, _new)) = msg.body().deserialize::<(String, String, String)>() {
-                        crate::notice_bus::owner_gone(&old);
-                        if crate::call_notice_logic::daemon_gone(&old) {
+                use crate::bus::{Event, SESSION, follow, owner_changes};
+                follow(&SESSION, None, || owner_changes(DEST), |event| match event {
+                    // Our connection opened again: the server and its
+                    // notices are still there, or both are gone.
+                    Event::Up(conn, place) => {
+                        if !crate::notice_bus::notices_kept(conn, place) {
                             on();
                         }
                     }
-                }
+                    Event::Signal(msg) => {
+                        if let Ok((_name, old, _new)) = msg.body().deserialize::<(String, String, String)>() {
+                            crate::notice_bus::owner_gone(&old);
+                            if crate::call_notice_logic::daemon_gone(&old) {
+                                on();
+                            }
+                        }
+                    }
+                    Event::Gone => {}
+                });
             })
             .ok();
     }

@@ -3058,7 +3058,7 @@
   },
   {
    "name": "syn",
-   "version": "2.0.119",
+   "version": "3.0.6",
    "license": "MIT OR Apache-2.0",
    "url": "https://github.com/dtolnay/syn",
    "kind": "rust"
@@ -4024,13 +4024,6 @@
   },
   {
    "name": "winnow",
-   "version": "0.7.15",
-   "license": "MIT",
-   "url": "https://github.com/winnow-rs/winnow",
-   "kind": "rust"
-  },
-  {
-   "name": "winnow",
    "version": "1.0.4",
    "license": "MIT",
    "url": "https://github.com/winnow-rs/winnow",
@@ -4115,7 +4108,7 @@
   },
   {
    "name": "zbus",
-   "version": "5.13.2",
+   "version": "5.19.1",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
    "kind": "rust"
@@ -4129,9 +4122,16 @@
   },
   {
    "name": "zbus_names",
-   "version": "4.3.1",
+   "version": "4.3.5",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
+   "kind": "rust"
+  },
+  {
+   "name": "zcheapstr",
+   "version": "1.4.0",
+   "license": "MIT",
+   "url": "https://github.com/z-galaxy/zcheapstr/",
    "kind": "rust"
   },
   {
@@ -4220,14 +4220,14 @@
   },
   {
    "name": "zvariant",
-   "version": "5.9.2",
+   "version": "5.15.1",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
    "kind": "rust"
   },
   {
    "name": "zvariant_utils",
-   "version": "3.3.0",
+   "version": "4.2.0",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
    "kind": "rust"

@@ -90,6 +90,54 @@ pub fn forward_second_launch() {
     linux::forward_second_launch();
 }
 
+/// The session bus may end while the app runs (restarted by an update, or
+/// by hand). GLib ends a program with SIGTERM when it does, unless told not
+/// to: the app stays, as its display does, and what it had on the bus comes
+/// back with it (bus.rs). The plug-in's name does not: its connection is
+/// opened once, so on each later connection the name is taken here, unless
+/// someone has it, and answers the same method. From setup, on the main
+/// thread.
+#[cfg(target_os = "linux")]
+pub fn outlive_the_bus(app: &tauri::AppHandle) {
+    use gtk::gio::prelude::*;
+    // The connection GTK's application opened, which GLib shares with all
+    // that asks it for the session bus.
+    if let Some(conn) = gtk::gio::Application::default().and_then(|a| a.dbus_connection()) {
+        conn.set_exit_on_close(false);
+    }
+    if !crate::app::one_instance() {
+        return;
+    }
+    let app = app.clone();
+    crate::bus::each_session("single-instance", move |conn, _| {
+        use zbus::fdo::RequestNameFlags;
+        let (name, path) = crate::activation_logic::single_instance_bus(&instance_bus());
+        let taken = conn
+            .object_server()
+            .at(path, Instance { app: app.clone() })
+            .and_then(|_| conn.request_name_with_flags(name, RequestNameFlags::DoNotQueue.into()));
+        match taken {
+            // The plug-in's own, where only the other connection ended.
+            Ok(_) | Err(zbus::Error::NameTaken) => {}
+            Err(e) => eprintln!("anotherim: a second launch will not find this instance: {e}"),
+        }
+    });
+}
+
+/// The single-instance plug-in's object, for a bus it is not on.
+#[cfg(target_os = "linux")]
+struct Instance {
+    app: tauri::AppHandle,
+}
+
+#[cfg(target_os = "linux")]
+#[zbus::interface(name = "org.SingleInstance.DBus")]
+impl Instance {
+    fn execute_callback(&self, argv: Vec<String>, _cwd: String) {
+        crate::app::launched_again(&self.app, argv);
+    }
+}
+
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod linux {
     use gtk::gio::prelude::*;

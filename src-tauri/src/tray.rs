@@ -1023,36 +1023,71 @@ fn watch_host(app: AppHandle) {
 fn watch_host(app: AppHandle) {
     let app_on_error = app.clone();
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";
-    const DBUS: &str = "org.freedesktop.DBus";
     let spawned = std::thread::Builder::new().name("tray-host".into()).spawn(move || {
-        let Ok(conn) = crate::bus::session() else {
-            eprintln!("anotherim: no session bus, so no tray host");
-            // Known to be none: a hidden start is shown, not left unseen.
-            host_changed(&app, false);
-            return;
-        };
-        // The match first, so no change between the question and it is lost.
-        let changes = crate::bus::signals(&conn, crate::bus::owner_changes(WATCHER));
-        let has = conn
-            .call_method(Some(DBUS), "/org/freedesktop/DBus", Some(DBUS), "NameHasOwner", &(WATCHER,))
-            .ok()
-            .and_then(|m| m.body().deserialize::<bool>().ok())
-            .unwrap_or(false);
-        host_changed(&app, has);
-        let Ok(changes) = changes else { return };
-        for msg in changes {
-            let Ok(msg) = msg else { continue };
-            if let Ok((name, _old, new)) = msg.body().deserialize::<(String, String, String)>() {
-                if name == WATCHER {
-                    host_changed(&app, !new.is_empty());
+        use crate::bus::{Event, Place, SESSION, follow, owner, owner_changes};
+        let mut heard = false;
+        let err = follow(&SESSION, None, || owner_changes(WATCHER), |event| match event {
+            Event::Up(conn, place) => {
+                heard = true;
+                if place != Place::First {
+                    renew_item(&app);
+                }
+                host_changed(&app, owner(conn, WATCHER).is_some());
+            }
+            Event::Signal(msg) => {
+                if let Ok((name, _old, new)) = msg.body().deserialize::<(String, String, String)>() {
+                    if name == WATCHER {
+                        host_changed(&app, !new.is_empty());
+                    }
                 }
             }
+            // Nothing brings a hidden window back now.
+            Event::Gone => host_changed(&app, false),
+        });
+        if !heard {
+            eprintln!("anotherim: {err}, so no tray host");
+            // Known to be none: a hidden start is shown, not left unseen.
+            host_changed(&app, false);
         }
     });
     if let Err(err) = spawned {
         eprintln!("anotherim: the tray host is not watched: {err}");
         host_changed(&app_on_error, false);
     }
+}
+
+/// The app's own item put on the bus again: the session connection was
+/// opened anew, and the item's, which is ksni's own, ended with the bus and
+/// is not opened again by it. The old one is shut down, so where the bus
+/// had dropped only the other connection the panel keeps one icon.
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
+fn renew_item(app: &AppHandle) {
+    let tray = app.state::<Tray>();
+    // What the item shows, off `Built`; no lock held while D-Bus is spoken.
+    let shown = |b: &Built| (b.labels.clone(), tray_logic::compose(&b.base, b.size, b.badge, b.paint), b.size);
+    let (old, (labels, px, size)) = {
+        let Ok(built) = tray.built.lock() else { return };
+        let Some(b) = built.as_ref() else { return };
+        let Ui::Sni(h) = &b.ui else { return };
+        (h.clone(), shown(b))
+    };
+    old.shutdown().wait();
+    let Some(new) = crate::tray_sni::spawn(app, &labels, &labels.hide, &px, size, tray.show_icon.load(Ordering::SeqCst)) else { return };
+    // Whatever changed meanwhile went to the old item: told again.
+    let (labels, px, size) = {
+        let Ok(mut built) = tray.built.lock() else { return };
+        let Some(b) = built.as_mut() else { return };
+        b.ui = Ui::Sni(new.clone());
+        shown(b)
+    };
+    let on = tray.show_icon.load(Ordering::SeqCst);
+    new.update(move |t| {
+        t.labels = labels;
+        t.icon = crate::tray_sni::picture(&px, size);
+        t.shown = on;
+    });
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || refresh(&handle));
 }
 
 /// The glyph drawn for the panel it sits on: white
@@ -1073,24 +1108,25 @@ fn follow_panel(app: AppHandle) {
         let paint = |scheme: Option<u32>| set_light(&app, tray_logic::linux_light_panel(scheme, &desktop));
         // The kept session connection (bus.rs), with zbus's own match (L-8):
         // no connection and executor thread of this watcher's own.
-        let signals = crate::bus::session().and_then(|conn| {
-            let rule = zbus::MatchRule::builder()
-                .msg_type(zbus::message::Type::Signal)
-                .interface(SETTINGS)
-                .and_then(|b| b.member("SettingChanged"))
-                .and_then(|b| b.arg(0, APPEARANCE))
-                .map(|b| b.build());
-            crate::bus::signals(&conn, rule)
-        });
-        paint(crate::window_frame::color_scheme());
-        let Ok(signals) = signals else { return };
-        for msg in signals {
-            let Ok(msg) = msg else { continue };
-            if let Ok((namespace, key, value)) = msg.body().deserialize::<(String, String, OwnedValue)>() {
-                if namespace == APPEARANCE && key == COLOR_SCHEME {
-                    paint(crate::window_frame::portal_u32(&value));
+        use crate::bus::{Event, SESSION, follow};
+        let rule = || Ok(zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(SETTINGS)?.member("SettingChanged")?.arg(0, APPEARANCE)?.build());
+        let mut heard = false;
+        follow(&SESSION, None, rule, |event| match event {
+            Event::Up(..) => {
+                heard = true;
+                paint(crate::window_frame::color_scheme());
+            }
+            Event::Signal(msg) => {
+                if let Ok((namespace, key, value)) = msg.body().deserialize::<(String, String, OwnedValue)>() {
+                    if namespace == APPEARANCE && key == COLOR_SCHEME {
+                        paint(crate::window_frame::portal_u32(&value));
+                    }
                 }
             }
+            Event::Gone => {}
+        });
+        if !heard {
+            paint(None);
         }
     });
     if let Err(err) = spawned {
