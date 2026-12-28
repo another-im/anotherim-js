@@ -349,6 +349,11 @@ pub mod lock_log;
 pub mod device_lock;
 #[cfg(feature = "desktop")]
 mod device_lock_watch;
+// The network changed under the app: what counts and when libtacky is
+// told, plain `std` (`make test-shell`); the hooks in net_change_watch.rs.
+pub mod net_change;
+#[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+mod net_change_watch;
 #[cfg(feature = "desktop")]
 /// Screenshot protection: the windows' content protection (macOS).
 mod screen_protect;

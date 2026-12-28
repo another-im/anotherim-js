@@ -221,6 +221,20 @@ exemption dialog), and listeners hear only when the answer changed.
   costs what it did before. A dead link is now noticed within that
   window instead of at the next screen-on.
 
+## The desktop: a changed network
+
+The Wi-Fi given up for a cable, a VPN on or off: the stream's old socket
+says nothing of it for up to a minute. The shell hears it from the system
+(`src-tauri/src/net_change_watch.rs`: rtnetlink on Linux, the Flatpak too;
+the IP Helper's notifications on Windows; the dynamic store on macOS) and
+sends `conn network_changed` once per change, about 0.3 s after the last of
+its events: a live stream is asked for an answer and kept if it gives one, a
+waiting one dials. What counts (`net_change.rs`) is the way out (interface,
+gateway, own address) and the way to the servers this process is connected
+to; the bridges of containers and other people's tunnels do not. The routing
+table is asked, nothing is sent and no name looked up. The loss of the
+network is left to the page's `offline`, as before; its return is said.
+
 ## The desktop background path
 
 `src-tauri/src/background.rs`, behind `background_status` and
