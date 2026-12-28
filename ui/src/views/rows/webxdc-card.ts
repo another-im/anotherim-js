@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { keyOf } from '../../protocol/message-key.js';
 import type { Attachment, Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
+import { appsOff, xdcSwitch } from '../../state/webxdc-switch.js';
 import { appCards, cardKey, type AppCardInfo } from '../../state/webxdc-cards.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
@@ -20,7 +21,9 @@ import '../apphost-pane.js';
  * state/webxdc-cards.ts, asked for once the file is here, for this message
  * alone: a message libtacky says is no app of its instance (a later .xdc
  * of the thread, a clear one in an encrypted chat) shows the file's name,
- * one short line, and nothing to open.
+ * one short line, and nothing to open. In a browser tab where apps are
+ * switched off (state/webxdc-switch.ts) a button in Open's place says so and
+ * leads to the switch.
  */
 @customElement('aim-webxdc-card')
 export class AimWebxdcCard extends LitElement {
@@ -38,6 +41,11 @@ export class AimWebxdcCard extends LitElement {
             .glyph {
                 border-radius: 9px;
             }
+            /* A sentence rather than a word: it may take two lines on a phone. */
+            .act.off {
+                white-space: normal;
+                text-align: start;
+            }
         `,
     ];
 
@@ -50,19 +58,21 @@ export class AimWebxdcCard extends LitElement {
     @property({ type: Number }) loaded = 0;
     @property({ type: Number }) total = 0;
 
-    #off: (() => void) | null = null;
+    #off: Array<() => void> = [];
 
     override connectedCallback(): void {
         super.connectedCallback();
-        this.#off = appCards.subscribe((key) => {
-            if (key === this.#key()) this.requestUpdate();
-        });
+        this.#off = [
+            appCards.subscribe((key) => {
+                if (key === this.#key()) this.requestUpdate();
+            }),
+            xdcSwitch.subscribe(() => this.requestUpdate()),
+        ];
     }
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
-        this.#off?.();
-        this.#off = null;
+        for (const off of this.#off.splice(0)) off();
     }
 
     #key(): string {
@@ -117,14 +127,14 @@ export class AimWebxdcCard extends LitElement {
                 ${none
                     ? nothing
                     : here
-                    ? html`<button
+                    ? html`${appsOff() ? html`<button class="act off" type="button" @click=${() => cardEvent(this, key, { action: 'app-open' })}>${icon('settings', 14)}${t('Apps are off in the browser')}</button>` : html`<button
                               class="act open"
                               type="button"
                               ?disabled=${!!info?.opening || info?.state === 'reading'}
                               @click=${() => cardEvent(this, key, { action: 'app-open' })}
                           >
                               ${icon('playArrow', 14)}${info?.opening ? t('Opening…') : t('Open')}
-                          </button>
+                          </button>`}
                           <button class="act save" type="button" @click=${() => cardEvent(this, key, { action: 'app-save' })}>
                               ${icon('bookmark', 14)}${t('Save app')}
                           </button>`

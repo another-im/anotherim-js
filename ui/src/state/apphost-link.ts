@@ -1,13 +1,7 @@
-import { t } from '../i18n/index.js';
 import { androidShell, androidCallbacks } from './android-shell.js';
 import { XDC_FRAME_PAGE, bundleXdc, isInstance } from '../protocol/webxdc.js';
-import { XDC_RELAY_PAGE, isXdcOrigin, randomName, xdcOrigin } from '../protocol/xdc-origin.js';
 import { Joiner, MAX_JOINED, base64ToBytes, pieces } from '../apphost/protocol.js';
 import { WEB_FRAME_PAGE, webFrameOk } from '../protocol/webapp.js';
-import { site } from './site.js';
-import { localJson, localSetJson } from './local.js';
-import { XDC_ORIGINS_KEY } from './local-keys.js';
-import { askOrigin } from './xdc-origin.js';
 import { writeWebappLine } from './webapp-log.js';
 
 /*
@@ -22,9 +16,7 @@ import { writeWebappLine } from './webapp-log.js';
  *   `window.__anotherAppHostMessage` / `__anotherAppHostClosed`);
  * - `direct`: a browser tab or the mock: the chrome is a dialog of this
  *   page (views/apphost-dialog.ts), the app one document (`bundleXdc`)
- *   the chrome writes into the sandboxed loader page `xdc-frame.html`, or,
- *   where the deployment has a host for it, served from an origin of its own
- *   (`ownOrigin`).
+ *   the chrome writes into the sandboxed loader page `xdc-frame.html`.
  */
 
 /** One file of an app as a shell takes it. */
@@ -41,10 +33,6 @@ export interface AppHostSpec {
     kind: 'xdc' | 'web';
     title: string;
     files?: AppFile[];
-    /** With `ownOrigin`: what the page kept for the app while it stood in for its storage. */
-    storage?: Record<string, string>;
-    /** Called once that is on the app's origin. */
-    moved?: () => void;
     /** Kind web: the https page. */
     url?: string;
     width?: number;
@@ -74,8 +62,6 @@ export interface AppHostLink {
     onClosed(label: string, cb: () => void): () => void;
     /** Bring an open chrome to the front, where the host can. */
     focus?(label: string): void;
-    /** Whether the instance runs on an origin of its own, with the engine's own storage; absent: it does not. Throws where it lives on one that does not answer. */
-    ownOrigin?(instance: string): Promise<boolean>;
     /** Forget every app's storage on this device (Start over). */
     forgetAll?(): Promise<void>;
     /** Forget one instance's storage (a web app's contact forgotten); refused while it is open. */
@@ -347,7 +333,7 @@ export interface DirectSession {
     kind: 'xdc' | 'web';
     /** The mock build's demo web app may be on localhost http. */
     loopbackHttp: boolean;
-    /** What the relay page in `frame` frames: a web app's page (public/web-frame.html), an xdc app's own origin (public/xdc-relay.html); '' for an app in one document. */
+    /** A web app's page, which the relay page in `frame` (public/web-frame.html) frames; '' for an xdc app. */
     relay: string;
     instance: string;
     title: string;
@@ -381,57 +367,11 @@ export function directSession(label: string): DirectSession | undefined {
  * (views/apphost-pane.ts, which finds it by label), the app one sandboxed
  * document.
  */
-export function directLink(
-    base: () => string = () => document.baseURI,
-    loopbackHttp = import.meta.env.VITE_MOCK === '1' || !!import.meta.env.DEV,
-    apps: () => Promise<string> = () => site.settled.then(() => site.apps),
-    ask: typeof askOrigin = askOrigin,
-): AppHostLink {
+export function directLink(base: () => string = () => document.baseURI, loopbackHttp = import.meta.env.VITE_MOCK === '1' || !!import.meta.env.DEV): AppHostLink {
     const l = new Listeners();
     let serial = 0;
-    /** The instances whose own origin answered since the page was loaded. */
-    const answered = new Set<string>();
-    /** The origins instances live on, by instance: the only record of their names. */
-    const kept = (): Record<string, string> => {
-        const v = localJson(XDC_ORIGINS_KEY);
-        return Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => isInstance(k) && typeof x === 'string' && isXdcOrigin(x)));
-    };
-    const forget = async (instance: string): Promise<void> => {
-        answered.delete(instance);
-        const origin = kept()[instance];
-        if (!origin) return;
-        await ask(origin, { xdcBoot: 'forget' }, base());
-        const { [instance]: _gone, ...left } = kept();
-        localSetJson(XDC_ORIGINS_KEY, left);
-    };
     return {
         kind: 'direct',
-        async ownOrigin(instance) {
-            const lives = kept()[instance];
-            if (lives && answered.has(instance)) return true;
-            // Safari keeps nothing of another site's frame past its own quit: the page's stand-in does.
-            if (!lives && /^Apple/.test(navigator.vendor)) return false;
-            const origin = lives ?? xdcOrigin(randomName(), await apps());
-            if (!origin) return false;
-            try {
-                await ask(origin, { xdcBoot: 'check' }, base());
-            } catch (err) {
-                console.warn('anotherim: no origin of its own for an app:', err instanceof Error ? err.message : String(err));
-                // What the app keeps is there: never a second, empty storage beside it.
-                if (lives) throw new Error(t('No answer. Try again.'));
-                // The host is not set up, or this browser keeps no service worker there: the one document.
-                return false;
-            }
-            if (!lives && !localSetJson(XDC_ORIGINS_KEY, { ...kept(), [instance]: origin })) return false;
-            answered.add(instance);
-            return true;
-        },
-        forget,
-        async forgetAll() {
-            const done = await Promise.allSettled(Object.keys(kept()).map(forget));
-            const failed = done.find((d) => d.status === 'rejected');
-            if (failed) throw failed.reason;
-        },
         async open(spec) {
             if (!isInstance(spec.instance)) throw new Error('only an app of a chat opens here');
             let frame: string;
@@ -444,18 +384,13 @@ export function directLink(
                 if (!spec.url || !webFrameOk(spec.url, loopbackHttp)) throw new Error("a web app's address is https");
                 relay = spec.url;
                 frame = new URL(WEB_FRAME_PAGE, base()).toString();
-            } else if (answered.has(spec.instance) && kept()[spec.instance]) {
-                relay = kept()[spec.instance]!;
-                const files = (spec.files ?? []).map((f) => ({ name: f.name, mime: f.mime, bytes: base64ToBytes(f.data) }));
-                if (await ask(relay, { xdcBoot: 'install', files, ...(spec.storage ? { storage: spec.storage } : {}) }, base())) spec.moved?.();
-                frame = new URL(XDC_RELAY_PAGE, base()).toString();
             } else {
                 const files = new Map<string, Uint8Array>();
                 for (const f of spec.files ?? []) files.set(f.name, base64ToBytes(f.data));
                 const api = files.get('webxdc.js');
                 bundle = bundleXdc(files, api ? new TextDecoder().decode(api) : '');
                 // A new name each opening.
-                frame = new URL(`${XDC_FRAME_PAGE}#${randomName()}`, base()).toString();
+                frame = new URL(`${XDC_FRAME_PAGE}#${crypto.randomUUID().replaceAll('-', '')}`, base()).toString();
             }
             const label = `direct-${++serial}`;
             const s: DirectSession = {

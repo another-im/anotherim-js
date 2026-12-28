@@ -8,14 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-### New
-
-- webxdc: in a browser an app can keep a database, use modules and workers and open
-  its other pages, where the site has a host for apps (docs/building.md; #326, by
-  tlasol)
-
 ### Changes
 
+- webxdc: apps are off in a browser until you switch them on in Settings, Advanced
+  settings, Experimental features
 - webxdc: in a browser the question before an app first runs also says that it may
   send data out; it is asked once more for apps you have opened
 

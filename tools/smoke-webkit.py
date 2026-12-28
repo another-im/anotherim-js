@@ -307,10 +307,6 @@ XDC_FRAME_CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' '
                  "style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; "
                  "connect-src data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; "
                  "webrtc 'block'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
-# An app's own origin, http://<name>.apps.localhost, and the page of ours that
-# frames it: tools/serve.py's own words.
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from serve import SITES, XDC_BOOT_CSP, relay_csp  # noqa: E402
 
 
 TAURI_CONF = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'src-tauri' / 'tauri.conf.json').read_text())
@@ -344,16 +340,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(root), **kw)
 
-    def app_origin(self):
-        return (self.headers.get('Host') or '').partition(':')[0].endswith('.apps.localhost')
-
     def end_headers(self):
-        key = self.path.partition('?')[0]
-        if self.app_origin():
-            self.send_header('Content-Security-Policy', XDC_BOOT_CSP + SITES)
-            self.send_header('Service-Worker-Allowed', '/')
-        elif key.endswith(('/xdc-frame.html', '/xdc-relay.html')):
-            self.send_header('Content-Security-Policy', XDC_FRAME_CSP if key.endswith('/xdc-frame.html') else relay_csp())
+        if self.path.partition('?')[0].endswith('/xdc-frame.html'):
+            self.send_header('Content-Security-Policy', XDC_FRAME_CSP)
             self.send_header('Referrer-Policy', 'no-referrer')
         super().end_headers()
 
@@ -403,16 +392,10 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.app_origin():
-            if key in ('/xdc-app/boot.html', '/xdc-app/boot.js', '/xdc-app/sw.js'):
-                super().do_GET()
-            else:
-                self.send_error(404)
-            return
         # As tools/serve.py and the web image's nginx: nothing of the site is
         # loaded into a frame but the loader pages (and the mock's demo web
         # app, which the mock answers on the server's other name).
-        if dest == 'iframe' and key not in ('/xdc-frame.html', '/web-frame.html', '/xdc-relay.html', '/mock-miniapp.html'):
+        if dest == 'iframe' and key not in ('/xdc-frame.html', '/web-frame.html', '/mock-miniapp.html'):
             self.send_error(403)
             return
         hit = UPLOADS.get(key)
@@ -18841,7 +18824,10 @@ XDC_CARD = f"(() => {{ const r = {ROWS}.find((x) => x.shadowRoot.querySelector('
 XDC_PANE = f"({SHELL}.querySelector('aim-chat-view > aside[data-kind=apphost] aim-apphost-pane') || {OVERLAYS}.querySelector('aim-apphost-pane'))"
 XDC_CHROME = f"{XDC_PANE}?.shadowRoot.querySelector('aim-apphost-chrome')"
 XDC_SHEET = f"{XDC_PANE}?.shadowRoot.querySelector('aim-sheet')"
+# Apps are off in a browser tab until switched on (state/webxdc-switch.ts).
+XDC_ON = "localStorage.setItem('aim.xdc.on', '1')"
 XDC_SETUP = [
+    XDC_ON,
     OPEN_PAVEL,
     "",
     "anotherim.backend.request('mock', 'webxdc', { jid: 'pavel@another.im' })",
@@ -18906,6 +18892,47 @@ def webxdc_screens(theme, width=1100):
 SCREENS += webxdc_screens('night') + webxdc_screens('day') + webxdc_screens('night', 380)
 
 
+# Apps switched off, as they are in a browser tab at first: the card with its
+# name, picture and words, a button that says so in Open's place, and a press
+# on it brings the switch into view; on, the card offers Open.
+XDC_SWITCH = "[...(function* all(r) { for (const e of r.querySelectorAll('*')) { yield e; if (e.shadowRoot) yield* all(e.shadowRoot); } })(document)].find((e) => e.classList?.contains('webxdc-on'))"
+
+
+def webxdc_off_screens(width):
+    phone = ' phone' if width < 600 else ''
+    setup = ["localStorage.removeItem('aim.xdc.on')", *XDC_SETUP[1:]]
+    return [
+        (f'webxdc off card{phone}', width, 720, [
+            *setup,
+            ('the card has its picture, name and last line, and can be saved', f"(() => {{ const c = {XDC_CARD}; return c.querySelector('img.app-icon')?.naturalWidth === 48 && c.querySelector('.title').textContent.trim() === 'Counter' && c.querySelector('.info').textContent.trim() === 'ann counted to 3' && !!c.querySelector('button.save'); }})()"),
+            ("it says in Open's place that apps are off", f"!{XDC_CARD}.querySelector('button.open') && {XDC_CARD}.querySelector('button.off').textContent.trim() === 'Apps are off in the browser'"),
+            f"{XDC_CARD}.querySelector('button.off').scrollIntoView({{ block: 'center' }})",
+            "",
+            ('its buttons inside it, whole', f"(() => {{ const h = {XDC_CARD}.host.getBoundingClientRect(); return [...{XDC_CARD}.querySelectorAll('.actions button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= h.left - 1 && r.right <= h.right + 1 && b.scrollWidth <= b.clientWidth + 1; }}); }})()"),
+        ], '', None, 'night'),
+        (f'webxdc off switch{phone}', width, 720, [
+            *setup,
+            f"{XDC_CARD}.querySelector('button.off').click()",
+            "",
+            "",
+            ('a press leads to the switch, off, in view, nothing run', f"(() => {{ const r = {XDC_SWITCH}; if (!r || {XDC_CHROME}) return false; const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && r.getAttribute('aria-checked') === 'false' && r.closest('.row').textContent.includes('An app may learn your IP address and send data out.'); }})()"),
+        ], '', None, 'night'),
+        (f'webxdc switched on{phone}', width, 720, [
+            *setup,
+            f"{XDC_CARD}.querySelector('button.off').click()",
+            "",
+            "",
+            f"({XDC_SWITCH}).click()",
+            "",
+            ('switched on, the card offers Open', f"!!{XDC_CARD}?.querySelector('button.open') && !{XDC_CARD}.querySelector('button.off') && ({XDC_SWITCH}).getAttribute('aria-checked') === 'true'"),
+            "localStorage.removeItem('aim.xdc.on')",
+        ], '', None, 'night'),
+    ]
+
+
+SCREENS += webxdc_off_screens(1100) + webxdc_off_screens(380)
+
+
 # The web build's seal (docs/webxdc.md): a hostile app (mock `webxdc
 # {hostile}`) tries each way out of its frame -- navigating itself, by
 # location, a refresh meta, an anchor, a form; the window around it; a
@@ -18918,22 +18945,13 @@ SCREENS += webxdc_screens('night') + webxdc_screens('day') + webxdc_screens('nig
 SEEN_JS = "(() => { const x = new XMLHttpRequest(); x.open('GET', '/__smoke-seen', false); x.send(); return JSON.parse(x.responseText); })()"
 
 
-# A host for apps (docs/webxdc.md "An origin of its own"), which Safari's
-# engine is not given outside this smoke (state/apphost-link.ts).
-XDC_HOST = [
-    "Object.defineProperty(navigator, 'vendor', { get: () => '' })",
-    "anotherim.backend.request('mock', 'webxdc_host', { apps: 'apps.localhost:' + location.port })",
-]
-XDC_RELAYED = f"/\\/xdc-relay\\.html$/.test({XDC_CHROME}?.shadowRoot.querySelector('iframe')?.src)"
-
-
-def seal_screen(way, own=False):
+def seal_screen(way):
     reached = f"{SEEN_JS}.filter((r) => r.path === '/leak-{way}')"
     checks = ([('the way to the page\'s own origin is asked as a frame and refused there', f"{SEEN_JS}.some((r) => r.path === '/leak-same' && r.dest === 'iframe')")]
-              if way == 'same' and not own else
+              if way == 'same' else
               [('nothing reached another origin', f"{reached}.length === 0")])
-    return (f'webxdc seal {way}{" own origin" if own else ""}', 1100, 720, [
-        *(XDC_HOST if own else []),
+    return (f'webxdc seal {way}', 1100, 720, [
+        XDC_ON,
         OPEN_PAVEL,
         "",
         f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'hostile-{way}', hostile: '{way}' }})",
@@ -18951,12 +18969,11 @@ def seal_screen(way, own=False):
         "",
         "",
         *checks,
-        ('the pane is still ours, its frame where it was', XDC_RELAYED if own else f"/xdc-frame\\.html#[0-9a-f]{{32}}$/.test({XDC_CHROME}.shadowRoot.querySelector('iframe').src)"),
+        ('the pane is still ours, its frame where it was', f"/xdc-frame\\.html#[0-9a-f]{{32}}$/.test({XDC_CHROME}.shadowRoot.querySelector('iframe').src)"),
     ], '', None, 'night')
 
 
 SCREENS += [seal_screen(w) for w in ('href', 'replace', 'meta', 'anchor', 'form', 'top', 'open', 'same')]
-SCREENS += [seal_screen(w, True) for w in ('href', 'meta', 'form', 'top', 'same')]
 
 # An app as the web toolchains pack one (ArcaneCircle's chess, a Vite
 # legacy build), sent into a public semi-anonymous room as a file: its
@@ -18983,6 +19000,7 @@ PACKED_XDC = {'name': 'Chess', 'icon': '', 'files': {
     'manifest.toml': _b64('name = "Chess"\n'),
 }}
 SCREENS += [('webxdc packed app in a room', 1100, 720, [
+    XDC_ON,
     OPEN_ROOM,
     "",
     f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'tacky@conference.another.im', app_id: 'chess-room', app: {json.dumps(PACKED_XDC)} }})",
@@ -19006,23 +19024,9 @@ PLACE_XDC = {'name': 'Calendar', 'icon': '', 'files': {
                        "webxdc.sendUpdate({ payload: null, info: 'opened at ' + location.search + location.hash });"
                        'webxdc.setUpdateListener(function () {}, 0);</script></body></html>'),
 }}
-# What an origin of its own gives an app: another page opened at a line's
-# place, a module, a Worker, IndexedDB, and what it kept the last time.
-OWN_XDC = {'name': 'Own', 'icon': '', 'files': {
-    'index.html': _b64('<!doctype html><p>start'),
-    'pages/day.html': _b64('<!doctype html><script src="/webxdc.js"></script><script type="module" src="day.js"></script>'),
-    'pages/day.js': _b64("import { m } from './m.js';"
-                         "const w = await new Promise((ok, no) => { const w = new Worker('/w.js'); w.onmessage = (e) => ok(e.data); w.onerror = no; });"
-                         "const db = await new Promise((ok, no) => { const r = indexedDB.open('d', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => ok(r.result); r.onerror = no; });"
-                         "const s = db.transaction('s', 'readwrite').objectStore('s');"
-                         "const n = await new Promise((ok) => { const g = s.get('n'); g.onsuccess = () => ok((g.result || 0) + 1); });"
-                         "await new Promise((ok) => { s.put(n, 'n').onsuccess = ok; });"
-                         "webxdc.sendUpdate({ payload: null, info: [m, w, 'run ' + n, document.compatMode, location.pathname + location.search + location.hash].join(' ') });"),
-    'pages/m.js': _b64("export const m = 'module';"),
-    'w.js': _b64("postMessage('worker');"),
-}}
 XDC_LINE = f"[...{CHAT}.querySelectorAll('aim-service-row')].map((r) => r.shadowRoot.querySelector('button.pill')).filter((b) => b)"
 SCREENS += [('webxdc info line', 1100, 720, [
+    XDC_ON,
     OPEN_PAVEL,
     "",
     f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'calendar', app: {json.dumps(PLACE_XDC)} }})",
@@ -19043,33 +19047,6 @@ SCREENS += [('webxdc info line', 1100, 720, [
     'anotherim.store.ui.state.dialog.resolve(true)',
     "",
     ("the app started at the line's place", f"{XDC_LINE}.at(-1).textContent.trim() === 'opened at ?day=5#lunch'"),
-], '', None, 'night')]
-SCREENS += [('webxdc own origin', 1100, 720, [
-    *XDC_HOST,
-    OPEN_PAVEL,
-    "",
-    f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'own', app: {json.dumps(OWN_XDC)} }})",
-    "",
-    "anotherim.backend.request('mock', 'webxdc_update', { jid: 'pavel@another.im', app_id: 'own', info: 'A day', href: 'pages/day.html?day=5#lunch' })",
-    "",
-    f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
-    "",
-    f"{XDC_LINE}.at(-1).click()",
-    "",
-    'anotherim.store.ui.state.dialog.resolve(true)',
-    "",
-    "",
-    "",
-    ('the relay page frames the app', XDC_RELAYED),
-    ("another page of the app at the line's place, its module, Worker and IndexedDB", f"{XDC_LINE}.at(-1).textContent.trim() === 'module worker run 1 CSS1Compat /pages/day.html?day=5#lunch'"),
-    f"{XDC_SHEET}.shadowRoot.querySelector('button.x').click()",
-    "",
-    ('closed', f"!{XDC_CHROME}"),
-    f"{XDC_LINE}.at(-2).click()",
-    "",
-    "",
-    "",
-    ('opened again, it has what it kept', f"{XDC_LINE}.at(-1).textContent.trim() === 'module worker run 2 CSS1Compat /pages/day.html?day=5#lunch'"),
 ], '', None, 'night')]
 
 

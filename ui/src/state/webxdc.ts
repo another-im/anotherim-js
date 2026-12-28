@@ -18,6 +18,7 @@ import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
 import { windowAttention } from './window-attention.js';
 import { allowApp, appAllowed, appDigest } from './webxdc-consent.js';
+import { xdcSwitch } from './webxdc-switch.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -152,6 +153,10 @@ export class WebxdcHost {
         this.#now = now;
         this.#link = link ?? platformLink();
         this.#cache = appCache(store);
+        // Switched off in a browser tab: what runs, or is about to, ends; what it keeps stays.
+        xdcSwitch.subscribe(() => {
+            if (this.#off) this.closeAll();
+        });
         // An app came in: a card that had none here may have it now.
         this.#cache.subscribe(() => appCards.dropWhere('away'));
         this.#dock = new AppDock<Session>(store, this.#link, {
@@ -443,13 +448,24 @@ export class WebxdcHost {
         return '';
     }
 
+    /** Apps are switched off here (webxdc-switch.ts): in a browser tab alone. */
+    get #off(): boolean {
+        return this.#link.kind === 'direct' && !xdcSwitch.on;
+    }
+
     /**
      * Run an app: describe it, read its files out of libtacky, hand them
      * with our `webxdc.js` to a chrome, and keep the chrome's traffic going.
      * An instance already open is brought to the front instead, as it is.
      * `href`: the place in the app to start at (an update's), else index.html.
+     * Every way to an app comes through here: while they are switched off, it
+     * leads to the switch.
      */
     async open(acc: string, chat: string, m: Message, a: Attachment, href = ''): Promise<void> {
+        if (this.#off) {
+            this.#store.ui.open('preferences', { section: 'expert', row: '.webxdc-on' });
+            return;
+        }
         const coming: Coming = { acc, chat };
         this.#coming.add(coming);
         try {
@@ -534,18 +550,15 @@ export class WebxdcHost {
             if (coming.off) return;
             const logging = webappLogging();
             const start = appHref(href, new Set(entries.map((f) => f.name)));
-            const kept = direct ? this.#storage(instance) : {};
-            const own = direct && !!(await this.#link.ownOrigin?.(instance));
-            if (coming.off) return;
             const script = webxdcScript({
                 ...(logging ? { log: true } : {}),
                 selfAddr: app.self_addr ?? '',
                 selfName: app.self_name ?? '',
                 isAppSender: !!m.is_outgoing,
-                ...(direct && !own ? { storage: kept } : {}),
+                ...(direct ? { storage: this.#storage(instance) } : {}),
                 // A tab has the one document: a place in another page of the app is its index.html there.
                 // With no place, a bare one: the loader's address ends in a name of ours, which is no route of the app's.
-                ...(direct && !own ? { start: /^index\.html[?#]/.test(start) ? start.slice('index.html'.length) : '#' } : {}),
+                ...(direct ? { start: /^index\.html[?#]/.test(start) ? start.slice('index.html'.length) : '#' } : {}),
             });
             files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
             const name = app.name || a.name.replace(/\.xdc$/i, '');
@@ -572,7 +585,7 @@ export class WebxdcHost {
             };
             this.#sessions.set(instance, s);
             try {
-                await this.#dock.start(s, { instance, kind: 'xdc', title: name, files, ...(own ? { storage: kept, moved: () => this.#dropStorage(instance) } : {}), ...(logging ? { log: true } : {}) });
+                await this.#dock.start(s, { instance, kind: 'xdc', title: name, files, ...(logging ? { log: true } : {}) });
             } catch (err) {
                 if (this.#sessions.get(instance) !== s) return;
                 this.#ended(s);
@@ -637,7 +650,11 @@ export class WebxdcHost {
         for (const instance of instances) {
             const running = this.#sessions.get(instance);
             if (running) this.#close(running);
-            this.#dropStorage(instance);
+            try {
+                localStorage.removeItem(this.#storageKey(instance));
+            } catch {
+                // No storage here: nothing kept.
+            }
             await this.#link.forget?.(instance).catch(() => still.push(instance));
         }
         return still;
@@ -651,14 +668,6 @@ export class WebxdcHost {
 
     #storageKey(instance: string): string {
         return `anotherim.xdc.${instance}`;
-    }
-
-    #dropStorage(instance: string): void {
-        try {
-            localStorage.removeItem(this.#storageKey(instance));
-        } catch {
-            // No storage here: nothing kept.
-        }
     }
 
     #storage(instance: string): Record<string, string> {

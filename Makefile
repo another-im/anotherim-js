@@ -813,8 +813,8 @@ screenshots: build-mock
 webapp-viewport-smoke: $(UI_MODULES)
 	CHROME=$(CHROME) $(NODE_WS) tools/smoke-webapp-viewport.mjs
 
-## xdc-seal: a webxdc app in a browser tab, as one document and on an origin of its own, in Chromium and, where
-##   FIREFOX names one, Firefox: each of its windows as a page of it should be (tools/xdc-seal.py)
+## xdc-seal: a webxdc app in a browser tab, in Chromium and, where FIREFOX names one, Firefox: each of its
+##   windows as its page should be (tools/xdc-seal.py)
 xdc-seal: $(UI_MODULES)
 	node tools/xdc-seal-page.mjs build/xdc-seal
 	CHROME=$(CHROME) $(PYTHON) tools/xdc-seal.py build/xdc-seal

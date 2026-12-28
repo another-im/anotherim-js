@@ -29,6 +29,7 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { WAIT } from './timing.js';
 import { mockTrayShell, useTrayShell } from '../src/state/tray.js';
+import { xdcSwitch } from '../src/state/webxdc-switch.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
@@ -228,6 +229,22 @@ describe('the preferences sheet', () => {
         await go(el, 'expert');
         await unfoldAll(el);
         expect(root.querySelector('.file-transfer-p2p')).toBeNull();
+        // Apps from chats in a browser tab (this one): off until switched on, kept by this browser.
+        const apps = () => root.querySelector<HTMLButtonElement>('.experimental .webxdc-on')!;
+        expect(apps().getAttribute('aria-checked')).toBe('false');
+        expect(apps().closest('.row')!.textContent).toContain('An app may learn your IP address and send data out.');
+        apps().click();
+        await el.updateComplete;
+        expect([apps().getAttribute('aria-checked'), localStorage.getItem('aim.xdc.on')]).toEqual(['true', '1']);
+        apps().click();
+        // The desktop's page has no such switch.
+        vi.stubGlobal('__TAURI_INTERNALS__', {});
+        xdcSwitch.set(false);
+        await el.updateComplete;
+        expect(apps()).toBeNull();
+        vi.unstubAllGlobals();
+        xdcSwitch.set(false);
+        await el.updateComplete;
 
         // Files go through the server unless direct transfer is chosen (the user, 2026-10-23).
         await go(el, 'storage');

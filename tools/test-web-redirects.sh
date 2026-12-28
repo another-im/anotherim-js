@@ -18,14 +18,10 @@ failures=0
 trap '"$engine" rm -f "$name" >/dev/null 2>&1; rm -rf "$root"' EXIT
 echo ok > "$root/index.html"
 echo loader > "$root/xdc-frame.html"
-echo relay > "$root/xdc-relay.html"
-mkdir "$root/xdc-app"
-for f in boot.html boot.js sw.js; do echo app > "$root/xdc-app/$f"; done
-chmod -R u=rwX,go=rX "$root"
+chmod 755 "$root"; chmod 644 "$root"/*
 "$engine" run -d --name "$name" -p "127.0.0.1:$port:8080" \
     -v "$here/docker/web-image.nginx.conf:/etc/nginx/nginx.conf:ro" \
     -v "$here/docker/web-image.headers.conf:/etc/nginx/web-headers.conf:ro" \
-    -v "$here/docker/web-image.apps.conf:/etc/nginx/apps.d/apps.conf:ro" \
     -v "$root:/usr/share/nginx/web:ro" "$image" >/dev/null || exit 1
 i=0; until curl -s -o /dev/null "http://127.0.0.1:$port/healthz"; do i=$((i + 1)); [ $i -gt 50 ] && { echo "nginx did not come up"; exit 1; }; sleep 0.2; done
 
@@ -72,26 +68,6 @@ frame '/x' iframe 403 ''
 frame '/xdc-frame.html' iframe 200 "^content-security-policy:.*sandbox allow-scripts allow-forms allow-modals"
 frame '/xdc-frame.html' iframe 200 "^content-security-policy:.*frame-ancestors 'self'"
 frame '/' '' 200 "^content-security-policy:.*frame-src 'self'"
-# An app with an origin of its own: the page of ours that frames it, and that
-# origin, where nothing but the loader is.
-frame '/xdc-relay.html' iframe 200 "^content-security-policy:.*frame-src https:;.*frame-ancestors 'self'"
-frame '/xdc-app/boot.html' iframe 403 ''
-app() {
-    got=$(curl -s -D - -o /dev/null -H "Host: $1" "http://127.0.0.1:$port$2")
-    if printf '%s\n' "$got" | sed -n 1p | grep -q " $3 " && printf '%s\n' "$got" | grep -qi "$4"; then
-        echo " ok   $1$2 -> $3"
-    else
-        echo "FAIL  $1$2 -- wanted $3 and '$4'"; failures=$((failures + 1))
-    fi
-}
-id=0123456789abcdef0123456789abcdef
-app $id.apps.example /xdc-app/boot.html 200 "^content-security-policy: default-src 'none';.*frame-ancestors https://chat.example.org"
-app $id.apps.example /xdc-app/sw.js 200 '^service-worker-allowed: /'
-app $id.apps.example /xdc-app/sw.js 200 '^content-type: application/javascript'
-for p in / /index.html /xdc-frame.html /xdc-app/ /xdc-app/other.js /site.json; do app $id.apps.example $p 404 "^content-security-policy: default-src 'none'"; done
-# Another name under the apps' host is not the site.
-for p in / /index.html /site.json; do app www.apps.example $p 404 "^content-security-policy: default-src 'none'"; done
-app chat.example.org / 200 "^content-security-policy:.*frame-src 'self'"
 # The deployment's own servers: a 404 without the file, never the app; the file as JSON, revalidated.
 frame '/site.json' '' 404 ''
 echo '[{"domain":"chat.example.org","websocket":"wss://chat.example.org:5443/ws"}]' > "$root/site.json"; chmod 644 "$root/site.json"
