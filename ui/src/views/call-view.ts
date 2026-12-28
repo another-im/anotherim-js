@@ -1199,7 +1199,8 @@ export class AimCallView extends LitElement {
         if (el === this.#controlsEl || typeof ResizeObserver === 'undefined') return;
         this.#controlsSeen?.disconnect();
         this.#controlsEl = el;
-        this.#controlsSeen = el ? new ResizeObserver(() => el.parentElement?.style.setProperty('--controls-h', `${el.offsetHeight}px`)) : null;
+        // On the host: the stage's own style is written anew with each new shape of our picture, and the measure would go with it.
+        this.#controlsSeen = el ? new ResizeObserver(() => this.style.setProperty('--controls-h', `${el.offsetHeight}px`)) : null;
         if (el) this.#controlsSeen?.observe(el);
     }
 
