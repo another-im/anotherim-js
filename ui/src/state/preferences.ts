@@ -479,8 +479,10 @@ export class Preferences extends Observable {
         store.settings.subscribe((key) => {
             // The first read is `refresh`'s to push, once, after all three.
             if (!this.#loaded) return;
-            if (key === LOG_TO_FILE) this.#applyLogToFile();
-            else if (key === LOG_LEVEL) {
+            if (key === LOG_TO_FILE) {
+                this.#applyLogToFile();
+                this.#levelFollows();
+            } else if (key === LOG_LEVEL) {
                 this.#applyLogLevel();
                 this.#applyLogNative();
             }
@@ -506,7 +508,10 @@ export class Preferences extends Observable {
             this.#applyLogLevel();
             this.#applyLogNative();
         }
-        if (file) this.#applyLogToFile();
+        if (file) {
+            this.#applyLogToFile();
+            this.#levelFollows();
+        }
     }
 
     /** Whether the log is written to a file: the start's `--debug-file`, else the stored switch. */
@@ -514,7 +519,12 @@ export class Preferences extends Observable {
         return this.#startGave.file || this.get(LOG_TO_FILE) !== '0';
     }
 
-    /** The log level in force: the start's (as the backend says it) while it holds, else the stored one. */
+    /** Whether anybody gets to read the log: a browser's console always does, the apps' log only while its file is written. */
+    get #logRead(): boolean {
+        return !TauriTransport.available() || this.logToFile;
+    }
+
+    /** The log level to show: the start's (as the backend says it) while it holds, else the stored one, in force while the log is read. */
     get logLevel(): string {
         return this.#startGave.level && this.#givenLevel ? this.#givenLevel : this.get(LOG_LEVEL);
     }
@@ -598,8 +608,16 @@ export class Preferences extends Observable {
             );
             return;
         }
-        this.#store.api.logSetLevel(this.get(LOG_LEVEL));
+        // Debug costs libtacky time for every message, read by somebody or not: the choice waits until the log is written again.
+        this.#store.api.logSetLevel(this.#logRead ? this.get(LOG_LEVEL) : 'warning');
         this.#tellShell();
+    }
+
+    /** The file was switched on or off: the level goes with it, unless it is the start's. */
+    #levelFollows(): void {
+        if (!TauriTransport.available() || this.#startGave.level) return;
+        this.#applyLogLevel();
+        this.#applyLogNative();
     }
 
     /** The shell told the day's file choice and the level, for the starts with no page (log-days.ts `logChoice`). */
@@ -613,10 +631,10 @@ export class Preferences extends Observable {
      * Debug and Verbose, which are what a call that will not connect is
      * reproduced with, off otherwise. No switch of their own (the user,
      * 2026-11-29: "log level debug is enough"); the old `log_native` is no
-     * longer read.
+     * longer read. Quiet while the log is not written, but for a level the start gave.
      */
     #applyLogNative(): void {
-        const level = this.logLevel;
+        const level = this.#startGave.level || this.#logRead ? this.logLevel : 'warning';
         this.#store.api.logSetNativeLevel(level === 'debug' || level === 'verbose' ? 'debug' : 'none');
     }
 }

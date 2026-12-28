@@ -126,6 +126,69 @@ describe('Preferences', () => {
         });
     });
 
+    describe('the level, whoever reads the log', () => {
+        const LEVELS = ['set_level', 'set_native_level'];
+        const levels = (t: FakeTransport) => logFrames(t).filter(([m]) => LEVELS.includes(String(m))).map(([m, a]) => [m, (a as { level: string }).level]);
+        const QUIET = [['set_level', 'warning'], ['set_native_level', 'none']];
+        const LOUD = [['set_level', 'debug'], ['set_native_level', 'debug']];
+
+        afterEach(() => {
+            delete g.__TAURI_INTERNALS__;
+            invoke.mockReset();
+            invoke.mockImplementation(async () => null);
+        });
+
+        function app(given = { level: false, file: false }) {
+            g.__TAURI_INTERNALS__ = {};
+            invoke.mockImplementation(async (cmd: string) => (cmd === 'debug_given' ? given : null));
+        }
+
+        it('is the chosen one in an app that writes its log and in a browser, warning in an app that does not', async () => {
+            for (const [inApp, file, want] of [[true, '1', LOUD], [true, '0', QUIET], [false, '1', LOUD], [false, '0', LOUD]] as const) {
+                delete g.__TAURI_INTERNALS__;
+                if (inApp) app();
+                const { transport, p } = await refreshed({ log_level: 'debug', log_to_file: file });
+                expect(levels(transport), `${inApp ? 'app' : 'browser'}, log_to_file ${file}`).toEqual(want);
+                // The choice stays, and is what Settings shows.
+                expect(p.logLevel).toBe('debug');
+                expect(transport.calls('setting', 'set')).toHaveLength(0);
+            }
+        });
+
+        it('goes with the switch turned while the app runs, and a level picked with the log off waits for it', async () => {
+            app();
+            const { transport, p } = await refreshed({ log_level: 'debug', log_to_file: '1' });
+            const after = (fn: () => void) => {
+                transport.sent.length = 0;
+                fn();
+                return levels(transport);
+            };
+            expect(after(() => p.set('log_to_file', '0'))).toEqual(QUIET);
+            expect(after(() => p.set('log_to_file', '1'))).toEqual(LOUD);
+            p.set('log_to_file', '0');
+            expect(after(() => p.set('log_level', 'verbose'))).toEqual(QUIET);
+            expect(after(() => p.set('log_to_file', '1'))).toEqual([['set_level', 'verbose'], ['set_native_level', 'debug']]);
+        });
+
+        it("is the start's own while it gave one, whatever the switch; with its file alone the chosen one, until the switch goes off", async () => {
+            app({ level: true, file: false });
+            const own = await refreshed({ log_level: 'info', log_to_file: '0' });
+            expect(levels(own.transport).some(([m]) => m === 'set_level')).toBe(false);
+            own.transport.answer('log', 'get_level', 'debug');
+            await flush();
+            own.transport.sent.length = 0;
+            own.p.set('log_to_file', '1');
+            expect(levels(own.transport)).toEqual([]);
+            expect(own.p.logLevel).toBe('debug');
+            app({ level: false, file: true });
+            const { transport, p } = await refreshed({ log_level: 'debug', log_to_file: '0' });
+            expect(levels(transport)).toEqual(LOUD);
+            transport.sent.length = 0;
+            p.set('log_to_file', '0');
+            expect(levels(transport)).toEqual(QUIET);
+        });
+    });
+
     // Forge #283: the shell keeps the choice for the backend a push starts with no page (log_days.rs CHOICE_FILE).
     it('tells the shell the log choice, on and its level or off, as it changes', async () => {
         // What the tests before left on its way to the shell arrives first.
