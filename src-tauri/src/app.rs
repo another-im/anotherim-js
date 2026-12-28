@@ -1246,17 +1246,28 @@ fn media_args(app: &AppHandle, args: &mut Vec<String>) {
 
 fn splice_media(args: &mut Vec<String>, lib: String) {
     let mut media = vec!["-media-backend", "webrtc", "-webrtc-lib", &lib];
-    media.extend_from_slice(two_videos(cfg!(target_os = "android")));
+    media.extend_from_slice(two_videos(shows_two_videos()));
     args.splice(2..2, media.into_iter().map(str::to_owned));
 }
 
 /// The word that a peer's shared screen is shown beside its camera (the page
 /// does: ui/src/state/call-video.ts), by which libtacky tells the peers so
-/// and shares ours that way with one that takes both. Not said by a phone,
-/// where decoding and drawing two pictures at once has not been measured: to
-/// its peers it is one of one video, the screen in the camera's place.
-fn two_videos(phone: bool) -> &'static [&'static str] {
-    if phone { &[] } else { &["-media-sfu-caps", "twoVideos"] }
+/// and shares ours that way with one that takes both. Not said, the app is
+/// to its peers one of one video, the screen in the camera's place.
+fn two_videos(both: bool) -> &'static [&'static str] {
+    if both { &["-media-sfu-caps", "twoVideos"] } else { &[] }
+}
+
+/// Whether this device is to decode and draw a peer's two pictures at once:
+/// any computer, and a phone that is not a small one. libwebrtc decodes on
+/// the CPU, so it is asked for that and for memory. libtacky reads the word
+/// once, when it is made: there is no taking it back in a call.
+fn shows_two_videos() -> bool {
+    if cfg!(not(target_os = "android")) {
+        return true;
+    }
+    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+    crate::args::phone_shows_two(&read("/sys/devices/system/cpu/possible"), &read("/proc/meminfo"))
 }
 
 #[cfg(target_os = "android")]

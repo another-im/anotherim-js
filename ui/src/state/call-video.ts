@@ -44,8 +44,8 @@ import type { Call } from './calls.js';
  * camera and its screen (libtacky 1.5.0, `-media-sfu-caps twoVideos`): the
  * browser's worker is told by its URL (protocol/backend-choice.ts). In the
  * apps (`shell`) the backend holds the calls and the shell tells it
- * (src-tauri/src/app.rs `two_videos`): the desktop's yes, Android's no. Not
- * asked, a peer is never told so and every call is as before.
+ * (src-tauri/src/app.rs `two_videos`): the desktop's yes, Android's unless
+ * the phone is a small one. Not asked, a peer is never told so and every call is as before.
  *
  * Of the browsers those by name where offers that cross were seen to leave
  * every picture moving, Chromium's and Firefox. WebKit's (Safari, every browser on

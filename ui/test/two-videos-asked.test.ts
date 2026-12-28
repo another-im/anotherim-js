@@ -41,8 +41,10 @@ it('the worker hands it to the backend', () => {
     expect(readFileSync('../worker/web/tacky-worker.js', 'utf8')).toMatch(/\[\?&\]tv\(.*' -media-sfu-caps twoVideos' : ''/);
 });
 
-it('the shell asks for the desktop apps and not for a phone, whose load is not measured', () => {
+it('the shell asks for the desktop apps, and for a phone that is not a small one', () => {
     const app = readFileSync('../src-tauri/src/app.rs', 'utf8');
-    expect(app).toMatch(/two_videos\(cfg!\(target_os = "android"\)\)/);
-    expect(app).toMatch(/if phone \{ &\[\] \} else \{ &\["-media-sfu-caps", "twoVideos"\] \}/);
+    expect(app).toMatch(/two_videos\(shows_two_videos\(\)\)/);
+    expect(app).toMatch(/if both \{ &\["-media-sfu-caps", "twoVideos"\] \} else \{ &\[\] \}/);
+    expect(app).toMatch(/cfg!\(not\(target_os = "android"\)\) \{\s+return true;/);
+    expect(app).toMatch(/phone_shows_two\(&read\("\/sys\/devices\/system\/cpu\/possible"\), &read\("\/proc\/meminfo"\)\)/);
 });

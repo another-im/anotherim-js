@@ -5108,7 +5108,7 @@ SCREENS = [
         f"{GCV}.querySelector('aim-call-tile[data-tile=pavel]').shadowRoot.querySelector('.more').click()",
         "",
         ('Pavel\'s menu: Mute for me, Mute for everyone, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute for me|Mute for everyone|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    ], '&nativecalls', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mux access{suffix}', 1100, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
@@ -5393,7 +5393,7 @@ SCREENS = [
         f"{GCV}.querySelector('.controls [data-action=chat]').click()",
         "",
         ('Chat: the grid put aside, the call on in the strip, the chat open, Open call lit in its header', f"(() => {{ const h = {CHAT}.querySelector('header .tool.voice-join'); return !{OVERLAYS}.querySelector('aim-group-call-view') && anotherim.store.feature('group-call-grid').keys().length === 1 && anotherim.store.state.openChat.toLowerCase().startsWith('another.voice@mux.another.im') && h?.title === 'Open call' && h.classList.contains('voice-join--here') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    ], '&nativecalls', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Live voice (Discord's live
     # channel): in Voice's call, the room's row at the very top of the
     # list, above the pinned rows, its live mark; on its page Voice lit with

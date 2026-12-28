@@ -134,6 +134,8 @@ export interface GridCall {
      * a screen of one person are two tiles, ours too. False in a Muji call.
      */
     both: boolean;
+    /** Whether whoever holds the media here captures a screen: our screen can be shared. */
+    canScreen: boolean;
     /** Our shared screen's own frame stream beside the camera's `preview` (`screen_preview`), '' for none. */
     screenPreview: string;
     /** A voice channel's call: our own occupancy item (deafened, hand, a moderator's mutes); null otherwise. */
@@ -638,6 +640,7 @@ export class GroupCallGrid extends Observable {
             self: was?.self ?? -1,
             screen: wireBool(a.screen),
             both: kind !== 'muji' && this.#both,
+            canScreen: this.#canScreen(),
             screenPreview: kind !== 'muji' && wireBool(a.screen) ? screen?.name || screen?.id || '' : '',
             voice,
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
@@ -664,6 +667,13 @@ export class GroupCallGrid extends Observable {
 
     /** Whether camera and screen go together here, as last asked. */
     #both = false;
+    /** Whether the backend captures a screen here (`calls status` `screen`: Linux; not Android, Windows or macOS), as last asked. */
+    #captures = false;
+
+    /** Whether our screen can be shared from here: what the engine that holds the media says. */
+    #canScreen(): boolean {
+        return this.#store.state.mediaEngine === 'native' ? this.#captures : this.#store.callEngine.canShareScreen;
+    }
 
     /** Asked as a call goes live: the media backend is there by then, and says what it can. */
     #askBoth(k: string): void {
@@ -671,8 +681,10 @@ export class GroupCallGrid extends Observable {
         void this.#store.api.callsStatus(acc).then(
             (st) => {
                 this.#both = wireBool(st.screen_with_camera);
+                this.#captures = wireBool(st.screen);
                 const c = this.#calls.get(k);
-                if (c && c.both !== this.#both) this.#set({ ...c, both: this.#both });
+                const canScreen = this.#canScreen();
+                if (c && (c.both !== this.#both || c.canScreen !== canScreen)) this.#set({ ...c, both: this.#both, canScreen });
             },
             () => undefined,
         );

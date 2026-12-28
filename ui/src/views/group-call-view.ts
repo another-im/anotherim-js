@@ -559,10 +559,9 @@ export class AimGroupCallView extends LitElement {
         const info = voice ? muxVoice(this.store).info(c.acc, c.jid) : null;
         // A voice channel's camera and screen as the channel allows them (its #info form); its hand on a stage, until a speaker.
         const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
-        // The screen where the backend holds the media (the desktop and Android webrtc engine), or where the page does and
-        // can capture one (getDisplayMedia, <MediaAddScreen>: a desktop browser; a phone's has none).
+        // The screen where whoever holds the media captures one (the grid's `canScreen`): the Linux app, a desktop browser.
         // In a MatrixRTC call where camera and screen go together.
-        const screenOk = (voice ? info?.screen !== false : c.kind === 'matrixrtc' && c.both) && (this.store.state.mediaEngine === 'native' || this.store.callEngine.canShareScreen);
+        const screenOk = (voice ? info?.screen !== false : c.kind === 'matrixrtc' && c.both) && c.canScreen;
         const deaf = voice ? !!c.voice?.self_deaf : !!c.deafened;
         return html`
             ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}

@@ -22,7 +22,7 @@ import type { AimMuxSpace } from '../src/views/mux-space.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
-import { voiceMenu } from '../src/views/mux-voice.js';
+import { liveChannelMenu, voiceMenu } from '../src/views/mux-voice.js';
 import { FakeTransport, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
 
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 async function world() {
-    const transport = new MockTransport({ autoScript: false });
+    const transport = new MockTransport({ autoScript: false, nativeCalls: true });
     const backend = new Backend(transport, { timeoutMs: 4000 });
     await backend.start();
     const store = new Store(backend);
@@ -401,7 +401,7 @@ describe('a room page with voice channels (the mock)', () => {
         await waitUntil(() => store.ui.state.sheets.at(-1)?.kind === 'groupcall');
         expect(asked('groupcall', 'join')).toEqual([{ acc: ACC, jid: VOICE, video: false }]);
         const grid = await gridOf(store, VOICE);
-        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.canScreen === true);
         await grid.updateComplete;
         const g = grid.shadowRoot!;
         expect(groupCallGrid(store).call(gridKey(ACC, VOICE))).toMatchObject({ kind: 'muxvoice', e2ee: 'none' });
@@ -432,7 +432,7 @@ describe('a room page with voice channels (the mock)', () => {
         const { page, store, asked } = await ownerRoomPage();
         await muxVoice(store).join(ACC, VOICE);
         const grid = await gridOf(store, VOICE);
-        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.voice !== null);
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.canScreen === true);
         await grid.updateComplete;
         grid.shadowRoot!.querySelector<HTMLButtonElement>('[data-action="deafen"]')!.click();
         await waitUntil(() => asked('muxvoice', 'set_deafen').length === 1);
@@ -949,22 +949,26 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'leave').map(([a]) => a.jid)).toEqual([VOICE]);
     });
 
-    it('offers Share screen where the backend holds the media, and on the web page where it has getDisplayMedia (beta7)', async () => {
+    it('offers Share screen where the backend says it captures one, and on the web page where it has getDisplayMedia; in the call and in its menu', async () => {
         const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
         const md = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
-        for (const [engine, display, offered] of [
-            ['native', false, true],
-            ['remote', true, true],
-            ['remote', false, false],
+        for (const [engine, captures, display, offered] of [
+            ['native', true, false, true],
+            // The phone's, and the Windows and macOS apps'.
+            ['native', false, false, false],
+            ['remote', false, true, true],
+            ['remote', false, false, false],
         ] as const) {
             Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: display ? { getDisplayMedia: () => Promise.reject(new Error('no')) } : {} });
-            const { transport, store } = await answered({ 'audio.engine': engine, 'muxvoice.channel': info });
+            const { transport, store } = await answered({ 'audio.engine': engine, 'muxvoice.channel': info, 'calls.status': { media: {}, backends: {}, screen: captures } });
             transport.event('groupcall', 'State', live());
             await flush();
             const el = await mount<AimGroupCallView>('aim-group-call-view', { store, key: gridKey(ACC, VOICE) });
-            await waitUntil(() => !!muxVoice(store).info(ACC, VOICE));
+            await waitUntil(() => !!muxVoice(store).info(ACC, VOICE) && transport.calls('calls', 'status').length > 0);
+            await flush();
             await el.updateComplete;
-            expect(!!el.shadowRoot!.querySelector('.controls [data-action="screen"]'), `${engine} ${display}`).toBe(offered);
+            expect(!!el.shadowRoot!.querySelector('.controls [data-action="screen"]'), `${engine} ${captures} ${display}`).toBe(offered);
+            expect(liveChannelMenu(store, ACC, VOICE, MUX_ROOM).some((i) => 'label' in i && i.label === 'Share screen'), `the menu, ${engine} ${captures} ${display}`).toBe(offered);
             el.remove();
         }
         if (md) Object.defineProperty(navigator, 'mediaDevices', md);

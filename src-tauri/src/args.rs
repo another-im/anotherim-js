@@ -157,6 +157,17 @@ pub fn backend_flags(own: &[String], debug_build: bool) -> Vec<String> {
     out
 }
 
+/// Whether a phone is to show a peer's camera and shared screen at once
+/// (app.rs `two_videos`): eight cores and more than 3 GB, by the kernel's words for them ("0-7" and
+/// `MemTotal`, which a 4 GB phone gives as some 3.7 million kB). The cores
+/// there are, not those this process may run on now: started by a push it
+/// has only a few. Unread, it is a small one.
+pub fn phone_shows_two(cpus: &str, meminfo: &str) -> bool {
+    let last = cpus.trim().rsplit(['-', ',']).next().and_then(|n| n.parse::<u32>().ok());
+    let kb = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:")).and_then(|v| v.split_whitespace().next()?.parse::<u64>().ok());
+    last.is_some_and(|n| n >= 7) && kb.is_some_and(|kb| kb >= 3_200_000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,5 +252,18 @@ mod tests {
         // A flag with no value after it is not passed half.
         assert!(backend_flags(&v(&["--debug-file"]), false).is_empty());
         assert!(backend_flags(&v(&["-media-backend", "webrtc"]), false).is_empty());
+    }
+
+    #[test]
+    fn a_small_phone_shows_one_video() {
+        let mem = |kb: u64| format!("MemTotal:        {kb} kB\nMemFree:          212340 kB\n");
+        assert!(phone_shows_two("0-7\n", &mem(3_731_244)), "4 GB, eight cores");
+        assert!(phone_shows_two("0-3,4-8", &mem(7_600_000)));
+        assert!(!phone_shows_two("0-7\n", &mem(2_870_000)), "3 GB");
+        assert!(!phone_shows_two("0-3\n", &mem(3_731_244)), "four cores");
+        // What cannot be read is a small phone.
+        assert!(!phone_shows_two("", &mem(7_600_000)));
+        assert!(!phone_shows_two("0-7\n", ""));
+        assert!(!phone_shows_two("0", "MemTotal: lots"));
     }
 }
