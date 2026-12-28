@@ -45,4 +45,4 @@ Counted on 2026-12-28 for 1.5.0-beta3 (libtacky 4e6f8bbe, 1.5-rc6). The UI suite
 | Android JVM unit tests | gradle in the android image (`make coverage-android`) | 99 | 1,300 | 2026-12-28: all passed (one build, one suite) |
 | wasm worker under node | `make test-worker` | 7 | -- | 2026-12-28: all passed |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 34,079 checks | 2026-12-28: all passed |
-| Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | 2026-12-28: passed |
+| Chromium smoke of `dist/web`, then `make xdc-seal` | `make web-smoke` | 1 | 1 | 2026-12-28: passed |

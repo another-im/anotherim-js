@@ -300,7 +300,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-names check-version-code check-macos audit release-check i18n-extract i18n-check log-words log-words-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing reopen-bench perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing reopen-bench perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke xdc-seal web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -764,8 +764,8 @@ systemd-unit:
 	     -e 's|@PORT@|$(WEB_PORT)|g' -e 's|@CONTAINER_PORT@|$(WEB_CONTAINER_PORT)|g' \
 	     -e '/^#/d' $(SYSTEMD_TEMPLATE)
 
-## web-smoke: load dist/web in a headless browser and check the backend answers
-web-smoke: web
+## web-smoke: load dist/web in a headless browser and check the backend answers; then xdc-seal
+web-smoke: web xdc-seal
 	CHROME=$(CHROME) $(NODE_WS) tools/smoke-web.mjs $(WEBDIST)
 
 ## bench-store: time dist/web's store in Chromium -- start-up to storage.status,
@@ -812,6 +812,12 @@ screenshots: build-mock
 ##   tools/smoke-webapp-viewport.mjs; CHROME=..., chromium in the image)
 webapp-viewport-smoke: $(UI_MODULES)
 	CHROME=$(CHROME) $(NODE_WS) tools/smoke-webapp-viewport.mjs
+
+## xdc-seal: a webxdc app in a browser tab, as one document and on an origin of its own, in Chromium and, where
+##   FIREFOX names one, Firefox: each of its windows as a page of it should be (tools/xdc-seal.py)
+xdc-seal: $(UI_MODULES)
+	node tools/xdc-seal-page.mjs build/xdc-seal
+	CHROME=$(CHROME) $(PYTHON) tools/xdc-seal.py build/xdc-seal
 
 ## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)
