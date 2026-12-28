@@ -11437,6 +11437,8 @@ export type ConnBoundEvent = {
     acc: Jid;
     /** The bound full JID, "" when there is no stream. */
     jid: string;
+    /** Since 1.5-rc7: when the server's session was bound, 0 when there is no stream. A resume (XEP-0198), `storage close_main` and the unlock leave it as it is, a fresh bind gives a new one. So a host started anew that pulls `<Bound>` and finds the value it knew is on the same session: what the server said on it still stands. */
+    session_since?: TimestampMs;
 };
 
 /** A connection failure the session retries by itself. */
