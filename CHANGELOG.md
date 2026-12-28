@@ -19,13 +19,13 @@ Changes since 1.5.0-beta3. On libtacky 1.5-rc6.
 
 ### Changes
 
-- webxdc: in a browser the question before an app first runs also says that it may send data out; it is asked once more
+- webxdc: in a browser the question before an app first runs also says that it may send data out; the question comes once more for apps you opened before
 
 ### Fixes
 
 - calls: a guest whose voice channel is full gets Join voice back; it stayed at "Connecting…"
 - calls: a call turned away by its media server says that it may be full, in your language
-- chats: messages of your own server have "Your server" under its name, before "Not available"
+- chats: the chat with your own server has "Your server" under its name; it said "Not available"
 
 ## 1.5.0-beta3 — 2026-12-28
 
@@ -60,13 +60,13 @@ Changes since 1.5.0-beta2. On libtacky 1.5-rc6.
 - calls: a Matrix call that could not be joined says why
 - calls: a room's call is joined only once you are in the room
 - calls: deafened as you join a voice channel or are moved to another, you hear nobody
-- calls: it is said when the chat could not be invited to a group call
+- calls: the app says when the chat could not be invited to a group call
 - calls: no more rare crash as the sound of a call is closed down
 - web: a picture from an encrypted chat can be forwarded into one that is not
 - files: a photo cleaned of place and time says its right size
 - webxdc: an app can be sent from a browser tab
 - web: an offline start always opens the app itself
-- devices: a change the server did not take at that moment is sent again by itself; your other devices did not hear of it until the next one
+- devices: a change the server did not take at that moment is sent again by itself; before, your other devices heard of it only with the next change
 - sign-in: a wrong or late answer to the picture of a sign-up brings a new one at once and says so; a refusal stands at the button, in view on small screens
 
 ## 1.5.0-beta2 — 2026-12-27
@@ -108,12 +108,14 @@ Changes since 1.5.0-beta1. On libtacky 1.5-rc4.
 - rooms: "General" no longer shows old messages as unread on the first join
 - rooms: a mention in a topic made while the app was off is told under the topic's name
 - rooms: what was written while you were away in a topic that had been empty counts as unread, and its mention rings
-- rooms: a room that somebody else signed you up for comes as an invitation; one you follow without joining is bookmarked, so your other devices know it
+- rooms: a room that somebody else signed you up for comes as an invitation
+- rooms: a room you follow without joining is bookmarked, so your other devices know it
 - encryption: a device of yours that was trusted without comparing codes is offered the comparison in My keys
 - matrix: a device of yours only marked as trusted can be compared by emoji, for the older messages
 - matrix: a chat that is encrypted there says so while Megolm encryption is off, with the way to the switch
 - matrix: Retry works for a forwarded file or a sticker whose upload failed
-- deltachat: a contact's messages lose the "not trusted" mark once you wrote to them; a mail that could not be checked says so
+- deltachat: a contact's messages lose the "not trusted" mark once you wrote to them
+- deltachat: a mail that could not be checked says so
 - sign-in: a sign-up with a picture to read no longer shows two fields meant for apps that cannot show it
 - sign-in: a linked device on a network that blocks it is offered the password while it goes on trying
 - android: a secret chat is told in your language while the app is closed
@@ -135,7 +137,8 @@ Changes since 0.11-rc2. On libtacky 1.5-rc3. The version follows libtacky's from
 
 ### Closed issues
 
-- rooms: rooms with channels have Ban… in a member's menu, and Manage members…, where a ban is lifted; the open list of members follows who comes and who is put out ([#314])
+- rooms: rooms with channels have Ban… in a member's menu, and Manage members…, where a ban is lifted ([#314])
+- rooms: the open list of members follows who comes and who is put out ([#314])
 - chats: a room pinned in another app while this one was closed is pinned here at the next start ([#311])
 - chats: a contacts' group's tab goes with its last contact ([#253])
 - web: a sign-in through your organisation that was refused says why at once ([#310])
@@ -169,18 +172,20 @@ Changes since 0.11-rc2. On libtacky 1.5-rc3. The version follows libtacky's from
 - encryption: a new installation starts with OTR secret chats, Telegram secret chats and Megolm encryption off; switch them on in Advanced settings, where OTR secret chats have a switch now. After an update or a restore from a backup they stay as they were; OMEMO is not touched by this
 - messages: forward and share show pinned chats right after Saved messages
 - settings: "Preferences" is "Settings", as the menu calls it
-- rooms: Threads: "Cancel" is "Close"
+- rooms: in Threads "Cancel" is "Close"
 - encryption: a chat whose encryption is switched off can only be read, and says where the switch is: "Megolm encryption is off in Settings. …" is now "Megolm encryption is off in Advanced settings. …"
 - matrix: a Matrix contact's chat says over the message field when Matrix encryption is off, with the way to the switch
-- contacts: on a server without gateways Add contact asks for "Address", not "Address, @username or phone number", and "Telegram secret chats" is not in Advanced settings
-- languages: in Russian and Ukrainian a person's About is no longer called the app's
+- contacts: on a server without gateways Add contact asks for "Address", not "Address, @username or phone number"
+- settings: on a server without gateways "Telegram secret chats" is not in Advanced settings
+- languages: in Russian and Ukrainian a person's About no longer has the name of the app's About page
 - settings: About names the holder of the rights, Another Foundation MTÜ, and libtacky's licence, GPL-3.0-only from this version on
 
 ### Fixes
 
 - encryption: Verify keys reads a code with an OMEMO 2 key in its Ed25519 form too, as some other apps show it ([#315])
 - notifications: a message a push told you of does not ring again when you open the app; it stays unread
-- notifications: on Android, and in other apps locked with the device, a missed call is told while your messages are locked, by the caller's name while the app still knows it, else by the address; one notice a caller with the count and the last time
+- notifications: on Android, and in other apps locked with the device, a missed call is told while your messages are locked, by the caller's name while the app still knows it, else by the address
+- notifications: missed calls make one notice a caller, with the count and the last time
 - android: a group set to all messages also rings while your messages are locked with the phone
 - notifications: an encrypted group set to mentions only also rings for a mention that its silent notice came before
 - android: locked, with a server whose pushes name no chat, no more "New message" for a push that brought none
@@ -212,20 +217,23 @@ Changes since 0.11-rc1. On libtacky 1.5.0-rc2.
 - deltachat: a device on 0.10 cannot write to your Delta Chat contacts: the gateway refuses its messages
 - encryption: in encrypted groups, members on 0.10 or older cannot read some first words of new members
 - linux: `flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`, or the AppImage
-- build: libtacky's protocols are named in the Makefile (`BACKEND_PROTOCOLS`), Android's version code is 10952
+- build: libtacky's protocols are named in the Makefile (`BACKEND_PROTOCOLS`)
+- build: Android's version code is 10952
 - server: 202612.1 for the push changes, MUX 0.4.0-rc2, Telegram gateway 0.7.0-rc2
 
 ### Closed issues
 
-- files: place, time and camera data are taken out before a photo is sent: "Clean photo metadata" in Privacy and security, on by default; "Send as a file" keeps the original; HEIC, AVIF and TIFF cannot be cleaned yet, the app says so ([#308])
 - chats: a chat has one name everywhere, the chat list's: forwards, notices and menus showed the whole address ([#250], in part)
 - lock: the lock screen no longer has two buttons called "Unlock" ([#313])
 - settings: no empty space in settings rows on a phone ([#312])
 - chats: a room that another client adds already pinned shows as pinned ([#311])
-- sign-in: through an organisation, an impossible address is refused ([#310]) and a photo that is no picture is left out ([#309])
+- sign-in: through an organisation, an impossible address is refused ([#310])
+- sign-in: through an organisation, a photo that is no picture is left out ([#309])
 
 ### Security
 
+- files: place, time and camera data are taken out before a photo is sent: "Clean photo metadata" in Privacy and security, on by default; "Send as a file" keeps the original ([#308])
+- files: HEIC, AVIF and TIFF photos cannot be cleaned yet, the app says so ([#308])
 - files: a file of an encrypted chat goes encrypted or not at all; its key could be sent along when encryption was switched off during the upload
 - files: "Send without encryption…" is gone for a file that failed in an encrypted chat; Retry sends it anew
 - deltachat: a stranger who writes through the mail gateway is asked about, not let in
@@ -238,7 +246,8 @@ Changes since 0.11-rc1. On libtacky 1.5.0-rc2.
 
 - files: files attached to an unsent message are on all your devices, and any of them can send it
 - files: a file taken out while it is still going up is deleted from the server, where the server offers it; one that is up already stays there, encrypted
-- messages: a text over 10,000 characters can go as one text file; splitting one takes half a second, was minutes
+- messages: a text over 10,000 characters can go as one text file
+- messages: splitting a long text takes half a second, was minutes
 - linux: WebXDC apps and Telegram mini apps open beside the chat; a button moves them to a window and back, with their state
 - webxdc: an app you downloaded, saved or sent once needs no new download in another chat or account you send it to
 - webxdc: one header, the app's own, with the window's buttons in it
@@ -251,7 +260,7 @@ Changes since 0.11-rc1. On libtacky 1.5.0-rc2.
 ### Fixes
 
 - android: no more silent notice when the chat, or its locked notice, has an older unread message
-- notifications: the server's filter works without opening Settings first; before, it was never on until then
+- notifications: the server's filter works without opening Settings first; before, it stayed off until Settings was opened
 - notifications: a phone is told of its rooms while a desktop is online (server 202612.1)
 - messages: edits, reactions and deletions made offline wait with a clock, survive a restart and go once
 - messages: a refused edit gives your words back
@@ -309,14 +318,16 @@ Changes since 0.10.5. On libtacky 1.5.0-rc1.
 - telegram: with a gateway of version 0.7 the topics of a group are channels of their own, under the group's arrow. Open each topic once: until then nothing tells of new messages in it, perhaps not even of a reply to you; nothing is lost. A device still on 0.10 then shows an opened topic as a separate chat. With gateway 0.6 nothing changes
 - windows: the first uninstall by hand, from 0.10, may still show the old box: leave it empty
 - devices: going back from this version to 0.10.5 over the same data was tried once, in a browser, with a small account, and worked; Android does not install an older version over a newer one
-- build: the Android version code is 10951 here; the release's will be 11000 (minor × 1000 + patch). A signed apk needs `ANOTHER_IM_GOOGLE_SERVICES`
+- build: the Android version code is 10951 here; the release's will be 11000 (minor × 1000 + patch)
+- build: a signed apk needs `ANOTHER_IM_GOOGLE_SERVICES`
 
 ### Closed issues
 
 - messages: a code block that names its language is shown in colours ([#256])
 - workspaces: a window's "Mentions" leaves chats with people alone ([#302]), and its "All messages" reaches its rooms ([#306])
 - chats: a tab's number leaves muted chats out ([#285])
-- chats: an empty chat list is no longer shown before the chats are read; a first start after an update that takes minutes says "Updating your messages…" and is waited for ([#301])
+- chats: an empty chat list is no longer shown before the chats are read ([#301])
+- interface: a first start after an update that takes minutes says "Updating your messages…" and is waited for ([#301])
 - rooms: a room says how you were put out of it, and why ([#299])
 - rooms: a room that asks a CAPTCHA is not joined again by itself at every start ([#300])
 - calls: of two calls that cross, one goes on ([#279])
@@ -328,12 +339,16 @@ Changes since 0.10.5. On libtacky 1.5.0-rc1.
 
 ### New
 
-- android: a PIN for the app, 6 to 12 digits, opens your messages, with the fingerprint beside it. A new install makes one at the first start; after an update it is offered once where the phone's lock guards your messages, and Settings, Privacy and security has it. After a few wrong PINs come growing waits; nothing is ever erased. "Don't encrypt the database" is the way without a PIN ([#303])
-- openpgp: OpenPGP for one-to-one chats, off by default: a switch in My keys, then the padlock offers it beside OMEMO where the contact has a key. A backup code brings your key to another device
+- android: a PIN for the app, 6 to 12 digits, opens your messages, with the fingerprint beside it ([#303])
+- android: a new install makes a PIN at the first start; after an update it is offered once where the phone's lock guards your messages, and Settings, Privacy and security has it. "Don't encrypt the database" is the way without a PIN
+- android: after a few wrong PINs come growing waits; nothing is ever erased
+- openpgp: OpenPGP for one-to-one chats, off by default: a switch in My keys, then the padlock offers it beside OMEMO where the contact has a key
+- openpgp: a backup code brings your key to another device
 - deltachat: Delta Chat contacts, experimental, off by default: also in My keys, for servers with a mail gateway. Invite a contact shows and takes their invites
 - rooms: a new private group or team is end-to-end encrypted from its first message where the server can do that (MUX 0.4); New room has the switch. Every member then sees every member's address
 - rooms: a text channel can be made without encryption, for good, and says so over its message field
-- calls: camera and screen at the same time: in a one-to-one call in Chrome, Edge or Firefox, with a peer that takes both, and in calls through a server where supported. In a one-to-one call their screen is large, their camera small; a tap swaps them
+- calls: camera and screen at the same time: in a one-to-one call in Chrome, Edge or Firefox, with a peer that takes both, and in calls through a server where supported
+- calls: with camera and screen together in a one-to-one call their screen is large, their camera small; a tap swaps them
 - calls: Camera and Share screen work in a call through a gateway
 - android: a picture waiting above the message field has a pencil that opens it in the phone's own editor ([#275])
 - messages: a double click beside a message answers it on a desktop
@@ -343,19 +358,24 @@ Changes since 0.10.5. On libtacky 1.5.0-rc1.
 
 ### Changes
 
-- android: other chat apps are no longer offered as push apps: they never delivered a push. Google is contacted only while Google push is on ([#267], [#268])
-- android: "Use push" (was "Push") and "Stay connected in the background" are two switches, in any combination. On phones that close apps by themselves a line leads to the phone's autostart switch ([#277])
+- android: other chat apps are no longer offered as push apps: they never delivered a push ([#267], [#268])
+- android: Google is contacted only while Google push is on ([#267], [#268])
+- android: "Use push" (was "Push") and "Stay connected in the background" are two switches, in any combination
+- android: on phones that close apps by themselves a line leads to the phone's autostart switch ([#277])
 - notifications: Settings, Notifications says when a push last came and when the push service refused or stopped answering; the registration mends itself
 - notifications: a push that names no chat no longer sounds by itself: the app looks first. A quiet "New message" stays where it cannot look (PR [#295])
-- notifications: on a locked phone strangers' calls ring only if you allow calls from strangers; a message this device cannot read is told and counted, and a mention in a room is told ([#271])
-- notifications: they say what a file is and how long a voice message or video runs, and go only when their message was read
+- notifications: on a locked phone strangers' calls ring only if you allow calls from strangers
+- notifications: on a locked phone a message this device cannot read is told and counted, and a mention in a room is told ([#271])
+- notifications: a notice says what a file is and how long a voice message or video runs, and goes only when its message was read
 - chats: a full swipe on a chat's row closes the chat (it pinned it); the tiles are Close, Mute, Pin (were Pin, Mute, Close)
-- gateways: a gateway is one your own server lists or one you linked in this app; people behind any other are ordinary contacts. Add contact, New chat and a search for an @name ask every gateway you linked, not Telegram's only
+- gateways: a gateway is one your own server lists or one you linked in this app; people behind any other are ordinary contacts
+- gateways: Add contact, New chat and a search for an @name ask every gateway you linked, not Telegram's only
 - encryption: a new contact's chat shows a key in the padlock's place until it is known whether they have encryption; a file for them waits for that
-- encryption: a group where not everyone encrypts asks once whether to keep encrypting your messages. A room that can no longer be encrypted says so and sends nothing until you turn encryption off
+- encryption: a group where not everyone encrypts asks once whether to keep encrypting your messages
+- encryption: a room that can no longer be encrypted says so and sends nothing until you turn encryption off
 - calls: voice channels are always encrypted; one made without encryption is not joined
 - notifications: "Mentions" in an encrypted channel now brings its messages in full and alerts for the mentions
-- accounts: Log out takes this device off the account's encryption lists and deletes the account's pictures, files and voice messages from it too; what you saved stays
+- accounts: Log out takes this device off the account's encryption lists and deletes the account's pictures, files and voice messages from it; what you saved stays
 - desktop: Alt+F4 or Cmd+W with Settings, a dialog or a menu open closes that, not the window
 - interface: an error is said in short words of your language, also when the server speaks another; its own words may stand behind
 - interface: texts are shorter throughout, and on a narrow phone names and warnings are no longer cut or drawn over
@@ -370,28 +390,39 @@ Changes since 0.10.5. On libtacky 1.5.0-rc1.
 ### Fixes
 
 - rooms: what you write while a room's server is away waits and goes by itself when it is back, for up to half an hour; it could be lost
-- messages: what you write while the account is offline goes by itself too, edits and reactions as well. In a browser a file picked offline waits as well
+- messages: what you write while the account is offline goes by itself too, edits and reactions as well
+- web: a file picked offline waits as well
 - rooms: the first message of a new member of an encrypted room opens as soon as its key is there; it stayed unreadable
 - rooms: rooms are joined again sooner after a server restart
 - gateways: the first message to a Telegram or other gateway contact, written as the chat opens, no longer fails
 - encryption: a message refused because its sender's key changed is a red warning with the way to the keys
-- messages: a voice or video message goes to the chat it was begun in, as the reply it was recorded as; an album's caption never goes to another chat
-- files: each picture of an album shows its own progress; Retry and Cancel work in threads
+- messages: a voice or video message goes to the chat it was begun in, as the reply it was recorded as
+- files: an album's caption never goes to another chat
+- files: each picture of an album shows its own progress
+- files: Retry and Cancel work in threads
 - web: files, voice messages and albums go into Saved messages again; they failed
 - files: a file that had gone up unencrypted to a room that is encrypted now is sent anew, encrypted, by Retry
 - messages: the false line "1 encrypted message cannot be read on this device" after an edit is gone
 - calls: the sound comes back after the computer's sound server restarts
 - android: a stuck fingerprint service no longer keeps you out ([#303])
 - android: swiping the app away no longer ends a call or "Stay connected"
-- android: the screen stays on in a video call, group and voice calls ask for the microphone, and a call answered from a headset is not cut after two and a half minutes
+- android: the screen stays on in a video call
+- android: group and voice calls ask for the microphone
+- android: a call answered from a headset is not cut after two and a half minutes
 - android: QR codes are read on phones without Google's reader ([#272])
-- android: a reply from a notification that could not be sent says so; a large file shared into the app no longer freezes it
+- android: a reply from a notification that could not be sent says so
+- android: a large file shared into the app no longer freezes it
 - accounts: Edit profile no longer opens empty, and cannot erase your profile, after a failed read
-- desktop: the words being typed are kept when the app quits; a profile started twice runs once; a group call keeps the computer awake
-- linux: a click on a push notification opens its chat, and "Try again" works once the keyring is unlocked
-- windows: a notification sounds under a maximised window, its click and reply work later from the Action Center, and it has "Mark read"
+- desktop: the words being typed are kept when the app quits
+- desktop: a profile started twice runs once
+- calls: on a desktop a group call keeps the computer awake
+- linux: a click on a push notification opens its chat
+- linux: "Try again" works once the keyring is unlocked
+- windows: a notification sounds under a maximised window, and has "Mark read"
+- windows: a click on a notification and a reply work later from the Action Center
 - macos: a room's notification is told once and its Reply reaches the room
-- webxdc: apps in chats with a long history no longer open empty, and a file shared from an app reaches the message field
+- webxdc: apps in chats with a long history no longer open empty
+- webxdc: a file shared from an app reaches the message field
 
 ### Known problems
 
@@ -424,7 +455,7 @@ Changes since 0.10.3; there was no 0.10.4. On libtacky 1.4.5. Security fixes: pl
 - calls: the app no longer crashes at the end of some video calls
 - rooms: an encrypted room no longer shows an empty bubble after a restart, where an edit came again or a message had not been read; it is read now, and empty ones left from before clear when the room is joined
 - android: Save of a received file works again (0.10.0)
-- android: a backup goes to Downloads. It went into a folder that no file manager opens and that goes with the app. Encrypted backups made before are moved to Downloads at the first start; plain ones (.xml) are not, since they may hold passwords: make a new backup
+- backup: on Android a backup goes to Downloads. It went into a folder that no file manager opens and that goes with the app. Encrypted backups made before are moved to Downloads at the first start; plain ones (.xml) are not, since they may hold passwords: make a new backup
 
 ## 0.10.3 — 2026-12-18
 
@@ -444,7 +475,7 @@ Changes since 0.10.1. On libtacky 1.4.2.
 ### Changes
 
 - settings: "Show profile styles" moved from Privacy and security to Appearance and chats, Interface, before Status dots; Privacy names it under See also
-- logs: long tasks, the page's heartbeat and its start are kept at the default log level, and the lock's reload says whether a page came of it, so a freeze or a black window can be read from a normal log
+- logs: the app's long pauses and the steps of its start are kept at the default log level, so a freeze or a black window can be read from a normal log
 
 ### Fixes
 
@@ -453,13 +484,17 @@ Changes since 0.10.1. On libtacky 1.4.2.
 - android: after unlocking, a tapped notice no longer opens a black window (0.10.0)
 - android: a contact picked in the system's share sheet opens that chat with the shared files and words in its composer, on that contact's account; it brought up another.im's own "Share to…" picker with the contact ticked. A blocked chat, or one no longer there, still gets the picker
 - logs: a day's log sent from Settings back into another.im opens the chat picked, with the log in its composer; it went into the chat behind Settings
-- android: the app's window no longer stays black when it comes up. A spinner shows from the first moment; a start that has not finished after 20 seconds says "another.im is taking too long to start." with Retry; a page that never came up is reloaded, and after three tries "The window did not start." shows with Retry
+- android: the app's window no longer stays black when it comes up: a spinner shows from the first moment
+- android: a start that has not finished after 20 seconds says "another.im is taking too long to start." with Retry
+- android: a page that never came up is loaded again, and after three tries "The window did not start." shows with Retry
 - android: a page that keeps dying gets the same screen and no longer closes the window, which ended the app and any call with it
 - android: a chat opened from a notice opens even when the window had to be built again
-- android: a notice tapped while a push's check for messages was still closing no longer leaves the window empty for up to ten seconds (0.10.0); a check stuck on the network is cut short after five seconds
+- android: a notice tapped while a push's check for messages was still closing no longer leaves the window empty for up to ten seconds (0.10.0)
+- android: a check stuck on the network is cut short after five seconds
 - messages: on a phone with the keyboard up, a tap on a message's reactions keeps the list of who reacted open; the keyboard going down closed it again at once
 - chats: a long chat list (200 chats or more) scrolled into its middle no longer redraws itself every frame, which kept the app busy
-- rooms: in an unfolded MUX space a direct message's presence dot sits on the person's picture, not at the row's end, and a voice channel's people are listed under its line, so its name stays whole
+- rooms: in an unfolded MUX space a direct message's presence dot sits on the person's picture, not at the row's end
+- rooms: a voice channel's people are listed under its line, so its name stays whole
 - backup: a Conversations backup bigger than 512 MiB unpacked (years of history) imports; it was refused as too large
 
 ## 0.10.1 — 2026-12-17
@@ -469,7 +504,8 @@ Changes since 0.10.0. On libtacky 1.4.1.
 ### Changes
 
 - rooms: a MUX space unfolds in place in the chat list: a press on its row shows its Lobby, channels and direct messages just under it, each with its own badge, and a second press folds them. The chevron at the row's end opens the space's page (the row's press did before)
-- chats: the folder tabs (All, Groups, each group) show the sum of the unread counts their rows show, muted chats and mentions-only rooms included, in grey; a quiet room with 166 unread added nothing before. The window title and the app's badge still count only chats that notify
+- chats: the folder tabs (All, Groups, each group) show the sum of the unread counts their rows show, muted chats and mentions-only rooms included, in grey; a quiet room with 166 unread added nothing before
+- chats: the window title and the app's badge still count only chats that notify
 - files: a file whose download failed says "Download failed" in place of its size, the reason in its tooltip; Retry reads "Retrying…" while it tries
 - interface: a server's refusal is said in short words: "Not allowed (the room's only owner cannot leave)", not "not-allowed: …"; likewise "Not found", "Server not found", "The server did not answer"
 - logs: at Debug or Verbose the log notes the app's own long pauses (200 ms or more) and what it was doing then, and after a restart when the app was last heard from
@@ -477,7 +513,8 @@ Changes since 0.10.0. On libtacky 1.4.1.
 
 ### Fixes
 
-- rooms: a big public room (hundreds of people, a long unread backlog) no longer freezes the app when opened: the chat jumps once to where you stopped reading instead of loading up to twenty pages of history into view, the room's joins are taken in one go, and the members list draws the first 120 people and more as you scroll
+- rooms: a big public room (hundreds of people, a long unread backlog) no longer freezes the app when opened: the chat jumps once to where you stopped reading instead of loading up to twenty pages of history
+- rooms: on opening a big room the room's joins are taken in one go, and the members list draws the first 120 people and more as you scroll
 - rooms: reading down a busy room sends your read position at most twice a second instead of once per message
 - android: two accounts of the device calling each other no longer take each other's call down
 - android: Answer on the call notification or the lock screen during another call now ends that call first, as "Leave the current call?" does; two calls could be live at once
@@ -486,9 +523,10 @@ Changes since 0.10.0. On libtacky 1.4.1.
 - encryption: a touch on a message's lock shield while the chat scrolls no longer opens the key's menu
 - contacts: a stranger's address in wide letters (Chinese, Japanese, emoji) keeps its domain's end whole on a narrow line
 - contacts: a stranger's address keeps its registrable domain whole: `…login-verify.co.uk`, not `…co.uk` (co.uk, com.au, co.jp and the like are known)
-- messages: a reply begun on a row that moves (an unreadable run taking a newer stamp) stays
+- messages: a reply you began stays when the message it answers moves in the chat
 - messages: "Reply in thread" on a room message just sent waits for the room's copy of it instead of saying the message has no id yet
-- android: in Settings, Advanced, Logs and debug, Send and Open hand over the whole day's log, not only its last 2 MB; picking another.im itself in the share sheet offers the log to a chat (nothing happened before)
+- android: in Settings, Advanced, Logs and debug, Send and Open hand over the whole day's log, not only its last 2 MB
+- android: picking another.im itself in the share sheet offers the log to a chat (nothing happened before)
 
 ## 0.10.0 — 2026-12-17
 
@@ -500,19 +538,25 @@ Changes since 0.9.10; the versions 0.10.0-beta1 to rc6 below tell more. On libta
 
 ### Closed issues
 
-- privacy: privacy choices are each account's: Unknown users and What the people you talk to see moved from Privacy and security to each account's page under Accounts. They follow the account to its other devices, and a change made on another one shows "Privacy settings changed on another device" ([libtacky #88])
+- privacy: privacy choices are each account's: Unknown users and What the people you talk to see moved from Privacy and security to each account's page under Accounts ([libtacky #88])
+- privacy: these choices follow the account to its other devices, and a change made on another one shows "Privacy settings changed on another device" ([libtacky #88])
 - files: a file attached in a chat that is not end-to-end encrypted goes up only at Send, after "Send unencrypted?"; under OMEMO it still goes up encrypted as it is attached ([#259])
 - backup: Import from Conversations… over an account with its own encryption key here asks first: "Import messages only, keep my key here" (the default) or "Replace my key with the backup’s" (was the checkbox "Replace this account’s encryption key here with the one from the backup") ([#239])
-- calls: a call that is over stays over when a late event comes; a second one-to-one call is not placed or answered while another is up or on its way ([#255])
-- messages: a code block has a Copy button that copies the block without its fences; after a click in a block, Ctrl+A picks that block alone ([#256])
+- calls: a call that is over stays over when a late event comes ([#255])
+- calls: a second one-to-one call is not placed or answered while another is up or on its way ([#255])
+- messages: a code block has a Copy button that copies the block without its fences ([#256])
+- messages: after a click in a block, Ctrl+A picks that block alone ([#256])
 - media: a link preview's picture opens in the media viewer on a tap, with nothing fetched; the rest of the card still opens the link ([#236])
 - interface: words: Contacts' menu for several says "Remove contacts" (was "Delete from roster"); the chat row menu's "Delete bookmark…" is "Remove bookmark…"; a room member's "Revoke membership" is "Remove membership"; in Saved messages "Delete for everyone" is "Delete on all my devices"; a channel's details call its room "This channel's room" ([#250], [#251], [#252])
-- interface: of two windows stacked (Verify your device and a contact's New device), the one in front takes the clicks and keys; a question that comes by itself waits behind what is open, and its buttons do nothing for half a second when it comes to the front ([#241])
+- interface: of two windows stacked (Verify your device and a contact's New device), the one in front takes the clicks and keys ([#241])
+- interface: a question that comes by itself waits behind what is open, and its buttons do nothing for half a second when it comes to the front ([#241])
 - linux: the "App…" and "Add from file…" pickers list .xdc files again, with a "*" filter for all files ([#244])
 - chats: on a phone a failure notice floats under the header, the last chat scrolls clear of the compose button, and a toast shows above the bottom bar ([#248])
 - interface: names, not addresses: rooms known only by their address (by the short name), Manage members and Hats, a room invitation, an invitation's toast, "Invitation sent to …", the call screen and the call sheet's heading, "Compare these with …" ([#250])
-- messages: your own reaction in a room is "You"; the folded reaction list names the givers as the hover card does ([#250])
-- interface: a refusal is said without the request's name in front; a push setup that timed out in a browser no longer blames a UnifiedPush app ([#250])
+- messages: your own reaction in a room is "You" ([#250])
+- messages: the folded reaction list names the givers as the hover card does ([#250])
+- interface: a refusal is said without the request's name in front ([#250])
+- notifications: a push setup that timed out in a browser no longer blames a UnifiedPush app ([#250])
 - settings: the MIT, ISC and BSD licence texts lose their template line ([#251])
 
 ### Security
@@ -539,7 +583,8 @@ Changes since 0.9.10; the versions 0.10.0-beta1 to rc6 below tell more. On libta
 ### Changes
 
 - files: a file is encrypted exactly when its message is: into a chat in the clear it is asked about first and goes as a plain upload
-- interface: one look for every dialog, panel and sheet; settings regrouped
+- interface: one look for every dialog, panel and sheet
+- settings: they stand in new groups
 - settings: Privacy and security's subtitle is now "Link previews, IP, encryption" (was "Strangers, receipts, IP, encryption")
 - interface: on a computer, four hints say Click where they said Tap (an unfetched picture, a spoiler, a workspace's rules, Service discovery); a touch screen keeps Tap
 - chats: a chat with many threads opens faster: its messages first, the threads' counts after them
@@ -548,22 +593,34 @@ Changes since 0.9.10; the versions 0.10.0-beta1 to rc6 below tell more. On libta
 
 - linux: an autostart entry under a path with "%" starts the app
 - android: scrolling a chat no longer opens a message's menu now and then
-- android: opening the app as a push's background connection ends no longer starts a second backend
+- android: opening the app as a push's background connection ends no longer starts the app's core a second time
 - android: a call answered on a locked phone shows over the lock screen only once the messages are known to be locked
 - interface: dialogs that need an answer keep Add, Create, Import, Send or Change disabled until it is given (Invite by address, New group, Add sticker from link, Import pack, New poll, Change password)
 - chats: Saved messages offers no calls, and its Disable encryption? speaks of "Messages to yourself"
 - sign-in: Add an account's "Modern sign-in protocol" stays ticked until "Turn off modern sign-in?" is answered
 - encryption: a chat's padlock goes back if the change is refused
-- chats: Close and Delete… of selected chats say what happens to what is selected; deleting an ended secret chat no longer says "The chat ends"
-- devices: a refused device verification ends with "They didn't match"; Link this device again asks to scan a code only where the camera can
-- rooms: Room settings opened early fill in once the details arrive; a workspace's lobby is "Lobby"; the Members title counts whom its pane lists and its find field's "n of total" is whole
-- rooms: Room details' Mute tile says Unmute for a muted room; after leaving a room its details and Contact info drop it at once
-- calls: one clock in the call window and its bar; your own tile shows your initial; "You left" on a group call's card after leaving
-- calls: Watch on a shared screen in a MatrixRTC call brings it to the big tile; a browser without WebRTC says "The call could not be set up."
-- calls: a MUX room's call shows one call bar, and a space's panel closes with its account
-- media: a file's size reads the same everywhere ("2.7 KB"); the viewer counts an album by its place in the chat; Show in chat and Forward… no longer leave a sheet over the chat
+- chats: Close and Delete… of selected chats say what happens to what is selected
+- encryption: deleting an ended secret chat no longer says "The chat ends"
+- devices: a refused device verification ends with "They didn't match"
+- devices: Link this device again asks to scan a code only where the camera can
+- rooms: Room settings opened early fill in once the details arrive
+- workspaces: a workspace's lobby is "Lobby"
+- rooms: the Members title counts whom its pane lists and its find field's "n of total" is whole
+- rooms: Room details' Mute tile says Unmute for a muted room
+- rooms: after leaving a room its details and Contact info drop it at once
+- calls: the call window and its bar show the same clock
+- calls: your own tile shows your initial
+- calls: "You left" stands on a group call's card after leaving
+- calls: Watch on a shared screen in a MatrixRTC call brings it to the big tile
+- calls: a browser without WebRTC says "The call could not be set up."
+- calls: a MUX room's call shows one call bar
+- rooms: a space's panel closes with its account
+- media: a file's size reads the same everywhere ("2.7 KB")
+- media: the viewer counts an album by its place in the chat
+- media: Show in chat and Forward… no longer leave a sheet over the chat
 - accounts: My profile no longer offers to remove a removed picture
-- interface: smaller things: an empty chat's "No messages here yet." sits in the middle; the GIF autoplay hint, the XML console with Sent and Received both off, My OMEMO keys' heading and count, Privacy, Who sees my profile, the side menu's versions (open About), the Threads sheet's rows and counts
+- interface: an empty chat's "No messages here yet." sits in the middle
+- interface: smaller corrections in the GIF autoplay hint, the XML console with Sent and Received both off, My OMEMO keys' heading and count, Privacy, Who sees my profile, the side menu's versions (open About), the Threads sheet's rows and counts
 - files: two instances running at once no longer download into one file
 
 ## 0.10.0-rc6 — 2026-12-16
@@ -576,22 +633,30 @@ Changes since 0.10.0-rc5. On libtacky 1.4.0-rc6.
 
 ### Changes
 
-- files: Privacy and security's "Encrypt files before sending" is now "Always encrypt files before sending" ("Ask before sending a file in the clear"), on by default as before. On, a file, album, voice or video message or forward into a chat whose message goes in the clear is asked about first
+- files: Privacy and security's "Encrypt files before sending" is now "Always encrypt files before sending" ("Ask before sending a file in the clear"), on by default as before
+- files: with that switch on, a file, album, voice or video message or forward into a chat whose message goes in the clear is asked about first
 - files: a file sent in the clear now goes as a plain https upload, not an aesgcm:// link whose key rides beside it
-- settings: the raw setting confirm_plain_send is removed (a stored value moves into the switch above once)
-- settings: Interface: "Prefer system fonts" is now "Use system fonts", on by default; Fira only when it is off. Tabbed interface and Use workspaces have a short line under them
-- messages: bot buttons are XEP-0439 alone: no keyboard rows, link buttons or answer toasts; a bot's answer is an ordinary message. A room bot's buttons are drawn and pressed (a private message to the occupant)
-- webxdc: an app card belongs to its own message; a later .xdc in the same thread, or a clear one in an encrypted chat, says "This app cannot be opened here." Apps close only on a real encryption change
-- rooms: Join room shows every room service of your server as a chip, gateways too; Service discovery filters a long list of items
-- interface: bubbles have half the depth and softer shadows; 0.9's doodle wallpaper is the default again; the OMEMO shield is an outline, calm on Night
+- settings: the raw setting confirm_plain_send is removed (a stored value moves into "Always encrypt files before sending" once)
+- settings: Interface: "Prefer system fonts" is now "Use system fonts", on by default; Fira only when it is off
+- settings: Tabbed interface and Use workspaces have a short line under them
+- messages: bot buttons are XEP-0439 alone: no keyboard rows, link buttons or answer toasts; a bot's answer is an ordinary message
+- rooms: a room bot's buttons are drawn and pressed (a private message to the occupant)
+- webxdc: an app card belongs to its own message; a later .xdc in the same thread, or a clear one in an encrypted chat, says "This app cannot be opened here."
+- webxdc: apps close only on a real encryption change
+- rooms: Join room shows every room service of your server as a chip, gateways too
+- interface: Service discovery filters a long list of items
+- interface: bubbles have half the depth and softer shadows
+- interface: 0.9's doodle wallpaper is the default again
+- encryption: the OMEMO shield is an outline, calm on Night
 - chats: a room-mate's nick in the chat list is plain, like "Me:"
 
 ### Fixes
 
-- windows: notices for another chat or account show while the window is open; a room's notice that comes before its row is titled as the room
+- windows: notices for another chat or account show while the window is open
+- windows: a room's notice that comes before its row is titled as the room
 - messages: a reply quote or thread footer no longer runs a bubble past the screen
-- messages: a clear retraction no longer hides a message read under OMEMO 2
-- devices: a sync stamp far ahead no longer freezes a list or trust
+- messages: a retraction sent in the clear no longer hides a message read under OMEMO 2
+- devices: a list or a trust choice synced with a time far ahead no longer stays as it is for good
 - files: a file sent directly keeps its thread
 
 ## 0.10.0-rc5 — 2026-12-15
@@ -611,11 +676,13 @@ Changes since 0.10.0-rc4. On libtacky 1.4.0-rc4.
 - interface: code, the XML console, fingerprints and logs use Fira Mono, unless "Prefer system fonts" is on
 - settings: the icons have no grey tile under them
 - files: a file in the message field's tray, or in a message of yours, opens on a tap as the same kind received does: pictures, videos and sounds in the viewer (the tray's as an album), a document with Open or Save…, a .xdc with Add to apps or Save…
-- media: a bubble with a picture or clip follows the media's width: the nick, a forward's header and a quote are cut to it, and a narrow picture in a wider bubble is centred on a blurred copy of itself
+- media: a bubble with a picture or clip follows the media's width: the nick, a forward's header and a quote are cut to it
+- media: a narrow picture in a wider bubble is centred on a blurred copy of itself
 
 ### Fixes
 
-- android: a .xdc can be picked when adding an app; one shared as a plain file offers "Add to apps" and "Save…" instead of "Open"
+- android: a .xdc can be picked when adding an app
+- android: a .xdc shared as a plain file offers "Add to apps" and "Save…" instead of "Open"
 - rooms: the "N here" and Owner chips in Room details are readable in every theme
 
 ## 0.10.0-rc4 — 2026-12-14
@@ -637,8 +704,10 @@ Changes since 0.10.0-rc3. On libtacky 1.4.0-rc4.
 
 - chats: the list has muted initials, nick-coloured previews in rooms and larger type
 - interface: Fira Sans is the interface face, with one type scale; "Prefer system fonts" (Appearance and chats, Interface) brings back the system's own
-- settings: on a phone they look as on a desktop: grey headings, no cards; subtitles are shorter in every language
-- interface: the side menu fits a small phone; its Night mode switch is gone (the theme is in Settings, Appearance alone)
+- settings: on a phone they look as on a desktop: grey headings, no cards
+- settings: subtitles are shorter in every language
+- interface: the side menu fits a small phone
+- interface: the side menu's Night mode switch is gone (the theme is in Settings, Appearance alone)
 - contacts: extended away is a solid dot everywhere, and every dot reads one tone
 - contacts: a contact whose presence has been idle for a day or more shows as offline ("Last seen ..."), no longer as extended away, so xa and "offline but reachable by push" look different; a message from them counts as activity
 
@@ -646,7 +715,8 @@ Changes since 0.10.0-rc3. On libtacky 1.4.0-rc4.
 
 - android: no phantom notification, after unlocking, for a message already read on another device
 - desktop: a window behind the one in use no longer reads its open chat, so the phone's notices of it stay
-- devices: read points are published only when the server needs them, and pubsub is known again after a resumed stream
+- devices: read points are published only when the server needs them
+- devices: the server's publish-subscribe service (pubsub) is known again after a connection is resumed
 
 ## 0.10.0-rc3 — 2026-12-14
 
@@ -654,16 +724,21 @@ Changes since 0.10.0-rc2. On libtacky 1.4.0-rc3.
 
 ### Closed issues
 
-- sign-in: signing in to a server with a certificate your system does not trust (a self-signed test server, say): the "Untrusted certificate" window stays until you answer it, and the sign-in waits for that answer instead of failing under it with "The server could not be reached". It says what was refused and shows the fingerprint; Trust this certificate or Ignore for 7 days goes on signing in, Cancel ends it with the reason left up ([#227], [#228])
+- sign-in: signing in to a server with a certificate your system does not trust (a self-signed test server, say): the "Untrusted certificate" window stays until you answer it, and the sign-in waits for that answer instead of failing under it with "The server could not be reached" ([#227], [#228])
+- sign-in: that window says what was refused and shows the fingerprint; Trust this certificate or Ignore for 7 days goes on signing in, Cancel ends it with the reason left up ([#227], [#228])
 - sign-in: a new attempt keeps the last reason until its own outcome, and the Sign in button says "Connecting…", never a bare "offline" ([#227], [#228])
 - sign-in: the server may be localhost, an IPv4 address or a bracketed IPv6 one (alice@[::1]) ([#227], [#228])
-- media: a tap on a picture of an album opens the viewer on it and pages through the album first, then the chat's other pictures in order. A page not downloaded yet shows its thumbnail and a Download button; the viewer fetches nothing for it beyond what the auto-download settings allow ([#236])
+- media: a tap on a picture of an album opens the viewer on it and pages through the album first, then the chat's other pictures in order ([#236])
+- media: a page not downloaded yet shows its thumbnail and a Download button; the viewer fetches nothing for it beyond what the auto-download settings allow ([#236])
 
 ### New
 
-- interface: Visual effects (depth, shadows, animations) with a switch, eight accent colours, round pictures with a corner mark for the network and status
+- interface: Visual effects (depth, shadows, animations), with a switch
+- interface: eight accent colours
+- interface: round pictures with a corner mark for the network and status
 - desktop: "Tabbed interface" puts each account, and each workspace, in a rail of tabs at the side
-- workspaces: "Use workspaces" (was "Use multi window interface") adds "All chats" and your workspaces, on a phone in the side menu above the accounts. Workspaces sync between your devices; the switches for them and for the tabs are each device's own
+- workspaces: "Use workspaces" (was "Use multi window interface") adds "All chats" and your workspaces, on a phone in the side menu above the accounts
+- workspaces: they sync between your devices; the switches for them and for the tabs are each device's own
 - rooms: a "Threads view" lists the room's threads (XEP-0201) with "General" for the rest; a room that calls itself a forum opens on it
 - settings: "Raw settings editor" (Advanced settings, Experimental features): every setting by its key, with its type, default and Reset; dangerous ones are read-only
 - interface: Custom CSS is a plain theme file with an editor (Reset, Import, Export) behind "Use custom CSS" in Experimental features; see docs/customization.md
@@ -672,8 +747,10 @@ Changes since 0.10.0-rc2. On libtacky 1.4.0-rc3.
 ### Changes
 
 - interface: one look for every dialog, panel and sheet
-- settings: regrouped under grey headings. Appearance and chats has Interface and Behaviour; Data and storage's "Media" is "Attachments"; each account's privacy switches are on the account's own page
-- settings: "Licenses" is "About", with the versions to copy for a bug report and the licences grouped; Advanced settings has "Logs and debug" and "Experimental features" only
+- settings: regrouped under grey headings
+- settings: Appearance and chats has Interface and Behaviour; Data and storage's "Media" is "Attachments"; each account's privacy switches are on the account's own page
+- settings: "Licenses" is "About", with the versions to copy for a bug report and the licences grouped
+- settings: Advanced settings has "Logs and debug" and "Experimental features" only
 - settings: gone, now always on: "Avatars in forwarded messages", "Show self contact as Saved messages", "Show stickers as pictures"
 - interface: Service discovery, the XML console, "Connection info" and "Invite new contact" are in the side menu; its "Encryption" is "My OMEMO keys"
 - accounts: My profile has three buttons: Saved messages, My OMEMO keys, Link new device
@@ -681,7 +758,8 @@ Changes since 0.10.0-rc2. On libtacky 1.4.0-rc3.
 - logs: "Enable logging" writes a new file every day and keeps a week; "Log file" has Open and Send
 - messages: a message edited more than an hour later, or rewritten, is unread again and shows when it was edited; small quick fixes stay quiet
 - rooms: a room's header no longer counts its members under the name: it shows the room's topic, or "No topic set". The count differed from device to device
-- rooms: the People button, its tooltip ("12 here") and Room details' pill (was "12 people", now "12 here") all show who is in the room now; Room details' "No subject set." is now "No topic set"
+- rooms: the People button, its tooltip ("12 here") and Room details' pill (was "12 people", now "12 here") all show who is in the room now
+- rooms: Room details' "No subject set." is now "No topic set"
 
 ## 0.10.0-rc2 — 2026-12-14
 
@@ -689,7 +767,8 @@ Changes since 0.10.0-rc1. On libtacky 1.4.0-rc2.
 
 ### New
 
-- encryption: automatic trust (XEP-0450) is on by default: contacts who verified you trust your new devices, and you theirs. Each account has an "Automatic trust" switch in Settings (Privacy and security, the account's page)
+- encryption: automatic trust (XEP-0450) is on by default: contacts who verified you trust your new devices, and you theirs
+- encryption: each account has an "Automatic trust" switch in Settings (Privacy and security, the account's page)
 - telegram: an "Open" button at the start of the message field opens a bot's own web apps; they no longer depend on the Telegram secret chats setting
 
 ### Changes
@@ -700,7 +779,8 @@ Changes since 0.10.0-rc1. On libtacky 1.4.0-rc2.
 ### Fixes
 
 - rooms: a room open to anyone, or anonymous, no longer offers an encryption switch it cannot honour
-- webxdc: an app opens on Open: on the desktop its window comes to the front, and in the browser apps that load their own scripts run
+- webxdc: an app opens on Open: on the desktop its window comes to the front
+- web: apps in chats that load their own scripts run
 - chats: the jump-to-bottom button's unread count goes down as you scroll through new messages
 
 ## 0.10.0-rc1 — 2026-12-13
@@ -728,13 +808,16 @@ Changes since 0.10.0-beta2. On libtacky 1.4.0-beta3.
 
 ### Changes
 
-- devices: a new device of yours asks once: one window, "Verify your device", names your whole account and the device, with Decline and Verify; Verify goes on to the emoji in the same window. Before, the new-device question came first, then up to two more windows
+- devices: a new device of yours asks once: one window, "Verify your device", names your whole account and the device, with Decline and Verify; Verify goes on to the emoji in the same window. Before this version the new-device question came first, then up to two more windows
 - interface: Night mode in the drawer (☰), after Settings: a switch for this window only, kept on this device; switched back, the window follows Settings
 - contacts: the people directory is gone: Find people, My profile's phone number, personal code and "Listed in the people directory", and the switch in Settings. Add contact, gateways, invites and Service discovery stay
 - messages: the message field is a rounded pill with a round "+" for attachments on its left, a smiley for emoji, stickers and GIFs, and Send as a round arrow
-- interface: the OMEMO shields in the Day theme are calmer, and the typing, online and "recent" words read better (WCAG AA)
+- interface: the OMEMO shields in the Day theme are calmer
+- interface: the typing, online and "recent" words read better (WCAG AA)
 - interface: no keyboard-shortcut hints anywhere ("Close (Esc)" is now "Close"; Lock the app loses its Ctrl+L). The keys still work
-- interface: the drawer's and Settings' rows are 46px; a tap on the drawer's picture opens the accounts as ▾ does (My profile stays in the menu); the status on the drawer's cover is readable on any picture
+- interface: the drawer's and Settings' rows are 46px high
+- accounts: a tap on the drawer's picture opens the accounts as ▾ does (My profile stays in the menu)
+- accounts: the status on the drawer's cover is readable on any picture
 - server: quiet messages and push hints use libtacky's one hints namespace (https://ns.another.im/hints/0); the server's push service needs to know it first (another.im's does)
 
 ### Fixes
@@ -765,14 +848,22 @@ Changes since 0.9.10. On libtacky 1.4.0-beta1.
 
 ### New
 
-- telegram: web apps of a bot behind a gateway (Telegram's mini apps): a button or a reply that opens one carries a small mark and, pressed, opens the bot's page beside the chat (on the desktop in a window of its own; on Android over the app), sealed off from another.im; a bot's own apps are in its chat's menu ("Open app"). Needs a gateway with web apps (tackygram 0.6)
-- telegram: the first open of a bot's apps asks once: "{bot} opens its own web page. It will see your IP address and your name." A link out is asked about first; payments, your phone number, the bot's cloud storage, fullscreen and the like are declined. Each bot's page keeps its own storage on this device, gone with the account and with Start over
-- webxdc: apps in chats (XEP-0491, the .xdc apps Delta Chat, Cheogram and Monocles Chat send): an app arrives as a card with its icon, name and latest line; Download first, then Open. It runs sealed off from the network and from the rest of another.im: in a window of its own on the desktop and on Android, in a dialog in a browser tab
-- webxdc: "App…" in the paperclip's menu sends an app; "Save app" on its card keeps it for the new Apps tab of the Media sheet (beside Stickers and GIFs), where "Add from file…" adds one. Saved apps belong to the account and follow it to its other devices; past 100 apps the least recently used saved items make room
-- stickers: saved GIFs belong to the account now and follow it to its other devices, sealed in the account's own server storage and fetched on another device only when shown or sent. One GIF or app is at most 4 MiB ("Too large to save"); GIFs saved on this device before move into the account in front once; one whose file is nowhere to be had shows "Not available"
+- telegram: web apps of a bot behind a gateway (Telegram's mini apps): a button or a reply that opens one carries a small mark and, pressed, opens the bot's page beside the chat (on the desktop in a window of its own; on Android over the app), sealed off from another.im
+- telegram: a bot's own apps are in its chat's menu ("Open app"). Needs a gateway with web apps (tackygram 0.6)
+- telegram: the first open of a bot's apps asks once: "{bot} opens its own web page. It will see your IP address and your name."
+- telegram: in a bot's app a link out is asked about first; payments, your phone number, the bot's cloud storage, fullscreen and the like are declined
+- telegram: each bot's page keeps its own storage on this device, gone with the account and with Start over
+- webxdc: apps in chats (XEP-0491, the .xdc apps Delta Chat, Cheogram and Monocles Chat send): an app arrives as a card with its icon, name and latest line; Download first, then Open
+- webxdc: an app runs sealed off from the network and from the rest of another.im: in a window of its own on the desktop and on Android, in a dialog in a browser tab
+- webxdc: "App…" in the paperclip's menu sends an app; "Save app" on its card keeps it for the new Apps tab of the Media sheet (beside Stickers and GIFs), where "Add from file…" adds one
+- webxdc: saved apps belong to the account and follow it to its other devices; past 100 apps the least recently used saved items make room
+- stickers: saved GIFs belong to the account now and follow it to its other devices, sealed in the account's own server storage and fetched on another device only when shown or sent
+- stickers: one GIF or app is at most 4 MiB ("Too large to save")
+- stickers: GIFs saved on this device before move into the account in front once; one whose file is nowhere to be had shows "Not available"
 - stickers: when the account has no room (past 200 GIFs, or about 63 MiB of saved GIFs and apps together), the least recently used saved items are removed to make room, and one line says how many
 - devices: another device of your account that is online and not confirmed yet shows a bar under the chat list's header: "Unconfirmed device on your account", Verify and ✕ (away until that device comes online again)
-- devices: "Verify device": compare eight emoji, scan the other device's QR code, or compare fingerprints; once both devices say they match, each marks the other verified. One that started on the other device opens the window here by itself
+- devices: "Verify device": compare eight emoji, scan the other device's QR code, or compare fingerprints; once both devices say they match, each marks the other verified
+- devices: a comparison that started on the other device opens the window here by itself
 
 ### Changes
 
@@ -790,25 +881,31 @@ Changes since 0.9.9. On libtacky 1.3.10.
 
 ### Closed issues
 
-- messages: spoilers (XEP-0382): "Send as spoiler…" in the Send button's menu sends a message, with an optional hint, that others see blurred until they tap it. Spoilers from other clients show the same way; the chat list and notifications show only the hint ([#217])
+- messages: spoilers (XEP-0382): "Send as spoiler…" in the Send button's menu sends a message, with an optional hint, that others see blurred until they tap it ([#217])
+- messages: spoilers from other clients show the same way; the chat list and notifications show only the hint ([#217])
 - encryption: a contact's devices have readable names (its OMEMO label, else "Gajim · Linux" from its client and system, else the resource) in the direct file prompt, "Always download from", the OMEMO keys window and the secret chat's device choice; the raw id is on hover ([#219])
 - interface: with a mouse, the chat bar's lock says "click … right-click …" instead of "tap … hold …"; so do the spoiler, the secret chat's "Verified" and a sticker's "Click to load" (was "Tap to load"). A touch screen without a mouse keeps "tap" and "hold" ([#220])
-- files: sending files, a voice or video message into a room that is not end-to-end encrypted asks first, as a forward into such a chat does, while "Encrypt files before sending" is on: the file goes encrypted, but its key goes in the room's plain message, so the server can read it. Cancel keeps the files and the words in the composer (a recorded note is thrown away); "Send unencrypted" sends them ([libtacky #79])
+- files: sending files, a voice or video message into a room that is not end-to-end encrypted asks first, as a forward into such a chat does, while "Encrypt files before sending" is on: the file goes encrypted, but its key goes in the room's plain message, so the server can read it ([libtacky #79])
+- files: at that question Cancel keeps the files and the words in the composer (a recorded note is thrown away); "Send unencrypted" sends them ([libtacky #79])
 - rooms: a member's menu in the members list has "Profile" first: it opens their card, as their picture over a message does, with the members still under it ([#215])
 
 ### New
 
-- rooms: a message's menu has "Hide messages from `<nick>`" (for anyone but a visitor; nothing is sent to the room). That person's messages, old and new, then read "Hidden message", with "Show" and "Stop hiding" in their menu; they ring no notice and are no mention. A message shown has "Hide" to fold it again, and leaving the room folds every one shown there. The list follows the account to its other devices
+- rooms: a message's menu has "Hide messages from `<nick>`" (for anyone but a visitor; nothing is sent to the room). That person's messages, old and new, then read "Hidden message", with "Show" and "Stop hiding" in their menu; they ring no notice and are no mention
+- rooms: a hidden message once shown has "Hide" to fold it again, and leaving the room folds every one shown there
+- rooms: the list of people whose messages you hide follows the account to its other devices
 
 ### Changes
 
-- rooms: a mention goes out as the plain nick, which clients without explicit mentions also notice; in the field it shows as a chip that Backspace takes whole. Mentions from older senders read the same, without "@"
+- rooms: a mention goes out as the plain nick, which clients without explicit mentions also notice; in the field it shows as a chip that Backspace takes whole
+- rooms: mentions from older senders read the same, without "@"
 
 ### Fixes
 
 - chats: the chat list loads again where old Telegram secret chat messages were in the store: reading it failed every time, so after each unlock of the phone the list came back chat by chat
 - android: a message that came while the app was in the background with its connection up (just woken by a push, or with "Stay connected") could show no notification at all; the app now shows it itself, once
-- media: full screen beside a playing voice message no longer plays it twice: the note in the chat stops and the viewer goes on from where it was (from the start on Linux, whose engine cannot seek into a note it has not played yet). The viewer's sound is one of the voices that play one at a time
+- media: full screen beside a playing voice message no longer plays it twice: the note in the chat stops and the viewer goes on from where it was (from the start on Linux, whose engine cannot seek into a note it has not played yet)
+- media: a voice message started in a chat stops the viewer's sound, and the other way round
 - messages: with "Use threads" on, a reply that could not be decrypted at first and opened a moment later counts under the message it answers at once and leaves the timeline, instead of only after opening the chat again
 - encryption: "Set all keys…" sets only the keys its question was about; a device that appears, or whose key changes, while the question is open keeps its own state and waits for its own choice
 - web: a guest opens the room's lobby, never an encrypted channel no member could read it in
@@ -823,7 +920,8 @@ Changes since 0.9.8. On libtacky 1.3.9.
 
 ### Changes
 
-- interface: the XML console is laid out anew: the account and the count of stanzas received and sent under its title, the filter across the whole width, and "Received", "Sent" and "Error" toggles in place of the "Both ways" list, beside Stop and Auto-scroll. The header has Open in a window, Minimize and Close
+- interface: the XML console is laid out anew: the account and the count of stanzas received and sent under its title, the filter across the whole width, and "Received", "Sent" and "Error" toggles in place of the "Both ways" list, beside Stop and Auto-scroll
+- interface: the console's header has Open in a window, Minimize and Close
 
 ### Fixes
 
@@ -831,7 +929,7 @@ Changes since 0.9.8. On libtacky 1.3.9.
 - rooms: a room's history is no longer torn after a long absence (what was said while another of your devices was in the room, and a resumed connection's cut catch-up)
 - messages: messages an Openfire server stored offline keep their time when a contact's profile update comes first
 - messages: messages queued while the connection dropped land after what you had already read
-- encryption: OMEMO 2 reaches accounts on Openfire servers before OF-3416
+- encryption: OMEMO 2 reaches accounts on Openfire servers that do not have the fix OF-3416 yet
 
 ## 0.9.8 — 2026-12-08
 
@@ -850,7 +948,8 @@ Changes since 0.9.7. On libtacky 1.3.8.
 
 ### Changes
 
-- sign-in: accounts on servers without SASL2 sign in again with "Modern sign-in protocol" on; turning it off on an account that used it asks a second time ("Turn off anyway"). The switch says what it means on a WebSocket and is busy while its change is on its way
+- sign-in: accounts on servers without SASL2 sign in again with "Modern sign-in protocol" on; turning it off on an account that used it asks a second time ("Turn off anyway")
+- sign-in: that switch says what it means on a WebSocket and is busy while its change is on its way
 - sign-in: a refused sign-in is a slim, dismissible bar under the chat list's header with the button that fixes it, no longer a red band over the window
 - sign-in: signing in from "Add an account" with an address you already have opens that account instead of adding it again
 - rooms: a room message's nick opens the member's card, as their picture does
@@ -860,9 +959,14 @@ Changes since 0.9.7. On libtacky 1.3.8.
 ### Fixes
 
 - sign-in: signing in on the provider's own page (OAuth) goes by the proxy, Tor or I2P chosen on the sign-in card
-- rooms: a nickname the server will not take (an emoji newer than its tables, such as "🪚" on ejabberd) names the refused characters and offers another nickname, instead of the server's raw "Bad value of attribute 'to' ..."; nicknames with such characters are flagged as you type, and the profile's nickname joins without them
-- windows: a call keeps the computer from sleeping and the screen on; a call's sound comes back by itself after a sleep, an unplugged headset or a monitor's speakers going away
-- notifications: a device back after another one read a chat no longer alerts for it ("62 unread"); a reply from a notification marks the chat read on your other devices; Android drops waiting notices a read on another device covers. Server side (already on another.im): no late push after a read
+- rooms: a nickname the server will not take (an emoji newer than its tables, such as "🪚" on ejabberd) names the refused characters and offers another nickname, instead of the server's raw "Bad value of attribute 'to' ..."
+- rooms: nicknames with such characters are flagged as you type, and the profile's nickname joins without them
+- windows: a call keeps the computer from sleeping and the screen on
+- windows: a call's sound comes back by itself after a sleep, an unplugged headset or a monitor's speakers going away
+- notifications: a device back after another one read a chat no longer alerts for it ("62 unread")
+- notifications: a reply from a notification marks the chat read on your other devices
+- android: waiting notices go when another device has read the chat
+- server: no late push comes after a read; another.im has this already
 - encryption: a contact sending OMEMO key exchanges over and over no longer floods the connection with key uploads
 
 ## 0.9.7 — 2026-12-07
@@ -879,11 +983,13 @@ Changes since 0.9.6. On libtacky 1.3.7.
 
 ### New
 
-- backup: "Import from Conversations…" on the sign-in screen and in Add an account. Pick the backup Conversations (or Monocles, Cheogram, blabber.im) made of an account (a .ceb file) and type that account's password: the account comes over with its chats' history and its encryption key, so contacts keep writing to the same device. The import shows its progress and cannot be stopped half way. Stop using the account in Conversations afterwards
+- backup: "Import from Conversations…" on the sign-in screen and in Add an account. Pick the backup Conversations (or Monocles, Cheogram, blabber.im) made of an account (a .ceb file) and type that account's password: the account comes over with its chats' history and its encryption key, so contacts keep writing to the same device
+- backup: the import shows its progress and cannot be stopped half way. Stop using the account in Conversations afterwards
 
 ### Changes
 
-- messages: with messages picked, the bar holds "Forward N", "Copy N" and "Delete N" and Cancel; Reply, Edit, View XML and the other one-message buttons left the bar and stay in the message's own menu. Copy copies the picked messages' text ("No text to copy" with files alone)
+- messages: with messages picked, the bar holds "Forward N", "Copy N" and "Delete N" and Cancel; Reply, Edit, View XML and the other one-message buttons left the bar and stay in the message's own menu
+- messages: Copy copies the picked messages' text ("No text to copy" with files alone)
 
 ## 0.9.6 — 2026-12-07
 
@@ -897,29 +1003,43 @@ Changes since 0.9.5. On libtacky 1.3.6.
 
 ### Changes
 
-- calls: the security code is eight emoji with an app that commits to it (the older seven marked weaker); a call that comes unencrypted from a contact whose calls were encrypted is said
-- android: Settings, Notifications has two independent switches, "Push" and "Stay connected in the background"; Push off stays off for every account until turned on. On Linux with a UnifiedPush distributor, Settings has a "Push" switch too
+- calls: the security code is eight emoji with an app that commits to it (the older seven marked weaker)
+- calls: a call that comes unencrypted from a contact whose calls were encrypted is said
+- android: Settings, Notifications has two independent switches, "Push" and "Stay connected in the background"; Push off stays off for every account until turned on
+- linux: with a UnifiedPush distributor, Settings has a "Push" switch too
 - android: without Google (F-Droid build) and with no push app, another.im asks once to stay connected in the background; a push app stays an option
-- notifications: push is never routed through a chat app's own push service just because it was installed first; with several push apps you choose one, and a push app installed later no longer takes over
-- calls: "If you both see the same seven emoji" is now "If you both see the same emoji"; group calls under "Hide my IP address" without a relay say why
+- notifications: push is never routed through a chat app's own push service just because it was installed first; with several push apps you choose one
+- notifications: a push app installed later no longer takes over
+- calls: "If you both see the same seven emoji" is now "If you both see the same emoji"
+- calls: group calls under "Hide my IP address" without a relay say why
 - rooms: the People button counts who can be reached now ("8 active · 10 total")
-- web: a guest's lobby opens with its message field, voice only when asked; hanging up goes back to text
+- web: a guest's lobby opens with its message field, voice only when asked
+- web: a guest who hangs up goes back to the lobby's text
 - workspaces: with multi window on, the rail is there from the first window
 - contacts: a contact's page has a fixed bar
-- gateways: those still sending `urn:tacky:*` login names lose the self-refreshing QR code
+- gateways: one that still sends `urn:tacky:*` login names has no QR code that refreshes itself any more
 
 ### Fixes
 
 - notifications: a push from one of your servers can no longer show a notice for an account on another (push tags are random now)
 - android: a screen lock always guards the message key
-- notifications: old call pushes no longer ring; contact requests are one notice per account; a late "read elsewhere" push no longer takes down a newer message's notification; a push that names no chat no longer shows beside the chat's own notice of the same message
-- linux: a mentions-only room's push that is no mention shows nothing; a stuck notification server loses one notice, not all after it; with several UnifiedPush distributors you choose one
-- desktop: on Linux and macOS an app ended by the system signs out as Quit does; the window resizes from every edge and corner, also while a dialog is open
-- rooms: Allow on "asks to speak" works on ejabberd; a mutual contact's picture downloads by itself again
+- notifications: old call pushes no longer ring
+- notifications: contact requests are one notice per account
+- notifications: a late "read elsewhere" push no longer takes down a newer message's notification
+- notifications: a push that names no chat no longer shows beside the chat's own notice of the same message
+- linux: a mentions-only room's push that is no mention shows nothing
+- linux: a stuck notification server loses one notice, not all after it
+- linux: with several UnifiedPush distributors you choose one
+- desktop: on Linux and macOS an app ended by the system signs out as Quit does
+- desktop: on Linux and macOS the window resizes from every edge and corner, also while a dialog is open
+- rooms: Allow on "asks to speak" works on ejabberd
+- files: a mutual contact's picture downloads by itself again
 - calls: a group call started without an invite can be joined
 - web: a slow proof of work no longer ends a guest's session
-- messages: many new replies in a thread open at the first of them; a reply's quote goes to the message it answers
-- android: a video call goes on when the app is minimized; a huge avatar no longer crashes the app
+- messages: many new replies in a thread open at the first of them
+- messages: a reply's quote goes to the message it answers
+- android: a video call goes on when the app is minimised
+- android: a huge avatar no longer crashes the app
 
 ## 0.9.5 — 2026-12-06
 
@@ -927,18 +1047,24 @@ Changes since 0.9.4. On libtacky 1.3.3.
 
 ### Changes
 
-- notifications: a push error sits under the account's row in your language with what to do (the raw text under Details); "Registering for push failed: …" is gone. The UnifiedPush connector reports a distributor's refusal at once and takes a saved endpoint
+- notifications: a push error sits under the account's row in your language with what to do (the raw text under Details); "Registering for push failed: …" is gone
+- notifications: the UnifiedPush connector reports a distributor's refusal at once and takes a saved endpoint
 - android: the delivery controls (push, stay connected, background) are in Settings, Notifications, always shown and found by search; Accounts, Push links there ("Delivery settings")
-- files: uploads and downloads show one ring with "12 MB / 132 MB · 9%" in place of "Uploading …"; a file too large is refused at once with the server's limit ("Too large: …, the server allows …"), and a failed or stalled upload says so with Retry
+- files: uploads and downloads show one ring with "12 MB / 132 MB · 9%" in place of "Uploading …"
+- files: a file too large is refused at once with the server's limit ("Too large: …, the server allows …")
+- files: a failed or stalled upload says so with Retry
 - messages: every thread keeps its own unsent words, apart from the chat's
 
 ### Fixes
 
 - android: muted chats stay quiet: a muted 1:1 chat lets no mention through, a mentions-only room drops the other pushes, and the push registration keeps the server's mute lists after a reconnect
-- notifications: a message a push already told of no longer rings again when the app opens: it only puts its words into that notification, silently; a notification swiped away stays away
-- rooms: a room's notification opens the room, also when the app starts from it, not a chat with the room's address; such an old chat is no longer listed beside the room
+- notifications: a message a push already told of no longer rings again when the app opens: it only puts its words into that notification, silently
+- notifications: a notification swiped away stays away
+- rooms: a room's notification opens the room, also when the app starts from it, not a chat with the room's address
+- rooms: such an old chat is no longer listed beside the room
 - chats: after an unlock the chat list is read again until it answers, so it no longer shows only rooms and new chats
-- search: offline, it answers from the phone's own messages at once, and a gap in the history waits for the network instead of failing
+- search: offline, it answers from the phone's own messages at once
+- chats: offline, a gap in the history waits for the network instead of failing
 - messages: queued messages say "Waiting for network"
 - messages: a thread's pane never moves under a finger and follows new replies only at the bottom
 - rooms: a MUX room is one row, not a second one without a preview
@@ -954,11 +1080,18 @@ Changes since 0.9.3. On libtacky 1.3.2.
 
 ### Changes
 
-- messages: threads have the chat's rules: our own pictures in a thread show without a Download tap; a reply picked in the thread stays in it; the feed follows like the timeline (its own jump-to-latest arrow with a count, the "New messages" line, older pages kept in place); a row's menu is the timeline's (Pin, Save, Delete…), without Select
-- messages: a wide window has one composer under the chat and its thread, with an "In thread: …" chip while it writes into the thread (its cross, or Escape on an empty field, writes in the chat again); the two drafts stay apart. A thread that opens by itself while you type is offered as a dimmed chip, "Thread opened · tap to write there"
-- messages: the thread pane's header is one row: the root's quote and a cross ("Close the thread") in place of "Back to the chat", which narrow windows keep. A thread footer's separator is a dot ("3 replies · Last reply …")
+- messages: threads have the chat's rules: your own pictures in a thread show without a Download tap
+- messages: a reply picked in the thread stays in it
+- messages: a thread's feed follows like the timeline (its own jump-to-latest arrow with a count, the "New messages" line, older pages kept in place)
+- messages: the menu of a message in a thread is the timeline's (Pin, Save, Delete…), without Select
+- messages: a wide window has one composer under the chat and its thread, with an "In thread: …" chip while it writes into the thread (its cross, or Escape on an empty field, writes in the chat again); the two drafts stay apart
+- messages: a thread that opens by itself while you type is offered as a dimmed chip, "Thread opened · tap to write there"
+- messages: the thread pane's header is one row: the root's quote and a cross ("Close the thread") in place of "Back to the chat", which narrow windows keep
+- messages: a thread footer's separator is a dot ("3 replies · Last reply …")
 - chats: the jump-to-latest arrow's count is grey in muted chats
-- interface: the window's buttons stay in the chat's header when a contact's page or a room's members are open beside it; a contact page's round close sits inside its cover; the workspaces rail's empty space drags the window
+- interface: the window's buttons stay in the chat's header when a contact's page or a room's members are open beside it
+- contacts: the contact page's round close button sits inside its cover
+- workspaces: the workspaces rail's empty space drags the window
 
 ### Fixes
 
@@ -975,10 +1108,12 @@ Changes since 0.9.2. On libtacky 1.3.1.
 
 ### New
 
-- rooms: voice requests in moderated rooms (XEP-0045 §8.6). A visitor's chat shows "You can't write here" and Ask to speak in place of the message field; once asked the button says Asked for five minutes, and the field comes back by itself when the room gives voice. The room details' You card has the same button; the room menu keeps Request voice
+- rooms: voice requests in moderated rooms (XEP-0045 §8.6). A visitor's chat shows "You can't write here" and Ask to speak in place of the message field; once asked the button says Asked for five minutes, and the field comes back by itself when the room gives voice
+- rooms: the room details' You card has Ask to speak too; the room menu keeps Request voice
 - rooms: a moderator sees "NICK asks to speak" under the room's header with Deny and Allow, further requests counted as +N
 - messages: a new setting "Automatically open threads on reply" (off by default) opens a thread under your own message when someone replies in it
-- files: "Always download from NAME" under a waiting picture, and an "Always download from" list in Data and storage ("Also from these people" is gone): trust a person, not a server. The list syncs to your other devices; the old list moves there by itself
+- files: "Always download from NAME" under a waiting picture, and an "Always download from" list in Data and storage ("Also from these people" is gone): trust a person, not a server
+- files: that list syncs to your other devices; the old list moves there by itself
 
 ### Changes
 
@@ -986,9 +1121,11 @@ Changes since 0.9.2. On libtacky 1.3.1.
 - files: in a person's menu "Always download files" was "Auto-download their files"
 - interface: a room's members or a contact's page are a full-height column at the window's right. Order: chats | chat (timeline | thread) | members
 - messages: the thread pane takes files (paperclip, paste, drop) and sends them into the thread
-- media: tall pictures (a phone screenshot) are drawn at the usual height and as wide as their shape, without a dark frame; a caption wraps inside the bubble; a very narrow or flat picture is cropped, a tap shows the whole
+- media: tall pictures (a phone screenshot) are drawn at the usual height and as wide as their shape, without a dark frame
+- media: a caption wraps inside the bubble
+- media: a very narrow or flat picture is cropped, a tap shows the whole
 - messages: a forwarded message's header reads "Forwarded from NAME, DATE": the person's name as the app names them elsewhere, and the date of the original, no longer on hover only
-- rooms: a room's member count is every member, not who is online; its tooltip says how many are online ("11 members online (46 total)")
+- rooms: a room's member count is every member, not who is online; the tooltip says how many are online ("11 members online (46 total)")
 - rooms: the members list shows status or "Last seen ..." in place of the address, and marks in place of the "Subscriber" and "Member" words
 - chats: the group pages follow two fingers on a touchpad (Linux, Windows), and a finger with reduced motion on
 
@@ -1003,17 +1140,24 @@ Changes since 0.9.1. On libtacky 1.3.1.
 
 ### Changes
 
-- calls: a MUX voice channel's call opens in place of the chat, not in a window over it: the call fills the main pane under the channel's header, and the chat list stays in reach. Chat in the call's controls shows the channel's chat under a slim strip of the call: who is in it, lit while they speak, Mute, Deafen, Leave and "Show the call" to go back. Opening another chat puts the call in the bar along the top. Muji and one-to-one calls are unchanged
-- rooms: a MUX room's page reads as a sidebar: a Find channel field (joined and unjoined channels, and people), a globe or a lock on each channel for who sees it, Add channels, and Direct messages with the room's members, whose "+" starts a chat with one of them. A member's menu gains Message. The floating pencil is now a "+" in the page's header
+- calls: a MUX voice channel's call opens in place of the chat, not in a window over it: the call fills the main pane under the channel's header, and the chat list stays in reach
+- calls: Chat in the call's controls shows the channel's chat under a slim strip of the call: who is in it, lit while they speak, Mute, Deafen, Leave and "Show the call" to go back
+- calls: opening another chat puts the call in the bar along the top. Muji and one-to-one calls are unchanged
+- rooms: a MUX room's page reads as a sidebar: a Find channel field (joined and unjoined channels, and people), a globe or a lock on each channel for who sees it, Add channels, and Direct messages with the room's members, whose "+" starts a chat with one of them
+- rooms: a member's menu gains Message
+- rooms: the floating pencil is now a "+" in the page's header
 - rooms: New channel offers Text channel and Voice channel only. A stage is a voice channel's setting: the Stage toggle in its menu, as before
 - calls: everyone in a voice channel's call hears who joins and leaves
-- messages: the thread pane's left edge drags it wider; a thread's footer and the message's time and ticks share one row
+- messages: the thread pane's left edge drags it wider
+- messages: a thread's footer and the message's time and ticks share one row
 
 ### Fixes
 
-- calls: calls no longer wait for keys for ever when someone's app was in the background (MUX voice channels, Matrix calls and group calls), and a participant who leaves and joins again gets keys; a leaver no longer stays listed
+- calls: calls no longer wait for keys for ever when someone's app was in the background (MUX voice channels, Matrix calls and group calls), and a participant who leaves and joins again gets keys
+- calls: who left a call no longer stays listed
 - messages: a reply that came in while you were offline moves its thread's count too
-- encryption: emoji verification (Matrix, Megolm): Ignore declines the request, so the person who asked stops waiting. A request asked of you stays on screen until you press Ignore or Accept; a tap outside or Esc no longer hides it. One answered on another of your devices ends here
+- encryption: emoji verification (Matrix, Megolm): Ignore declines the request, so the person who asked stops waiting
+- encryption: a verification request asked of you stays on screen until you press Ignore or Accept; a tap outside or Esc no longer hides it. One you answered on another of your devices goes away here
 
 ## 0.9.1 — 2026-12-03
 
@@ -1021,13 +1165,15 @@ Changes since 0.9.0. On libtacky 1.3.0.
 
 ### Changes
 
-- rooms: a MUX room invites people as a plain room does: "Invite…" in the room's menu, on its Room info page and on its Members panel opens the contacts picker; tick several people (or type an address) and each gets an invitation with a single-use token of the room, so it lets them in even where only invited people may join. The room's members are left out of the list
+- rooms: a MUX room invites people as a plain room does: "Invite…" in the room's menu, on its Room info page and on its Members panel opens the contacts picker; tick several people (or type an address) and each gets an invitation with a single-use token of the room, so it lets them in even where only invited people may join
+- rooms: the room's members are left out of the list
 - rooms: the Members panel's button was "Invite link…" and is now "Invite…"; "Invite link…" stays beside it
 
 ### Fixes
 
 - rooms: an invitation from a room you are not in, sent by someone who is not in your contacts, while "Messages from strangers" is off: its notice over the chat list reads "Invitation to `<room>`" ("Invitations from people not in your contacts are off") with Join room. It said "`<room>` wrote to you" with Add contact, which did nothing for a MUX room
-- search: the chat list's search glass closes the search again with one press; it had put the search away and brought it straight back (Linux, the browser). With Show search bar on, the cross takes the words and the caret, and a second press of the glass ends the search
+- search: the chat list's search glass closes the search again with one press; it had put the search away and brought it straight back (Linux, the browser)
+- search: with Show search bar on, the cross takes the words and the caret, and a second press of the glass ends the search
 
 ## 0.9.0 — 2026-12-02
 
@@ -1042,24 +1188,30 @@ Changes since 0.8.17; the versions 0.9.0-beta1 to rc6 below tell more. On libtac
 - files: Saved messages takes files and voice notes again on a server with no personal storage: they go up through the normal HTTP upload ([#192])
 - messages: reactions look and behave as in 0.9.0-beta12 ([#197])
 - encryption: database encryption works with KDE's keyring ([#198])
-- rooms: a pinned MUX room opens the room's page; its rows line up under the 40 px picture again ([#190])
-- files: a pasted picture that came out empty is never sent, and a refused file send keeps its row ([#193])
+- rooms: a pinned MUX room opens the room's page ([#190])
+- rooms: a MUX room's rows line up under the 40 px picture again ([#190])
+- files: a pasted picture that came out empty is never sent ([#193])
+- files: a refused file send keeps its row ([#193])
 
 ### New
 
 - rooms: rooms with channels (MUX): text and voice channels under one room, categories, Stage channels, guests by a browser link; channels are always OMEMO-encrypted, voice channels end-to-end encrypted
 - workspaces: windows docked as on Haiku replace workspaces
 - interface: a ☰ drawer, two-line sessions, each account with its own appearance and cover
-- matrix: Megolm (Matrix encryption) between XMPP accounts and through the Matrix gateway, trusted as OMEMO is; MatrixRTC calls with Element
-- telegram: Telegram secret chats (mtproto/1) as chats of their own; OTR and Telegram secret chats and MatrixRTC calls in the browser too
-- devices: drafts, pins, windows and chat styles synced through the account's sealed store; encrypted history from your other devices by itself
+- matrix: Megolm (Matrix encryption) between XMPP accounts and through the Matrix gateway, trusted as OMEMO is
+- calls: MatrixRTC calls with Element
+- telegram: Telegram secret chats (mtproto/1) as chats of their own
+- web: OTR and Telegram secret chats and MatrixRTC calls work in the browser too
+- devices: drafts, pins, windows and chat styles synced through the account's sealed store
+- devices: encrypted history from your other devices by itself
 - chats: pins for both, a line where a message was pinned, quick replies, polls, rooms you share with a contact, "@" over a room's mentions
-- encryption: one way to verify a contact; a group call never goes unencrypted by itself
+- encryption: one way to verify a contact
+- calls: a group call never goes unencrypted by itself
 - linux: our own Flatpak repository, https://flatpak.another.im/
 
 ### Changes
 
-- interface: with no personal storage anywhere, a chat's or a window's picture is a sealed shared item of the account in PEP; older pictures show the default wallpaper
+- interface: a chat's or a window's picture is kept sealed in the account's own storage on the server (PEP)
 - chats: the chat list's rows are 52 px with 40 px pictures again, as before PR [#185]
 - messages: with messages picked, Forward and Delete are at the top on a wide window, floating buttons on a phone (PR [#194])
 - interface: thin scroll bars (PR [#188])
@@ -1076,14 +1228,17 @@ Changes since 0.9.0-rc5. On libtacky 1.3.0-rc11.
 
 ### New
 
-- web: OTR and Telegram secret chats work in the web client, as on the desktop. "Start secret chat…" for a Telegram contact is no longer greyed "Not available in the browser", and Advanced settings' "Encryption in other networks" (Telegram secret chats, Megolm encryption) is shown in the browser too
+- web: OTR and Telegram secret chats work in the web client, as on the desktop. "Start secret chat…" for a Telegram contact is no longer greyed "Not available in the browser"
+- web: Advanced settings' "Encryption in other networks" (Telegram secret chats, Megolm encryption) is shown in the browser too
 
 ### Changes
 
-- rooms: a MUX room is one row in the chat list, its channels' unread and newest message on it; a press opens the room's page in the list's place. The fold ("Show channels" / "Hide channels") is gone. Back, Esc or Android's back return to the list where it was; leaving the room does too
+- rooms: a MUX room is one row in the chat list, its channels' unread and newest message on it; a press opens the room's page in the list's place. The fold ("Show channels" / "Hide channels") is gone
+- rooms: Back, Esc or Android's back return from the room's page to the list where it was; leaving the room does too
 - rooms: the room's page has the room's picture and name in the header with a chevron opening its menu (Room info, Invite link…, New channel…, Room settings…, Add to dock, Leave room), a search among its channels, and the lobby as a channel's line, "Lobby"
-- rooms: on the page every category has a heading: a press folds it, kept on this device; "+" makes a new channel in it, for whoever may; a right-click opens its notification levels and Rename…. A channel's right-click has Category… and a voice channel's options
-- rooms: a voice channel lists who is in its call under it; on a desktop the call we are in has its bar at the foot of the channels
+- rooms: on the page every category has a heading: a press folds it, kept on this device; "+" makes a new channel in it, for whoever may; a right-click opens its notification levels and Rename…
+- rooms: a channel's right-click has Category… and a voice channel's options
+- rooms: a voice channel lists who is in its call under it; on a desktop the call you are in has its bar at the foot of the channels
 - rooms: a channel's header is a room's: "# name", its topic under it
 - rooms: "Add to dock" makes the room a window of the dock, drawn by the room's picture: a small pill for unread, a tall one in front
 - rooms: the panel beside a MUX chat is the room's Members alone, as a plain room's: the "Channels" button (#) and its panel are gone
@@ -1098,7 +1253,8 @@ Changes since 0.9.0-rc4. On libtacky 1.3.0-rc11.
 
 ### New
 
-- calls: a MatrixRTC call has Deafen (the microphone off with it, back as it was after); a member's tile has "Mute for me" (and "Unmute for me"), their sound off for you alone, their tile saying "Muted for you"
+- calls: a MatrixRTC call has Deafen (the microphone off with it, back as it was after)
+- calls: a member's tile has "Mute for me" (and "Unmute for me"), their sound off for you alone, their tile saying "Muted for you"
 - accounts: with several accounts the composer shows the sending account's picture, ringed in the account's colour, where the account's name was; a tap, where another account has the same chat, opens "SEND AS" and switches the chat to the account picked (PR [#186])
 
 ### Changes
@@ -1107,11 +1263,13 @@ Changes since 0.9.0-rc4. On libtacky 1.3.0-rc11.
 - contacts: "Refresh avatar" is on a person's page (More, after Pin chat) and on My profile's, no longer in a chat row's menu; a room's row and a room member's private chat keep it (PR [#184])
 - chats: the chat list's rows are roomier: 58 px high, the picture 44 px (PR [#185])
 - messages: reactions sit on the time line again, no line of their own: ours before the time, someone else's after it, wrapping only when they do not fit; still one pill per emoji (PR [#180])
-- web: signing in on the server's page (OAuth) opens no window of its own any more: the tab goes to the page and comes back, and the sign-in finishes as the app loads again. Adding an account while others are signed in reloads the app on the way back; they reconnect by themselves
+- web: signing in on the server's page (OAuth) opens no window of its own any more: the tab goes to the page and comes back, and the sign-in finishes as the app loads again
+- web: adding an account while others are signed in reloads the app on the way back; they reconnect by themselves
 
 ### Fixes
 
-- calls: a MatrixRTC call's shared screen shows again; in 0.9.0-rc4 it never appeared. The call says who shares with Watch (Stop watching once watched)
+- calls: a MatrixRTC call's shared screen shows again; in 0.9.0-rc4 it never appeared
+- calls: a MatrixRTC call says who shares with Watch (Stop watching once watched)
 
 ## 0.9.0-rc4 — 2026-11-30
 
@@ -1119,12 +1277,14 @@ Changes since 0.9.0-rc3. On libtacky 1.3.0-rc11.
 
 ### Closed issues
 
-- media: a voice message being downloaded shows how far it is: a ring round its button and the percentage; it plays once it is all here. One that gets no data for 15 seconds says "Stalled" and one that failed says "Failed"; a tap on the button then downloads it again, from the start ([#183])
+- media: a voice message being downloaded shows how far it is: a ring round its button and the percentage; it plays once it is all here ([#183])
+- media: a voice message that gets no data for 15 seconds says "Stalled" and one that failed "Failed"; a tap on the button then downloads it again, from the start ([#183])
 
 ### New
 
 - encryption: in an OMEMO chat where the other side uses Megolm, a card over the feed says so ("Pavel uses Megolm"; in a room the sender's name, else "A member uses Megolm") with Switch, asked first, and a close. The app never switches by itself
-- encryption: an unverified device of a contact you verified gets no Megolm key until you verify or block it: the key review counts it ("1 unverified device of Bob can't read new messages") and Encryption information offers Verified or Blocked for it. Your own account's new or withheld devices are counted the same way, and a new Megolm device on your account is said once
+- encryption: an unverified device of a contact you verified gets no Megolm key until you verify or block it: the key review counts it ("1 unverified device of Bob can't read new messages") and Encryption information offers Verified or Blocked for it
+- encryption: your own account's new or withheld devices are counted so too, and a new Megolm device on your account is said once
 
 ### Changes
 
@@ -1132,7 +1292,8 @@ Changes since 0.9.0-rc3. On libtacky 1.3.0-rc11.
 - rooms: there is no "Send without encryption…" in a MUX channel (the menu and the selection bar); a plaintext resend refused there reads "A channel takes encrypted messages only"
 - rooms: a channel's padlock and its access sheet say "Not end-to-end encrypted" while it does not encrypt, never "Encrypted with OMEMO" over an open lock
 - rooms: where a channel's guests with an account see the members' addresses, its access sheet and its settings tell the manager in one line, "Guests can see members' addresses here"
-- calls: "Can't encrypt the call with Pavel. Anyone else who can't will join unencrypted too." names the participant; a "Call anyway" after the call ended joins nothing
+- calls: "Can't encrypt the call with Pavel. Anyone else who can't will join unencrypted too." names the participant
+- calls: a "Call anyway" after the call ended joins nothing
 - devices: the question about sharing history names the account when there is more than one ("Account: `<name>` · `<jid>`")
 - media: played voice messages are remembered privately (salted, the salt in the encrypted store) and forgotten with the chat's history, with the account and at Start over
 
@@ -1150,7 +1311,7 @@ Changes since 0.9.0-rc2. On libtacky 1.3.0-rc10.
 
 ### Fixes
 
-- linux: the stale frames and the header blink are gone at little idle cost: WebKitGTK's compositor paints whole frames again while the page still tells the window what changed. `ANOTHERIM_WEBKIT_DAMAGE=0` (or `all`) turns both damage features off, as in 0.7.20; `=1` keeps WebKit's own
+- linux: old pictures left on the window and the blinking header are gone, at little cost when idle. `ANOTHERIM_WEBKIT_DAMAGE=0` (or `all`) goes back to 0.7.20's way of drawing; `=1` is WebKit's own
 - settings: the chat preview's band no longer cuts off the page title (PR [#182], by desa)
 
 ## 0.9.0-rc2 — 2026-11-30
@@ -1160,7 +1321,8 @@ Changes since 0.9.0-rc1. On libtacky 1.3.0-rc10.
 ### Closed issues
 
 - chats: the pinned strip has its cross back: it unpins the message shown, asking first whatever kind of pin it is ("Unpin this message?", or "Unpin for both?" / "Unpin for everyone?") ([#174])
-- media: voice messages play one at a time: starting one stops the one playing, in any chat or window, and a video message played with its sound too. When a voice message ends, the next unplayed one below it in the chat plays (your own are passed over); it stops at one already played, at the end, or when you pause ([#181])
+- media: voice messages play one at a time: starting one stops the one playing, in any chat or window, and a video message played with its sound too ([#181])
+- media: when a voice message ends, the next unplayed one below it in the chat plays (your own are passed over); it stops at one already played, at the end, or when you pause ([#181])
 
 ### New
 
@@ -1169,12 +1331,15 @@ Changes since 0.9.0-rc1. On libtacky 1.3.0-rc10.
 
 ### Changes
 
-- settings: the search is behind a glass beside the title (on a phone in the sheet's header, or the list pulled down at its top), no longer a field over the pages. The list of pages is one flat list; a setting that depends on the one above stands in line with it
+- settings: the search is behind a glass beside the title (on a phone in the sheet's header, or the list pulled down at its top), no longer a field over the pages
+- settings: the list of pages is one flat list
+- settings: a setting that depends on the one above stands in line with it
 - rooms: a channel in Megolm mode is drawn as one from the start, its padlock the Megolm shield with the "M" mark; on a device with Megolm off it has no padlock (its composer says "Needs Megolm.")
 - rooms: a Megolm channel's page and its Encryption window say how often its key changes ("A new key every 7 days or 100 messages", the channel's own periods)
 - rooms: New channel's Megolm choice says "Keys go to each member device; only apps with Megolm can write or join voice" (it said "For Matrix guests and encrypted voice")
 - calls: a Megolm voice channel's "Encrypted, not every device verified" names who, on hover: "Not verified: Ann, Bob", a participant with no Megolm device counted with them (no key goes to them)
-- encryption: turning Megolm on that is refused says why in words ("The room is open to anyone", "The room hides its members' addresses", "Not every member has Megolm"...); why a key was withheld is said in the app's language
+- encryption: turning Megolm on that is refused says why in words ("The room is open to anyone", "The room hides its members' addresses", "Not every member has Megolm"...)
+- encryption: why a key was withheld is said in the app's language
 - encryption: a device gone from its owner's keys no longer counts as their Megolm device: a member left with gone devices alone reads "No devices with keys" and has no "Verify with emoji"
 
 ### Fixes
@@ -1187,36 +1352,54 @@ Changes since 0.9.0-beta13. On libtacky 1.3.0-rc9.
 
 ### Upgrading
 
-- devices: beta data from builds before libtacky 1.3.0-rc9 is not migrated: set pins, wallpapers and workspaces (windows) again; old Telegram secret chats must be started again. Pins, chat styles and windows can be changed at once after the upgrade: the waits "Moving your windows…" and "Still moving your synced settings" are gone
+- devices: beta data from builds before libtacky 1.3.0-rc9 is not migrated: set pins, wallpapers and workspaces (windows) again; old Telegram secret chats must be started again
+- devices: pins, chat styles and windows can be changed at once after the upgrade: the waits "Moving your windows…" and "Still moving your synced settings" are gone
 
 ### Closed issues
 
-- chats: a message pinned for both or for everyone puts a line in the chat where it was pinned, "Name pinned “text”" ("You pinned…" for your own), a press going to the message; someone else's pin, made while you are away from the chat, is a notification unless the chat is muted or quiet. "Pin for me" stays silent ([#176])
+- chats: a message pinned for both or for everyone puts a line in the chat where it was pinned, "Name pinned “text”" ("You pinned…" for your own), a press going to the message ([#176])
+- notifications: someone else's pin, made while you are away from the chat, is a notification unless the chat is muted or quiet. "Pin for me" stays silent ([#176])
 - gateways: a contact behind a gateway (Telegram, Matrix...) keeps the message field with "Send messages to strangers" off; only a message the server bounced asks first there ([#177])
 
 ### New
 
 - stickers: a sticker pack's menu has "Copy pack link": its address, which "Import pack from address…" takes on another account (a restricted pack has none)
-- rooms: New channel offers a Stage beside Text and Voice (speakers talk, the others raise a hand), and who manages channels switches a voice channel's Stage, Cameras and Screen sharing from its menu in the room's panel
-- interface: every dialog over the window resizes on a desktop: drag its edges or corners, and it opens at that size next time, per dialog; a double-click on an edge gives its own size back. The column beside the chat and the ☰ drawer widen and narrow by their inner edge the same way. At phone width nothing changes
-- messages: reactions have a row of their own under the message, one round pill per emoji, the most given first, a tap toggling yours of it, yours filled; in a room each pill says how many gave it, in a 1:1 the givers' faces. A pill's hover card lists who gave it, and the message menu's "Reactions" line lists everyone; a broadcast channel shows the counts alone (PR [#180])
-- encryption: Megolm between XMPP accounts (megolm/0), no Matrix gateway needed: a 1:1 chat or a members-only room can be switched to Megolm from the padlock ("Megolm", beside OMEMO and No encryption; asked first, it cannot be undone; in a room, greyed with "Not every member has Megolm" where one has none). OMEMO stays the default. Files in a Megolm chat open as encrypted files; a device gone from its owner's keys shows as "No longer used"
-- rooms: New channel offers, where the server has Megolm channels, the encryption: OMEMO (default) or Megolm, fixed at creation. A Megolm channel on a device without Megolm says "Needs Megolm."
+- rooms: New channel offers a Stage beside Text and Voice (speakers talk, the others raise a hand)
+- rooms: who manages channels switches a voice channel's Stage, Cameras and Screen sharing from its menu in the room's panel
+- interface: every dialog over the window resizes on a desktop: drag its edges or corners, and it opens at that size next time, per dialog; a double-click on an edge gives its own size back
+- interface: the column beside the chat and the ☰ drawer widen and narrow by their inner edge the same way. At phone width nothing changes
+- messages: reactions have a row of their own under the message, one round pill per emoji, the most given first, a tap toggling yours of it, yours filled; in a room each pill says how many gave it, in a 1:1 the givers' faces (PR [#180])
+- messages: a pill's hover card lists who gave it, and the message menu's "Reactions" line lists everyone
+- messages: a broadcast channel shows the reactions' counts alone (PR [#180])
+- encryption: Megolm between XMPP accounts (megolm/0), no Matrix gateway needed: a 1:1 chat or a members-only room can be switched to Megolm from the padlock ("Megolm", beside OMEMO and No encryption; asked first, it cannot be undone; in a room, greyed with "Not every member has Megolm" where one has none). OMEMO stays the default
+- encryption: files in a Megolm chat open as encrypted files
+- encryption: a device gone from its owner's keys shows as "No longer used"
+- rooms: New channel offers, where the server has Megolm channels, the encryption: OMEMO (default) or Megolm, fixed at creation
+- rooms: a Megolm channel on a device without Megolm says "Needs Megolm."
 - accounts: an account's danger zone has "Delete account…", which asks for "Yes, I want this. Yes, despite everything." typed and deletes the account on the server, then here
 
 ### Changes
 
-- workspaces: workspaces are windows now, docked as on Haiku. Each another.im window has its own name, symbol, colour, filters, pins and notifications; the rail is the dock. "Open as a window" in a tile's menu, or the tile dragged well off the dock, takes it out as a window of its own; "Dock window" or its close button puts it back. "New window" (Ctrl+N, the Dock menu on a Mac) and an account's "Open in new window" make a window of their own
-- workspaces: "Workspaces" in Settings is "Use multi window interface"; off, one window with every chat. The windows are this device's and no longer synced: the first start brings the workspaces over once. An empty window is no longer removed by itself. In a browser there is none of it
+- workspaces: workspaces are windows now, docked as on Haiku. Each another.im window has its own name, symbol, colour, filters, pins and notifications; the rail is the dock
+- workspaces: "Open as a window" in a tile's menu, or the tile dragged well off the dock, takes it out as a window of its own; "Dock window" or its close button puts it back
+- workspaces: "New window" (Ctrl+N, the Dock menu on a Mac) and an account's "Open in new window" make a window of their own
+- workspaces: "Workspaces" in Settings is "Use multi window interface"; off, one window with every chat
+- workspaces: the windows are this device's and no longer synced: the first start brings the workspaces over once
+- workspaces: an empty window is no longer removed by itself
+- web: a browser has no windows of the app's own: it has tabs
 - workspaces: in the main window a pinned chat is pinned for the account, on every device; another window keeps pins of its own
 - workspaces: "Edit workspace…" is "Edit window…", "Delete workspace…" "Delete window…", "New workspace" "New docked window", "Move to workspace" "Show in window", "Open new window" "New window"
-- accounts: the drawer's head is two lines: the account's name with ▾ beside it, its status under it ("Online" while none is set). "Set status…" is the menu's first item, "XML console" sits after the line, and "Account ›" is gone: each account in the drawer's list has its own ⋯ menu with "Disconnect" (or "Connect"), "Edit account" and "Add an account…"
-- interface: the drawer's foot names another.im and libtacky with their commits and opens Settings. With one account and no workspaces there is no ☰, the title opens the drawer
+- accounts: the drawer's head is two lines: the account's name with ▾ beside it, its status under it ("Online" while none is set)
+- accounts: in the drawer's menu "Set status…" is the menu's first item, "XML console" sits after the line, and "Account ›" is gone
+- accounts: each account in the drawer's list has its own ⋯ menu with "Disconnect" (or "Connect"), "Edit account" and "Add an account…"
+- interface: the drawer's foot names another.im and libtacky with their commits and opens Settings
+- interface: with one account and no workspaces there is no ☰, the title opens the drawer
 - accounts: an account's page in Settings is headed as My profile is: the picture (a press changes it), the name renamed in place (the Name card is gone), the address and the state, then "My profile" and "Connection info"
 - accounts: a session is two lines: the app, which copy of it, this device or when last seen; then the short fingerprint and its trust
 - notifications: the warning that messages may not arrive is in Settings' Notifications alone, on every platform, with a triangle beside Notifications and calls in the list; the banner over the chat list is gone
 - logs: "Log WebRTC internals" is gone: WebRTC's own log follows the log level, on at Debug and Verbose
-- devices: encrypted history comes from your other devices by itself, with no emoji to compare: a device you verified fetches what it cannot read, and asks the other device once, "Allow this device to fetch encrypted history?" (Allow, Don't allow). The account page's "Import encrypted history" button and its transfer screen are gone
+- devices: encrypted history comes from your other devices by itself, with no emoji to compare: a device you verified fetches what it cannot read, and asks the other device once, "Allow this device to fetch encrypted history?" (Allow, Don't allow)
+- devices: the account page's "Import encrypted history" button and its transfer screen are gone
 - devices: the switch "Share missed messages between my devices" is now "Share history between my devices", with one line under it on where it stands and a switch per device ("Let Laptop fetch history")
 - devices: Allow, and "Link a device", ask for the device's own unlock first: the fingerprint or screen lock on Android, Touch ID on a Mac, Windows Hello
 - encryption: one way to verify a contact: the keys window's verify button offers "Verify with emoji" beside "Verify keys with a QR code" when they have a Megolm device; a Megolm device and the OMEMO device it is bound to are one row with one trust
@@ -1225,7 +1408,8 @@ Changes since 0.9.0-beta13. On libtacky 1.3.0-rc9.
 - encryption: "Matrix E2E encryption" is "Megolm encryption", "Reset Matrix cross-signing…" is "Reset cross-signing…", the shield's "Matrix · …" titles are "Megolm · …"; a Megolm channel's mark reads "Encrypted channel (Megolm)"; a Megolm chat's padlock menu between XMPP accounts says "Encrypted with Megolm" and offers "Encryption information" where a gateway's says "Matrix keys"
 - encryption: a device that cannot get the account's verification keys says so in the account's Encryption window and in a Megolm chat's, with "Reset Matrix encryption keys" (asked first; nothing is reset without the press), in place of "Reset cross-signing…" while it shows
 - encryption: turning Megolm on gives up after 30 seconds without an answer
-- calls: a group call no longer goes unencrypted by itself, whatever the other app supports. Joining a call from someone whose app has no encryption asks "Call without encryption?" first; in a call of three or more, someone whose app cannot encrypt the call with you is asked about the same way. "Call anyway" lets their part of the call go on, and the call screen says "Unencrypted"
+- calls: a group call no longer goes unencrypted by itself, whatever the other app supports. Joining a call from someone whose app has no encryption asks "Call without encryption?" first
+- calls: in a group call of three or more, someone whose app cannot encrypt the call with you is asked about the same way. "Call anyway" lets their part of the call go on, and the call screen says "Unencrypted"
 
 ## 0.9.0-beta13 — 2026-11-29
 
@@ -1235,7 +1419,8 @@ Changes since 0.9.0-beta12. On libtacky 1.3.0-rc8. A 0.9.0-rc1 was withdrawn bef
 
 - telegram: secret chats switch to a new version (mtproto/1), each a chat of its own. They need this app and a Telegram gateway on tackygram 0.5.0-rc10 or later; older apps get secret chats again only after updating. Chats you had are moved over, their messages kept
 - devices: drafts, pins, chat tags, workspaces and appearance move once into a new encrypted store after the upgrade; until the first connect they wait: "Moving your workspaces…", and a change before that says "Still moving your synced settings" instead of overwriting them
-- server: 0.9.0-beta12 and older are refused in encrypted voice channels once the server runs the new MUX, and old plain-text channel history shows as not encrypted
+- server: 0.9.0-beta12 and older are refused in encrypted voice channels once the server runs the new MUX
+- rooms: old plain-text channel history shows as not encrypted
 
 ### Closed issues
 
@@ -1248,37 +1433,48 @@ Changes since 0.9.0-beta12. On libtacky 1.3.0-rc8. A 0.9.0-rc1 was withdrawn bef
 
 - interface: each account has its own appearance (accent and background, synced to your devices, "Publish appearance" off by default), and each chat picks Theirs, Default or My own ("Chat appearance…")
 - devices: drafts, pins, chat tags, workspaces and appearance (your accent, background, profile style and cover) sync between your devices through one encrypted store
-- calls: voice channels are end-to-end encrypted (the server's new default): "Waiting for keys…", then "End-to-end encrypted", in channels "Verified with OMEMO", elsewhere seven emoji to compare aloud. A channel whose encryption was turned off or weakened asks before joining; a camera or screen that cannot be encrypted is left out, never sent in the clear. The web app encrypts voice too
+- calls: voice channels are end-to-end encrypted (the server's new default): "Waiting for keys…", then "End-to-end encrypted", in channels "Verified with OMEMO", elsewhere seven emoji to compare aloud
+- calls: a voice channel whose encryption was turned off or weakened asks before joining; a camera or screen that cannot be encrypted is left out, never sent in the clear
+- web: voice is encrypted too
 - calls: "Mute for me" silences one participant for you alone
-- android: swipe right to reply works too; pull down once to show search, again to type
+- android: swipe right to reply works too
+- android: pull down once to show search, again to type
 
 ### Changes
 
-- rooms: MUX channels are always OMEMO-encrypted (the lobby stays open): a channel works like an encrypted group chat, its members' keys under the padlock, with no switch to plain text and no encryption choice in New channel. Guests in channels are marked and encrypted to
+- rooms: MUX channels are always OMEMO-encrypted (the lobby stays open): a channel works like an encrypted group chat, its members' keys under the padlock, with no switch to plain text and no encryption choice in New channel
+- rooms: guests in channels are marked and encrypted to
 - telegram: a secret chat's notifications, unread counts, pushes and blocks are its own, not the contact's
-- encryption: gone: MLS (group encryption in rooms and channels). It was off already; a channel that still requires it says "Needs a newer app."
-- matrix: gone: Matrix-encrypted MUX channels (Megolm channels and their Matrix guests). Such a channel says "Needs a newer app." Matrix chats and rooms through the gateway stay
-- rooms: gone: MIX channels (XEP-0369). An address that is one says "This app cannot join MIX channels."
-- deltachat: gone: Delta Chat through the mail gateway, with its OpenPGP lock, account card, invites, groups and mail addresses in Add contact. A contact of the mail gateway stays an ordinary contact
-- encryption: gone: Telegram-style secret chats with XMPP contacts (experimental), with Expert settings' "Allow foreign E2EE in XMPP" and "Start secret chat (MTProto)…" on the padlock. A chat of it you already had shows as an ended secret chat, its messages kept. "Start secret chat" offers OTR and, with Telegram contacts, Telegram secret chats
-- workspaces: they are yours alone: one "Use workspaces" switch (off after an upgrade from 0.8), nothing makes a workspace by itself, empty ones go, and an optional description shows in the header
+- encryption: MLS (group encryption in rooms and channels) is gone. It was off already; a channel that still requires it says "Needs a newer app."
+- matrix: Matrix-encrypted MUX channels (Megolm channels and their Matrix guests) are gone. Such a channel says "Needs a newer app." Matrix chats and rooms through the gateway stay
+- rooms: MIX channels (XEP-0369) are gone. An address that is one says "This app cannot join MIX channels."
+- deltachat: Delta Chat through the mail gateway is gone, with its OpenPGP lock, account card, invites, groups and mail addresses in Add contact. A contact of the mail gateway stays an ordinary contact
+- encryption: Telegram-style secret chats with XMPP contacts (experimental) are gone, with Expert settings' "Allow foreign E2EE in XMPP" and "Start secret chat (MTProto)…" on the padlock. A chat of it you already had shows as an ended secret chat, its messages kept
+- encryption: "Start secret chat" offers OTR and, with Telegram contacts, Telegram secret chats
+- workspaces: they are yours alone: nothing makes one by itself, and empty ones go
+- workspaces: one "Use workspaces" switch, off after an upgrade from 0.8
+- workspaces: an optional description shows in the header
 - rooms: MUX rooms in the chat list are compact (one short line per channel, category headings and tabs, a category menu for notifications)
-- calls: a minimized group call keeps a green bar
+- calls: a minimised group call keeps a green bar
 - notifications: a Quiet chat stays quiet on your other devices and in pushes too (no sound, mentions still ring)
 - rooms: only explicit mentions count (a tapped @nick or a reply); the "Legacy mentions in MUC" setting brings back your nick anywhere in the text
-- media: big pictures show a blurred preview until they are downloaded, and every picture is sent with a tiny preview; pictures show a preview in Dino too
-- desktop: menus open their submenus beside them; the message menu's views line comes last
+- media: big pictures show a blurred preview until they are downloaded, and every picture is sent with a tiny preview
+- media: pictures show a preview in Dino too
+- desktop: menus open their submenus beside them
+- messages: the message menu's views line comes last
 - calls: a voice channel that refuses you says why in the service's own words
-- messages: MLS, MIX channels, Delta Chat, OpenPGP (OX), payments (XEP-0518) and stories (XEP-0501) wait for libtacky 1.4
+- encryption: MLS, MIX channels, Delta Chat and OpenPGP (OX), payments (XEP-0518) and stories (XEP-0501) wait for libtacky 1.4
 
 ### Fixes
 
 - encryption: secret chats' drafts and pins stay on this device again: copies the upgrade put in your synced store are taken back and removed there, so a cleared secret draft no longer comes back
-- workspaces: one set to notifications Off with an Unread, Muted or Offline contacts rule no longer mutes and unmutes its chats over and over; an unmute made on another device is no longer undone at a start
+- workspaces: one set to notifications Off with an Unread, Muted or Offline contacts rule no longer mutes and unmutes its chats over and over
+- notifications: an unmute made on another device is no longer undone at a start
 - telegram: tapping the notification of a secret chat that lives on another of your devices opens the contact's chat, not an empty one
 - media: pictures and media load fast, on first open and on reopen: the ones on screen come first
 - linux: video previews play the first time
-- contacts: removing a contact or bookmark closes its chat; an address is checked before it is added or its link opened
+- contacts: removing a contact or bookmark closes its chat
+- contacts: an address is checked before it is added or its link opened
 - messages: a reply no longer shows the quoted line twice
 - calls: a call from a contact added while this device was offline rings at catch-up
 - workspaces: a workspace made on one device reaches the other on a busy server
@@ -1286,7 +1482,8 @@ Changes since 0.9.0-beta12. On libtacky 1.3.0-rc8. A 0.9.0-rc1 was withdrawn bef
 
 ### Known problems
 
-- calls: encrypted voice in Firefox and Safari is untested; the iOS app cannot join encrypted (pairwise) voice channels yet
+- calls: encrypted voice in Firefox and Safari is untested
+- calls: the iOS app cannot join encrypted (pairwise) voice channels yet
 
 ## 0.9.0-beta12 — 2026-11-27
 
@@ -1307,10 +1504,14 @@ Changes since 0.9.0-beta11. On libtacky 1.3.0-rc6.
 - rooms: in Chats and your own workspaces a MUX room is one row with its channels under it, folded until you press the arrow beside it ("Show channels" / "Hide channels"); a room's own workspace lists the room and every channel as rows, the ones not joined dimmed
 - rooms: a new room joins the text channels it was made with
 - accounts: "Show account name in chat list" (Settings, Accounts) is off by default; the colour ring tells accounts apart
-- chats: on a phone the workspaces' bar is away until you pull up; a pull down opens search with the keyboard; a swipe left from a row's end shows its actions, other sideways swipes switch tabs
-- encryption: MLS rooms say "Setting up encryption…" while this device is not in the group yet; "Schedule message…" stays greyed in the send menu
-- rooms: a new MLS channel in a MUX room is joined by its maker and shows at once; joining one no longer asks you to change your nickname
-- files: files sent encrypted go up under a random name; under OMEMO 0.3 it keeps its extension so other apps still preview pictures. No WebP thumbnails are sent
+- chats: on a phone the workspaces' bar is away until you pull up; a pull down opens search with the keyboard
+- chats: on a phone a swipe left from a row's end shows its actions, other sideways swipes switch tabs
+- encryption: MLS rooms say "Setting up encryption…" while this device is not in the group yet
+- messages: "Schedule message…" stays greyed in the send menu of an MLS room
+- rooms: a new MLS channel in a MUX room is joined by its maker and shows at once
+- rooms: joining an MLS channel no longer asks you to change your nickname
+- files: files sent encrypted go up under a random name; under OMEMO 0.3 it keeps its extension so other apps still preview pictures
+- media: no WebP thumbnails are sent
 
 ### Fixes
 
@@ -1322,9 +1523,11 @@ Changes since 0.9.0-beta10. On libtacky 1.3.0-rc5.
 
 ### Closed issues
 
-- chats: new messages show again after a jump; the arrow at the foot goes back to where you were reading, then to the newest ([#171])
+- chats: new messages show again after a jump ([#171])
+- chats: after a jump the arrow at the foot goes back to where you were reading, then to the newest ([#171])
 - rooms: "Delete for everyone" on your own message ([#99])
-- media: Forward… on one picture of an album sends it alone; "Save all" asks for a folder on the desktop ([#144])
+- media: Forward… on one picture of an album sends it alone ([#144])
+- media: "Save all" asks for a folder on the desktop ([#144])
 - linux: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo ([#170])
 - notifications: only messages that address you count as mentions ([libtacky #55])
 - accounts: Change password works after a reconnect ([libtacky #59])
@@ -1337,12 +1540,14 @@ Changes since 0.9.0-beta10. On libtacky 1.3.0-rc5.
 
 ### Changes
 
-- workspaces: one workspace, "Chats", holds every chat of every account in place of "Everything" and always remains; a workspace has its own Appearance (theme, accent, wallpaper, shape), and an account keeps only its colour
+- workspaces: one workspace, "Chats", holds every chat of every account in place of "Everything" and always remains
+- workspaces: a workspace has its own Appearance (theme, accent, wallpaper, shape), and an account keeps only its colour
 - workspaces: on a phone, pull the list down for search and up past its end for the workspaces' bar
-- notifications: one menu entry with "All messages", "Mentions only", "Quiet" (no sound, mentions still ring; synced) and "Off…"
+- notifications: one menu entry with "All messages", "Mentions only", "Quiet" (no sound, mentions still ring; the same on all your devices) and "Off…"
 - accounts: the account menu of 0.8 is back (one account: the header opens it; several: the ☰ drawer holds it)
 - desktop: start at login is off until you turn it on
-- linux: WebKitGTK 2.54.3 (AppImage, Flatpak on GNOME 50), less idle CPU; the AppImage's HTTPS is checked against the system's authorities, its GIO modules are its own
+- linux: WebKitGTK 2.54.3 (AppImage, Flatpak on GNOME 50), less idle CPU
+- linux: the AppImage's HTTPS is checked against the system's authorities, its GIO modules are its own
 
 ## 0.9.0-beta10 — 2026-11-24
 
@@ -1355,7 +1560,8 @@ Changes since 0.9.0-beta9. On libtacky 1.3.0-rc4.
 
 ### Changes
 
-- rooms: who joined, left or changed nick is a centred line named as in the members' list ("GLaDOS joined"), in channel rooms too; offline members go by your name for them, else their nick or own name
+- rooms: who joined, left or changed nick is a centred line named as in the members' list ("GLaDOS joined"), in channel rooms too
+- rooms: in such a line offline members go by your name for them, else their nick or own name
 - desktop: a click on the tray icon on Linux (StatusNotifierItem panels) and a double-click on Windows show or hide the window; the right click opens the menu
 - settings: "Show workspaces" is in Settings, Appearance
 - devices: data from a newer another.im shows a clear "install the newer version" screen
@@ -1366,7 +1572,8 @@ Changes since 0.9.0-beta9. On libtacky 1.3.0-rc4.
 - rooms: inviting a member a members-only room already has no longer reports an error
 - devices: faster unlock and fewer drops on a busy device
 - contacts: a contact who approved you last sees your avatar and nick on ejabberd
-- rooms: MLS rooms keep a member's new device; a room's row loses a channel's unread as soon as it is read
+- rooms: MLS rooms keep a member's new device
+- chats: a room's row loses a channel's unread as soon as it is read
 
 ## 0.9.0-beta9 — 2026-11-24
 
@@ -1374,7 +1581,8 @@ Changes since 0.9.0-beta8. On libtacky 1.3.0-rc3.
 
 ### Closed issues
 
-- devices: data written by a newer version of the app is refused and left as it was ("the store was written by a newer libtacky"), instead of being read half; a backup no longer carries which version wrote the data ([#162])
+- devices: data written by a newer version of the app is refused and left as it was ("the store was written by a newer libtacky"), instead of being read half ([#162])
+- backup: a backup no longer carries which version wrote the data ([#162])
 
 ### Fixes
 
@@ -1402,7 +1610,8 @@ Changes since 0.9.0-beta7. On libtacky 1.3.0-rc2.
 
 ### Closed issues
 
-- accounts: a ☰ drawer, on a phone and on a desktop, in place of the account pictures: its head is the account you write as (picture, name, address, status); ▾ lists your accounts and "Add an account…". Picking one changes who you are, not the chat list. Under it: Set status…, Saved messages, Contacts, Calls, Settings. The list header has one account button, not two ([#161])
+- accounts: a ☰ drawer, on a phone and on a desktop, in place of the account pictures: its head is the account you write as (picture, name, address, status); ▾ lists your accounts and "Add an account…". Picking one changes who you are, not the chat list. Under it: Set status…, Saved messages, Contacts, Calls, Settings ([#161])
+- interface: the list header has one account button, not two ([#161])
 - rooms: a room message's "Read by" list shows each reader's current name and picture, and follows a name change while it is open ([#160])
 
 ### New
@@ -1412,16 +1621,22 @@ Changes since 0.9.0-beta7. On libtacky 1.3.0-rc2.
 ### Changes
 
 - workspaces: no workspace per account any more: "Everything" leads the rail. An account's workspace you never changed goes once; make one per account in the workspace editor if you want it
-- interface: the list header is ☰, the list's name and the glass (the pencil on a desktop). The gear, the account row and its menus went: "Change account" is the drawer's ▾; "Disconnect"/"Reconnect", "Stickers", "Service discovery" and "XML console" are on the account's page (Settings, Accounts); "Show workspaces", "Show groups", "Show search bar" and "Sort by name" are a right-click (long press) on the list's name
+- interface: the list header is ☰, the list's name and the glass (the pencil on a desktop)
+- interface: the gear, the account row and its menus went: "Change account" is the drawer's ▾
+- accounts: "Disconnect"/"Reconnect", "Stickers", "Service discovery" and "XML console" are on the account's page (Settings, Accounts)
+- chats: "Show workspaces", "Show groups", "Show search bar" and "Sort by name" are a right-click (long press) on the list's name
 - rooms: rooms with channels are one plain row in the chat list: the room's lobby, with the other channels' unread on it. No nested channels, fold chevron or dimmed "Not joined" rows any more ("Show channels" / "Hide channels" are gone)
-- rooms: a channel's menu on the room page has "Show in chat list" to give it a row of its own, "Channel · Room", the same on every device; a voice channel's row joins its call. A channel's title opens the room page
-- calls: calls made, answered or declined on another of your devices, and calls that came while this one was off, show in the chat here too; one declined elsewhere reads "Declined on another device"
+- rooms: a channel's menu on the room page has "Show in chat list" to give it a row of its own, "Channel · Room", the same on every device; a voice channel's row joins its call
+- rooms: a channel's title opens the room page
+- calls: calls made, answered or declined on another of your devices, and calls that came while this one was off, show in the chat here too
+- calls: a call declined elsewhere reads "Declined on another device"
 - chats: New chat shows no hint line under its field
 
 ### Fixes
 
 - chats: a room no longer vanishes from the chat list after a reconnect whose first chat-list read failed (PR [interop #44])
-- rooms: an MLS channel's invitation: Accept joins the channel, and a join that fails says why. Rooms with MLS no longer drop and re-add a member over and over or split into two groups
+- rooms: Accept on an MLS channel's invitation joins the channel, and a join that fails says why
+- rooms: rooms with MLS no longer drop and re-add a member over and over or split into two groups
 - chats: the chat list, MLS messages and the first start after an update are quicker
 - linux: a locked system keyring no longer leaves "Loading…" up for ever. After a moment the page says "Waiting for the system keyring…" (its unlock window may be behind the app) with Not now or Cancel, and goes on by itself after 30 seconds
 
@@ -1441,8 +1656,10 @@ Changes since 0.9.0-beta6. On libtacky 1.3.0-rc1.
 
 ### Closed issues
 
-- files: selection mode ticks files one by one: Forward… or Delete… only those; one "Delete…" for all picked messages ([#144])
-- calls: through Telegram: no video added to an audio call ([#153]), the gateway's emoji instead of ours ([#156])
+- files: selection mode ticks files one by one: Forward… or Delete… only those ([#144])
+- messages: one "Delete…" for all picked messages ([#144])
+- calls: through Telegram no video is added to an audio call ([#153])
+- calls: a call through Telegram shows the gateway's emoji instead of ours ([#156])
 - calls: call notices show in the call's window ([#154])
 - linux: the screen picker opens over the call window ([#155])
 - messages: a jump to a message lights its whole row ([#152])
@@ -1451,21 +1668,32 @@ Changes since 0.9.0-beta6. On libtacky 1.3.0-rc1.
 
 ### New
 
-- workspaces: workspaces replace tags: a rail at the window's left (a bar on a phone) with one workspace per account, per room with channels and your own; each with a name, symbol, colour, notifications (also for push), rules (accounts, kinds of chat, domains) and its own pinned chats, synced to your other devices. Your tags become workspaces
-- rooms: guests: a room's invite link can be a browser link (`https://<web app>/m/ROOM/CODE`) where the room takes guests and its server names its web app; "Invite a guest…" makes a meeting with its own link; live links are listed with Revoke. In the web app a link opened with no account joins as a guest, nothing kept after Leave (PR [#150])
+- workspaces: workspaces replace tags: a rail at the window's left (a bar on a phone) with one workspace per account, per room with channels and your own; each with a name, symbol, colour, notifications (also for push), rules (accounts, kinds of chat, domains) and its own pinned chats, synced to your other devices
+- workspaces: your tags become workspaces
+- rooms: guests: a room's invite link can be a browser link (`https://<web app>/m/ROOM/CODE`) where the room takes guests and its server names its web app
+- rooms: "Invite a guest…" makes a meeting with its own link; live links are listed with Revoke
+- web: in the web app a link opened with no account joins as a guest, nothing kept after Leave (PR [#150])
 - rooms: end-to-end encrypted channels (MLS) in rooms with channels, text and voice; members join by invitation; devices checked against OMEMO
 - web: voice channels work in the browser, and Share screen with its sound in desktop browsers
-- messages: quick replies (XEP-0439), polls, a chat's own wallpaper and accent, GIFs (saved, sent, played on a tap), the Media sheet (Emoji, Stickers, GIFs)
+- messages: quick replies (XEP-0439)
+- messages: polls
+- chats: a chat has its own wallpaper and accent
+- stickers: GIFs, saved, sent and played on a tap
+- stickers: the Media sheet (Emoji, Stickers, GIFs)
 - deltachat: Delta Chat through a mail gateway (experimental, PR [#124])
-- devices: import encrypted history from another device of yours (PR [#116]); missed messages between your verified devices (PR [#122])
-- linux: our own Flatpak repository, https://flatpak.another.im/ (beta branch for betas); a NixOS flake (PR [#142], PR [#158])
+- devices: import encrypted history from another device of yours (PR [#116])
+- devices: verified devices give each other the messages one of them missed (PR [#122])
+- linux: our own Flatpak repository, https://flatpak.another.im/ (beta branch for betas)
+- linux: a NixOS flake (PR [#142], PR [#158])
 
 ### Changes
 
 - chats: the tab bar over the chat list shows All, Groups and your roster groups
 - accounts: Disconnect keeps the account enabled; Reconnect brings it back at once
-- rooms: rooms with channels are MUX (Multi-User eXchange) now. Join room and New room are one dialog (Join | Create, details under Advanced)
-- messages: the views row is atop a read message's menu; desktop menus are tighter
+- rooms: rooms with channels are MUX (Multi-User eXchange) now
+- rooms: Join room and New room are one dialog (Join | Create, details under Advanced)
+- messages: the views row is atop a read message's menu
+- desktop: the menus are tighter
 - settings: the foot says `anotherim-js <version> (<package>)` and `on libtacky <version> (<system> <CPU>)`, details on hover
 - interface: "Updating your messages…" shows once at the first start
 
@@ -1478,27 +1706,36 @@ Changes since 0.9.0-beta5. On libtacky 1.3.0-beta6.
 - chats: the pinned bar follows the scroll, showing the nearest pin above where you are ([#145])
 - chats: the tag bar scrolls with the mouse wheel and fades at an edge with more tags ([#146])
 - chats: a chat's menu is in groups, Block… and Remove… last; "Open chat" and "Copy address" are gone, the address under the name copies on a click ([#147])
-- messages: one order for every message's menu: "Copy" is now "Copy text", "Edit caption" is "Edit", our own message has one "Delete…" asking for everyone or this device, "Pin…" offers Pin for me / Pin for both; a failed message gets a short menu with Retry ([#148])
-- files: a right-click or long press on a picture or file opens that file's menu (Copy image, Save…, Copy URL, Delete from cache); a message with several files has "Save all" ([#143], [#144])
+- messages: one order for every message's menu: "Copy" is now "Copy text", "Edit caption" is "Edit", our own message has one "Delete…" asking for everyone or this device, "Pin…" offers Pin for me / Pin for both ([#148])
+- messages: a failed message gets a short menu with Retry ([#148])
+- files: a right-click or long press on a picture or file opens that file's menu (Copy image, Save…, Copy URL, Delete from cache) ([#143])
+- files: a message with several files has "Save all" ([#144])
 - chats: the menus of the chat with yourself no longer offer Block…, Mute…, Start call and the like ([#140], PR [#141] by desa)
 
 ### New
 
-- rooms: voice channels in rooms with channels: a row on the room's page with who is in it (muted, deafened, camera, Live screen, raised hand) and "N in voice"; a tap joins it in the group call screen, with Deafen, Share screen and, on a stage, Raise hand. A "come to voice" invite offers Join
+- rooms: voice channels in rooms with channels: a row on the room's page with who is in it (muted, deafened, camera, Live screen, raised hand) and "N in voice"; a tap joins it in the group call screen, with Deafen, Share screen and, on a stage, Raise hand
+- rooms: a "come to voice" invite offers Join
 - rooms: moderators get each participant's menu: Mute, Stop camera, Stop screen sharing, Deafen, Make speaker, Move to…, Disconnect
 - calls: a shared screen is watched only when you ask: "N is sharing their screen" with Watch brings it up big, "Stop watching" puts the grid back
-- calls: leaving the room leaves its call; placing or answering a one-to-one call asks "Leave the current call?" first
-- rooms: a new room or channel gets an address of your choosing (the "Address" field fills in from the name). A room you join or make gets a tag of its own with all its channels
+- calls: leaving the room leaves its call
+- calls: placing or answering a one-to-one call asks "Leave the current call?" first
+- rooms: a new room or channel gets an address of your choosing (the "Address" field fills in from the name)
+- rooms: a room you join or make gets a tag of its own with all its channels
 - files: "Auto-download their files" in a person's menu lets someone's files come without adding them to contacts; the list is in Settings, Data and storage, and syncs to your other devices
 - interface: Expert settings, "Custom CSS": your own stylesheet over the whole app, on this device only, with Reset; nothing loads from the network. Safe mode: `?nocss` in a browser, `--no-custom-css` on the desktop. How-to: docs/customization.md
 
 ### Changes
 
-- rooms: every channel shows under the room in the chat list, the ones you have not joined dimmed ("Not joined"); one press joins a channel and opens it, a voice channel's row joins its call
+- rooms: every channel shows under the room in the chat list, the ones you have not joined dimmed ("Not joined")
+- rooms: one press joins a channel and opens it, a voice channel's row joins its call
 - chats: Appearance has "Show self contact as Saved messages" (on); off, it is your own contact and the account menu says "Chat with myself"
-- messages: not connected yet, or reconnecting: Send and the record button are greyed, and a press asks "Send when back online?" ("Don't ask again"); Settings, Behaviour has "Send while offline". An account switched off says "Account is off"
-- settings: "Chats" is now "Behaviour" ("Format text" and "Show stickers" moved to Appearance); "Calls" and "Notifications" are one page, "Calls and notifications", its devices card headed "Calls" (was "Devices")
-- settings: the version sits at the foot of the list, a tap copies it; Expert settings loses the Version information card and "Copy all"
+- messages: not connected yet, or reconnecting: Send and the record button are greyed, and a press asks "Send when back online?" ("Don't ask again"); Settings, Behaviour has "Send while offline"
+- accounts: an account switched off says "Account is off"
+- settings: "Chats" is now "Behaviour" ("Format text" and "Show stickers" moved to Appearance)
+- settings: "Calls" and "Notifications" are one page, "Calls and notifications", its devices card headed "Calls" (was "Devices")
+- settings: the version sits at the foot of the list, a tap copies it
+- settings: Expert settings loses the Version information card and "Copy all"
 
 ### Fixes
 
@@ -1507,7 +1744,8 @@ Changes since 0.9.0-beta5. On libtacky 1.3.0-beta6.
 ### Known problems
 
 - web: the app cannot share a screen in a voice call yet (it can watch one)
-- android: a group or voice call has no ongoing notification yet (keep the app open during the call); a one-to-one call answered on another account from Android's own call screens runs beside the voice call
+- android: a group or voice call has no ongoing notification yet (keep the app open during the call)
+- android: a one-to-one call answered on another account from Android's own call screens runs beside the voice call
 - calls: placing a one-to-one call leaves voice before the callee answers
 
 ## 0.9.0-beta5 — 2026-11-22
@@ -1520,9 +1758,13 @@ Changes since 0.9.0-beta4. On libtacky 1.3.0-beta5.
 
 ### New
 
-- rooms: rooms with channels: a room's channels sit under the room's row in the chat list, folded with its chevron; the room's page lists its channels, members, how one joins and what you may do, with "New channel…", "Invite link…", "Room settings…", "Hats…" and "Leave room"
-- rooms: the pencil's menu offers "New room with channels…" and "Join a room with channels…" when your server has the service; an invite link opens the room's card before joining, a room that asks first says "Request sent". A channel's lock picks who may see and write: open, announcements, one hat, private
-- files: a file you pick, take with the camera, drop, paste or share starts uploading at once: its tile shows a ring while it goes up and a retry arrow when it failed; Send sends what is up straight away and the rest as soon as it is; the cross stops the upload and nothing of it is sent
+- rooms: rooms with channels: a room's channels sit under the room's row in the chat list, folded with its chevron
+- rooms: the room's page lists its channels, members, how one joins and what you may do, with "New channel…", "Invite link…", "Room settings…", "Hats…" and "Leave room"
+- rooms: the pencil's menu offers "New room with channels…" and "Join a room with channels…" when your server has the service
+- rooms: an invite link opens the room's card before joining, a room that asks first says "Request sent"
+- rooms: a channel's lock picks who may see and write: open, announcements, one hat, private
+- files: a file you pick, take with the camera, drop, paste or share starts uploading at once: its tile shows a ring while it goes up and a retry arrow when it failed
+- files: Send sends what is up straight away and the rest as soon as it is up; the cross stops the upload and nothing of it is sent
 - build: the app builds against a prebuilt libtacky by version (`LIBTACKY_VERSION`; `LIBTACKY_PREBUILT=<dir>` or `pkg-config`; one of another version is refused). README, "Building against a prebuilt libtacky"; docs/packaging.md
 
 ### Changes
@@ -1536,7 +1778,8 @@ Changes since 0.9.0-beta3. On libtacky 1.3.0-beta3.
 
 ### Closed issues
 
-- messages: Forward keeps a picture's or file's caption, also in encrypted chats; an album forwards every file ([#133])
+- messages: Forward keeps a picture's or file's caption, also in encrypted chats ([#133])
+- files: forwarding an album sends every file ([#133])
 - rooms: in Members a contact's presence dot is the one the chat list shows ([#137])
 - media: a video message stays inside its bubble at 150 % on a phone ([#135])
 - files: a file dropped from another window brings another.im to the front, the caret in the message field ([#132])
@@ -1545,11 +1788,13 @@ Changes since 0.9.0-beta3. On libtacky 1.3.0-beta3.
 ### New
 
 - chats: in a one-to-one chat a message's menu offers "Pin for both" beside "Pin for me"; both kinds at once, a pin for both filled, one for you an outline. Other XMPP apps see nothing of it
-- rooms: hats are filled with their colour on Day and Night; "New hat…" opens an editor with a name and a colour, and a pencil on each hat ("Edit hat") renames or recolours it
+- rooms: hats are filled with their colour on Day and Night
+- rooms: "New hat…" opens an editor with a name and a colour, and a pencil on each hat ("Edit hat") renames or recolours it
 
 ### Changes
 
-- chats: the tab swipe on a touchscreen follows your finger, the next tab sliding in beside it; Close, Mute and Pin come out less by accident
+- chats: the tab swipe on a touchscreen follows your finger, the next tab sliding in beside it
+- chats: Close, Mute and Pin come out less by accident
 - messages: in a one-to-one chat the reader in Read by is the contact's picture, not a letter
 
 ## 0.9.0-beta3 — 2026-11-21
@@ -1563,7 +1808,8 @@ Changes since 0.9.0-beta2. On libtacky 1.3.0-beta2.
 ### Changes
 
 - rooms: a person's menu in Members keeps "Hats…" once the room has a hat. Owners and admins see the person's hats first (Take off `<hat>`, Give hat `<hat>`, ten at most), then "Hats…"; in a room without hats it is there but inactive
-- chats: on a touchscreen a swipe from left to right is the next tag tab, always forward and round again, and the list slides. A swipe to the left on a chat shows Close, Mute and Pin (Unmute, Unpin when they apply). No other swipe switches a tab
+- chats: on a touchscreen a swipe from left to right is the next tag tab, always forward and round again, and the list slides
+- chats: a swipe to the left on a chat shows Close, Mute and Pin (Unmute, Unpin when they apply). No other swipe switches a tab
 
 ### Fixes
 
@@ -1575,7 +1821,8 @@ Changes since 0.9.0-beta1. On libtacky 1.3.0-beta2.
 
 ### New
 
-- rooms: in Members, owners and admins can make an offline person owner, admin or member, remove the membership, ban them, unsubscribe a subscriber and give them a hat, from the person's menu. A person in the room gains Make owner, Make admin, Make member and Revoke moderator
+- rooms: in Members, owners and admins can make an offline person owner, admin or member, remove the membership, ban them, unsubscribe a subscriber and give them a hat, from the person's menu
+- rooms: a person in the room gains Make owner, Make admin, Make member and Revoke moderator
 - rooms: "Manage members…" in the room menu for owners and admins: Owners, Admins, Members and Banned as tabs, and Subscribers in a MUC/Sub room you moderate; find by name or address, add someone by address, Make owner / Make admin / Make member, Remove, Ban… (with a reason), Unban, Unsubscribe, Subscribe someone…. Never a change on yourself; a list your role may not read says so
 - rooms: "Hats…" in the room menu (greyed with "This room has no hats" where the room has none); "Put on…" beside each hat puts it on anyone by address, offline members too
 
@@ -1595,27 +1842,34 @@ Changes since 0.8.17. On libtacky 1.3.0-beta1. The first beta of the 0.9 line; i
 
 ### New
 
-- rooms: Members also lists who belongs to the room and is not in it, under Offline, and keeps its list over a reconnect; one person with two devices is one row
+- rooms: Members also lists who belongs to the room and is not in it, under Offline, and keeps its list over a reconnect
+- rooms: one person with two devices is one row
 - rooms: hats (XEP-0317) show after names, and owners and admins can give and take them
-- rooms: @-mentions offer offline people too; group mentions (@admins, @owners, a hat) are drawn as chips
+- rooms: @-mentions offer offline people too
+- rooms: group mentions (@admins, @owners, a hat) are drawn as chips
 - accounts: My profile's Sessions show each session's key and trust
 - calls: a contact who appears offline can be called, after a confirm
 - messages: "Not sent: you blocked this contact" offers Unblock
 
 ### Changes
 
-- contacts: a contact request carries your nick; a contact's local time is a quiet row in Contact info
+- contacts: a contact request carries your nick
+- contacts: a contact's local time is a quiet row in Contact info
 - interface: the server's messages come in your language
-- chats: on a touchscreen Close takes a swipe and a tap; other sideways swipes switch the tag tabs
+- chats: on a touchscreen Close takes a swipe and a tap
+- chats: on a touchscreen other sideways swipes switch the tag tabs
 - matrix: Matrix E2E encryption (Expert settings, Experimental) is on by default
 
 ### Fixes
 
 - chats: a message written on another device no longer marks the chat read here
-- messages: captions no longer repeat their link; a reply's quote is kept
-- sign-in: passwords with accented characters sign in, a sign-in hiccup is retried
+- messages: captions no longer repeat their link
+- messages: a reply's quote is kept
+- sign-in: passwords with accented characters sign in
+- sign-in: a sign-in that failed for a moment is tried again
 - sign-in: "Another session took over" stops the reconnect loop
-- encryption: no phantom "Message not encrypted for this device" rows; your devices see a new install sooner
+- encryption: no false "Message not encrypted for this device" rows
+- devices: your devices see a new install sooner
 - chats: pinned messages follow you across devices, also when the pinned message arrives later
 - android: unlocking the phone in an open chat no longer leaves it empty
 - contacts: online state no longer goes stale after a reconnect; the chat list, Contacts and Contact info agree
@@ -1631,7 +1885,8 @@ Changes since 0.8.16. On libtacky 1.2.25.
 - encryption: no more "[OMEMO] Message not encrypted for this device" rows that look sent by you, and no "N encrypted messages can't be read" for them: they were delivery and read receipts from your own device that had an old list of your devices
 - devices: your devices see a newly installed device of yours sooner, and a device that has stayed silent for a long time is left out of sends until it writes again
 - sign-in: a name with a dot (ann.smith) signs in as that name at the provider
-- contacts: the Contacts window follows the account in use; a bookmark being edited stays with its own account
+- contacts: the Contacts window follows the account in use
+- contacts: a bookmark being edited stays with its own account
 
 ## 0.8.16 — 2026-11-19
 
@@ -1639,7 +1894,8 @@ Changes since 0.8.15. On libtacky 1.2.24.
 
 ### Changes
 
-- contacts: a contact's local time is one plain row in Contact info: "Local time (EEST)" over "10:51 PM (2 hr ahead)". In the chat it is off by default; Appearance has "Show contact's time in chat" for the night line "The time for Pavel is 2:31 AM"
+- contacts: a contact's local time is one plain row in Contact info: "Local time (EEST)" over "10:51 PM (2 hr ahead)"
+- contacts: in the chat a contact's local time is off by default; Appearance has "Show contact's time in chat" for the night line "The time for Pavel is 2:31 AM"
 - android: a contact request's push says "Wants to be your contact" (with the line it carried) instead of "New message"
 - android: a message's notification names the chat once, not a second time as "name (address)" above the messages
 
@@ -1647,7 +1903,9 @@ Changes since 0.8.15. On libtacky 1.2.24.
 
 - android: Answer on a Bluetooth headset, in a car or on a watch opens the call screen as the notification's Answer does, over the lock screen too, also for a call that rang from its push before the app had it
 - calls: a call answered on another device no longer rings the phone again when the app catches up afterwards, and leaves one call row, not two
-- android: Answer or Decline pressed on one call's push is not carried over to the caller's next call; two calls ringing at once both keep their notification; a caller's picture arriving late no longer turns a video call's ring into a voice call's
+- android: Answer or Decline pressed on one call's push is not carried over to the caller's next call
+- android: two calls ringing at once both keep their notification
+- android: a caller's picture arriving late no longer turns a video call's ring into a voice call's
 - android: a call answered elsewhere stops ringing on a watch or in a car while the app is open too
 - files: a file offered directly that the other side let expire still arrives, by upload
 - rooms: a room that asks for a CAPTCHA is not joined again behind your back while the question waits for you
@@ -1663,7 +1921,8 @@ Changes since 0.8.14. On libtacky 1.2.23.
 
 ### Fixes
 
-- calls: calls ring on a device whose clock is a few minutes off, and messages that arrive while the app catches up keep their order there; the server needs to answer the time (XEP-0202, ejabberd's mod_time)
+- calls: calls ring on a device whose clock is a few minutes off; the server needs to answer the time (XEP-0202, ejabberd's mod_time)
+- messages: messages that arrive while the app catches up keep their order on such a device
 - messages: a reply in a room that keeps no archive carries its quote again
 
 ## 0.8.14 — 2026-11-18
@@ -1672,20 +1931,24 @@ Changes since 0.8.13. On libtacky 1.2.22.
 
 ### New
 
-- messages: who read: an eye with a count under every message someone read, in rooms and in one-to-one chats. Hover for faces and names, tap for the list with the time each person read; "N views" in a message's menu turns the menu into that list. "Show who read" in a chat's details hides it
+- messages: who read: an eye with a count under every message someone read, in rooms and in one-to-one chats. Hover for faces and names, tap for the list with the time each person read; "N views" in a message's menu turns the menu into that list
+- messages: "Show who read" in a chat's details hides it
 - stickers: a sticker can be sent as a reply, and a reply to a sticker quotes it
 
 ### Changes
 
 - privacy: read receipts in rooms go only to private rooms; a new "Read receipts in public rooms" switch under Privacy sends them everywhere
-- contacts: one step each side: adding someone also lets them see you, accepting a request asks for theirs back. A request can carry a short message, makes a notification, and the chat stays in the list with "Contact request" and "Added to contacts" lines
-- android: a ringing call is the system's call notification again, pinned with Decline and Answer, also on the lock screen; one call screen for every phase, Decline red on the left, Answer green on the right
+- contacts: one step each side: adding someone also lets them see you, accepting a request asks for theirs back
+- contacts: a request can carry a short message, makes a notification, and the chat stays in the list with "Contact request" and "Added to contacts" lines
+- android: a ringing call is the system's call notification again, pinned with Decline and Answer, also on the lock screen
+- android: one call screen for every phase, Decline red on the left, Answer green on the right
 - messages: "Copy link" in the message menu copies only the address
 - rooms: a room's sign in the chat list is two filled figures
 
 ### Fixes
 
-- chats: the place in a chat is kept over a phone lock and unlock, and a chat with unread messages opens at the first of them without marking the rest read
+- chats: the place in a chat is kept over a phone lock and unlock
+- chats: a chat with unread messages opens at the first of them without marking the rest read
 
 ## 0.8.13 — 2026-11-18
 
@@ -1693,13 +1956,17 @@ Changes since 0.8.12. On libtacky 1.2.21.
 
 ### Changes
 
-- contacts: Contact info's "Local time" names the zone, "01:08 (EEST)", and has a moon at night where they are (21:00 to 06:59), a sun by day; a one-to-one chat says "It's 2:39 AM for Pavel" in one quiet line above the composer while it is night there, with a close for the rest of the day
+- contacts: Contact info's "Local time" names the zone, "01:08 (EEST)", and has a moon at night where they are (21:00 to 06:59), a sun by day
+- contacts: a one-to-one chat says "It's 2:39 AM for Pavel" in one quiet line above the composer while it is night there, with a close for the rest of the day
 - interface: times follow your system's 12- or 24-hour clock (Linux, Windows, macOS, Android), not only the language
-- files: a file a contact sent directly and another device of yours took is one row, "Received on another device", without the "(file offered directly)" line under it; an offer its sender gave up on says "Offer expired"
+- files: a file a contact sent directly and another device of yours took is one row, "Received on another device", without the "(file offered directly)" line under it
+- files: an offer its sender gave up on says "Offer expired"
 
 ### Fixes
 
-- calls: answering on one device stops the others ringing. A phone that was asleep or closed when the call came, and rang from the push alone, rang on for half a minute; it now stops when the server says the call was taken or as soon as it reads that from the archive, and a push arriving late for a call already over rings nothing. No call rings longer than the caller's offer (60 s). The "call ended" push needs a server with anotherim-server master ae9f194 and apushd 0.2.2
+- calls: answering on one device stops the others ringing. A phone that rang from the push alone rang on for half a minute; it now stops when the server says the call was taken (a new "call ended" push, which needs anotherim-server master ae9f194 and apushd 0.2.2), or as soon as it reads that from the archive
+- calls: a push arriving late for a call already over rings nothing
+- calls: no call rings longer than the caller's offer (60 s)
 
 ## 0.8.12 — 2026-11-18
 
@@ -1718,7 +1985,8 @@ Changes since 0.8.11. On libtacky 1.2.20.
 
 ### Fixes
 
-- rooms: a device that fell out of a room while your other device stayed in notices within seconds, joins again and reads what it missed; a failed join of a room you joined is tried again
+- rooms: a device that fell out of a room while your other device stayed in notices within seconds, joins again and reads what it missed
+- rooms: a failed join of a room you joined is tried again
 - rooms: your own reads reach the room again
 - rooms: a room's notice tapped opens the room, never a one-to-one chat with the room's address, also before the room is on the chat list; such a chat left by an older version gives way to the room
 - android: two pictures pasted one after the other both go
@@ -1740,12 +2008,15 @@ Changes since 0.8.9. On libtacky 1.2.18.
 
 ### Closed issues
 
-- messages: a /me from a contact with no name and no nick of their own reads "* alice waves", not "alice@example.com waves", in the chat, the chat list and the notification; a reply's quote, the reply banner, a thread's faces and a forward's bar name them the same way ([#118])
-- rooms: Join room fills Service with the room service the server announces, the others as suggestions, and guesses `conference.<domain>` only when it names none; a service that refuses Discover is said not to answer instead of "Couldn't list rooms." ([#119])
+- messages: a /me from a contact with no name and no nick of their own reads "* alice waves", not "alice@example.com waves", in the chat, the chat list and the notification ([#118])
+- messages: a reply's quote, the reply banner, a thread's faces and a forward's bar name such a contact the same way ([#118])
+- rooms: Join room fills Service with the room service the server announces, the others as suggestions, and guesses `conference.<domain>` only when it names none ([#119])
+- rooms: a service that refuses Discover is said not to answer instead of "Couldn't list rooms." ([#119])
 
 ### New
 
-- notifications: push for accounts on other servers: where the account's server has standard push (XEP-0357) but no push service of ours, turning push on registers with another.im's public one, and the account's push row says "Push through another.im". Its notices say "New message" and the account, never who wrote or what; on Android they wake the app to fetch
+- notifications: push for accounts on other servers: where the account's server has standard push (XEP-0357) but no push service of ours, turning push on registers with another.im's public one, and the account's push row says "Push through another.im"
+- notifications: such a push's notices say "New message" and the account, never who wrote or what; on Android they wake the app to fetch
 
 ### Changes
 
@@ -1768,7 +2039,9 @@ Changes since 0.8.8. On libtacky 1.2.16.
 - web: on iPhone, signing in by OAuth works in the home-screen app. The provider's page opens in the app's own window, and the sign-in is finished when it comes back
 - web: on iPhone, turning on push in the home-screen app no longer fails with "Failed to store record in an IDBObjectStore"
 - web: on iPhone, a chat full of photos no longer gets the tab closed with "A problem repeatedly occurred": pictures are scaled two at a time, and moving an older store to the new one copies it piece by piece
-- web: on iPhone, a long read back through a chat keeps only the pages around what is on screen, GIFs play only while on screen (three at a time at most), and the store keeps fewer files open
+- web: on iPhone, a long read back through a chat keeps only the pages around what is on screen
+- web: on iPhone, GIFs play only while on screen, three at a time at most
+- web: on iPhone, the store keeps fewer files open
 - web: messages are confirmed to the server as soon as they are stored, so a tab closed during a catch-up is not sent them all again
 
 ## 0.8.8 — 2026-11-17
@@ -1781,8 +2054,10 @@ Changes since 0.8.7. On libtacky 1.2.15.
 
 ### Fixes
 
-- rooms: a room that asks a CAPTCHA (such as discuss@conference.another.im) is joined again; following the room for push no longer takes the join's place, and its challenges no longer show up as a 1:1 chat with the room
-- rooms: New chat with a room's address joins the room, and a link or notice naming a room you are in opens the room, not a person's chat
+- rooms: a room that asks a CAPTCHA (such as discuss@conference.another.im) is joined again; following the room for push took the join's place
+- rooms: a room's CAPTCHA questions no longer show up as a 1:1 chat with the room
+- rooms: New chat with a room's address joins the room
+- rooms: a link or notice naming a room you are in opens the room, not a person's chat
 
 ## 0.8.7 — 2026-11-16
 
@@ -1790,7 +2065,10 @@ Changes since 0.8.6. On libtacky 1.2.14.
 
 ### New
 
-- desktop: on Windows and Linux, closing the window keeps another.im running in the tray, connected, with its notifications ("Stay connected when closed" is on by default where a tray icon is shown), and it starts hidden in the tray at login ("Start with the system" on by default once the tray icon is shown). Without a tray icon a start at login shows the window and closing it quits. A choice already made is kept; the installer's "Start with Windows" box left unticked counts as one
+- desktop: on Windows and Linux, closing the window keeps another.im running in the tray, connected, with its notifications ("Stay connected when closed" is on by default where a tray icon is shown)
+- desktop: on Windows and Linux it starts hidden in the tray at login ("Start with the system" on by default once the tray icon is shown)
+- desktop: without a tray icon a start at login shows the window and closing it quits
+- desktop: a choice about these two already made is kept; the installer's "Start with Windows" box left unticked counts as one
 
 ### Changes
 
@@ -1806,11 +2084,13 @@ Changes since 0.8.5. On libtacky 1.2.14.
 
 ### Closed issues
 
-- files: a large file (hundreds of MB) is sent and saved without passing through the window, so it no longer turns black; Save moves the file to the place you pick ([#112], [#113])
+- files: a large file (hundreds of MB) is sent and saved without passing through the window, so it no longer turns black ([#112], [#113])
+- files: Save moves the file to the place you pick ([#112], [#113])
 - files: a file with a Cyrillic or other non-Latin name keeps its name when sent, saved or opened, instead of underscores ([libtacky #39])
 - files: Retry on a direct file the contact declined offers it to them again ([libtacky #38])
 - files: a folder dropped on a chat is refused at once ("Folders can't be sent"); files dropped with it are still attached ([#114])
-- chats: a new tag shows only in the account it is made in; its Accounts card picks one, some or all. Older tags keep showing everywhere until edited ([#108])
+- chats: a new tag shows only in the account it is made in; its Accounts card picks one, some or all ([#108])
+- chats: older tags keep showing everywhere until edited ([#108])
 - chats: New chat with "Add to my contacts" off opens the chat ([#107])
 - chats: an xmpp: link in a message opens on that chat's account ([#109])
 - languages: the history error pill is translated ([#110])
@@ -1829,10 +2109,14 @@ Changes since 0.8.5. On libtacky 1.2.14.
 ### Fixes
 
 - telegram: linking by phone no longer starts over when the app goes to Telegram to read the code and comes back, so the code is taken
-- telegram: a file whose upload through the gateway fails is sent once more through your own server; a scheduled file's upload slot is asked for the time it goes; a picture or sticker the server answers "busy" (429/503) is asked again
-- desktop: a message into the open chat of a minimised or left window notifies again; the app's own Save dialog, file chooser or call window does not count as away
+- telegram: a file whose upload through the gateway fails is sent once more through your own server
+- telegram: a scheduled file's upload slot is asked for the time it goes
+- telegram: a picture or sticker the server answers "busy" (429/503) is asked again
+- desktop: a message into the open chat of a minimised or left window notifies again
+- desktop: the app's own Save dialog, file chooser or call window does not count as away
 - files: files are encrypted and decrypted piece by piece
-- devices: storage faults during catch-up are kept, not lost; a quicker reconnect check after sleep
+- devices: storage faults during catch-up are kept, not lost
+- devices: a quicker reconnect check after sleep
 
 ## 0.8.5 — 2026-11-12
 
@@ -1841,16 +2125,20 @@ Changes since 0.8.4. On libtacky 1.2.13.
 ### New
 
 - privacy: "Hide my IP address from contacts" in Settings, Privacy (off by default). Calls and direct files then go through your server's relay only, so no contact learns your address. It needs a server with a TURN relay; without one the switch cannot be turned on, and a call says "Can't call: your server has no relay"
-- rooms: follow a room without joining it, where the server offers it (MUC/Sub: ejabberd and servers built on it). Join room offers "Follow" beside "Join"; a room's menus offer "Follow without joining", "Unfollow" and "Leave, keep following". A followed room is listed with a "Following" mark, and "Join to write" joins it
+- rooms: follow a room without joining it, where the server offers it (MUC/Sub: ejabberd and servers built on it). Join room offers "Follow" beside "Join"; a room's menus offer "Follow without joining", "Unfollow" and "Leave, keep following"
+- rooms: a followed room is listed with a "Following" mark, and "Join to write" joins it
 - rooms: joined rooms on such a server are followed by themselves too, so their pushes reach a phone whose app is closed ("Follow rooms for push" in Expert settings, Experimental turns that off)
 
 ### Changes
 
 - privacy: a file a contact sends straight to your device (not through the server) waits for your tap on Accept, from anyone. Accepting it tells the sender your address, so it is never done by itself
-- privacy: nothing asks Google, Microsoft or Apple about the app's own pages any more. Android's WebView runs no Safe Browsing lookups and sends no usage metrics; Windows' WebView2 makes no SmartScreen reputation checks; macOS's web view shows no fraudulent-website warning (its lists came from Google)
-- android: in the Google Play build Google's push is never chosen for you. With no UnifiedPush app installed, the delivery step offers "Use Google push", "Stay connected (no push)" and "Install a push app"; "Push through Google" in Settings, Notifications changes it later. A phone that already pushes through Google keeps doing so, with the switch on
-- web: allowing notifications no longer turns push on. Push has its own switch, "Push through Google" (or Mozilla, Apple, Microsoft: the browser's push service), off until you turn it on; the old "Notifications" switch now only asks for the permission. A browser already registered for push keeps it, with the switch on
-- settings: "Show status dots and network badges" is two switches, "Show status dots" and "Show network badges"; turned off before, both stay off. These two, "Show avatars in chats" and "Where dialogs open" moved from Settings, Chats to Settings, Appearance, in a card headed Chats
+- privacy: nothing asks Google, Microsoft or Apple about the app's own pages any more: Android's WebView runs no Safe Browsing lookups and sends no usage metrics; Windows' WebView2 makes no SmartScreen reputation checks; macOS's web view shows no fraudulent-website warning (its lists came from Google)
+- android: in the Google Play build Google's push is never chosen for you. With no UnifiedPush app installed, the delivery step offers "Use Google push", "Stay connected (no push)" and "Install a push app"; "Push through Google" in Settings, Notifications changes it later
+- android: a phone that already pushes through Google keeps doing so, with the switch on
+- web: allowing notifications no longer turns push on. Push has its own switch, "Push through Google" (or Mozilla, Apple, Microsoft: the browser's push service), off until you turn it on; the old "Notifications" switch now only asks for the permission
+- web: a browser already registered for push keeps it, with the switch on
+- settings: "Show status dots and network badges" is two switches, "Show status dots" and "Show network badges"; turned off before, both stay off
+- settings: these two, "Show avatars in chats" and "Where dialogs open" moved from Settings, Chats to Settings, Appearance, in a card headed Chats
 - interface: the status dot and the network's badge are the same size, set the same way on the picture's circle
 - calls: a call's security code covers every stream's key
 - files: pictures you send carry a JPEG preview (PNG when the picture has transparency) instead of WebP, so clients like Dino 0.5 show it
@@ -1867,11 +2155,15 @@ Changes since 0.8.3. On libtacky 1.2.12.
 
 ### Security
 
-- matrix: fixes of the device's security audit (Matrix is experimental, off unless turned on): only your own gateway's events are read; a contact's changed master key ends their verified state; room keys reach every member's device in large rooms and stop reaching members who left; a late-decrypted edit can no longer rewrite someone else's message; a scheduled message into an encrypted Matrix chat is refused instead of sent at once
+- matrix: only your own gateway's events are read. This and the next four lines are fixes of the device's security audit; Matrix is experimental, off unless turned on
+- matrix: a contact's changed master key ends their verified state
+- matrix: room keys reach every member's device in large rooms and stop reaching members who left
+- matrix: a late-decrypted edit can no longer rewrite someone else's message
+- matrix: a scheduled message into an encrypted Matrix chat is refused instead of sent at once
 
 ### Changes
 
-- desktop: gone: the desktop update check (it contacted the forge daily). Settings no longer shows "another.im {version} is available" at its foot; a leftover update-check.txt is deleted at the first start
+- desktop: the update check is gone (it contacted the forge daily). Settings no longer shows "another.im {version} is available" at its foot; a leftover update-check.txt is deleted at the first start
 
 ## 0.8.3 — 2026-11-11
 
@@ -1885,20 +2177,23 @@ Changes since 0.8.2. On libtacky 1.2.11.
 ### Changes
 
 - messages: reactions have the same rounded corners as the message bubble
-- telegram: files to Telegram contacts and groups go through the gateway's own upload when it offers one (tackygram 0.5), and fall back to your server's if that fails; albums to them stay one album
+- telegram: files to Telegram contacts and groups go through the gateway's own upload when it offers one (tackygram 0.5), and fall back to your server's if that fails
+- telegram: albums to Telegram contacts and groups stay one album
 - messages: reactions on posts are shown only when the server vouches for who left them
 - rooms: joining a contact's address as a room says "This is a contact, not a group chat"
 
 ### Fixes
 
-- notifications: the banner over an account's chat list warns for that account's own push registration, no longer for another account's; a disconnected account no longer keeps the answer at "Checking…"
+- notifications: the banner over an account's chat list warns for that account's own push registration, no longer for another account's
+- notifications: a disconnected account no longer keeps the answer at "Checking…"
 - accounts: after Disconnect an account's row says Disconnected and the menu offers Reconnect
 - search: switching accounts closes a search typed above the chat list
 - files: downloads a server answers "too busy" (429 or 503) are tried again after the wait it asks for
 - contacts: avatars published as links load four at a time and fall back to the picture stored beside them
 - backup: backups made by 0.8.1 or earlier that held a message stamped at time zero restore again
 - contacts: a contact's mood or location removed while you were away is cleared
-- files: files sent through Prosody's proxy finish; an album's caption follows every file
+- files: files sent through Prosody's proxy finish
+- files: an album's caption follows every file
 
 ## 0.8.2 — 2026-11-11
 
@@ -1906,21 +2201,29 @@ Changes since 0.8.1. On libtacky 1.2.9.
 
 ### Closed issues
 
-- messages: "Delete for everyone" and an edit that did not go say so ("Message not deleted: …", "Edit not sent: …"), and an edit the other side refused is put back ([#99])
+- messages: "Delete for everyone" and an edit that did not go say so ("Message not deleted: …", "Edit not sent: …") ([#99])
+- messages: an edit the other side refused is put back ([#99])
 
 ### New
 
-- files: "Never send files unencrypted" (Settings, Privacy), on by default. Every file you send is stored encrypted on the server, in chats without OMEMO and in groups too. Without OMEMO the key travels in the message, so the file is encrypted at rest on the server, not hidden from whoever runs it. Older and web clients may show a link they cannot open; Telegram contacts need tackygram 0.4.3 or later
+- files: "Never send files unencrypted" (Settings, Privacy), on by default. Every file you send is stored encrypted on the server, in chats without OMEMO and in groups too
+- files: without OMEMO the key travels in the message, so the file is encrypted at rest on the server, not hidden from whoever runs it
+- files: older and web clients may show such a file as a link they cannot open; Telegram contacts need tackygram 0.4.3 or later
 - files: "If the upload fails, send directly" (Settings, Data and storage), on by default. A file your server will not take goes straight to the contact's device when one is online; off, the app asks first. Never in groups or to Telegram or Matrix contacts
 
 ### Changes
 
 - messages: forwarding an encrypted file into a chat without OMEMO says the server can read the file's key
-- encryption: a secret chat shows only its own messages, no longer the contact's older encrypted history; it is listed among the newest from the moment it starts; a start nobody answers ends after a minute with "Romeo did not answer" (or "could not be reached") instead of waiting for good
+- encryption: a secret chat shows only its own messages, no longer the contact's older encrypted history
+- encryption: a secret chat is listed among the newest from the moment it starts
+- encryption: a secret chat nobody answers ends after a minute with "Romeo did not answer" (or "could not be reached") instead of waiting for good
 - rooms: the People button shows how many are in while the members pane is closed
-- chats: the chats a tag lists by hand are chips under a caption, and ticking chats no longer scrolls the picker back to the top
-- interface: settings subtitles, dialogs and notes say one short thing or nothing; menu entries keep the ellipsis only where a dialog asks for more ("Details", "Find people", "View log")
-- settings: the version information is three lines, then the log, then Experimental; the Privacy page's first section has its title
+- chats: the chats a tag lists by hand are chips under a caption
+- chats: ticking chats no longer scrolls the picker back to the top
+- interface: settings subtitles, dialogs and notes say one short thing or nothing
+- interface: menu entries keep the ellipsis only where a dialog asks for more ("Details", "Find people", "View log")
+- settings: the version information is three lines, then the log, then Experimental
+- settings: the Privacy page's first section has its title
 
 ## 0.8.1 — 2026-11-11
 
@@ -1937,7 +2240,8 @@ Changes since 0.8.0. On libtacky 1.2.8.
 
 ### Changes
 
-- rooms: one invitation instead of two. The app makes the person a member where it can and sends a direct invitation (XEP-0249), which carries a fallback text for clients that do not know it; where membership cannot be granted it invites through the room instead. An invitation in a chat is a card with Join and Decline, also after a restart or a catch-up
+- rooms: one invitation instead of two. The app makes the person a member where it can and sends a direct invitation (XEP-0249), which carries a fallback text for clients that do not know it; where membership cannot be granted it invites through the room instead
+- rooms: an invitation in a chat is a card with Join and Decline, also after a restart or a catch-up
 - encryption: the line for messages this device cannot read is one short centred line again: "2 messages could not be decrypted" when all of them failed, else "N encrypted messages can't be read on this device"; the split by reason is in the sheet a tap opens
 - stickers: "Save sticker" and "Add sticker from link" put a PNG or JPEG into your pack as a still WebP of at most 512 px, as adding a file already did, so the Telegram gateway sends it as a sticker. A GIF or WebP goes in as it is
 - privacy: "Keep metadata for legacy clients" is off unless you turn it on, so a file sent under the older OMEMO 0.3 no longer carries its name, size and type in the clear. A choice you made before is kept
@@ -1945,7 +2249,8 @@ Changes since 0.8.0. On libtacky 1.2.8.
 
 ### Fixes
 
-- rooms: an invitation to a members-only room that came while you were away no longer shows the room as a contact ("Not available") whose messages bounce; a chat an earlier build filed that way is put back as the room's after the first catch-up
+- rooms: an invitation to a members-only room that came while you were away no longer shows the room as a contact ("Not available") whose messages bounce
+- rooms: a chat an earlier build filed that way is put back as the room's after the first catch-up
 - android: the notice for a room's invitation opens the room and goes away once the room is read
 - rooms: the read eye on a message one occupant read names that reader, as it does for two or more
 
@@ -1961,33 +2266,44 @@ Changes since 0.7.21; the versions 0.8.0-beta1 to rc10 below tell more. On libta
 ### New
 
 - chats: tags as tabs over the chat list (People, Groups, Channels, Bots and your own), pinned chats in your own order (Ctrl-drag on a desktop, synced), a swipe to close a chat, search behind its button
-- rooms: New private group (OMEMO, members only) and New public channel from the pencil; Room settings; a destroyed room says so
+- rooms: New private group (OMEMO, members only) and New public channel from the pencil
+- rooms: Room settings for an owner
+- rooms: a destroyed room says so
 - rooms: a room's owner sets, changes or removes the room's picture from Room details: tap the picture, or the chip under it (XEP-0486). Everyone else sees the picture as before
 - encryption: one "Start secret chat" for OTR with SMP, Telegram-style MTProto between two another.im apps, and a Telegram contact's own
-- encryption: "OMEMO keys", a list with each key's own trust; "Only devices with modern encryption" per chat
-- files: files Kaidan sends encrypted (XEP-0448 with AES-CBC) open on a tap; their key never goes into a log or, when forwarded, into a chat that is not encrypted
-- messages: Clear history and Delete locally act on this device alone, kept apart from Delete; a send that missed someone says who
+- encryption: "OMEMO keys", a list with each key's own trust
+- encryption: "Only devices with modern encryption" per chat
+- files: files Kaidan sends encrypted (XEP-0448 with AES-CBC) open on a tap
+- files: the key of such a file never goes into a log or, when forwarded, into a chat that is not encrypted
+- messages: Clear history and Delete locally act on this device alone, kept apart from Delete
+- messages: a send that missed someone says who
 - calls: add video to an audio call, share the screen on Linux and the web, Bluetooth headsets and the system's call screen on Android
-- accounts: Change password…; Disconnect per account replaces the offline mode
+- accounts: Change password… changes the password on the server
+- accounts: Disconnect per account replaces the offline mode
 - desktop: native notices with Reply on Windows and macOS, less CPU at idle on Linux, a daily update check
 - files: Jingle file transfer with Dino and Conversations
 
 ### Changes
 
-- messages: reactions are one pill on the meta line
+- messages: reactions are one pill on the line of the time and the ticks
 - files: auto-download comes from mutual contacts only (each of you sees the other's status), pictures and stickers alike; both settings say so
 - settings: Encryption moved to Data and storage; "Privacy and security" is now Privacy, with a History card (Preserve complete history, Keep history on the server, Let the server delete retracted messages)
 - interface: dialogs open beside the chat or as popups
 - messages: Delete locally is the last item of a message's menu, past a divider, and the last button of the selection bar, away from Delete (for everyone)
-- encryption: OMEMO keys in a narrow column or on a phone: each key's trust word sits on its name's line, the key under both; a trust menu near the window's bottom edge opens above its button instead of over it
+- encryption: OMEMO keys in a narrow column or on a phone: each key's trust word sits on its name's line, the key under both
+- encryption: a trust menu near the window's bottom edge opens above its button instead of over it
 - files: a file shared with encryption this app cannot open says "Encrypted in a way this app cannot open" and offers no Download
 - devices: while none of your other devices is marked Verified, a line says that encryption settings and key trust sync only with a Verified one
 - rooms: a message a room moderator removed reads "Removed by {nick}" and the reason when there is one, not "Message retracted"; it stays so after a reload
 - rooms: a room that refuses your nickname itself (too long, not allowed) offers "Change my nickname…" beside Try again; the room's own words stay the reason
-- rooms: invitations go as XEP-0249 direct invitations, and also through the room where only the room can let the person in; an invite a room relays from someone known only by nick is shown to accept or decline instead of dropped
-- encryption: call invites, timers and retractions go inside OMEMO 2; a group call invite that came unencrypted is answered unencrypted
-- android: lock and unlock keep the connection; lighter reconnects; notices with Reply and Mark read, gone once read elsewhere
-- devices: a catch-up loses nothing and fetches only what was missed; a key's trust taken back is synced to your other devices
+- rooms: invitations go as XEP-0249 direct invitations, and also through the room where only the room can let the person in
+- rooms: an invite a room relays from someone known only by nick is shown to accept or decline instead of dropped
+- encryption: call invites, timers and retractions go inside OMEMO 2
+- encryption: a group call invite that came unencrypted is answered unencrypted
+- android: lock and unlock keep the connection; lighter reconnects
+- android: notices with Reply and Mark read, gone once read elsewhere
+- devices: a catch-up loses nothing and fetches only what was missed
+- devices: a key's trust taken back is synced to your other devices
 - build: SQLCipher 4.20 and LibreSSL 4.4
 
 ### Fixes
@@ -1997,7 +2313,8 @@ Changes since 0.7.21; the versions 0.8.0-beta1 to rc10 below tell more. On libta
 - files: a file downloaded before shows Save, not Download, after a restart or when its chat is opened again
 - settings: on a phone a choice's segments wrap between words and never break one ("Largest image fetched" read "Unlimite d")
 - web: in group calls the others are heard (each one's sound was received but never played)
-- rooms: Accept on an invitation, and an xmpp:?join link, open the room, not a chat with the room's address; Decline answers the invitation the way it came and leaves no unread row
+- rooms: Accept on an invitation, and an xmpp:?join link, open the room, not a chat with the room's address
+- rooms: Decline answers the invitation the way it came and leaves no unread row
 - rooms: Ban, Grant membership, Revoke membership and Mention name the member's bare address
 - android: while the phone is locked the app asks for nothing that needs the unlocked messages, so no request fails behind the lock
 - web: a microphone that never opens ends a call or a voice note with "The microphone did not open in time." instead of hanging
@@ -2011,12 +2328,14 @@ Changes since 0.8.0-rc9. On libtacky 1.2.4.
 
 ### New
 
-- rooms: New private group… and New public channel… in the pencil's menu, and the phone's Write button now opens that menu: a private group takes a name and members and is OMEMO encrypted, members only; a public channel takes a name, an address and a description and can be found in the directory
+- rooms: New private group… and New public channel… in the pencil's menu, and the phone's Write button now opens that menu
+- rooms: a private group takes a name and members and is OMEMO encrypted, members only
+- rooms: a public channel takes a name, an address and a description and can be found in the directory
 - privacy: "Let the server delete retracted messages", per account, on by default: off, nothing about a retraction in an OMEMO 2 chat leaves the encryption and the server keeps the encrypted original
 
 ### Changes
 
-- messages: reactions sit on the message's meta line, beside the time and the ticks, as one small pill: one kind shows its emoji and count; two or more fold into the most given and "+N", a tap opening the whole list
+- messages: reactions sit on the line of the time and the ticks as one small pill: one kind shows its emoji and count; two or more fold into the most given and "+N", a tap opening the whole list
 - chats: the pencil is titled "New chat, group or channel" (was "New chat")
 - messages: Forward has a tilted paper plane icon
 - notifications: with the window in front, a message in another chat is notified too; the chat on screen stays quiet with its soft sound
@@ -2040,12 +2359,12 @@ Changes since 0.8.0-rc8. On libtacky 1.2.3.
 
 ### New
 
-- chats: on a desktop, pinned chats can be put in another order by holding Ctrl (Cmd on a Mac) and dragging a pinned chat up or down among the pinned ones; a line shows where it will land, Esc calls it off. The new order is synced to your other devices
+- chats: on a desktop, pinned chats can be put in another order by holding Ctrl (Cmd on a Mac) and dragging a pinned chat up or down among the pinned ones; a line shows where it will land, Esc calls it off; the new order is synced to your other devices
 
 ### Fixes
 
 - files: a download or upload in progress redraws only its own row, at most ten times a second
-- contacts: strangers' notices and the avatar cache are bounded
+- contacts: strangers' notices and stored avatars take only so much room
 - chats: a reader paged back keeps their rows and place through a reconnect or catch-up
 - encryption: a secret chat's pin keeps its place across devices
 
@@ -2055,9 +2374,11 @@ Changes since 0.8.0-rc7. On libtacky 1.2.2.
 
 ### Changes
 
-- files: pictures and stickers download by themselves only from contacts. A room's member is not a contact for this, even one in your contacts, so a room's pictures and stickers, and those of its private messages, wait for a tap. Your own server's services count as contacts, so its sticker catalogue and packs show their stickers by themselves; another server's services, and people on your server who are not your contacts, wait for a tap
+- files: pictures and stickers download by themselves only from contacts
+- files: a room's member is not a contact for this, even one in your contacts, so a room's pictures and stickers, and those of its private messages, wait for a tap
+- files: your own server's services count as contacts, so its sticker catalogue and packs show their stickers by themselves; another server's services, and people on your server who are not your contacts, wait for a tap
 - settings: Settings, Chats' "Auto-download stickers" (Everyone, Contacts, Never) is now one switch, "Auto-download stickers from contacts", on by default; off, every sticker waits for a tap. A stored Everyone becomes Contacts when the app starts
-- rooms: a destroyed room says so: "This room was destroyed" under its name in the header and in the row menu, its name struck through in the list, and over the composer Remove and, when the owner named a new room, "Go to the new room", in place of Join, which would make the room again
+- rooms: a destroyed room says so: "This room was destroyed" under its name in the header and in the row menu, its name struck through in the list, and over the message field Remove and, when the owner named a new room, "Go to the new room", in place of Join, which would make the room again
 
 ### Fixes
 
@@ -2072,7 +2393,8 @@ Changes since 0.8.0-rc6. On libtacky 1.2.1.
 
 ### Closed issues
 
-- accounts: "Change password…" in a new "Password on the server" card changes the password at the server; the Password field above it is now "Stored password" ([#94])
+- accounts: "Change password…" in a new "Password on the server" card changes the password at the server ([#94])
+- accounts: the Password field above that card is now "Stored password" ([#94])
 - contacts: Extended away and Free to chat have their own colours on the chat list's header dot, the line under your name, a chat's header and a contact's info, as in Set status ([#91])
 - chats: with messages picked, a right click on the empty space opens the Selected bar's actions ([#93])
 - contacts: a stranger's message dropped with messages from strangers off shows in the chat list with Add contact and Dismiss ([#85])
@@ -2096,9 +2418,11 @@ Changes since 0.8.0-rc6. On libtacky 1.2.1.
 - accounts: My profile: "Who sees my profile", one choice of Contacts only, Picture and nickname public, or Everyone, in place of the profile editor's "Who can see this" (Contacts, Everyone)
 - accounts: a profile picture is made small enough to publish; "The picture is too large to publish" when it cannot fit
 - messages: reactions sit inside the bubble as chips, one per emoji with its count, yours filled; a tap still adds or takes back yours
-- chats: a contact on another network has the presence dot back at the bottom right and the network's badge at the top left; Telegram's "Last seen …" is coloured by presence
+- chats: a contact on another network has the presence dot back at the bottom right and the network's badge at the top left
+- telegram: Telegram's "Last seen …" is coloured by presence
 - settings: Expert settings' Log and Secret chats cards are one card, Experimental: "Telegram secret chats" (on), "Matrix E2E encryption" (off; arrives with libtacky 1.3), "Allow foreign E2EE in XMPP" (was "Allow MTProto secret chats with XMPP contacts", off)
-- encryption: in a chat on OMEMO, call invites and answers go inside the OMEMO 2 envelope and meetings are refused where nothing can read them; the inactive "Start secret chat" says "Not available"
+- encryption: in a chat on OMEMO, call invites and answers go inside the OMEMO 2 envelope and meetings are refused where nothing can read them
+- encryption: the inactive "Start secret chat" says "Not available"
 
 ### Fixes
 
@@ -2107,7 +2431,8 @@ Changes since 0.8.0-rc6. On libtacky 1.2.1.
 - chats: a code block's fence lines no longer show in the row's preview
 - rooms: "You in this room" keeps a long nick inside its card
 - linux: Copy image no longer freezes the app for seconds on a photo
-- messages: a Matrix send no longer goes twice after a catch-up, and a message MongooseIM archives twice shows once
+- messages: a Matrix send no longer goes twice after a catch-up
+- messages: a message MongooseIM archives twice shows once
 
 ## 0.8.0-rc6 — 2026-11-07
 
@@ -2123,12 +2448,14 @@ Changes since 0.8.0-rc5. On libtacky 1.2.0-rc5; pairs with tackygram 0.4.0-rc3.
 - sign-in: after the server refuses a new account ("already exists", too soon after another), Create account asks for a fresh form and sends the name and password with it, instead of the spent one that answered "The CAPTCHA verification has failed" from then on
 - sign-in: a name with capitals no longer leaves the sign-up on "Connecting…" once the account is made
 - android: sharing to another.im from another app's Share menu brings up "Share to…" again when the phone was locked since the app was last open
-- android: a chat read or answered on another device takes its notice off a phone whose app is frozen or closed, with a server that sends the read push (anotherim-server's mod_apush); such a push never makes a sound, a notice or a connection
+- android: a chat read or answered on another device takes its notice off a phone whose app is frozen or closed, with a server that sends the read push (anotherim-server's mod_apush)
+- android: such a push never makes a sound, a notice or a connection
 - android: a new push token or distributor address that came while the app was closed and could not be sent to the server at once is tried again later instead of waiting for the app to be opened, so pushes keep coming
 - notifications: a changed push address no longer withdraws the old registration before the new one is taken; a refusal left the account with none
 - android: with the messages locked, a chat's "N new messages" counts from this lock on top of what its notice showed, not again what an earlier lock counted ("7 new messages" for 4)
-- devices: catch-up no longer loses messages under clock skew, dropped connections and trimmed archives; a short absence fetches about the missed rows instead of megabytes
-- chats: the open chat draws its stored rows at once after an unlock instead of "Loading"
+- devices: catch-up no longer loses messages under clock skew, dropped connections and trimmed archives
+- devices: a short absence fetches about the missed messages instead of megabytes
+- chats: the open chat draws its stored messages at once after an unlock instead of "Loading"
 - rooms: a room read on another device while the phone was locked is told read
 
 ## 0.8.0-rc5 — 2026-11-06
@@ -2137,22 +2464,25 @@ Changes since 0.8.0-rc4. On libtacky 1.2.0-rc4; pairs with tackygram 0.4.0-rc3.
 
 ### Changes
 
-- accounts: an address typed with capitals is the same account or chat as its lowercase spelling (RFC 7622). Accounts and chats stored with capitals are changed once, duplicate chats merged
+- accounts: an address typed with capitals is the same account or chat as its lowercase spelling (RFC 7622)
+- accounts: accounts and chats stored with capitals are changed once, duplicate chats merged
 - notifications: a picture, video, file, sticker or voice message without a caption says so ("Picture", "Voice message"...) instead of arriving with no text, on Android's background notices too
-- android: the app starts sooner: the backend starts on its own thread, while the app and the page load
+- android: the app starts sooner
 - logs: on Android a start can be timed with `adb shell setprop debug.anotherim.trace 1` (docs/android.md)
 
 ### Fixes
 
 - rooms: after you change your nick in a room on one device, your other devices show those messages as yours, not as another member's, unread, and take the new nick too
-- messages: edits, reactions, replies and read marks no longer chase a message whose stamp moved
+- messages: edits, reactions, replies and read marks no longer miss a message whose time was changed
 - chats: switching chats no longer reads the new chat up to the newest message of the one left
 - messages: a forwarded message's "Forwarded from" line goes back to the original, your own forwards included, and never leaves an empty pane under the composer
-- accounts: an away or extended away you set stays yellow or red in the chat with yourself, and the chat list's header asks for your status again each time the account connects instead of staying on a green "Online"; a status you set is kept while the device is locked
+- accounts: an away or extended away you set stays yellow or red in the chat with yourself
+- accounts: the chat list's header asks for your status again each time the account connects instead of staying on a green "Online"
+- accounts: a status you set is kept while the device is locked
 - android: a store split by the fingerprint opens again on a phone whose system gives the app no temporary directory
 - media: a forwarded picture opens
 - sign-in: a pinned certificate holds after a restart
-- sign-in: fixes with other servers and clients: the stream-error loop, Bind 2 features and roster versioning, unregister, SASL2 channel-binding rules, the vCard echo, the forward namespace, empty uploads, forged stanza-ids and stream limits
+- messages: fixes with other servers and clients: the stream-error loop, Bind 2 features and roster versioning, unregister, SASL2 channel-binding rules, the vCard echo, the forward namespace, empty uploads, forged stanza-ids and stream limits
 
 ## 0.8.0-rc4 — 2026-11-05
 
@@ -2166,12 +2496,14 @@ Changes since 0.8.0-rc3. On libtacky 1.2.0-rc3; pairs with tackygram 0.4.0-rc3.
 
 - chats: at a catch-up the newest messages draw within one archive answer, then history fills in behind
 - calls: calls from strangers can be dropped before any answer
-- messages: a disappearing-message timer travels inside the OMEMO 2 envelope; no link-preview page is fetched for a send that cannot carry it, OMEMO 0.3 above all
+- messages: a disappearing-message timer travels inside the OMEMO 2 envelope
+- privacy: no link-preview page is fetched for a send that cannot carry it, OMEMO 0.3 above all
 
 ### Fixes
 
-- chats: locking the device while typing tells the contact you paused; Telegram contacts no longer see typing for minutes
-- chats: no network mark on a gateway contact's picture until the gateway's network is known; the plain bridge glyph no longer shows at a start before the account connects
+- chats: locking the device while typing tells the contact you paused
+- telegram: Telegram contacts no longer see typing for minutes
+- chats: no network mark on a gateway contact's picture until the gateway's network is known: the plain bridge mark no longer shows at a start before the account connects
 
 ## 0.8.0-rc3 — 2026-11-05
 
@@ -2183,14 +2515,18 @@ Changes since 0.8.0-rc2. On libtacky 1.2.0-rc2; pairs with tackygram 0.4.0-rc2.
 
 ### Changes
 
-- chats: the filter and sort button and the folder button are gone; tags do the filtering: the People, Groups, Channels and Bots tags, and a tag's "Offline contacts" switch to leave them out (kept on this device for now, not synced). "Show tags" and "Sort by name" live in the account row's right-click menu
-- chats: one ring, a pixel thinner and a shade lighter, on the status dot and the network badge
-- accounts: in the account menu a left click holds Set status… through Service discovery, and Change account only with several accounts; a right click (or a long press) holds the account switcher, XML console, Disconnect and Log out…; Set status offers Offline
+- chats: the filter and sort button and the folder button are gone; tags do the filtering: the People, Groups, Channels and Bots tags, and a tag's "Offline contacts" switch to leave them out (kept on this device for now, not synced)
+- chats: "Show tags" and "Sort by name" live in the account row's right-click menu
+- chats: the ring is a pixel thinner and a shade lighter on the status dot and the network badge
+- accounts: in the account menu a left click holds Set status… through Service discovery, and Change account only with several accounts
+- accounts: in the account menu a right click (or a long press) holds the account switcher, XML console, Disconnect and Log out…
+- accounts: Set status offers Offline
 
 ### Fixes
 
 - linux: typing no longer repaints the whole window. Where WebKit draws with GL and typing still costs much, try `GTK_OVERLAY_SCROLLING=0` or `ANOTHERIM_WEBKIT_DAMAGE=1`
-- android: a room's "N new messages" count starts again once the room is read here or on another device; your own room messages written on another device no longer count as new
+- android: a room's "N new messages" count starts again once the room is read here or on another device
+- android: your own room messages written on another device no longer count as new
 
 ## 0.8.0-rc2 — 2026-11-04
 
@@ -2232,7 +2568,8 @@ Changes since 0.8.0-beta5. On libtacky 1.2.0-rc1; pairs with tackygram 0.4.0-rc1
 
 - encryption: a secret chat shows a plain lock coloured by its protocol (green for OTR, blue for Telegram, Element's green for Matrix); the paper-plane lock is gone
 - search: the chat list's search row is hidden until the search button brings it out, or Ctrl+F outside a chat (Ctrl+F in a chat still searches the chat)
-- settings: an "Expert settings" page holds the version information (with Copy all) and the log; "Advanced" is gone. The database encryption note is gone from Settings
+- settings: an "Expert settings" page holds the version information (with Copy all) and the log; "Advanced" is gone
+- settings: the database encryption note is gone from Settings
 
 ## 0.8.0-beta5 — 2026-11-04
 
@@ -2266,8 +2603,10 @@ Changes since 0.8.0-beta3. On libtacky 1.2.0-beta4; pairs with tackygram 0.4.0-b
 
 ### Changes
 
-- messages: reactions are one small pill under the bubble with a count past one reactor; a disappearing message's timer is a pie after the time, and the chat header says "⏱ 1d" under the name
-- chats: a contact on Telegram or another network wears the network's badge where the status dot sits, instead of the dot; one setting, "Show status dots and network badges", rules both (it replaces "Show status dots" and "Show network badges")
+- messages: reactions are one small pill under the bubble with a count past one person
+- messages: a disappearing message's timer is a pie after the time, and the chat header says "⏱ 1d" under the name
+- chats: a contact on Telegram or another network wears the network's badge where the status dot sits, instead of the dot
+- settings: one setting, "Show status dots and network badges", rules both (it replaces "Show status dots" and "Show network badges")
 
 ### Fixes
 
@@ -2295,20 +2634,34 @@ Changes since 0.8.0-beta1. On libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-b
 ### Changes
 
 - settings: the categories are Accounts (was "Accounts & connection"), Appearance, Chats, Calls, Notifications, Data and storage (was "Media and storage": the cards Network, Storage and Backup), Privacy and security (with an Encryption card for the database and attachments) and Advanced (the Log card); the "Database" card is gone
-- settings: Link previews is one switch instead of "Never", "Show received" and "Send and show" (on = the old "Send and show"; "Show received" reads as on). "Use tags" in Appearance hides the tags tabs
-- chats: no Tags button in the chat list header (a first tag comes from the All chats tab's menu, New tag…); the account row hovers as the chat header does, with its popover
+- settings: Link previews is one switch instead of "Never", "Show received" and "Send and show" (on = the old "Send and show"; "Show received" reads as on)
+- settings: "Use tags" in Appearance hides the tags tabs
+- chats: no Tags button in the chat list header (a first tag comes from the All chats tab's menu, New tag…)
+- accounts: the account row hovers as the chat header does, with its popover
 - interface: "Stickers…" is now "Stickers"; "No end-to-end encryption" is now "Not encrypted"
 - chats: a second click on the chat header puts the contact info away
-- linux: `--background` keeps a running app hidden; the window is opaque where nothing is drawn transparent (`ANOTHERIM_OPAQUE=1` keeps it so)
+- linux: `--background` keeps a running app hidden
+- linux: the window is opaque where nothing is drawn transparent (`ANOTHERIM_OPAQUE=1` keeps it so)
 - windows: the taskbar badge is a red disc
-- android: a reply typed into a notice is kept until sent ("Sending: …"); a call ringing while the app is closed can be answered or declined from the notice; a share naming an unknown chat opens the chat picker
+- android: a reply typed into a notice is kept until sent ("Sending: …")
+- android: a call ringing while the app is closed can be answered or declined from the notice
+- android: a share naming an unknown chat opens the chat picker
 
 ### Fixes
 
-- notifications: a refused reply from a notice goes back into the chat's message field; notices show WebP chat pictures (macOS, Windows)
-- linux: no freezes while the notification service or the push distributor is slow; another app's notification no longer opens a chat or answers a call after that service restarts; no header blink; no wakeups every second in the push start and sign-in
-- windows: opening a link or a file no longer freezes the window; a manual upgrade keeps "Start with Windows"; another app's xmpp: handler is respected; `--profile` instances keep their own notifications; Windows Hello no longer slows each unlock
-- android: notices and share targets come back after a screen on without a lock; "Stay connected" no longer wakes the phone four times a second
+- notifications: a refused reply from a notice goes back into the chat's message field
+- notifications: notices show WebP chat pictures (macOS, Windows)
+- linux: no freezes while the notification service or the push distributor is slow
+- linux: another app's notification no longer opens a chat or answers a call after the notification service restarts
+- linux: the header no longer blinks
+- linux: the app no longer wakes every second as push starts and as you sign in
+- windows: opening a link or a file no longer freezes the window
+- windows: a manual upgrade keeps "Start with Windows"
+- windows: another app that opens xmpp: links keeps doing so
+- windows: `--profile` instances keep their own notifications
+- windows: Windows Hello no longer slows each unlock
+- android: notices and share targets come back after a screen on without a lock
+- android: "Stay connected" no longer wakes the phone four times a second
 - macos: the app's log stays near a megabyte while running
 
 ## 0.8.0-beta1 — 2026-11-03
@@ -2317,7 +2670,8 @@ Changes since 0.7.21. On libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta1.
 
 ### Closed issues
 
-- telegram: linking no longer ends in "Cancelled." a few seconds in: while the Link sheet is open the app no longer asks the gateway each time whether the account is linked, which the gateway took for starting over. The gateway (tackygram) no longer takes it so either, which fixes it for every version of the app ([#71])
+- telegram: linking no longer ends in "Cancelled." a few seconds in: while the Link sheet is open the app no longer asks the gateway each time whether the account is linked, which the gateway took for starting over ([#71])
+- telegram: the gateway (tackygram) no longer takes that question so either, which fixes it for every version of the app ([#71])
 
 ### Security
 
@@ -2326,38 +2680,66 @@ Changes since 0.7.21. On libtacky 1.2.0-beta2; pairs with tackygram 0.4.0-beta1.
 ### New
 
 - chats: tags as tabs over the chat list (New tag…, Edit tag…, Delete tag…)
-- encryption: one "Start secret chat" button: OTR with SMP for XMPP contacts, a Telegram-style secret chat with perfect forward secrecy (MTProto, experimental) between two another.im apps, a Telegram contact's own secret chat. A right click or long press lists every kind; the ones the contact cannot take are greyed, with the reason
+- encryption: one "Start secret chat" button: OTR with SMP for XMPP contacts, a Telegram-style secret chat with perfect forward secrecy (MTProto, experimental) between two another.im apps, a Telegram contact's own secret chat
+- encryption: on that button a right click or long press lists every kind; the ones the contact cannot take are greyed, with the reason
 - settings: database encryption can be turned off (after a question), and attachment encryption goes off with it
-- files: "Auto-download on mobile data" (Android, off by default: on mobile data or a metered Wi-Fi nothing downloads by itself); the cache limit has Unlimited
-- linux: an incoming call has its own notice with Answer and Decline; the AppImage runs on Wayland itself; the tray icon follows a light or dark panel; "Start with the system" works from the AppImage, a package and the Flatpak; the Flatpak saves to any folder and stays connected without a tray
-- windows: one notification per chat with a Reply box, gone once the chat is read anywhere; "Start with the system", `xmpp:` links, the window's place kept, a taskbar flash, a log in `%LOCALAPPDATA%\another.im\logs` and a box for a missing WebView2; the installer's last page has "Start with Windows" and "Launch another.im now" (was "Run another.im")
-- macos: the system's own notices, one per chat, with Reply and Mark read; the Touch ID of a wake also opens the messages; a call comes to the front and the Dock bounces; `xmpp:` links, a Dock click brings the window back, a menu bar in your language with Settings… and New Window, "Start with the system", the window's place and theme kept, a log
-- android: chat notices with Reply and Mark read, conversation shortcuts, direct share and Android Auto; calls go through the system's Telecom (headset, car and watch buttons; a mobile call holds ours); predictive back on the chat list; an update screen for a WebView older than 80
+- files: "Auto-download on mobile data" (Android, off by default: on mobile data or a metered Wi-Fi nothing downloads by itself)
+- files: the cache limit has Unlimited
+- linux: an incoming call has its own notice with Answer and Decline
+- linux: the AppImage runs on Wayland itself
+- linux: the tray icon follows a light or dark panel
+- linux: "Start with the system" works from the AppImage, a package and the Flatpak
+- linux: the Flatpak saves to any folder and stays connected without a tray
+- windows: one notification per chat with a Reply box, gone once the chat is read anywhere
+- windows: "Start with the system", `xmpp:` links, the window's place kept, a taskbar flash
+- windows: a log in `%LOCALAPPDATA%\another.im\logs`, and a box for a missing WebView2
+- windows: the installer's last page has "Start with Windows" and "Launch another.im now" (was "Run another.im")
+- macos: the system's own notices, one per chat, with Reply and Mark read
+- macos: the Touch ID of a wake also opens the messages
+- macos: a call comes to the front and the Dock bounces
+- macos: `xmpp:` links, a Dock click brings the window back, a menu bar in your language with Settings… and New Window, "Start with the system", the window's place and theme kept, a log
+- android: chat notices with Reply and Mark read, conversation shortcuts, direct share and Android Auto
+- android: calls go through the system's Telecom (headset, car and watch buttons; a mobile call holds ours)
+- android: predictive back on the chat list
+- android: an update screen for a WebView older than 80
 - desktop: a daily update check; the foot of Settings then says "another.im X is available" with Open (a distribution's package says to update it with the system's package manager). Nothing downloads by itself
 
 ### Changes
 
-- interface: Settings, Chats: "Where dialogs open" (Auto, Popups or Beside the chat) replaces the switch "Conversation details beside the chat" (not in the Android app, which is always Auto). Auto keeps contact info, a room's members and the XML console beside the chat wherever they fit, and puts the other companion windows there on a window 1100 px wide or more; Popups keeps them all over the chat; Beside the chat puts them there wherever they fit. A phone always shows them over the chat
-- interface: scheduled messages, threads, media and OMEMO keys beside the chat name the chat in their heading and close when another chat or account is opened. A window beside the chat that moves over it (or back) keeps its page and what was typed
-- settings: "Data and storage" is now "Media and storage", in two parts, Attachments and Database; "Attachments encryption" (on by default) replaces "Keep attachments decrypted on disk", the other way round
-- settings: Advanced is gone. The version is two lines at the foot of the settings list, each copied with a tap; the app's certificates moved to the end of Accounts; the category "Accounts" is now "Accounts & connection"
-- encryption: Encryption information is now "OMEMO keys", a key list: each key on one row with its name, number and OMEMO version (Both, OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint with every group in its own colour. The trust word at the row's end opens a menu: Verified (checked by you), Accepted (trusted, not checked) or Not trusted. The three-glyph trust picker (Trust / Undecided / Don't trust) is gone
+- interface: Settings, Chats: "Where dialogs open" (Auto, Popups or Beside the chat) replaces the switch "Conversation details beside the chat" (not in the Android app, which is always Auto)
+- interface: Auto keeps contact info, a room's members and the XML console beside the chat wherever they fit, and puts the other companion windows there on a window 1100 px wide or more; Popups keeps them all over the chat; Beside the chat puts them there wherever they fit. A phone always shows them over the chat
+- interface: scheduled messages, threads, media and OMEMO keys beside the chat name the chat in their heading and close when another chat or account is opened
+- interface: a window beside the chat that moves over it (or back) keeps its page and what was typed
+- settings: "Data and storage" is now "Media and storage", in two parts, Attachments and Database
+- settings: "Attachments encryption" (on by default) replaces "Keep attachments decrypted on disk", the other way round
+- settings: Advanced is gone
+- settings: the version is two lines at the foot of the settings list, each copied with a tap
+- settings: the app's certificates moved to the end of Accounts
+- settings: the category "Accounts" is now "Accounts & connection"
+- encryption: Encryption information is now "OMEMO keys", a key list: each key on one row with its name, number and OMEMO version (Both, OMEMO 0.9 or OMEMO 0.3), when it was last seen, and its fingerprint with every group in its own colour
+- encryption: the trust word at the row's end opens a menu: Verified (checked by you), Accepted (trusted, not checked) or Not trusted; the three-glyph trust picker (Trust / Undecided / Don't trust) is gone
 - encryption: "Their devices" is "{name}'s keys"; "Set all" (a picker) is the button "Set all keys…"; "Clear inactive devices" is "Remove unused keys…"; "Show {n} inactive devices" is the fold "Inactive keys"; "Trusted, not verified" is "Accepted"
 - encryption: "Set all keys…" asks before it changes anything, and leaves a key you marked Not trusted as it is unless you tick it in that question
 - encryption: the per-chat OMEMO versions choice (Auto, OMEMO 2 only, Legacy only) is gone; a chat that was set to one version is put back to automatic once
 - encryption: a tap (a left click) on the header's padlock opens OMEMO keys, and a right click, a long press or the context-menu key opens a small choice of "OMEMO" or "No encryption". A chat that cannot be encrypted, such as one through a gateway, keeps the padlock as it was
-- accounts: the app-wide offline mode is gone: Disconnect an account in the account menu instead. "Offline mode" leaves the right-click account menu, and so does the "Offline mode" bubble with "Go online". A disconnected account stays down until Reconnect or Set status in its menu
+- accounts: the app-wide offline mode is gone: Disconnect an account in the account menu instead. "Offline mode" leaves the right-click account menu, and so does the "Offline mode" bubble with "Go online"
+- accounts: a disconnected account stays down until Reconnect or Set status in its menu
 - accounts: a disconnected account's row and the account switcher say "Disconnected" where they said "disabled" (Settings, beside Enable account, still says "disabled")
-- messages: polls speak urn:fluux:poll:0; an open poll says when it ends
-- android: a sealed push shows its summary at once; Stay connected comes back after a reboot or an update
+- messages: polls speak urn:fluux:poll:0
+- messages: an open poll says when it ends
+- android: a sealed push shows its summary at once
+- android: Stay connected comes back after a reboot or an update
 - build: Tauri 2.12, Rust 1.99, Emscripten 6.0.13
 
 ### Fixes
 
-- chats: faster start, catch-up and long chat lists; smaller downloads
+- chats: a faster start, catch-up and long chat list, and smaller downloads
 - files: an album from the desktop in a chat with disappearing messages no longer arrives as its caption alone
 - linux: drag and drop works again in the Flatpak after the first drop
-- linux: a push that wakes the closed app keeps its notice until it is read and opens that chat on a click, with no hidden window or connection per push; notices and second launches bring the window to the front on Wayland; no screen blanking in a call; a wake reconnects at once
+- linux: a push that wakes the closed app keeps its notice until it is read and opens that chat on a click, with no hidden window or connection per push
+- linux: notices and second launches bring the window to the front on Wayland
+- linux: the screen does not go dark in a call
+- linux: a wake reconnects at once
 - linux: far less CPU while idle, reconnecting, catching up and in full screen. `ANOTHERIM_WEBKIT_DAMAGE=0` (or `all`) brings back 0.7.20's way of drawing, `=1` WebKit's own
 
 ### Known problems
@@ -2372,7 +2754,8 @@ Changes since 0.7.20. On libtacky 1.1.21; pairs with tackygram 0.3.15.
 
 - encryption: a message from a device whose OMEMO key changed says "Sent from a device whose key changed", no longer "Sent from a key you refused", and the chat header's lock says "a key that changed" ([#69])
 - encryption: an encrypted group message goes to every member with a usable key instead of failing for all when one has none; a line under it says "Not delivered to" and who ([libtacky #12])
-- interface: screen readers hear a message's delivery state from its tick, and messages, chat rows and dialogs carry stable hooks for end-to-end tests ([#68])
+- interface: screen readers hear a message's delivery state from its tick ([#68])
+- interface: messages, chat rows and dialogs carry stable hooks for end-to-end tests ([#68])
 - messages: a chat's messages leave in the order they were written, also behind a send still waiting for keys or an upload ([libtacky #13])
 
 ### New
@@ -2381,8 +2764,11 @@ Changes since 0.7.20. On libtacky 1.1.21; pairs with tackygram 0.3.15.
 
 ### Changes
 
-- interface: the chat list header's "…" ("More") is now a gear, "Settings", that opens Settings. "Calls" moved to the account menu, above "Contacts", for that account's calls; "Open new window" follows "Change account" (Ctrl+N still works). "Change account ›" starts with "Back" (also the Left arrow key)
-- contacts: in Contact info "Online on" is now "Devices", one line a device as in the chat header's popover; a device with no name of its own, such as a Telegram gateway, is named after the gateway or the chat
+- interface: the chat list header's "…" ("More") is now a gear, "Settings", that opens Settings
+- accounts: "Calls" moved to the account menu, above "Contacts", for that account's calls
+- interface: "Open new window" follows "Change account" (Ctrl+N still works). "Change account ›" starts with "Back" (also the Left arrow key)
+- contacts: in Contact info "Online on" is now "Devices", one line a device as in the chat header's popover
+- contacts: a device with no name of its own, such as a Telegram gateway, is named after the gateway or the chat
 - telegram: a linked, online Telegram gateway reads "Online" instead of "Last seen recently"
 - encryption: a red bubble's time sits at its bottom end, on the warning's line
 
@@ -2402,13 +2788,19 @@ Changes since 0.7.19. On libtacky 1.1.18; pairs with tackygram 0.3.14.
 
 ### Changes
 
-- messages: Enter follows the platform: on a desktop Enter sends and Shift+Enter adds a line, on a phone or tablet the other way round. "Send with a double Enter" is now one switch, off by default
-- interface: Ctrl+F (Cmd+F) searches the open chat while you type in it, otherwise the chat list's search opens; Ctrl+C copies picked messages; in the media viewer Ctrl+C copies the picture on any keyboard layout
+- messages: Enter follows the platform: on a desktop Enter sends and Shift+Enter adds a line, on a phone or tablet the other way round
+- messages: "Send with a double Enter" is now one switch, off by default
+- interface: Ctrl+F (Cmd+F) searches the open chat while you type in it, otherwise the chat list's search opens
+- interface: Ctrl+C copies picked messages
+- media: in the media viewer Ctrl+C copies the picture on any keyboard layout
 - accounts: the account menu is laid out again: Set status, My profile, Saved messages, Contacts, Bookmarks, Stickers, Service discovery, XML console, then Change account ›, Disconnect (until Reconnect or Set status) and Log out
-- contacts: the chat header's devices popover opens after a short delay, one line a device with when it was last seen; the name no longer changes colour on hover
+- contacts: the chat header's devices popover opens after a short delay, one line a device with when it was last seen
+- contacts: the name no longer changes colour on hover
 - accounts: one compact account selector in the forward, share and new-chat picker and in the Contacts window; New chat can start from any account, and its hint names contacts, rooms and chats first
-- settings: "Read receipts" (Privacy) turns off both the markers you send and the eye on your messages; "Show status dots" now also covers the dot beside the name in the chat header and on the contact page
-- messages: the read eye is back where 0.7.17 had it, just before the encryption shield; "Select text" is offered once a message is picked with Select
+- settings: "Read receipts" (Privacy) turns off both the markers you send and the eye on your messages
+- settings: "Show status dots" now also covers the dot beside the name in the chat header and on the contact page
+- messages: the read eye is back where 0.7.17 had it, just before the encryption shield
+- messages: "Select text" is offered once a message is picked with Select
 - linux: the call window draws its own title bar in the app's theme instead of GTK's
 
 ### Fixes
@@ -2421,7 +2813,8 @@ Changes since 0.7.18. On libtacky 1.1.18; pairs with tackygram 0.3.14.
 
 ### Changes
 
-- calls: the chat header's call button is shown disabled while your account is offline or reconnecting, instead of disappearing; the "Call anyway?" confirmation of 0.7.18 is withdrawn
+- calls: the chat header's call button is shown disabled while your account is offline or reconnecting, instead of disappearing
+- calls: the "Call anyway?" confirmation of 0.7.18 is withdrawn
 - accounts: "Remove account" is now "Log out" (the local cache goes, the account stays on the server, as before)
 
 ### Fixes
@@ -2438,7 +2831,8 @@ Changes since 0.7.17. On libtacky 1.1.18; pairs with tackygram 0.3.14.
 
 - calls: a call can be placed to a contact in your roster who looks offline, after a confirmation ("Call anyway?")
 - contacts: the online dot sits beside the contact's name in the chat header and on the contact page
-- messages: the read eye with its count sits at the left of your bubbles; a chat-list preview starts after a leading quote
+- messages: the read eye with its count sits at the left of your bubbles
+- chats: a chat-list preview starts after a leading quote
 
 ### Fixes
 
@@ -2451,7 +2845,8 @@ Changes since 0.7.16. On libtacky 1.1.17; pairs with tackygram 0.3.13.
 
 ### Fixes
 
-- interface: a phone with a Bluetooth keyboard, or a tablet with a keyboard cover, gets its cursor placed again once a key is typed; a tap on a message row in selection mode, an occupant row or the call screen works again with the keyboard down
+- interface: a phone with a Bluetooth keyboard, or a tablet with a keyboard cover, gets its cursor placed again once a key is typed
+- interface: a tap on a message row in selection mode, an occupant row or the call screen works again with the keyboard down
 - gateways: one whose server is briefly unreachable, or that only the roster knows, no longer triggers key lookups for its contacts; a server marked unreachable is asked again after ten minutes
 - chats: less CPU while the app sits open: a contact typing no longer makes the whole list lay itself out again on every beat of the dots (half a core down to a few percent)
 
@@ -2525,11 +2920,15 @@ Changes since 0.7.11. On libtacky 1.1.12; pairs with tackygram 0.3.11.
 
 - media: the picture and video viewer hides its controls after a few seconds; a tap brings them back
 - contacts: statuses are shown without quotes
-- macos: each keychain item is read once per start (3 prompts at most on a new build instead of a dozen), and builds signed with the local another.im identity keep "Always Allow" across updates; a lock.log records why the messages closed
+- macos: each keychain item is read once per start (3 prompts at most on a new build instead of a dozen)
+- macos: builds signed with the local another.im identity keep "Always Allow" across updates
+- macos: a file lock.log records why the messages closed
 
 ### Fixes
 
-- notifications: the phone stays registered for push while your messages are locked, a push token that changed meanwhile is registered at the next connection, and a message the open app already showed is never notified a second time. Pair it with the server's mod_apush of 2026-10-28, which pushes a message the phone has not acknowledged within 5 seconds
+- notifications: the phone stays registered for push while your messages are locked, and a push token that changed meanwhile is registered at the next connection
+- notifications: a message the open app already showed is never notified a second time
+- server: pair this version with the server's mod_apush of 2026-10-28, which pushes a message the phone has not acknowledged within 5 seconds
 
 ## 0.7.11 — 2026-10-28
 
@@ -2567,16 +2966,26 @@ Changes since 0.7.6; 0.7.7, 0.7.8 and 0.7.9 were tagged without releases of thei
 ### New
 
 - messages: disappearing messages per chat, 5 minutes to 4 weeks (XEP-0466); when their time is up they read "Message disappeared" and keep their history while Preserve complete history is on
-- accounts: profiles (vCards) for contacts and for you, one status for all your devices, Sessions in My profile, and a Keep history on the server switch
-- telegram: contacts' profiles; a bot's buttons and suggested replies you can press. Use tackygram 0.3.10
+- accounts: profiles (vCards) for contacts and for you
+- accounts: one status for all your devices
+- accounts: Sessions in My profile
+- privacy: a Keep history on the server switch
+- telegram: contacts' profiles
+- telegram: a bot's buttons and suggested replies you can press. Use tackygram 0.3.10
 - calls: on the desktop a call opens in its own window (resizable, full screen, a floating tile when minimised, Return to call; closing the main window keeps the call going)
-- calls: on Android the earpiece turns the screen off, a mobile call puts ours on hold, headsets can be picked and the notification has Mute
+- calls: on Android the earpiece turns the screen off, and headsets can be picked
+- calls: on Android a mobile call puts ours on hold
+- calls: on Android the notification of a call has Mute
 
 ### Changes
 
-- calls: the call screen is redone with labelled buttons, the other side's whole picture, their mute, camera and hold shown, and plain words when a call fails; group calls in a room are a card with Join
-- lock: on Android your messages close when the phone locks and reopen when you unlock it while the app is in Recents; after a swipe or a restart the fingerprint is asked; Lock now is in Privacy. Messages keep arriving meanwhile, stored sealed. After the screen's lock, Touch ID, Windows Hello or the fingerprint is asked by itself as you unlock
-- accounts: an account's settings (password and server, push, blocked contacts, certificates, Link a device, disable and remove) open from Settings, Accounts. The account menu is Set status, My profile, Contacts, then Service discovery and Stickers; Calls is in the "…" menu
+- calls: the call screen is redone with labelled buttons, the other side's whole picture, their mute, camera and hold shown, and plain words when a call fails
+- calls: group calls in a room are a card with Join
+- lock: on Android your messages close when the phone locks and reopen when you unlock it while the app is in Recents; after a swipe or a restart the fingerprint is asked. Messages keep arriving meanwhile, stored sealed
+- lock: Lock now is in Privacy
+- lock: after the screen's lock, Touch ID, Windows Hello or the fingerprint is asked by itself as you unlock
+- accounts: an account's settings (password and server, push, blocked contacts, certificates, Link a device, disable and remove) open from Settings, Accounts
+- accounts: the account menu is Set status, My profile, Contacts, then Service discovery and Stickers; Calls is in the "…" menu
 - settings: About and the log are one page, Advanced
 - chats: Saved messages is gone: the chat with yourself is an ordinary chat under your own name, opened from My profile
 - messages: custom emoji pictures are gone, nothing fetches them any more
@@ -2586,11 +2995,16 @@ Changes since 0.7.6; 0.7.7, 0.7.8 and 0.7.9 were tagged without releases of thei
 ### Fixes
 
 - interface: readable greys and reds in Day and Night, large text on phones, keyboard focus inside dialogs and menus, no webview menu on a right click
-- android: a start without network no longer fails, and a failed start has Retry
+- android: a start without network no longer fails
+- android: a failed start has Retry
 
 ## 0.7.6 — 2026-10-27
 
 Changes since 0.7.5. On libtacky 1.1.6.
+
+### Upgrading
+
+- telegram: use tackygram 0.3.6
 
 ### Closed issues
 
@@ -2617,18 +3031,24 @@ Changes since 0.7.5. On libtacky 1.1.6.
 
 ### Changes
 
-- settings: Chats has a page of its own, there is a custom accent colour, notifications are on one card (Combine notifications, one delivery switch), one Theme choice, and pages show only what applies
-- files: Auto-download from contacts instead of a server list; stickers download by themselves (Everyone, Contacts or Never)
-- accounts: two account menus (a click: what the account does; a right-click or a long press: switch accounts, Settings, New window with Ctrl+N) and a "…" button beside search
-- messages: dice are gone and polls can't be started, though received ones still work; the read eye sits at the bubble's left
+- settings: Chats has a page of its own
+- interface: a custom accent colour, and one Theme choice
+- settings: notifications are on one card (Combine notifications, one delivery switch)
+- settings: pages show only what applies
+- files: Auto-download from contacts instead of a server list
+- stickers: stickers download by themselves (Everyone, Contacts or Never)
+- accounts: two account menus (a click: what the account does; a right-click or a long press: switch accounts, Settings, New window with Ctrl+N)
+- interface: a "…" button beside search
+- messages: dice are gone and polls can't be started, though received ones still work
+- messages: the read eye sits at the bubble's left
 - encryption: a short shield menu when many devices are undecided, with Remove unused devices…
-- languages: Russian, Ukrainian and Estonian are translated anew; Finnish, Latvian and Lithuanian are gone
+- languages: Russian, Ukrainian and Estonian are translated anew
+- languages: Finnish, Latvian and Lithuanian are gone
 
 ### Fixes
 
 - files: the paperclip picks a file again (right-click or long press for Location and Contact)
 - android: one fingerprint after unlocking the phone, not two
-- telegram: use tackygram 0.3.6
 
 ## 0.7.5 — 2026-10-27
 
@@ -2636,18 +3056,22 @@ Changes since 0.7.1, those of 0.7.5-beta1, 0.7.5-rc1 and the test builds 0.7.2 t
 
 ### Upgrading
 
-- server: scheduled messages in rooms need `mod_schedule` from anotherim-server; tackygram 0.3.5 goes with it, and run at least tackygram 0.3.1 (a critical fix)
+- server: scheduled messages in rooms need `mod_schedule` from anotherim-server; tackygram 0.3.5 goes with it
+- telegram: run at least tackygram 0.3.1, which has a critical fix
 
 ### Closed issues
 
 - notifications: six notification sounds ([#40])
 - accounts: the account menu folds past three accounts ([#46])
 - windows: calls work ([#33])
-- stickers: they no longer show as photos in the chat's Media ([#37]), can be added to and deleted from an own pack ([#38]), and a pack can be made from many pictures ([#39])
-- media: the viewer's arrow keys, zoom cursor and close button ([#29], [#30], [#31])
+- stickers: they no longer show as photos in the chat's Media ([#37])
+- stickers: they can be added to and deleted from a pack of your own ([#38])
+- stickers: a pack can be made from many pictures ([#39])
+- media: the viewer's arrow keys work without a click first ([#29]), its zoom cursor works ([#30]), and its close button no longer looks like the app's ([#31])
 - rooms: a room shows its people's faces ([#43])
 - search: it finds a contact you have never written to ([#32])
-- contacts: the people directory ([#44], [#45])
+- contacts: a phone number for the people directory can be saved ([#44])
+- contacts: Find people no longer shows only "no people directory" ([#45])
 - accounts: a removed account no longer stays in the list ([#48])
 - sign-in: Add account's password goes into its own field ([#36])
 - media: your own pictures sent directly open ([#47])
@@ -2665,8 +3089,11 @@ Changes since 0.7.1, those of 0.7.5-beta1, 0.7.5-rc1 and the test builds 0.7.2 t
 ### New
 
 - messages: silent and scheduled messages: hold (or right-click) Send. Scheduled ones are sent by your server even when your devices are off, work for files and albums too, and can be sent now, edited, moved or deleted from the chat ("2 scheduled")
-- messages: polls, contact cards and places are drawn as cards; spoilers and hidden links
-- telegram: secret chats with real end-to-end encryption (the key stays on this device, a self-destruct timer, the same key picture and emoji as Telegram), richer contact pages and a bot's "/" commands; Telegram's service events are plain lines
+- messages: polls, contact cards and places are drawn as cards
+- messages: spoilers and hidden links
+- telegram: secret chats with real end-to-end encryption (the key stays on this device, a self-destruct timer, the same key picture and emoji as Telegram)
+- telegram: richer contact pages and a bot's "/" commands
+- telegram: Telegram's service events are plain lines
 - lock: encrypted by default with a key the system keeps (keyring, Secure Enclave, Windows Hello, Android Keystore); no passphrase, no recovery key and no app lock: your messages lock with the device
 - lock: screenshot protection on Android and macOS
 - settings: Preferences have a search box
@@ -2676,17 +3103,21 @@ Changes since 0.7.1, those of 0.7.5-beta1, 0.7.5-rc1 and the test builds 0.7.2 t
 
 - messages: nothing gets deleted: a deleted message reads "Message retracted" and keeps its Edit history
 - messages: Enter makes a new line (Ctrl+Enter or Send sends; Ctrl+Up replies)
-- messages: ticks and a read eye; read state syncs with Conversations, Gajim and Dino
-- contacts: strangers show their address beside their chosen name; Contacts is one window with batch Select
+- messages: ticks and a read eye
+- devices: read state syncs with Conversations, Gajim and Dino
+- contacts: strangers show their address beside their chosen name
+- contacts: Contacts is one window with batch Select
 - gateways: gateway chats say plainly "No end-to-end encryption"
-- media: albums and captions are laid out anew; voice notes are in Ogg Opus
+- media: albums and captions are laid out anew
+- media: voice notes are in Ogg Opus
 
 ### Fixes
 
-- android: notifications from several chats
-- rooms: inviting to rooms
-- files: forwarding an encrypted file into a plain chat
-- desktop: the window frame under GNOME's blur and on Windows 11; Ctrl+Q in a second window
+- android: several chats whose messages arrive at once each have their notification
+- rooms: people can be invited to a room, and a refused invitation says so
+- files: an encrypted file can be forwarded into a chat without encryption
+- desktop: no big frame round the window under GNOME's blur; on Windows 11 the title bar and border use the theme's colours
+- desktop: Ctrl+Q in a second window closes that window alone
 
 ## 0.7.4 — 2026-10-26
 
@@ -2706,7 +3137,8 @@ Changes since 0.7. On libtacky 1.1.1.
 
 ### Changes
 
-- messages: on a phone, a long press selects a message and nothing more; a long press on the selected message opens its menu. Select text opens the words in a sheet with working handles
+- messages: on a phone, a long press selects a message and nothing more; a long press on the selected message opens its menu
+- messages: Select text opens the words in a sheet with working handles
 - messages: addresses written without https://, such as t.me/x or web.telegram.org, are links; file names and code are not
 - chats: Pin chat and Unpin chat are in the contact page's More menu
 - calls: calls in the chat are drawn as message bubbles are
@@ -2739,19 +3171,25 @@ Changes since 0.6.9, those of 0.7.0-alpha1, beta1 and rc1 to rc3 included. On li
 
 ### Changes
 
-- files: files go through your server unless you turn on Send files directly. A file the app cannot show asks to open or save; programs and installers are only ever saved
+- files: files go through your server unless you turn on Send files directly
+- files: a file the app cannot show asks to open or save; programs and installers are only ever saved
 - messages: a message or file that could not be sent says why, under it, instead of just "Not sent"
-- messages: replies show the picture or file they answer, forwards are marked with an arrow, every room message names its sender; the Enter key has three choices
+- messages: replies show the picture or file they answer
+- messages: forwards are marked with an arrow
+- rooms: every message names its sender
+- messages: the Enter key has three choices
 - chats: New chat is simpler
 - gateways: a gateway chat shows its history from the gateway
 
 ### Fixes
 
-- chats: catching up after a sleep or a reconnect is much faster, above all on Linux, and an open chat no longer flickers or goes blank while it runs
+- chats: catching up after a sleep or a reconnect is much faster, above all on Linux
+- chats: while catching up an open chat no longer flickers or goes blank
 - messages: typing no longer flickers
 - telegram: Telegram users are no longer dropped as strangers
 - messages: incoming messages that could not be saved are fetched again rather than lost
-- linux: files dragged into the Flatpak are attached; the XML console follows night mode
+- linux: files dragged into the Flatpak are attached
+- linux: the XML console follows night mode
 
 ## 0.6.9 — 2026-10-21
 
@@ -2759,11 +3197,13 @@ Changes since 0.6.8. On libtacky 1.0.7.
 
 ### New
 
-- messages: send by double Enter, now the default on the desktop, Android and the web: Enter starts a new line and "Enter again to send" shows under the field; a second Enter straight after takes that line back off and sends. Any other key, a tap or leaving the field cancels it; Shift+Enter, Alt+Enter and Ctrl+J just add a line. "Enter key" in Preferences, Appearance, Chats brings back "Sends the message" with one Enter
+- messages: send by double Enter, now the default on the desktop, Android and the web: Enter starts a new line and "Enter again to send" shows under the field; a second Enter straight after takes that line back off and sends. Any other key, a tap or leaving the field cancels it; Shift+Enter, Alt+Enter and Ctrl+J just add a line
+- settings: "Enter key" in Preferences, Appearance, Chats brings back "Sends the message" with one Enter
 
 ### Changes
 
-- contacts: Find people and Transports are one: a single field for a name, an address or an @username shows what each way in found, a section each: your server's people directory, Telegram (or one "Link Telegram account" button while your account is not linked), Matrix, the telephone and other networks your server reaches. Unlinking and a network's other commands are behind the "…" on its section
+- contacts: Find people and Transports are one: a single field for a name, an address or an @username shows what each way in found, a section each: your server's people directory, Telegram (or one "Link Telegram account" button while your account is not linked), Matrix, the telephone and other networks your server reaches
+- gateways: unlinking and a network's other commands are behind the "…" on its section
 - interface: Service discovery sits under More beside Connection info and XML console, and reads as a list of your server's services in plain words, each a tap away; the address it looks at is a field you can edit, and the features are folded away at the bottom
 - accounts: My profile wears a person in the account menu instead of a fingerprint
 - encryption: the shield on an encrypted message names the device that sent it when you point at it or tap it: the device's name, or "Device" and its number, with how far you trust it; "This device" for what you sent from here, and "Unknown device" with the key's fingerprint for a key none of the devices you know holds
@@ -2781,7 +3221,10 @@ Changes since 0.6.7. On libtacky 1.0.6.
 
 ### New
 
-- stickers: the sticker button beside the paperclip opens your sticker packs, and a tap sends one to the chat. Add a picture from a link or import a pack with +; your packs are on all your devices. A sticker you receive is drawn as its picture, without a bubble, and the chat list says "Sticker". "Show stickers" in Preferences, Appearance, turns them back into plain files
+- stickers: the sticker button beside the paperclip opens your sticker packs, and a tap sends one to the chat
+- stickers: add a picture from a link or import a pack with +; your packs are on all your devices
+- stickers: a sticker you receive is drawn as its picture, without a bubble, and the chat list says "Sticker"
+- settings: "Show stickers" in Preferences, Appearance, turns them back into plain files
 
 ## 0.6.7 — 2026-10-21
 
@@ -2789,7 +3232,8 @@ Changes since 0.6.6. On libtacky 1.0.5.
 
 ### New
 
-- contacts: Manage roster…, first on the Contacts tab: your whole roster under its groups, with a filter by address or name. Tick contacts one by one or with Select all, then ask for their presence, approve, stop sharing or receiving presence, move them to a group or a new one, take them out of their groups, delete them, or unsubscribe and delete them in one go
+- contacts: Manage roster…, first on the Contacts tab: your whole roster under its groups, with a filter by address or name
+- contacts: in Manage roster… tick contacts one by one or with Select all, then ask for their presence, approve, stop sharing or receiving presence, move them to a group or a new one, take them out of their groups, delete them, or unsubscribe and delete them in one go
 
 ## 0.6.6 — 2026-10-21
 
@@ -2797,14 +3241,17 @@ Changes since 0.6.5. On libtacky 1.0.5.
 
 ### New
 
-- rooms: mentions: type @ in a room and pick someone from the list that opens over the field, or "Everyone in the room" for an @all; other apps show it as a mention too. A mention in a message is drawn as a name you can tap to see who it is, and a message that mentions you is tinted
+- rooms: mentions: type @ in a room and pick someone from the list that opens over the field, or "Everyone in the room" for an @all; other apps show it as a mention too
+- rooms: a mention in a message is drawn as a name you can tap to see who it is, and a message that mentions you is tinted
 - rooms: "Every message" in a room's menu, beside "Mentions only"
-- rooms: muting a room that tells you about every message asks what to silence: "Mentions only" (messages that mention you still notify until the mute ends, and the room then goes back to every message) or "Silence everything". A room already on mentions only is silenced outright. The chat list shows a room on mentions only for a while with an @, and says until when
+- rooms: muting a room that tells you about every message asks what to silence: "Mentions only" (messages that mention you still notify until the mute ends, and the room then goes back to every message) or "Silence everything". A room already on mentions only is silenced outright
+- chats: the chat list shows a room on mentions only for a while with an @, and says until when
 
 ### Changes
 
 - rooms: a room on "Mentions only" rings when someone mentions you there, also while the app is closed, and the notification says "Mentioned you". The room's other messages still arrive without a sound, and a chat you muted stays quiet even for a mention. This needs a server that marks a mention in its push
-- rooms: a room's members are a compact pane beside the chat, opened with the room on a wide window: moderators, participants and visitors with their counts, and the people you blocked dimmed at the bottom under Ignored. Close it and rooms open without it until you bring it back with the People button, which now shows how many are in the room
+- rooms: a room's members are a compact pane beside the chat, opened with the room on a wide window: moderators, participants and visitors with their counts, and the people you blocked dimmed at the bottom under Ignored
+- rooms: close that pane and rooms open without it until you bring it back with the People button, which now shows how many are in the room
 
 ## 0.6.5 — 2026-10-20
 
@@ -2829,12 +3276,14 @@ Changes since 0.6.3. On libtacky 1.0.3.
 
 - telegram: add a contact by @username: "Add a contact on Telegram…" on the Transports card and in Find people, once the account is linked. The gateway says what to type and answers with the address; Open chat or Add to my contacts
 - contacts: Find people searches the server's people directory when it has one, and says plainly when it has none
-- matrix: people and rooms through the server's Matrix gateway: "Add a contact on Matrix…" takes @name:matrix.org and opens the chat (or adds the contact), and #room:matrix.org joins the room. The same works typed into New chat; the old New chat button on the Matrix card led nowhere
+- matrix: people and rooms through the server's Matrix gateway: "Add a contact on Matrix…" takes @name:matrix.org and opens the chat (or adds the contact)
+- matrix: #room:matrix.org joins the room. Both can be typed into New chat; the old New chat button on the Matrix card led nowhere
 
 ### Changes
 
 - interface: Service discovery explains itself, names what each service is ("Chatrooms", "Gateway to Telegram", "File transfer proxy") and holds the server's commands, which left the account menu
-- gateways: Transports says what it is, shows how to find people on each network, and no longer offers a plain New chat on a gateway that says nothing about its addresses. "Find people" is in the account menu's More
+- gateways: Transports says what it is, shows how to find people on each network, and no longer offers a plain New chat on a gateway that says nothing about its addresses
+- contacts: "Find people" is in the account menu's More
 - interface: the big buttons on sign-in, the welcome screen, the app lock and the encryption offer have square corners
 - notifications: new sounds in the desktop app: a gentle two-note chime with a notification, and a quieter soft pop when a message arrives in the chat you have open. Both follow Settings, Notifications, Sound
 - notifications: a burst of messages in one chat rings once: the server sends one push at once and one more after twenty seconds with the new count, which updates the notification quietly
@@ -2857,8 +3306,10 @@ Changes since 0.6.2. On libtacky 1.0.2.
 ### Changes
 
 - interface: the app icon is the plain one: a flat slate circle with the white figure
-- sign-in: the second choice is now "Custom server", with "Enter server address here…" in its field. Host, port, STARTTLS or direct TLS and the WebSocket address are folded under Advanced settings; they open by themselves when one of them is already set
-- settings: Connection info is one page, without tabs. Whether messages reach this device while the app is closed, with its Fix…, is now under Settings, Notifications
+- sign-in: the second choice is now "Custom server", with "Enter server address here…" in its field
+- sign-in: host, port, STARTTLS or direct TLS and the WebSocket address are folded under Advanced settings; they open by themselves when one of them is already set
+- settings: Connection info is one page, without tabs
+- notifications: whether messages reach this device while the app is closed, with its Fix…, is now under Settings, Notifications
 
 ## 0.6.2 — 2026-10-18
 
@@ -2868,7 +3319,8 @@ Changes since 0.6.1. On libtacky 1.0.2.
 
 - macos: the app no longer freezes for good after the Mac wakes from sleep; only Force Quit got the window back
 - devices: waking up or reconnecting no longer downloads days of old messages: an encrypted message still waiting for the contact's keys made every connect read your whole message history since it was written again. Now only what is new comes
-- encryption: an encrypted message that cannot get the contact's keys (a contact behind a gateway that has none) no longer waits for ever. After a few reconnects it shows as not sent, with Retry and Send without encryption. Turning encryption off for the chat marks such waiting messages not sent at once
+- encryption: an encrypted message that cannot get the contact's keys (a contact behind a gateway that has none) no longer waits for ever: after a few reconnects it shows as not sent, with Retry and Send without encryption
+- encryption: turning encryption off for the chat marks such waiting messages not sent at once
 
 ## 0.6.1 — 2026-10-18
 
@@ -2891,13 +3343,15 @@ Changes since 0.6.0. On libtacky 1.0.1.
 ### Changes
 
 - media: in the viewer a click or a tap on the dark space around the picture closes it. Only a narrow strip at each side, where the arrow is, goes to the previous or next item, and closes too when there is nothing more that way
-- rooms: a room you could not get into says why, over the message field and in Room details: members only, banned, nickname taken, password needed, room full, room gone or its server not answering, with Try again (and Change my nickname when yours is taken). While you are not in a room the field is disabled, with Join, and what you typed stays in it
+- rooms: a room you could not get into says why, over the message field and in Room details: members only, banned, nickname taken, password needed, room full, room gone or its server not answering, with Try again (and Change my nickname when yours is taken)
+- rooms: while you are not in a room the field is disabled, with Join, and what you typed stays in it
 - web: the connection settings ask only for what a browser can use: a WebSocket URL, found from the domain when left empty. The host, port and STARTTLS or direct TLS choices are gone there, and any stored for the account stay as they were
 - sign-in: on the Provider screen, with Another server picked but its name not typed yet, the button says "Use this provider" instead of "Use another.im"; when only a host was typed, a line asks for the server's name
 
 ### Fixes
 
-- linux: on a Wayland session with an NVIDIA graphics driver the desktop app starts again; it died at once with a Wayland protocol error. It now turns NVIDIA's explicit sync off for itself there (unless you set `__NV_DISABLE_EXPLICIT_SYNC` yourself)
+- linux: on a Wayland session with an NVIDIA graphics driver the desktop app starts again; it died at once with a Wayland protocol error
+- linux: the app turns NVIDIA's explicit sync off for itself on Wayland (unless you set `__NV_DISABLE_EXPLICIT_SYNC` yourself)
 - devices: a device you sign in on later now gets your chat pins, drafts, pinned messages, mutes and the other settings your devices share (and, if you verify your devices, once you have verified it); it got none of them until each was changed again
 - messages: typing in the message field no longer lags or keeps the desktop app's page at full CPU
 - rooms: a room is no longer marked failed when it only turned down a nickname change
@@ -3035,38 +3489,51 @@ Changes since 0.4.7; 0.4.8 and 0.5.1 were never released, what they would have b
 
 ### Changes
 
-- lock: the app lock is your device's own lock: the phone's fingerprint, face or screen lock on Android, Windows Hello on Windows, Touch ID or your password on a Mac. The app keeps no PIN of its own any more; one set before is removed, and the device's lock takes its place where there is one. Turn it on in Settings, Privacy; it asks at start and after time away. Linux has no app lock: lock your session's screen instead
-- lock: the app relocks after time away and also when its window is left open with nobody at it. A call answered while the phone is locked puts the lock up too. On Android the recent-apps preview stays blank and screenshots of the app are refused. The XML console window closes as the app locks
-- rooms: a room's people have their own button in the chat header, next to the padlock, and open beside the chat; an open thread sits beside the chat on a wide screen instead of over it
+- lock: the app lock is your device's own lock: the phone's fingerprint, face or screen lock on Android, Windows Hello on Windows, Touch ID or your password on a Mac. The app keeps no PIN of its own any more; one set before is removed, and the device's lock takes its place where there is one
+- lock: turn the app lock on in Settings, Privacy; it asks at start and after time away. Linux has no app lock: lock your session's screen instead
+- lock: the app relocks after time away and also when its window is left open with nobody at it
+- lock: a call answered while the phone is locked puts the lock up too
+- android: with the lock on the recent-apps preview stays blank and screenshots of the app are refused
+- lock: the XML console window closes as the app locks
+- rooms: a room's people have their own button in the chat header, next to the padlock, and open beside the chat
+- messages: an open thread sits beside the chat on a wide screen instead of over it
 - rooms: a room's People tab no longer carries the "What do these mean?" legend
 - accounts: the account row at the top of the chat list is one wide button that opens an account menu: every account with its status, Add an account, Set status, My profile, Saved messages, Contacts and Settings, and More with Connection info, Server commands, Transports, Service discovery and New window
 - interface: Connection info is one window with tabs: the connection, the server's supported XEPs, the XML console and the notification delivery
-- settings: they start with Accounts: add, edit and remove accounts, and each account's push. "Chats and appearance" is now Appearance, with a switch for the status dots on pictures
+- settings: they start with Accounts: add, edit and remove accounts, and each account's push
+- settings: "Chats and appearance" is now Appearance, with a switch for the status dots on pictures
 - notifications: a soft notification sound and optional throttling (one notification and a summary per window of 10 s to 5 min)
 - chats: Saved messages is an ordinary chat until you pin it; pinned, it is always first. Pinned chats wear a pin instead of a star
-- chats: the chat list sorts by activity or by name and can hide dialogs, group chats or offline contacts; its search field is shown by default
+- chats: the chat list sorts by activity or by name and can hide dialogs, group chats or offline contacts
+- search: the chat list's search field is shown by default
 - contacts: your status text is one for all your devices, published as your mood (XEP-0107); a contact's line reads what they published the same way. A server that takes no mood gets the old per-device status
 - encryption: each encrypted message carries a small shield instead of the padlock. Its mark is the trust: a check for a verified key, "!" for a key trusted without checking, "x" for a key you refused. Its fill is the version: solid for OMEMO 2, outline for 0.3, half for both
 - encryption: a message from a key you refused is red, and says so. So is a message sent without encryption in a chat that is encrypted. Text, pictures and files follow the same rule for the mark
 - encryption: "Review encryption keys" is a small card over the top of the chat that says what is waiting ("2 new devices of hx26 to review"), with one Review button; "Messages in this chat are not encrypted" is such a card too
 - encryption: the encryption button in the chat header is a lock. Its menu has an OMEMO switch, and while it is on, Enable OMEMO 2 and Enable legacy OMEMO under it: both on sends each device the newest version it speaks, one on sends only that version
 - messages: who is typing reads "··· typing" in the chat header and the chat list
-- messages: the message field has no "Message `<name>`" placeholder; links are the same size as the words around them
+- messages: the message field has no "Message `<name>`" placeholder
+- messages: links are the same size as the words around them
 - desktop: the cursor comes back to the message field when a window, menu or dialog closes and after a click on a button in the chat, but not while messages are selected or another field is in use
-- interface: Auto is the first accent and red is gone; Night mode is in the account menu's More; in Night, incoming bubbles and the message field are a little darker, and every select is readable
+- interface: Auto is the first accent and red is gone
+- interface: Night mode is in the account menu's More
+- interface: in Night, incoming bubbles and the message field are a little darker, and every select is readable
 
 ### Fixes
 
-- linux: touching the window's edge with a finger no longer crashes GNOME Shell, and the window can be resized and moved by touch
+- linux: touching the window's edge with a finger no longer crashes GNOME Shell
+- linux: the window can be resized and moved by touch
 - sign-in: when creating an account, Repeat password is a field of the server's form, required, with Enter submitting like the others
 - sign-in: a changed host, port or WebSocket URL is applied at once
 - web: signing in works again
 - gateways: Transports and Find people see a gateway that came online after you signed in
 - android: a phone whose System WebView is older than 80 sees "Update Android System WebView" instead of a white page, and the app itself now runs on WebView 80 and later
 - media: closing a picture or the media gallery leaves the chat where you had scrolled it, instead of jumping down to the newest message
-- messages: a message too large for the server fails instead of staying pending for good, and a message whose body is empty is kept
+- messages: a message too large for the server fails instead of staying pending for good
+- messages: a message whose body is empty is kept
 - encryption: broken OMEMO sessions heal again, which rc1 to rc4 of libtacky 1.0.0 had lost
-- calls: a second incoming call is answered as busy; calls and transfers end before an account is disabled
+- calls: a second incoming call is answered as busy
+- accounts: calls and transfers end before an account is disabled
 - rooms: a room muted for a time goes back to mentions only when the time is up, and so does Unmute on a room. It was set to notify on every message, so a phone was woken for every message in it
 - messages: messages that arrived while the phone slept keep their own dates: they were all dated at the wake
 - devices: pinned chats, tags, the auto-download list and encryption choices are kept in step across your devices through one mechanism; older devices keep syncing with it
@@ -3078,7 +3545,8 @@ Changes since 0.4.6. On libtacky 1.0.0-beta7. For Linux, Android and Windows; ma
 
 ### Upgrading
 
-- android: the app's ID is now `im.another.messenger` (it was `im.another.desktop`), so on Android it is a new app: it does not update the old one. Install it beside the old app and log in again, then remove the old one. On Linux, Windows and macOS the first start moves your settings, unsent files and, in the Flatpak, your messages to the new name
+- android: the app's ID is now `im.another.messenger` (it was `im.another.desktop`), so on Android it is a new app: it does not update the old one. Install it beside the old app and log in again, then remove the old one
+- desktop: on Linux, Windows and macOS the first start moves your settings, unsent files and, in the Flatpak, your messages to the new name
 
 ### Security
 
@@ -3102,7 +3570,8 @@ Changes since 0.4.6. On libtacky 1.0.0-beta7. For Linux, Android and Windows; ma
 ### Changes
 
 - settings: Preferences are a dialog on the desktop, with Chats and appearance first, a new Calls page to pick and test the camera, microphone and speaker, and contact requests under Privacy
-- interface: the theme follows the system by default; turn that off to choose Night or Day yourself. The accent colours are softer pastels; Day's chat is white with a pale pattern
+- interface: the theme follows the system by default; turn that off to choose Night or Day yourself
+- interface: the accent colours are softer pastels; Day's chat is white with a pale pattern
 - desktop: "Show icon in the tray" and "Stay connected when closed", which replaces "Close to tray" and "Keep running in the background". Without a tray icon, closing the window quits the app
 
 ### Fixes
@@ -3121,7 +3590,8 @@ Changes since 0.4.5. On libtacky 1.0.0-beta6. For Linux, Android and Windows; ma
 ### Changes
 
 - messages: who is typing shows in the chat's header and in the chat list, as three small dots, instead of a row inside the chat
-- chats: the whole header bar opens the contact; a person's chat-list row is named by their roster name, else by the nickname they publish
+- chats: the whole header bar opens the contact
+- chats: a person's chat-list row is named by their roster name, else by the nickname they publish
 - chats: the new-chat and forward pickers show the same presence dots as the chat list
 - media: when a video or picture cannot be shown, the viewer says why and the log records it
 
@@ -3158,7 +3628,8 @@ Changes since 0.4.3. On libtacky 1.0.0-beta4. For Linux, Android and Windows; ma
 
 ### New
 
-- encryption: chosen from the padlock: a tap opens Prefer OMEMO 2 (the default), Require OMEMO 2, OMEMO 0.3 only (for debugging) and No encryption, plus Encryption information; a long press or right click opens Encryption information directly. With Prefer OMEMO 2, a line in the chat says when a device is reached with the older OMEMO 0.3
+- encryption: chosen from the padlock: a tap opens Prefer OMEMO 2 (the default), Require OMEMO 2, OMEMO 0.3 only (for debugging) and No encryption, plus Encryption information; a long press or right click opens Encryption information directly
+- encryption: with Prefer OMEMO 2, a line in the chat says when a device is reached with the older OMEMO 0.3
 - devices: your choice of encryption for each chat, and the keys you trust, refuse or accept, follow you to your other devices
 - files: auto-download from chosen servers: right-click (or long-press) a file and pick "Auto-download from `<server>`"; every file from that server up to your size limit then downloads by itself. The list follows you to your other devices and can be edited in Preferences
 - chats: a "New messages" line marks where the unread messages begin when you open a chat
