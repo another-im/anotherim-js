@@ -5,7 +5,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { mailAddress, mailChats } from '../state/chatmail.js';
-import { cardPreview, chatAcc, chatKey, isDark, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, isDark, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf, waits } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -47,7 +47,7 @@ import { RowWindow } from './row-window.js';
 import { steadily } from '../state/batch.js';
 import { sharedStyles } from './shared-styles.js';
 import { emptyStyles, listEmpty } from './list-row.js';
-import { countText, unreadBadge } from './badge.js';
+import { chatBadge, countText, unreadBadge } from './badge.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
@@ -2363,7 +2363,7 @@ export class AimChatList extends LitElement {
                         ${icon('add', 16)}
                     </button>
                 </li>
-                ${folded ? dms.filter((c) => !!c.unread || this.#chatOpen(rv.acc, c)).map((c) => this.#dmRow(rv.acc, c)) : dms.map((c) => this.#dmRow(rv.acc, c))}
+                ${folded ? dms.filter((c) => waits(c) || this.#chatOpen(rv.acc, c)).map((c) => this.#dmRow(rv.acc, c)) : dms.map((c) => this.#dmRow(rv.acc, c))}
                 ${invite ? this.#footRow('invite-members', 'personAdd', t('Invite members'), () => this.#invite(rv)) : nothing}
             </ul>`;
     }
@@ -2387,7 +2387,7 @@ export class AimChatList extends LitElement {
         const name = personName(this.store, acc, c) || c.jid;
         const dot = presenceDot(this.store, acc, c.jid, { presence: c.presence, idle_since: c.idle_since, presence_stale: !!c.presence_stale, last_message: c.last_message }, false);
         const muted = isMuted(c);
-        return html`<li class="compact dm ${child ? 'mux-child' : ''} ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''}" data-jid=${c.jid} aria-current=${this.#chatOpen(acc, c) ? 'true' : 'false'}>
+        return html`<li class="compact dm ${child ? 'mux-child' : ''} ${waits(c) ? 'unread' : ''} ${muted ? 'quiet' : ''}" data-jid=${c.jid} aria-current=${this.#chatOpen(acc, c) ? 'true' : 'false'}>
             <button
                 class="row"
                 @click=${() => this.#open(acc, c.jid)}
@@ -2405,7 +2405,7 @@ export class AimChatList extends LitElement {
                         </span>
                         <span class="marks">
                             ${notifyMark(c)}
-                            ${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}
+                            ${chatBadge(c, muted)}
                         </span>
                     </span>
                 </span>
@@ -2843,8 +2843,8 @@ export class AimChatList extends LitElement {
             }
             if (!folded || isLiveVoice(x) || isLiveOccupant(x)) return true;
             if (isGhost(x) && x.unread) return true;
-            if (isGhost(x) || isVoiceRow(x)) return !!x.chat && (!!x.chat.unread || open(x.acc, x.chat));
-            return !!x.unread || open(chatAcc(x, this.acc), x);
+            if (isGhost(x) || isVoiceRow(x)) return !!x.chat && (waits(x.chat) || open(x.acc, x.chat));
+            return waits(x) || open(chatAcc(x, this.acc), x);
         });
     }
 
@@ -2868,7 +2868,7 @@ export class AimChatList extends LitElement {
         const chat = voice ? g.chat : undefined;
         // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
         return html`<li
-            class="mux-channel mux-ghost compact ${isChild(g) ? 'mux-child' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${chat?.unread || g.unread ? 'unread' : ''}"
+            class="mux-channel mux-ghost compact ${isChild(g) ? 'mux-child' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${(chat && waits(chat)) || g.unread ? 'unread' : ''}"
             data-jid=${g.jid}
             aria-current=${chat ? (this.#chatOpen(g.acc, chat) ? 'true' : 'false') : nothing}
         >
@@ -2908,8 +2908,7 @@ export class AimChatList extends LitElement {
 
     /** A voice channel's chat's unread, as a channel's under its room: the count, quiet on mentions, an @ colour for a mention. */
     #voiceChatBadge(chat: ChatEntry) {
-        if (!chat.unread) return nothing;
-        return unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) });
+        return chatBadge(chat, isMuted(chat));
     }
 
     /** Whether a voice channel's chat is the open chat. */
@@ -3184,9 +3183,7 @@ export class AimChatList extends LitElement {
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         ${clearMark(!!this.store && isClearRoom(this.store, acc, c))}
                         ${notifyMark(c)}
-                        ${c.unread
-                            ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
-                            : nothing}
+                        ${chatBadge(c, muted)}
                     </span>
                 </span>
             </span>`;
@@ -3320,7 +3317,7 @@ export class AimChatList extends LitElement {
         const picking = !!sel?.on;
         const picked = !!sel?.has(key);
         return html`<li
-            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${isChild(c) ? 'mux-child' : ''} ${head?.open ? 'open' : ''} ${chan ? 'mux-channel' : ''} ${compact ? `compact ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'}` : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${isChild(c) ? 'mux-child' : ''} ${head?.open ? 'open' : ''} ${chan ? 'mux-channel' : ''} ${compact ? `compact ${waits(c) ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'}` : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px;--reveal-dx:${swipe.width}` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -3333,6 +3330,7 @@ export class AimChatList extends LitElement {
             ?data-selected=${picked}
             ?data-muted=${muted}
             data-unread=${c.unread ?? 0}
+            ?data-marked-unread=${!!c.marked_unread}
         >
             ${swipe && (this.swipeKey === key || this.revealKey === key)
                 ? html`<div class="row-actions">
@@ -3487,9 +3485,7 @@ export class AimChatList extends LitElement {
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${clearMark(!!this.store && isClearRoom(this.store, acc, c))}
                             ${notifyMark(c)}
-                            ${c.unread && !head?.open
-                                ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted: head ? (head.quiet ?? muted) : muted })
-                                : nothing}
+                            ${head?.open ? nothing : chatBadge(c, head ? (head.quiet ?? muted) : muted)}
                             ${head?.live
                                 ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`
                                 : head

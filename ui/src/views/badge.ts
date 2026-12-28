@@ -1,5 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { formatLocale, t } from '../i18n/index.js';
+import type { ChatEntry } from '../protocol/model.js';
 
 /** The locale's decimal mark, one lookup per locale. */
 const decimalMarks = new Map<string, string>();
@@ -65,6 +66,18 @@ export function unreadBadge(n: number, o: { mentions?: boolean; muted?: boolean;
     return badge(n, { cls: [o.cls, tone].filter(Boolean).join(' '), label: o.label });
 }
 
+/** The unread badge without a count: a chat marked unread with nothing new in it; grey when muted. */
+export function unreadDot(o: { muted?: boolean; cls?: string } = {}): TemplateResult {
+    const said = t('Marked unread');
+    return html`<span class=${['badge badge--dot', o.cls, o.muted ? 'badge--muted' : ''].filter(Boolean).join(' ')} role="img" aria-label=${said} title=${said}></span>`;
+}
+
+/** What a chat's row shows of its unread: the count, a dot for one marked unread with none (ChatEntry.marked_unread), or nothing. */
+export function chatBadge(c: Pick<ChatEntry, 'unread' | 'unread_mentions' | 'marked_unread'>, muted: boolean): TemplateResult | typeof nothing {
+    if (c.unread) return unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted });
+    return c.marked_unread ? unreadDot({ muted }) : nothing;
+}
+
 /** A muted count's grey, one definition for every badge (the chat list, the rail, the feed's arrows). */
 export const mutedBadge = css`
     /* The kit's muted counter: the second hairline's grey, the words' own colour. */
@@ -98,6 +111,14 @@ export const badgeStyles = css`
     }
 
     ${mutedBadge}
+
+    /* No count: in the middle of the place a one-digit count takes. */
+    .badge--dot {
+        min-width: 10px;
+        height: 10px;
+        margin: 0 4px;
+        padding: 0;
+    }
 
     .badges {
         flex: none;

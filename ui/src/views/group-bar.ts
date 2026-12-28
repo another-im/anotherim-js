@@ -6,7 +6,7 @@ import { t, tn } from '../i18n/index.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
-import { badgeStyles, unreadBadge } from './badge.js';
+import { badgeStyles, unreadBadge, unreadDot } from './badge.js';
 
 /**
  * The groups' tab bar over the chat list: "All", "Groups" (the group chats and rooms),
@@ -202,7 +202,8 @@ export class AimGroupBar extends LitElement {
                 (tab) => tab.id,
                 (tab) => {
                     const on = tab.id === active;
-                    const n = view.unread(tab.id, this.rows).messages;
+                    const u = view.unread(tab.id, this.rows);
+                    const n = u.messages;
                     return html`<button
                         class="tab"
                         role="tab"
@@ -217,7 +218,9 @@ export class AimGroupBar extends LitElement {
                             ? // The muted chat's counter itself (badge.ts), whatever the tab counts (the owner, 2026-12-14);
                               // the unread messages its rows show, summed (the owner, 2026-12-17).
                               unreadBadge(n, { muted: true, cls: 'pill', label: tn('{n} unread message', '{n} unread messages', n) })
-                            : nothing}
+                            : u.count + u.muted
+                              ? unreadDot({ muted: true, cls: 'pill' })
+                              : nothing}
                     </button>`;
                 },
             )}

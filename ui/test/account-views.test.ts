@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { blocking } from '../src/state/blocking.js';
 import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -280,7 +281,24 @@ describe("the account's tools and Disconnect (the account menu's until the drawe
         const { backend, store, overlays } = await opened();
         const { prefs, fields } = await own(store, overlays);
         const tools = fields.querySelector('.card.tools')!;
-        expect([...tools.querySelectorAll('.row .title')].map((x) => x.textContent!.trim())).toEqual(['Blocked contacts', 'Link a device', 'Stickers']);
+        const titles = () => [...tools.querySelectorAll('.row .title')].map((x) => x.textContent!.trim());
+        await vi.waitFor(() => expect(titles()).toEqual(['Blocked contacts', 'Link a device', 'Stickers']), WAIT);
+        // Not on a server without XEP-0191, nor is the row found in the search there.
+        vi.spyOn(store.api, 'blockingSupported').mockResolvedValue(false);
+        await blocking(store).refresh(ACCOUNT);
+        await vi.waitFor(() => expect(titles()).toEqual(['Link a device', 'Stickers']), WAIT);
+        const search = async () => {
+            (prefs as unknown as { query: string }).query = 'blocked';
+            await prefs.updateComplete;
+            const found = prefs.shadowRoot!.querySelector('.account-link--blocked');
+            (prefs as unknown as { query: string }).query = '';
+            await prefs.updateComplete;
+            return !!found;
+        };
+        expect(await search()).toBe(false);
+        vi.mocked(store.api.blockingSupported).mockRestore();
+        await blocking(store).refresh(ACCOUNT);
+        expect(await search()).toBe(true);
         tools.querySelector<HTMLButtonElement>('.stickers')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
         store.ui.closeKind('sticker-packs');
@@ -650,6 +668,7 @@ describe('My profile and the account page', () => {
         // with no heading of its own.
         expect(root.querySelector('.card.blocked > header')).toBeNull();
         const open = vi.spyOn(store.ui, 'open');
+        await vi.waitFor(() => expect(root.querySelector('.blocked-contacts')).not.toBeNull(), WAIT);
         root.querySelector<HTMLButtonElement>('.blocked-contacts')!.click();
         expect(open).toHaveBeenLastCalledWith('blocked-contacts', { acc: ACCOUNT });
         open.mockRestore();

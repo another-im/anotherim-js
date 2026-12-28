@@ -171,6 +171,8 @@ describe('a deep link that would act for the user', () => {
         if (dialog.type === 'confirm') dialog.resolve(true);
         await until(() => expect(store.ui.state.toast).toBe('Contact request sent to mallory@example.org.'));
         expect(accepts(asked).map((f) => f[2])).toEqual([{ acc: ACCOUNT, uri: 'xmpp:mallory@example.org?roster;preauth=Q' }]);
+        // The person is in sight: the list has no row for a contact nobody wrote to.
+        await until(() => expect(store.state).toMatchObject({ openChat: 'mallory@example.org', activeAccount: ACCOUNT }));
         await backend.stop();
     });
 

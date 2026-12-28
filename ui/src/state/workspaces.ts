@@ -1,5 +1,4 @@
-import { keyOf } from '../protocol/message-key.js';
-import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, waits, type ChatEntry } from '../protocol/model.js';
 import { chatlistView } from './chatlist-view.js';
 import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
@@ -472,7 +471,7 @@ export class Workspaces extends Observable {
         let loudMentions = 0;
         const front = this.#store.state.activeAccount;
         for (const row of this.#store.state.chats) {
-            if (!(Number(row.unread) > 0 || row.marked_unread)) continue;
+            if (!waits(row)) continue;
             if (row.closed) continue;
             if (!this.shows(w, row, chatAcc(row, front))) continue;
             const quiet = isMuted(row) || w.notify === 'none';
@@ -519,11 +518,7 @@ export class Workspaces extends Observable {
         const front = this.#store.state.activeAccount;
         for (const row of this.#store.state.chats) {
             const acc = chatAcc(row, front);
-            const unread = Number(row.unread) > 0;
-            if (!(unread || row.marked_unread) || !this.shows(w, row, acc)) continue;
-            // Reading up to the newest message takes the mark away too.
-            if (row.last_message) this.#store.api.chatMarkRead(acc, row.jid, keyOf(row.last_message));
-            else if (row.marked_unread) this.#store.api.wire.tell.chatlist.mark_unread({ acc, jid: row.jid, on: false });
+            if (waits(row) && this.shows(w, row, acc)) this.#store.api.chatRead(acc, row);
         }
     }
 

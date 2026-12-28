@@ -228,6 +228,8 @@ function flag(v: unknown): boolean {
 /** The browser, as far as this needs it; tests replace it. */
 export interface PushEnv {
     supported(): boolean;
+    /** Told once if `supported()` turns true later: the shell could not say at first and was asked again (`shellEnv`). */
+    onSupported?(cb: () => void): void;
     permission(): NotificationPermission;
     requestPermission(): Promise<NotificationPermission>;
     registration(): Promise<ServiceWorkerRegistration | null>;
@@ -381,6 +383,7 @@ export class Push {
         for (const name of ['Refused', '<Refused>']) store.backend.on('push', name, (args) => this.#refused(args));
         for (const name of ['Accepted', '<Accepted>']) store.backend.on('push', name, (args) => this.#accepted(args));
         void env.lastPush?.().then((lastPush) => this.#patch({ lastPush })).catch(() => undefined);
+        env.onSupported?.(() => this.#nowSupported(passive));
         env.onEnabledChange?.((on) => this.#patch({ enabled: on && env.supported(), off: !on }));
         if (passive) return;
         env.onPush?.(() => {
@@ -389,26 +392,72 @@ export class Push {
         });
         store.onConnected((acc) => {
             if (this.#state.enabled) this.#readMuteLists();
-            if (this.#state.enabled && this.#env.permission() === 'granted' && this.#env.supported()) void this.register(acc);
+            this.#onUp(acc);
         });
+        store.subscribe(() => this.#payOwed());
         if (decided === null && env.optIn && env.supported()) void this.#keepStanding();
         env.onSubscriptionChange?.(() => void this.reregister());
-        // Read early, where push is on: the first registration waits for a
-        // connect, by which time the answer is in. Refused while the store is
-        // not open yet (every cold start of an app): read again as an account
-        // connects.
-        if (this.#state.enabled) {
-            void this.#env.keystore.all().then(
-                (recs) => {
-                    // One without them may only not have been asked yet: its connect says.
-                    const filters = Object.fromEntries(recs.filter((r) => r.node && r.muteLists).map((r) => [r.acc, true]));
-                    this.#patch({ filters: { ...filters, ...this.#state.filters } });
-                },
-                () => undefined,
-            );
-            this.#readMuteLists();
-        }
+        if (this.#state.enabled) this.#readKept();
         if (env.mirror) this.#mirror = new PushMirror(store, env.mirror);
+    }
+
+    /**
+     * Read early, where push is on: the first registration waits for a
+     * connect, by which time the answer is in. Refused while the store is
+     * not open yet (every cold start of an app): read again as an account
+     * connects.
+     */
+    #readKept(): void {
+        void this.#env.keystore.all().then(
+            (recs) => {
+                // One without them may only not have been asked yet: its connect says.
+                const filters = Object.fromEntries(recs.filter((r) => r.node && r.muteLists).map((r) => [r.acc, true]));
+                this.#patch({ filters: { ...filters, ...this.#state.filters } });
+            },
+            () => undefined,
+        );
+        this.#readMuteLists();
+    }
+
+    /** An account's session is up: it registers, where push is on. */
+    #onUp(acc: string): void {
+        if (!this.#store.state.storageStatus) {
+            this.#owed.set(acc, 'status');
+            return;
+        }
+        if (this.#state.enabled && this.#env.permission() === 'granted' && this.#env.supported()) void this.register(acc);
+    }
+
+    /** A way of push there after all (`PushEnv.onSupported`): what the start would have read, and the accounts already up. */
+    #nowSupported(passive: boolean): void {
+        const decided = this.#env.enabled.get();
+        this.#patch({
+            enabled: decided ?? (!this.#env.optIn && this.#env.permission() === 'granted'),
+            permission: this.#env.permission(),
+            route: this.#env.route?.() ?? '',
+        });
+        if (passive || !this.#state.enabled) return;
+        this.#readKept();
+        for (const [acc, state] of Object.entries(this.#store.state.connState)) if (state === 'connected') this.#onUp(acc);
+    }
+
+    /**
+     * Accounts whose session came up while the messages were still closed,
+     * and what they wait for: the store's word whether they are (`status`),
+     * or their opening (`open`). It keeps the session, so no other connect
+     * comes to register them (issue #344).
+     */
+    #owed = new Map<string, 'status' | 'open'>();
+
+    #payOwed(): void {
+        const { storageStatus: status, storageBlocked } = this.#store.state;
+        if (!this.#owed.size || !status) return;
+        const closed = status === 'call' || storageBlocked;
+        for (const [acc, until] of [...this.#owed]) {
+            if ((closed && until === 'open') || this.#inflight.has(acc)) continue;
+            this.#owed.delete(acc);
+            if (this.#store.state.connState[acc] === 'connected') this.#onUp(acc);
+        }
     }
 
     #mirror: PushMirror | null = null;
@@ -704,7 +753,10 @@ export class Push {
         const running = this.#inflight.get(acc);
         if (running) return running;
         const locked = this.#store.state?.storageStatus === 'call';
-        const p = (locked ? this.#registerLocked(acc) : this.#register(acc)).finally(() => this.#inflight.delete(acc));
+        const p = (locked ? this.#registerLocked(acc) : this.#register(acc)).finally(() => {
+            this.#inflight.delete(acc);
+            this.#payOwed();
+        });
         this.#inflight.set(acc, p);
         return p;
     }
@@ -935,14 +987,15 @@ export class Push {
      * changed meanwhile (FCM's onNewToken, a distributor's new endpoint):
      * that one is declared here with the service and module the last full
      * registration kept, and the old one withdrawn, so pushes reach the
-     * phone before anyone unlocks it. A record with nothing registered, or
-     * from an older page with no module kept, waits for the unlock's
-     * connect, which registers as every connect does.
+     * phone before anyone unlocks it. What this cannot settle (nothing
+     * registered before, a record from an older page with no module kept, a
+     * refusal) is registered in full once the messages open (`#payOwed`).
      */
     async #registerLocked(acc: string): Promise<void> {
         const epoch = this.#epoch.get(acc) ?? 0;
         const rec = await this.#env.keystore.get(acc).catch(() => undefined);
-        if (!rec?.node || !rec.service) return;
+        const owe = () => (this.#epoch.get(acc) ?? 0) === epoch && this.#owed.set(acc, 'open');
+        if (!rec?.node || !rec.service) return void owe();
         const shell = this.#env.shell;
         const fcm = shell?.via?.() === 'fcm';
         const sub = await shell?.current?.().catch(() => null);
@@ -955,6 +1008,7 @@ export class Push {
         // its module and service are not this node's, so it stands until the
         // unlock's full registration.
         if (!node || node === rec.node || !rec.module || fcmNode(rec.node) !== fcm) {
+            if (node !== rec.node) owe();
             if ((this.#epoch.get(acc) ?? 0) === epoch && this.#delivers(rec.node, fcm)) this.#account(acc, 'on', '', rec.service, rec.public);
             return;
         }
@@ -971,7 +1025,8 @@ export class Push {
         try {
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: rec.service, node, options, muteLists, ...this.#wakes() });
         } catch (err) {
-            // The old registration still stands; the unlock's connect tries again.
+            // The old registration still stands; the unlock tries again.
+            owe();
             console.warn(`anotherim: push: the new token for ${acc} was not declared while locked`, errorText(err));
             return;
         }
@@ -990,8 +1045,8 @@ export class Push {
      * its node, so the App Server's register command runs again
      * (`set_public_target`, a plain IQ this tier can send), with the module
      * and tag registered before, under the same backoff as a full
-     * registration. A refusal keeps the old one standing; the unlock's
-     * connect tries again.
+     * registration. A refusal keeps the old one standing; the unlock
+     * tries again.
      */
     async #publicLocked(acc: string, epoch: number, rec: PushRecord, node: string, fcm: boolean, envelopeKey = ''): Promise<void> {
         const service = rec.service!;
@@ -1013,6 +1068,7 @@ export class Push {
             await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module: rec.module!, tag: rec.tag, options: apush, muteLists, ...this.#wakes() });
             this.#publicBackoff.delete(acc);
         } catch (err) {
+            if ((this.#epoch.get(acc) ?? 0) === epoch) this.#owed.set(acc, 'open');
             const why = errorText(err);
             const delay = Math.min((backoff?.delay ?? PUBLIC_BACKOFF_MS / 2) * 2, PUBLIC_BACKOFF_MAX_MS);
             this.#publicBackoff.set(acc, { until: Date.now() + delay, delay, why });
@@ -1352,6 +1408,9 @@ export async function leavePushes(store: Store): Promise<void> {
     }
 }
 
+/** The waits before each further ask of a shell that could not say whether there is a distributor (`shellEnv`). */
+export const ASK_AGAIN_MS = [1_000, 5_000, 30_000];
+
 /**
  * The desktop shell's environment: supported only when a UnifiedPush
  * distributor is on the session bus, and no permission to ask -- the shell
@@ -1363,15 +1422,39 @@ export async function shellEnv(): Promise<PushEnv> {
     const { invoke } = await import('@tauri-apps/api/core');
     const { listen } = await import('@tauri-apps/api/event');
     type Public = { endpoint: string; p256dh: string; auth: string; envelope_key: string };
-    const status = await invoke<{ available: boolean } & Partial<Public>>('unifiedpush_status').catch(() => ({ available: false }));
+    type Status = { available: boolean } & Partial<Public>;
+    const ask = () => invoke<Status>('unifiedpush_status');
+    let supported = () => {};
+    let status: Status = { available: false };
+    let known = '';
+    const askAgain = async () => {
+        for (const wait of ASK_AGAIN_MS) {
+            await new Promise((r) => setTimeout(r, wait));
+            const said = await ask().catch(() => null);
+            if (!said) continue;
+            if (said.available) {
+                status = said;
+                known = said.endpoint ?? '';
+                supported();
+            }
+            return;
+        }
+    };
+    status = await ask().catch((err: unknown) => {
+        // No word is not a no: asked again a few times, beside the start.
+        console.warn('anotherim: push: the shell could not say whether there is a way of push', errorText(err));
+        void askAgain();
+        return status;
+    });
     const web = browserEnv();
     let enabled: boolean | null = web.enabled.get();
     // The endpoint the distributor gave last: another one sent later (a new
     // server, the distributor reinstalled) means every registration made
     // with this one pushes into nothing (`onSubscriptionChange`).
-    let known = ('endpoint' in status ? status.endpoint : '') ?? '';
+    known = status.endpoint ?? '';
     return {
         supported: () => status.available,
+        onSupported: (cb) => (supported = cb),
         permission: () => 'granted',
         requestPermission: async () => 'granted',
         registration: async () => null,

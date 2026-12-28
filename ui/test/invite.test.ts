@@ -143,7 +143,8 @@ describe('<aim-invite-sheet>', () => {
     });
 
     it('opens on the accept half for an invitation handed in, and reports where it went', async () => {
-        const { transport, el } = await mounted('xmpp:bob@x?roster;preauth=Q');
+        const { transport, store, el } = await mounted('xmpp:bob@x?roster;preauth=Q');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue(undefined);
         expect(transport.calls('roster', 'invite')).toHaveLength(0);
         expect(el.shadowRoot!.querySelector<HTMLInputElement>('#invite-paste')!.value).toBe('xmpp:bob@x?roster;preauth=Q');
         el.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
@@ -151,6 +152,8 @@ describe('<aim-invite-sheet>', () => {
         await flush();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.accepted')!.textContent).toBe('Contact request sent to bob@x.');
+        // Under the sheet, their chat: the list shows no contact nobody wrote to.
+        expect(open.mock.calls).toEqual([['bob@x', ACC]]);
         el.remove();
     });
 });

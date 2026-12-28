@@ -1,3 +1,4 @@
+import { strangersWords } from './room-removals.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Occupant, OccupantCaps } from '../protocol/model.js';
 import type { Store } from './store.js';
@@ -252,7 +253,7 @@ export function sendInvite(
 
 /**
  * The words for a refusal of an invitation (`muc <InviteFailed>`): the
- * room's own text where it gave one, else its condition in short words, as
+ * room's own text where it gave one (a stranger's: `strangersWords`), else its condition in short words, as
  * the app's other error toasts say theirs. A direct invitation's bounce
  * (since libtacky 1.3.0-rc7) comes from the invitee's side, its server
  * unreachable or the person not there. A condition with no words of its
@@ -260,7 +261,8 @@ export function sendInvite(
  */
 export function inviteRefusalText(error: string, text: string): string {
     // A bare condition as the text is no words of the room's.
-    if (text && !/^[a-z]+(-[a-z]+)*$/.test(text.trim())) return text;
+    const said = /^[a-z]+(-[a-z]+)*$/.test(text.trim()) ? '' : strangersWords(text);
+    if (said) return said;
     switch (error && error !== 'unknown' ? error : text.trim()) {
         case 'not-allowed':
         case 'forbidden':

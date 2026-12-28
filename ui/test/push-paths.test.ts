@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { browserEnv, encodeNode, Push, shellEnv, WEBPUSH_NS, type PushEnv } from '../src/state/push.js';
+import { ASK_AGAIN_MS, browserEnv, encodeNode, Push, shellEnv, WEBPUSH_NS, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import { fromBase64 } from '../src/push/envelope.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+import { begunStore } from './state-cov-helpers.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -412,6 +413,60 @@ describe("the desktop shell's environment (UnifiedPush)", () => {
         fakeTauri({});
         const shell = await shellEnv();
         expect(shell.supported()).toBe(false);
+    });
+
+    /** The shell answering `answers` in turn (an Error for none), the last one from then on. */
+    function shellSays(...answers: (Error | { available: boolean })[]) {
+        return fakeTauri({
+            unifiedpush_status: () => {
+                const a = answers.length > 1 ? answers.shift()! : answers[0]!;
+                if (a instanceof Error) throw a;
+                return a;
+            },
+        });
+    }
+    const asked = (tauri: ReturnType<typeof fakeTauri>) => tauri.calls.filter(([c]) => c === 'unifiedpush_status').length;
+
+    it('asks again when the shell could not say, and a distributor there after all turns push on and registers the accounts already up (issue #344)', async () => {
+        const { transport, store } = await begunStore('unlocked');
+        vi.useFakeTimers();
+        const tauri = shellSays(
+            new Error('pushes are not set up yet'),
+            // The Push's own question, for the last push.
+            new Error('pushes are not set up yet'),
+            new Error('the session bus did not answer'),
+            { available: true },
+        );
+        const env = await shellEnv();
+        const push = new Push(store, env);
+        expect(push.state).toMatchObject({ enabled: false, permission: 'unsupported' });
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[0]!);
+        expect(env.supported()).toBe(false);
+        expect(transport.calls('search', 'services')).toEqual([]);
+        await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS[1]!);
+        expect(push.state).toMatchObject({ enabled: true, permission: 'granted', route: 'unifiedpush' });
+        await vi.waitFor(() => expect(transport.calls('search', 'services').map(([a]) => a.acc)).toEqual([ACC]));
+        const n = asked(tauri);
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(asked(tauri)).toBe(n);
+    });
+
+    it('takes a no as a no, and gives up on a shell that never says', async () => {
+        vi.useFakeTimers();
+        const no = shellSays({ available: false });
+        await shellEnv();
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(asked(no)).toBe(1);
+        const later = shellSays(new Error('x'), { available: false });
+        const env = await shellEnv();
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(asked(later)).toBe(2);
+        expect(env.supported()).toBe(false);
+        const never = shellSays(new Error('the push keys do not read'));
+        await shellEnv();
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(asked(never)).toBe(1 + ASK_AGAIN_MS.length);
     });
 
     it('registers the key with the distributor and resolves with the endpoint it sends, an empty one ignored', async () => {

@@ -1447,6 +1447,15 @@ fn mono_ms() -> u64 {
 /// `chat`: the account and the chat the page opens at start (a push's
 /// notice clicked before there was a page, boot.ts's `chat`).
 fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
+    // Its page may ask at once: every state its commands read is there.
+    tray::prepare(app);
+    debug_assert!(
+        app.try_state::<unifiedpush::UnifiedPush>().is_some()
+            && app.try_state::<crate::push_mutes::PushMutes>().is_some()
+            && app.try_state::<crate::push_told::PushTold>().is_some()
+            && app.try_state::<background::Background>().is_some(),
+        "a state the page asks for is set up after its window"
+    );
     // Before any view is made (L-9, `DAMAGE_HOOKED`).
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     whole_frames_before_load();
@@ -2221,18 +2230,23 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 // first answer some 60 ms sooner under broadway, more where the
                 // window is slower to make (tools/perf/startup-webkit.py).
                 start_backend(app.handle())?;
+            }
+            // What the page's commands read, before there is a window: a
+            // page that asked in between was told that its push is not set
+            // up (issue #344; `make_window` checks). And before the
+            // connector serves: a push that started the app is filtered by
+            // the list the page left last time.
+            app.manage(unifiedpush::UnifiedPush::load(app.handle()));
+            app.manage(unifiedpush::load_mutes(app.handle()));
+            app.manage(unifiedpush::load_told(app.handle()));
+            app.manage(background::Background::load(app.handle()));
+            if !push {
                 make_window(app.handle(), None);
                 crate::start_trace::step("window");
             }
             notify::listen(app.handle().clone());
             call_notice::listen(app.handle().clone());
-            app.manage(unifiedpush::UnifiedPush::load(app.handle()));
-            // Before the connector serves: a push that started the app is
-            // filtered by the list the page left last time.
-            app.manage(unifiedpush::load_mutes(app.handle()));
-            app.manage(unifiedpush::load_told(app.handle()));
             unifiedpush::serve(app.handle().clone());
-            app.manage(background::Background::load(app.handle()));
             if push {
                 linger(app.handle().clone());
                 return Ok(());

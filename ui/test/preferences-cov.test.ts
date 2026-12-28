@@ -62,6 +62,7 @@ describe("an account's page from the search", () => {
         const field = root.querySelector<HTMLInputElement>('input.search')!;
         field.value = 'blocked';
         field.dispatchEvent(new Event('input'));
+        await until(() => !!root.querySelector('.account-results .account-link--blocked'));
         await settle();
         const row = root.querySelector<HTMLButtonElement>('.account-results .account-link--blocked')!;
         expect(row.closest('.search-miss')).toBeNull();
