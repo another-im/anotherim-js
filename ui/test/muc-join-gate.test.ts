@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
+import { joinErrorText, joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
 import { drafts } from '../src/state/drafts.js';
 import { roomAway } from '../src/state/room-away.js';
 import { Store } from '../src/state/store.js';
@@ -50,15 +50,28 @@ function room(over: Partial<ChatEntry> = {}): ChatEntry {
 describe('the words for a failed join', () => {
     it('names each condition, and falls back to libtacky words', () => {
         expect(joinFailure(room({ room_state: 'error', room_error: 'registration-required' }))).toBe('This room is for members only.');
-        expect(joinFailure(room({ room_state: 'error', room_error: 'forbidden' }))).toBe('You are banned from this room.');
+        expect(joinFailure(room({ room_state: 'error', room_error: 'forbidden' }), { banned: true, text: 'Go away' })).toBe('You are banned from this room.');
         expect(joinFailure(room({ room_state: 'error', room_error: 'conflict' }))).toBe('Someone in this room already uses your nickname.');
         expect(joinFailure(room({ room_state: 'error', room_error: 'remote-server-timeout' }))).toBe("The room's server did not answer.");
         expect(joinFailure(room({ room_state: 'error', room_reason: 'Could not join room' }))).toBe('Could not join room');
     });
 
+    it('forbidden is a ban only where the room says so: else its own words, else plain ones (issue #336)', () => {
+        // libtacky's row says "You are banned from this room" for every forbidden.
+        const forbidden = room({ room_state: 'error', room_error: 'forbidden', room_reason: 'You are banned from this room' });
+        expect(joinFailure(forbidden, { banned: false, text: 'You are not a member of this group on Telegram.' })).toBe('You are not a member of this group on Telegram.');
+        expect(joinFailure(forbidden, { banned: false, text: '' })).toBe('You may not join this room now.');
+        expect(joinFailure(forbidden)).toBe('You may not join this room now.');
+        // A libtacky that puts the room's words on the row.
+        expect(joinFailure({ ...forbidden, room_reason: 'Members of the club only' })).toBe('Members of the club only');
+        expect(roomGate(forbidden, true)).toEqual({ why: 'You may not join this room now.', failed: true, nick: false });
+        expect(roomStatusLine(forbidden, false, undefined, { banned: false, text: 'Not yet' })).toBe('Join failed: Not yet');
+        expect(joinErrorText(new Error('You are banned from this room'))).toBe('You may not join this room now.');
+    });
+
     it('gates a failed room, with the nickname offer for one in use', () => {
         expect(roomGate(room({ room_state: 'error', room_error: 'forbidden' }), true)).toEqual({
-            why: 'You are banned from this room.',
+            why: 'You may not join this room now.',
             failed: true,
             nick: false,
         });
@@ -259,7 +272,7 @@ describe('a room we cannot write to', () => {
         await el.updateComplete;
         const gate = el.shadowRoot!.querySelector('aim-room-gate') as Shadowed;
         await gate.updateComplete;
-        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('You are banned from this room.');
+        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('You may not join this room now.');
         gate.shadowRoot.querySelector<HTMLButtonElement>('.join')!.click();
         expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ autojoin: 1 }));
         el.remove();

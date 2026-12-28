@@ -52,6 +52,7 @@ import { watchMuxMentions } from './state/mux-mentions.js';
 import { watchNamedChannels } from './state/mux-named.js';
 import { roomFollow } from './state/room-follow.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
+import { roomRefusals } from './state/room-refusals.js';
 import { roomRemovals } from './state/room-removals.js';
 import { watchNickFallback } from './state/nick-fallback.js';
 import { watchInviteRefusals } from './state/muc-room.js';
@@ -364,6 +365,7 @@ export async function main(): Promise<void> {
     destroyedRooms(store);
     // So is a kick or a ban (state/room-removals.ts).
     roomRemovals(store);
+    roomRefusals(store);
     // A room that refuses the profile's nick for its characters (ejabberd's
     // stringprep) is joined again under a safe form of it (state/nick-fallback.ts).
     if (!beside) watchNickFallback(store);

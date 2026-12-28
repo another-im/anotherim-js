@@ -12,6 +12,13 @@
  * shadow root would be styled again at each start and stop (WebKitGTK
  * took ~38 ms for a chat on the mock, the element alone ~2 ms). Only the
  * look: nothing scrolls, or is kept, because of it.
+ *
+ * WebKitGTK draws the overlay bars last of all in the page, over whatever
+ * covers the view they belong to, and an outline round the thumb whatever
+ * its colour is: the chat's bar showed over a sheet that fills the window
+ * whenever the chat behind it scrolled or grew (issue #327; seen where the
+ * page is drawn without layers of its own, as with no GPU). What lies
+ * behind a layer has none there (modal-layer.ts `hideBars`).
  */
 
 /** How long the thumb stays after the last scroll, as the system's overlay bars linger. */

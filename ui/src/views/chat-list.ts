@@ -15,6 +15,7 @@ import { accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { roomRefusals } from '../state/room-refusals.js';
 import { roomAway } from '../state/room-away.js';
 import { isClearRoom, omemoRooms } from '../state/omemo-room.js';
 import { accountsState, stateText } from '../state/accounts.js';
@@ -3899,7 +3900,7 @@ export class AimChatList extends LitElement {
         const address = rowAddress(c);
         const hint = strangerAddress(this.store, acc, c);
         const subtitle =
-            roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid)), c.groupchat ? destroyedRooms(this.store).get(acc, c.jid) : undefined) ||
+            roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid)), c.groupchat ? destroyedRooms(this.store).get(acc, c.jid) : undefined, c.groupchat ? roomRefusals(this.store).get(acc, c.jid) : undefined) ||
             (hint && hint !== address ? hint : '');
         openMenu(
             this.store,

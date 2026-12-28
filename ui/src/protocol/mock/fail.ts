@@ -86,17 +86,27 @@ export function refuseJoin(ctx: MockContext, method: string, args: Args, reason:
     return mockRoomRefused(ctx, String(args.jid ?? ''), reason);
 }
 
+/** A refused join presence as libtacky's `muc <Error>` hands it over: the node, a Tcl dict (protocol/node-text.ts). */
+export function refusalStanza(condition: string, text: string, banned = false): string {
+    const word = (s: string) => (s === '' ? '{}' : s.replace(/[\\\s{}[\]$";]/g, (c) => (c === '\n' ? '\\n' : `\\${c}`)));
+    const node = (tag: string, attrs = '', body = '', children = '') => `tag ${tag} ns {} attrs {${attrs}} body ${word(body)} tail {} children {${children}}`;
+    const error = node('error', 'type auth', '', `{${node(condition || 'undefined-condition')}}${text ? ` {${node('text', '', text)}}` : ''}`);
+    return node('presence', 'type error', '', `${banned ? `{${node('x', '', '', `{${node('item', 'affiliation outcast role none')}}`)}} ` : ''}{${error}}`);
+}
+
 /** Room `jid`'s row put in `error` for `reason` ("condition: text"), told as a refused join is. */
-export function mockRoomRefused(ctx: MockContext, jid: string, reason: string): boolean {
+export function mockRoomRefused(ctx: MockContext, jid: string, reason: string, banned = false): boolean {
     const bare = jid.replace(/\?join$/, '').toLowerCase();
     const row = ctx.chats.find((c) => c.groupchat && c.jid.replace(/\?join$/, '').toLowerCase() === bare);
     if (!row) return false;
     const [error, text] = splitCondition(reason);
     row.room_state = 'error';
     row.room_error = error;
-    row.room_reason = text;
+    // libtacky's own words for it, not the room's: those are in the stanza alone.
+    row.room_reason = error === 'forbidden' ? 'You are banned from this room' : text;
+    ctx.emit('muc', 'Error', { acc: ctx.acc, jid: bare, error, stanza: refusalStanza(error, text, banned) });
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
-    ctx.emit('bookmarks', 'RoomState', { acc: ctx.acc, jid: bare, state: 'error', reason: text, error });
+    ctx.emit('bookmarks', 'RoomState', { acc: ctx.acc, jid: bare, state: 'error', reason: row.room_reason, error });
     return true;
 }
 
@@ -132,10 +142,10 @@ export function mockFailRequest(failures: MockFailures, args: Args): JsonValue {
  * `mock.roomRefused {jid, reason}`: a room's join refused now, without a
  * join being asked: `reason` "condition: text" as `?fail=` takes it
  * (`conflict`, `forbidden`, `registration-required: Membership is
- * required to enter this room`).
+ * required to enter this room`); `banned: 1`, the refusal names us an outcast.
  */
 mockHandler('mock.roomRefused', (args, ctx) => {
-    if (!mockRoomRefused(ctx, ctx.jid, String(args.reason ?? DEFAULT_FAILURE))) throw new Error(`no room ${ctx.jid}`);
+    if (!mockRoomRefused(ctx, ctx.jid, String(args.reason ?? DEFAULT_FAILURE), args.banned === 1 || args.banned === true)) throw new Error(`no room ${ctx.jid}`);
     return null;
 });
 
@@ -143,6 +153,8 @@ mockHandler('mock.roomRefused', (args, ctx) => {
 export const REFUSED_ROOMS: ReadonlyArray<[string, string]> = [
     ['members', 'registration-required: Membership is required to enter this room'],
     ['banned', 'forbidden: You have been banned from this room'],
+    ['notyet', "forbidden: You are not a member of this group on Telegram: use the gateway's join command, or open the group's invite link in Telegram."],
+    ['forbidden', 'forbidden'],
     ['nicktaken', 'conflict: That nickname is already in use by another occupant'],
     ['locked', 'not-authorized: A password is required to enter this room'],
     ['full', 'service-unavailable: Maximum number of occupants reached'],
@@ -189,7 +201,7 @@ mockHandler('mock.refusedRooms', (_args, ctx) => {
             ctx.chats.push(row);
             ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
         }
-        if (reason) mockRoomRefused(ctx, jid, reason);
+        if (reason) mockRoomRefused(ctx, jid, reason, name === 'banned');
         else {
             const row = ctx.chats.find((c) => c.jid === `${jid}?join`)!;
             Object.assign(row, { room_state: 'error', room_error: '', room_reason: '' });

@@ -449,6 +449,25 @@ export class AimSheet extends LitElement {
                     display: none;
                 }
             }
+
+            /* A call (the only sheet to minimize) in a low window, a phone on
+               its side: the whole window, as at phone width (issue #341). */
+            @media (max-height: 560px) {
+                :host([minimize]) {
+                    padding: 0;
+                }
+
+                :host([minimize]) .card {
+                    max-width: none;
+                    height: 100%;
+                    border-radius: 0;
+                    border: 0;
+                }
+
+                :host([minimize]) .grip {
+                    display: none;
+                }
+            }
         `,
     ];
 
@@ -495,7 +514,7 @@ export class AimSheet extends LitElement {
      * fired just the same; the owner knows the thing shown lives on (a call
      * in its strip at the top of the window).
      */
-    @property({ type: Boolean }) minimize = false;
+    @property({ type: Boolean, reflect: true }) minimize = false;
 
     /** The media viewer's backdrop: inset on a desktop, the whole window at phone width (see above). */
     @property({ type: Boolean, reflect: true }) stage = false;

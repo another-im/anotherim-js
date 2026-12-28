@@ -214,7 +214,8 @@ class IncomingCallActivity : AppCompatActivity() {
     }
     root.addView(band, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
     // The face in the middle, with the ripple of a ringing call.
-    val size = (AVATAR_DP * dp).toInt()
+    val face = faceDp(resources.configuration.screenHeightDp)
+    val size = (face * dp).toInt()
     val center = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
     val ripple = View(this).apply {
       background = GradientDrawable().apply {
@@ -225,7 +226,7 @@ class IncomingCallActivity : AppCompatActivity() {
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     center.addView(ripple, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
-    center.addView(avatar(call), FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+    center.addView(avatar(call, face), FrameLayout.LayoutParams(size, size, Gravity.CENTER))
     root.addView(center, FrameLayout.LayoutParams(size * 2, size * 2, Gravity.CENTER))
     pulse(ripple)
     // The row: Decline, Answer.
@@ -266,13 +267,13 @@ class IncomingCallActivity : AppCompatActivity() {
   }
 
   /** The caller's initial in a circle, and over it their picture once the backend gives it. */
-  private fun avatar(call: CallCoordinator.Ringing): View {
+  private fun avatar(call: CallCoordinator.Ringing, face: Int): View {
     val frame = FrameLayout(this)
     val name = call.peer.ifEmpty { getString(R.string.call_unknown) }
     frame.addView(TextView(this).apply {
       text = initial(name)
       setTextColor(Color.WHITE)
-      setTextSize(TypedValue.COMPLEX_UNIT_SP, 52f)
+      setTextSize(TypedValue.COMPLEX_UNIT_DIP, face * 0.38f)
       gravity = Gravity.CENTER
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
@@ -336,7 +337,8 @@ class IncomingCallActivity : AppCompatActivity() {
         gravity = Gravity.CENTER
         setPadding(0, (6 * dp).toInt(), 0, 0)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-      })
+        // Its own width: filling the button's it was cut at 72 dp with the system's large words.
+      }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
   }
 
@@ -346,6 +348,13 @@ class IncomingCallActivity : AppCompatActivity() {
   companion object {
     /** The page's avatar on the call screen (call-view.ts .ring aim-avatar) and its discs (.cbtn .disc). */
     private const val AVATAR_DP = 136
+
+    /**
+     * The face's size on a screen `height` dp high: the page's, or on a phone
+     * on its side what the name above it and the row of buttons below leave
+     * (issue #341), as the page's own call screen does it.
+     */
+    fun faceDp(height: Int): Int = if (height <= 0) AVATAR_DP else (height - 260).coerceIn(56, AVATAR_DP)
 
     /** The caller's picture is decoded at most this long ([AVATAR_DP] on the densest screens). */
     private const val SCREEN_AVATAR_PX = 576

@@ -7,7 +7,7 @@ import { SELF_ID, SELF_SCREEN_ID, downWords, gridLayout, groupCallGrid, legDown,
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
-import { callButtonStyles } from './call-buttons.js';
+import { callButtonStyles, discsAlone } from './call-buttons.js';
 import { icon, type IconName } from './icon.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridCallDown, gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
@@ -60,9 +60,11 @@ export class AimGroupCallView extends LitElement {
                 display: flex;
                 flex-direction: column;
                 flex: 1 1 auto;
-                min-height: 360px;
+                min-height: 0;
                 height: 100%;
                 overflow: hidden;
+                /* Its height decides what fits (the low screen's rules, at the end). */
+                container-type: size;
                 color: var(--text-primary);
                 background: var(--background);
                 --call-ink: var(--text-primary);
@@ -70,6 +72,13 @@ export class AimGroupCallView extends LitElement {
                 --call-disc: color-mix(in srgb, var(--text-primary) 12%, transparent);
                 --call-disc-hover: color-mix(in srgb, var(--text-primary) 20%, transparent);
                 --call-ground: var(--background);
+            }
+
+            /* The tiles alone give way: the row of buttons is always whole. */
+            .band,
+            .shares,
+            .controls {
+                flex: 0 0 auto;
             }
 
             .band {
@@ -148,7 +157,6 @@ export class AimGroupCallView extends LitElement {
                 gap: 8px;
                 overflow-x: auto;
                 overscroll-behavior-x: contain;
-                scrollbar-width: thin;
             }
 
             .strip aim-call-tile {
@@ -210,6 +218,77 @@ export class AimGroupCallView extends LitElement {
                 .strip aim-call-tile {
                     width: 96px;
                     height: 128px;
+                }
+            }
+
+            /* A low screen, a phone on its side or a small window (issue
+               #341): one line under the title, smaller discs without their
+               words, the strip beside the big tile. */
+            @container (max-height: 480px) {
+                ${discsAlone}
+
+                /* In place of a chat (voice-place.ts), whose header has the name. */
+                :host([placed]) .title {
+                    display: none;
+                }
+
+                .band {
+                    display: flex;
+                    flex-wrap: wrap;
+                    justify-content: center;
+                    gap: 0 10px;
+                    padding: 8px 64px 4px;
+                }
+
+                /* No Minimize in the corner there. */
+                :host([placed]) .band {
+                    padding-inline: 8px;
+                }
+
+                .title {
+                    flex: 1 0 100%;
+                    font-size: 16px;
+                }
+
+                .shares {
+                    max-height: 40px;
+                    overflow-y: auto;
+                }
+
+                .area {
+                    padding: 4px 8px;
+                }
+
+                .focus {
+                    flex-direction: row;
+                }
+
+                .focus .main {
+                    min-width: 0;
+                }
+
+                .strip {
+                    flex-direction: column;
+                    overflow: hidden auto;
+                }
+
+                .strip aim-call-tile {
+                    width: 112px;
+                    height: 72px;
+                }
+
+                .controls {
+                    gap: 8px;
+                    padding: 6px 8px 8px;
+                }
+
+                .controls .cbtn,
+                .controls .cbtn .disc {
+                    width: 48px;
+                }
+
+                .controls .cbtn .disc {
+                    height: 48px;
                 }
             }
         `,
@@ -373,7 +452,7 @@ export class AimGroupCallView extends LitElement {
                       : nothing}
                 >${icon('lock', 14)}${words}</span
             >${code
-                ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Everyone in the call should see these emoji')}
+                ? html`<span class="code" data-testid="groupcall-code" role="img" aria-label=${keys.names.join(', ')} title=${t('Compare: different emoji mean something is wrong')}
                       >${code}</span
                   >`
                 : nothing}`;

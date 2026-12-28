@@ -43,7 +43,19 @@
  * are up; the one in front is the one awake.
  */
 
+import { webKitGtk } from './no-zoom.js';
 import { keyboardPops } from './soft-keyboard.js';
+
+/**
+ * `el` lies behind a layer, or no more: no scroll bar in it meanwhile. On
+ * WebKitGTK alone, where the bar takes no room of the view: a classic bar
+ * gone would lay the chat out anew. Set where `inert` is, which styles the
+ * same elements again anyway.
+ */
+export function hideBars(el: HTMLElement, hidden: boolean): void {
+    if (!hidden) el.style.removeProperty('--scrollbars');
+    else if (webKitGtk(navigator.userAgent)) el.style.setProperty('--scrollbars', 'none');
+}
 
 /** Never made inert behind a layer: they are drawn above every layer. */
 const KEEP = 'aim-window-controls, aim-window-frame, aim-backend-notice:not([inrow]), aim-captcha-notice:not([inrow]), aim-connection-notice';
@@ -410,11 +422,13 @@ function refresh() {
     for (const el of made) {
         if (want.has(el)) continue;
         el.inert = false;
+        hideBars(el, false);
         made.delete(el);
     }
     for (const el of want) {
         if (made.has(el) || el.inert) continue;
         el.inert = true;
+        hideBars(el, true);
         made.add(el);
     }
     restack(order, targetOf);

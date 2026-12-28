@@ -16,7 +16,7 @@ import type { IconName } from './icon.js';
 import { adoptVideo, callSinks, parkVideo } from './call-media.js';
 import { ownPicture, peerScreenVideo } from '../state/call-video.js';
 import './call-tile.js';
-import { callButtonStyles } from './call-buttons.js';
+import { callButtonStyles, discsAlone } from './call-buttons.js';
 import { failureText, outcomeText, stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
@@ -89,7 +89,7 @@ export class AimCallView extends LitElement {
                 position: relative;
                 display: block;
                 flex: 1 1 auto;
-                min-height: 360px;
+                min-height: 0;
                 overflow: hidden;
                 /* The stage's own ink: the theme's while it shows a picture
                    of ours, white over video (set on .stage--video). */
@@ -105,6 +105,8 @@ export class AimCallView extends LitElement {
                 position: absolute;
                 inset: 0;
                 overflow: hidden;
+                /* Its height decides what fits (the low screen's rules, at the end). */
+                container-type: size;
                 color: var(--call-ink);
                 background: var(--background);
             }
@@ -777,6 +779,7 @@ export class AimCallView extends LitElement {
                 left: 50%;
                 right: auto;
                 width: min(380px, calc(100% - 24px));
+                max-height: calc(100% - 24px);
                 transform: translate(-50%, -50%);
                 text-align: center;
             }
@@ -977,8 +980,85 @@ export class AimCallView extends LitElement {
                     left: 50%;
                     right: auto;
                     width: calc(100% - 24px);
-                    max-height: none;
+                    max-height: calc(100% - 24px);
                     border-radius: var(--radius-sheet);
+                }
+            }
+
+            /* A low screen, a phone on its side or a small window (issue
+               #341): the band and the row take less, the face what is left
+               between them. */
+            @container (max-height: 420px) {
+                ${discsAlone}
+
+                .band {
+                    gap: 0;
+                    padding: 8px 64px;
+                }
+
+                .wintools + .band {
+                    padding-top: 60px;
+                }
+
+                .peer {
+                    font-size: 20px;
+                }
+
+                .statusline {
+                    min-height: 24px;
+                }
+
+                .keys {
+                    margin-top: 0;
+                    font-size: 16px;
+                }
+
+                .controls {
+                    gap: 12px;
+                    padding: 10px 16px;
+                }
+
+                .center {
+                    inset: 84px 0 76px;
+                    padding: 0;
+                }
+
+                .ring aim-avatar {
+                    --size: 96px;
+                }
+
+                .stage[data-corner^='t'] .self,
+                .stage[data-corner^='t'] .small {
+                    top: 64px;
+                }
+
+                .stage[data-corner^='t'] .flip {
+                    top: 68px;
+                }
+
+                .stage.idle[data-corner^='t'] .self,
+                .stage.idle[data-corner^='t'] .small {
+                    top: 16px;
+                }
+
+                .panel {
+                    max-height: calc(100% - 16px);
+                }
+            }
+
+            @container (max-height: 320px) {
+                .center {
+                    top: 96px;
+                }
+
+                .ring aim-avatar {
+                    --size: 64px;
+                }
+            }
+
+            @container (max-height: 260px) {
+                .ring aim-avatar {
+                    --size: 48px;
                 }
             }
         `,
@@ -1387,8 +1467,8 @@ export class AimCallView extends LitElement {
         const remote = remoteVideo(c) || screen;
         const video = remote || selfView(c);
         const emoji = c.state === 'active' && sasShown(c, callGateway(this.store, c.acc, c.peer));
-        const why = c.state === 'failed' ? failureText(c.endedReason) : emoji && c.warning === unsealedWords() ? unsealedWords(true) : c.warning;
         const name = this.peerName || c.peer;
+        const why = c.state === 'failed' ? failureText(c.endedReason) : emoji && c.warning === unsealedWords() ? unsealedWords(true, c.sasWeak ? name : '') : c.warning;
         const pulse = callAlerting(c);
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
@@ -1788,9 +1868,10 @@ export class AimCallView extends LitElement {
     }
 
     /**
-     * The security code, explained: what seeing the same seven emoji means,
+     * The security code, explained: what seeing the same eight emoji means,
      * with their names to read aloud, and how the peer's fingerprint reached
-     * us (sealed with OMEMO or not).
+     * us (sealed with OMEMO or not), which stands first with the older
+     * seven.
      */
     #keysPanel(c: Call) {
         const verdict =
@@ -1801,16 +1882,23 @@ export class AimCallView extends LitElement {
                   : c.trust === 'undecided'
                     ? html`<div class="verdict verdict--unverified">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is not verified yet')}</div>`
                     : html`<div class="verdict verdict--untrusted">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is {trust}', { trust: c.trust || t('of unknown trust') })}</div>`;
+        // The older code: what the call says of itself stands first, the trusted key or that it is encrypted.
+        const first = !c.sasWeak ? nothing : verdict !== nothing ? verdict : html`<div class="verdict">${icon('lock', 14)} ${t('The call is encrypted.')}</div>`;
         return html`<section class="panel panel--keys" role="dialog" aria-label=${t('Security emoji')}>
             ${this.#panelHead(t('Security emoji'))}
             <div class="content">
+                ${first}
                 <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: sasWords(c) })}>
                     ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
-                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
-                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: this.peerName || c.peer })}</div>
-                      ${c.sasWeak ? html`<div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>` : nothing}`}
-                ${verdict}
+                ${c.sasGateway
+                    ? this.#gatewayWords(c)
+                    : c.sasWeak
+                      ? html`<div class="compare">${t('Compare these with {peer}: different emoji mean something is wrong.', { peer: this.peerName || c.peer })}</div>
+                            <div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>`
+                      : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
+                            <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: this.peerName || c.peer })}</div>`}
+                ${first === nothing ? verdict : nothing}
             </div>
         </section>`;
     }

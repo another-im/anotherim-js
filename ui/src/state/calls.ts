@@ -3285,8 +3285,9 @@ const INTERRUPTED = 'media path interrupted';
 /** calls <Warning>'s reason for a peer that sealed calls with us before and now sends in the clear (libtacky 1.3.5). */
 const UNSEALED = 'unsealed:';
 
-/** The warning of a call that is no longer sealed as those before it; `compare`: its emoji are there. */
-export function unsealedWords(compare = false): string {
+/** The warning of a call that is no longer sealed as those before it; `compare`: its emoji are there; `peer`: with the older code, whom to ask. */
+export function unsealedWords(compare = false, peer = ''): string {
+    if (peer) return t('Encrypted differently than before. Check with {peer} another way.', { peer });
     return compare ? t('Encrypted before, not now: compare the emoji') : t('Encrypted before, not now');
 }
 
@@ -3372,13 +3373,10 @@ export function sasFromGateway(indices: unknown, emoji: unknown, names: unknown)
 
 /**
  * Whether our own SAS is the older, uncommitted one: indices given (so not a
- * gateway's) and `sas_committed` said false (since libtacky 1.3.5; a
- * backend that does not say it is not marked).
+ * gateway's) and `sas_committed` not said true (libtacky 1.3.5).
  */
 export function sasWeak(indices: unknown, committed: unknown): boolean {
-    if (!Array.isArray(indices) || indices.length === 0) return false;
-    if (committed === undefined || committed === null || committed === '') return false;
-    return !wireBool(committed);
+    return Array.isArray(indices) && indices.length > 0 && !wireBool(committed);
 }
 
 export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {
