@@ -6,14 +6,35 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 1.5.0-beta4 — unreleased
+
+Built on libtacky 1.5-rc6. A beta, for testing; 0.10.6 is the release. It lists
+what changed since 1.5.0-beta3.
+
+### Upgrading
+
+- update every device of an account
+- web: apps in chats (webxdc) are off until you switch them on in Settings,
+  Advanced settings, Experimental features; what they kept stays
+
+### Closed issues
+
+- workspaces: choose per account whether they sync with it; an account you add
+  while you have workspaces is asked about first (#328, reported by tlasol)
 
 ### Changes
 
-- webxdc: apps are off in a browser until you switch them on in Settings, Advanced
-  settings, Experimental features
 - webxdc: in a browser the question before an app first runs also says that it may
-  send data out; it is asked once more for apps you have opened
+  send data out; it is asked once more
+
+### Fixes
+
+- calls: a guest whose voice channel is full gets Join voice back, before it stayed
+  at "Connecting…"
+- calls: a call turned away by its media server says that it may be full, in your
+  language
+- chats: messages of your own server have "Your server" under its name, before "Not
+  available"
 
 ## 1.5.0-beta3 — 2026-12-28
 
