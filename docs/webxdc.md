@@ -214,7 +214,13 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
 ## An update's info, href and notify
 
 - `info` is a line of the chat (libtacky's notice row `webxdc_info`,
-  `views/rows/service-row.ts`): nobody's message, never unread, no notice.
+  `views/rows/service-row.ts`): nobody's message, never unread, no notice,
+  led by who sent the update (`infoActor`; a row stored before libtacky
+  1.5-rc7 names nobody). In a room, none for somebody the reader hid there. A
+  chat without the app has no such line; deleting the app takes its lines. No
+  event tells the lines an archive brings, so an open chat looks for them
+  after its catch-up, else soon after `webxdc <Update>` (`history.ts`
+  `#readApps`).
   Pressed, it opens the app at the update's `href`
   (`WebxdcHost.openAt`); an app not on this device is shown by its card.
 - `href` is a place inside the app (`appHref`): a file of its own with a
@@ -226,11 +232,12 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
   runs already is brought to the front as it is.
 - `notify` goes out as the app gave it, texts cut to one line of 200
   characters. libtacky picks the one for us (our `selfAddr`, else `*`) and
-  tells it as an ordinary `notify <Notify>` with `app_id`, a mention when it
-  was for us by name, so the chat's mute and the rest hold, and only when the
-  update came live. The notice is the chat's, the words led by the app's name;
+  tells it as an ordinary `notify <Notify>` with `app_id`, in a room a mention
+  when it was for us by name, so the chat's mute and the rest hold: as the
+  update comes, or once after the catch-up when it was missed. The notice is the chat's, the words led by the app's name;
   none while that app is in sight (`WebxdcHost.inSight`; Android
-  `AppHosts.front`). No message stands behind it, so any read of the chat
+  `AppHosts.front`). On Android the page and the shell may both be told it: the
+  second is dropped by the update's ids. No message stands behind it, so any read of the chat
   withdraws it, and so does the chat shown with nothing unread.
 - An `href` or `notify` libtacky would refuse is left out
   (`apphost/protocol.ts`); the rest of the update goes.
@@ -254,7 +261,6 @@ What webxdc.org's spec asks and this client does not do:
 - Monocles Chat encrypts under a namespace of its own
   (`urn:monocles:omemo-pq:1`), so apps are shared with it in unencrypted chats;
   encrypted ones were not tried.
-- An app's `notify` that comes while the app is not connected is not told.
 
 ## Saved apps
 

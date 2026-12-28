@@ -51,19 +51,32 @@ function updatesOf(ctx: MockContext, jid: string, appId: string): Update[] {
     return list;
 }
 
-function file(ctx: MockContext, jid: string, appId: string, u: Omit<Update, 'serial' | 'timestamp' | 'app_id' | 'href'> & { href?: string; notify?: string; timestamp?: number }): Update {
+function file(ctx: MockContext, jid: string, appId: string, u: Omit<Update, 'serial' | 'timestamp' | 'app_id' | 'href'> & { href?: string; notify?: string; timestamp?: number }, who: Sent = {}): Update {
     const list = updatesOf(ctx, jid, appId);
     const { notify = '', ...said } = u;
     const row: Update = { href: '', timestamp: nowUs(), ...said, serial: list.length + 1, app_id: appId };
     list.push(row);
     ctx.emit('webxdc', 'Update', { acc: ctx.acc, jid, app_id: appId, serial: row.serial });
-    if (row.info) infoRow(ctx, jid, appId, row);
+    if (row.info) infoRow(ctx, jid, appId, row, who);
     if (notify && !row.is_own) notifyUs(ctx, jid, appId, row, notify);
     return row;
 }
 
-/** An update's info as a line of the chat: libtacky's notice row `webxdc_info`, nobody's message. */
-function infoRow(ctx: MockContext, jid: string, appId: string, u: Update): void {
+/** Who sent an update into a room, and whether an archive brought it: its line is then a row like any, told as no `<New>`. */
+interface Sent {
+    nick?: string;
+    occupant_id?: string;
+    archived?: boolean;
+}
+
+/**
+ * An update's info as a line of the chat: libtacky's notice row
+ * `webxdc_info`, from nobody, its content naming who sent the update; none
+ * where the chat has no such app.
+ */
+function infoRow(ctx: MockContext, jid: string, appId: string, u: Update, who: Sent): void {
+    if (!(ctx.history[jid] ?? []).some((m) => m.thread === appId)) return;
+    const room = isRoom(ctx, jid);
     const row = {
         id: `mock-info-${appId}-${u.serial}`,
         timestamp: u.timestamp,
@@ -74,19 +87,28 @@ function infoRow(ctx: MockContext, jid: string, appId: string, u: Update): void 
         reply_to_ts: 0,
         reactions: {},
         from_jid: '',
-        content: { type: 'webxdc_info', app_id: appId, body: u.info, href: u.href },
+        content: {
+            type: 'webxdc_info',
+            app_id: appId,
+            body: u.info,
+            href: u.href,
+            own: u.is_own,
+            jid: room ? '' : u.is_own ? ctx.acc : jid,
+            nick: room ? (who.nick ?? (u.is_own ? 'ann' : 'Pavel')) : '',
+            occupant_id: room ? (who.occupant_id ?? '') : '',
+        },
     } as Message;
     (ctx.history[jid] ??= []).push(row);
     ctx.history[jid]!.sort((a, b) => a.timestamp - b.timestamp);
-    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
+    if (!who.archived) ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
 }
 
-/** An update's `notify`: the text for our selfAddr (a mention), else everybody's (`*`), as an ordinary `notify <Notify>`. */
+/** An update's `notify`: the text for our selfAddr (a mention in a room), else everybody's (`*`), as an ordinary `notify <Notify>`. */
 function notifyUs(ctx: MockContext, jid: string, appId: string, u: Update, notify: string): void {
     const texts = JSON.parse(notify) as Record<string, string>;
     const mine = texts[isRoom(ctx, jid) ? 'occ-ann-0001' : `xmpp:${ctx.acc}`];
     const body = mine || texts['*'];
-    if (body) ctx.emit('notify', 'Notify', { acc: ctx.acc, jid, nick: 'Pavel', body, timestamp: u.timestamp, unread: 0, mention: !!mine, app_id: appId });
+    if (body) ctx.emit('notify', 'Notify', { acc: ctx.acc, jid, nick: 'Pavel', body, timestamp: u.timestamp, unread: 0, mention: !!mine && isRoom(ctx, jid), app_id: appId });
 }
 
 /**
@@ -181,10 +203,14 @@ mockHandler('webxdc.send_realtime', (args, ctx) => {
     return `mock-rt-${Date.now()}`;
 });
 
-/** `mock webxdc_update {jid, app_id, info?, href?, notify?, timestamp?}`: an update of the peer's (an archive's, with an old stamp). */
+/** `mock webxdc_update {jid, app_id, info?, href?, notify?, timestamp?, nick?, occupant_id?, archived?}`: an update of the peer's, `archived` one an archive brought. */
 mockHandler('mock.webxdc_update', (args, ctx) => {
     const jid = str(args.jid);
-    file(ctx, jid, str(args.app_id), { sender: `xmpp:${jid}`, is_own: false, payload: 'null', info: str(args.info), href: str(args.href), document: '', summary: '', notify: str(args.notify), ...(typeof args.timestamp === 'number' ? { timestamp: args.timestamp } : {}) });
+    file(ctx, jid, str(args.app_id), { sender: `xmpp:${jid}`, is_own: false, payload: 'null', info: str(args.info), href: str(args.href), document: '', summary: '', notify: str(args.notify), ...(typeof args.timestamp === 'number' ? { timestamp: args.timestamp } : {}) }, {
+        ...(args.nick ? { nick: str(args.nick) } : {}),
+        ...(args.occupant_id ? { occupant_id: str(args.occupant_id) } : {}),
+        archived: args.archived === true,
+    });
     return true;
 });
 

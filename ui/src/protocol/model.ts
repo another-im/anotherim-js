@@ -461,13 +461,18 @@ export interface MessageContent {
      * `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`.
      */
     kind?: string;
-    /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. */
+    /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID; `webxdc_info`: who sent it, in a room. */
     nick?: string;
     /** `muc_membership` of kind `renamed`: the new nick. */
     new_nick?: string;
     /** `webxdc_info` (XEP-0491): the app whose update says `body`, and where in it that leads, '' for its start. */
     app_id?: string;
     href?: string;
+    /**
+     * `webxdc_info`: who sent the update, by `own`, by `jid` in a one-to-one chat, by `nick` and this occupant id
+     * in a room (libtacky 1.5-rc7; none of the four on a row stored before, which then says nobody's name).
+     */
+    occupant_id?: string;
     /** `service`: who did it. */
     actor?: string;
     /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
@@ -480,7 +485,7 @@ export interface MessageContent {
     by?: string;
     /** `subscription_request`: the line their contact request carried. */
     status?: string;
-    /** `ephemeral_timer`: we changed it, from this device or another of ours. */
+    /** `ephemeral_timer`: we changed it, from this device or another of ours; `webxdc_info`: we sent it. */
     own?: boolean;
     /** `mtproto_ttl` and `ephemeral_timer`: the timer's seconds, 0 for off (a string on the wire). */
     seconds?: number | string;

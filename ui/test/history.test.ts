@@ -46,6 +46,69 @@ describe('ChatHistory paging', () => {
         expect(ts(history)).toEqual([100, 200, 250, 300]);
     });
 
+    describe("an app's lines an archive brought, which no event tells", () => {
+        const said = (at: number) => row(at, { id: `i${at}`, from_jid: '', content: { type: 'webxdc_info', app_id: 'a', body: 'Due', href: '' } });
+        const app = (at: number) => row(at, { id: `x${at}`, thread: 'a', content: { type: 'media', attachments: [{ url: 'https://up.example/a.xdc', name: 'a.xdc', mime: 'application/webxdc+zip' }] } as unknown as Message['content'] });
+        const updated = (transport: Awaited<ReturnType<typeof opened>>['transport'], over: Record<string, JsonValue> = {}) => transport.event('webxdc', 'Update', { acc: ACC, jid: CHAT, app_id: 'a', serial: 1, ...over });
+
+        it('come in once the catch-up is over, though it stored no message here, and nothing else moves', async () => {
+            const { transport, history } = await opened();
+            transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
+            transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+            updated(transport);
+            updated(transport, { serial: 2 });
+            await flush();
+            expect(transport.calls('message', 'history')).toHaveLength(1);
+            transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+            await flush();
+            expect(transport.calls('message', 'history')).toHaveLength(2);
+            expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ after: 99, thread: '', tag: `${CHAT}/apps` });
+            transport.answer('message', 'history', json([row(100), said(150), row(200), row(300), said(350)]));
+            await flush();
+            expect(ts(history)).toEqual([100, 150, 200, 300, 350]);
+            // The next catch-up, with no update in it, asks nothing.
+            transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+            transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+            await flush();
+            expect(transport.calls('message', 'history').filter(([a]) => String((a as { tag: string }).tag).endsWith('/apps'))).toHaveLength(1);
+        });
+
+        it('come in soon after an update outside a catch-up, once for a burst; another chat’s update asks nothing', async () => {
+            vi.useFakeTimers();
+            onTestFinished(() => void vi.useRealTimers());
+            const { transport, history } = await opened();
+            updated(transport, { jid: 'mira@example.org' });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.calls('message', 'history')).toHaveLength(1);
+            for (let i = 0; i < 5; i++) updated(transport, { serial: i });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.calls('message', 'history')).toHaveLength(2);
+            transport.answer('message', 'history', json([said(120)]));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ts(history)).toEqual([100, 120, 200, 300]);
+        });
+
+        it('come in when paging back brings the app itself, whose updates were read before it', async () => {
+            vi.useFakeTimers();
+            onTestFinished(() => void vi.useRealTimers());
+            const { transport, history } = await opened();
+            history.loadOlder();
+            transport.answer('message', 'history', json([app(50)]));
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(transport.calls('message', 'history')).toHaveLength(3);
+            transport.answer('message', 'history', json([app(50), row(100), said(150), row(200), row(300)]));
+            await vi.advanceTimersByTimeAsync(0);
+            expect(ts(history)).toEqual([50, 100, 150, 200, 300]);
+        });
+
+        it('go with the app deleted: <Deleted> names more than was asked for', async () => {
+            const { transport, history } = await opened(false, [app(100), said(150), row(200)]);
+            transport.event('message', 'Deleted', { acc: ACC, jid: CHAT, ids: ['x100', 'i150'] });
+            await flush();
+            expect(ts(history)).toEqual([200]);
+        });
+    });
+
     it('opens on the newest page, tagged <chat>/init, and pulls the connection state', async () => {
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));

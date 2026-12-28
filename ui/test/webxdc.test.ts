@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend, BackendError } from '../src/protocol/backend.js';
-import type { Args } from '../src/protocol/frames.js';
+import type { Args, InboundFrame } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { attachment, media } from '../src/protocol/mock/fixtures.js';
@@ -40,6 +40,7 @@ import type { AimWebxdcCard } from '../src/views/rows/webxdc-card.js';
 import '../src/apphost/chrome.js';
 import type { AimApphostChrome } from '../src/apphost/chrome.js';
 import { waitUntil } from './timing.js';
+import { mutes } from '../src/state/mute.js';
 import { Notifications } from '../src/state/notifications.js';
 import { isNotice } from '../src/protocol/model.js';
 import '../src/views/rows/service-row.js';
@@ -626,7 +627,12 @@ function fakeLink(kind: AppHostLink['kind'] = 'android', opts: { unsupported?: b
 }
 
 async function onMock() {
-    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    const transport = new MockTransport({ autoScript: false });
+    let frame: (f: InboundFrame) => void = () => {};
+    const start = transport.start.bind(transport);
+    transport.start = (f) => start((frame = f));
+    const event = (module: string, name: string, args: Args) => frame(['event', module, name, args] as unknown as InboundFrame);
+    const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
@@ -652,7 +658,7 @@ async function onMock() {
         calls.push([mod, n, args ?? {}]);
         return request(mod, n, args);
     }) as typeof backend.request);
-    return { backend, store, appId, m, a, calls };
+    return { backend, store, appId, m, a, calls, event };
 }
 
 describe('the controller', () => {
@@ -779,6 +785,31 @@ describe('the controller', () => {
         notices.onScreen(ACC, PAVEL);
         expect(withdraw).toHaveBeenCalledTimes(2);
         webxdc(store).closeAll();
+    });
+
+    it('tells an app’s notice missed while away once, by the chat’s mute, and the reads a catch-up tells before it leave it', async () => {
+        const { store, backend, event, appId } = await onMock();
+        const shown: string[] = [];
+        const withdrawn: string[] = [];
+        new Notifications(store, { ready: () => true, show: (_k, al) => void shown.push(al.body), withdraw: (k) => void withdrawn.push(k) }, () => false, { screen: () => false });
+        // As libtacky orders a catch-up: the read point, the chat's end, then what was missed.
+        const old = (Date.now() - 3_600_000) * 1000;
+        const missed = { acc: ACC, jid: PAVEL, nick: 'Pavel', body: 'Your turn', timestamp: old, unread: 0, mention: false, app_id: appId, id: 'u1' };
+        event('message', 'OwnRead', { acc: ACC, jid: PAVEL, timestamp: old - 1 });
+        event('message', 'CatchupDone', { acc: ACC, jid: PAVEL, count: 0 });
+        event('notify', 'Notify', missed);
+        await waitUntil(() => shown.length === 1);
+        const gone = withdrawn.length;
+        event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+        await new Promise((r) => setTimeout(r, 30));
+        expect(shown).toEqual(['App: Your turn']);
+        expect(withdrawn.length).toBe(gone);
+        // Muted: naming us is no mention in a one-to-one chat.
+        mutes(store).mute(ACC, PAVEL, 'never');
+        await waitUntil(() => mutes(store).silences(ACC, PAVEL, false));
+        await backend.request('mock', 'webxdc_update', { jid: PAVEL, app_id: appId, notify: JSON.stringify({ [`xmpp:${ACC}`]: 'Your move, ann' }) });
+        await new Promise((r) => setTimeout(r, 30));
+        expect(shown).toHaveLength(1);
     });
 
     it('a browser tab: the place is index.html’s query and fragment, written into webxdc.js', async () => {

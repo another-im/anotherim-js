@@ -296,7 +296,11 @@ mockHandler('message.delete', (args, ctx) => {
     const named = new Set(ids);
     const gone: string[] = [...ids];
     for (const m of all) if (named.has(rowId(m)) && m.caption_id && !named.has(m.caption_id)) gone.push(m.caption_id);
-    ctx.history[ctx.jid] = all.filter((m) => !named.has(rowId(m)));
+    // A WebXDC app deleted takes the lines of what it said with it (libtacky since 1.5-rc7).
+    const apps = new Set(all.filter((m) => named.has(rowId(m)) && m.thread).map((m) => m.thread));
+    const said = all.filter((m) => m.content?.type === 'webxdc_info' && apps.has(m.content.app_id) && !named.has(rowId(m)));
+    gone.push(...said.map(rowId));
+    ctx.history[ctx.jid] = all.filter((m) => !named.has(rowId(m)) && !said.includes(m));
     ctx.emit('message', 'Deleted', { acc: ctx.acc, jid: ctx.jid, ids: gone });
     tailMoved(ctx, ctx.jid);
     return String(ids.length);

@@ -19063,18 +19063,18 @@ SCREENS += [('webxdc info line', 1100, 720, [
     "",
     f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
     "",
-    ('the line is a small centred button in the chat', f"(() => {{ const b = {XDC_LINE}.at(-1); if (b?.textContent.trim() !== 'Lunch was added') return false; const p = b.getBoundingClientRect(); const h = b.getRootNode().host.getBoundingClientRect(); return p.height < 40 && Math.abs((p.left - h.left) - (h.right - p.right)) <= 2; }})()"),
+    ('the line is a small centred button in the chat, led by who sent it', f"(() => {{ const b = {XDC_LINE}.at(-1); if (b?.textContent.trim() !== 'Pavel: Lunch was added') return false; const p = b.getBoundingClientRect(); const h = b.getRootNode().host.getBoundingClientRect(); return p.height < 40 && Math.abs((p.left - h.left) - (h.right - p.right)) <= 2; }})()"),
     # One of an archive's update, with an old stamp: in its place, the chat not moved.
     f"window.__at = [{CHAT}.querySelector('.scroll').scrollTop, {XDC_LINE}.length]",
     "anotherim.backend.request('mock', 'webxdc_update', { jid: 'pavel@another.im', app_id: 'calendar', info: 'Long ago', timestamp: anotherim.store.state.messages.at(-8).timestamp + 1 })",
     "",
-    ('an old line goes in where its stamp says', f"{XDC_LINE}.length === window.__at[1] + 1 && {XDC_LINE}[0].textContent.trim() === 'Long ago' && {XDC_LINE}.at(-1).textContent.trim() === 'Lunch was added'"),
+    ('an old line goes in where its stamp says', f"{XDC_LINE}.length === window.__at[1] + 1 && {XDC_LINE}[0].textContent.trim() === 'Pavel: Long ago' && {XDC_LINE}.at(-1).textContent.trim() === 'Pavel: Lunch was added'"),
     ('the chat stays at its end, nothing counted as new', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight - s.clientHeight - s.scrollTop < 2 && !{CHAT}.querySelector('button.to-latest .badge, .latest .badge'); }})()"),
     f"{XDC_LINE}.at(-1).click()",
     "",
     'anotherim.store.ui.state.dialog.resolve(true)',
     "",
-    ("the app started at the line's place", f"{XDC_LINE}.at(-1).textContent.trim() === 'opened at ?day=5#lunch'"),
+    ("the app started at the line's place", f"{XDC_LINE}.at(-1).textContent.trim() === 'You: opened at ?day=5#lunch'"),
 ], '', None, 'night')]
 
 

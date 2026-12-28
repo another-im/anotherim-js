@@ -2,7 +2,8 @@ import type { Backend } from '../protocol/backend.js';
 import { errorCondition, notSaved, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
-import { isDark } from '../protocol/model.js';
+import { isDark, messageAttachments, roomOf } from '../protocol/model.js';
+import { isWebxdc } from '../protocol/webxdc.js';
 import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
 import type { MessageOwnReadReply } from '../protocol/generated/api.js';
 import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
@@ -35,14 +36,18 @@ import { notePhase } from '../long-tasks.js';
  * moves keeps its place in every map and only moves in the order.
  */
 
-export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill' | 'below' | 'gap';
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill' | 'below' | 'gap' | 'apps';
 
 export const PAGE = 50;
 
-const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill', 'below', 'gap'];
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill', 'below', 'gap', 'apps'];
 
 /** How many archive pages `#gapLanded` reads into one gap at most; the reader's own paging goes on from there. */
 const GAP_PAGES = 4;
+
+/** How long after an app's update outside a catch-up its lines are looked for, one look for a burst; and how many a look takes past the rows held. */
+const APPS_MS = 1500;
+const APPS_MORE = 200;
 
 
 /**
@@ -225,6 +230,9 @@ export class ChatHistory {
     #readAsk: { acc: string; chat: string; reply: Promise<MessageOwnReadReply>; ts: number } | null = null;
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
     #trustSoon: ReturnType<typeof setTimeout> | undefined;
+    #appsSoon: ReturnType<typeof setTimeout> | undefined;
+    /** An app of this chat was told an update inside a catch-up: its lines are read at the end (`#onApp`). */
+    #appsDue = false;
     #fade: ReturnType<typeof setTimeout> | undefined;
 
     constructor(backend: Backend, api: TackyApi, hooks: HistoryHooks = {}) {
@@ -233,6 +241,7 @@ export class ChatHistory {
         backend.on('conn', null, (args, _m, name) => this.#onConn(name, args));
         backend.on('message', null, (args, _m, name) => this.#onMessage(name, args));
         backend.on('polls', 'Updated', (args) => this.#onPoll(args));
+        backend.on('webxdc', 'Update', (args) => this.#onApp(args));
         backend.on('omemo', 'MembersUnreachable', (args) => this.#onUnreachable(args));
         backend.on('omemo', 'TrustList', (args) => this.#onTrust(args, true));
         backend.on('omemo', 'TrustChanged', (args) => this.#onTrust(args, true));
@@ -282,6 +291,7 @@ export class ChatHistory {
         clearTimeout(this.#fade);
         clearTimeout(this.#trustSoon);
         this.#trustSoon = undefined;
+        this.#appsLater(false);
         this.#failed.clear();
         this.#tailTs = 0;
         this.#synced = 0;
@@ -730,6 +740,8 @@ export class ChatHistory {
             return;
         }
         this.#apply(page, true);
+        // The app itself, read after its updates: their lines are rows only now, among those held, and no event says so.
+        if (dir === 'old' && page.some((m) => messageAttachments(m).some((a) => isWebxdc(m, a)))) this.#appsLater();
         const added = this.#state.messages.length - before;
         if (dir === 'init') this.#patch({ atTail: true, olderExhausted: false });
         if (dir === 'old' && added === 0) this.#patch({ olderExhausted: true });
@@ -890,6 +902,7 @@ export class ChatHistory {
         if (name === 'CatchupDone') {
             if (!this.#mine(jid)) return;
             this.#releaseTicks();
+            if (this.#appsDue) void this.#readApps();
             // The account's walk tells each chat it stored rows for, then
             // closes with the total of them all. Once this chat has been
             // told and reconciled, the close is no news to it: reading the
@@ -1161,6 +1174,67 @@ export class ChatHistory {
             this.#trustSoon = undefined;
             void this.#rereadTrust();
         }, 0);
+    }
+
+    /**
+     * An app's update (`webxdc <Update>`): what it says (`webxdc_info`) is a
+     * row, told as `<New>` where it came live and not where an archive
+     * brought it, which nothing says of it. So the window looks for such
+     * rows once the catch-up is done, else soon.
+     */
+    #onApp(args: Record<string, JsonValue>): void {
+        const { acc, chat } = this.#state;
+        if (!acc || !chat || wireStr(args.acc) !== acc || roomOf(wireStr(args.jid)) !== roomOf(chat)) return;
+        if (this.#state.catchupBusy) this.#appsDue = true;
+        else this.#appsLater();
+    }
+
+    /** Look for the apps' lines soon, once for a burst; `false`: not any more. */
+    #appsLater(look = true): void {
+        if (look && this.#appsSoon !== undefined) return;
+        clearTimeout(this.#appsSoon);
+        this.#appsSoon = undefined;
+        this.#appsDue = false;
+        if (look)
+            this.#appsSoon = setTimeout(() => {
+                this.#appsSoon = undefined;
+                void this.#readApps();
+            }, APPS_MS);
+    }
+
+    /**
+     * The store's rows from the oldest one held, for the apps' lines
+     * (`webxdc_info`) among them the window lacks: those alone are put in,
+     * nothing else moves. A failed read leaves the window as it is.
+     */
+    async #readApps(): Promise<void> {
+        this.#appsDue = false;
+        const { acc, chat, messages, thread } = this.#state;
+        // An app's lines are in no thread.
+        if (!acc || !chat || !messages.length || (thread && thread !== GENERAL_SCOPE)) return;
+        this.#cancel('apps');
+        const gen = this.#start('apps');
+        const limit = messages.length + APPS_MORE;
+        let page: Message[];
+        try {
+            page = await this.#api.messageHistory(acc, chat, { after: messages[0]!.timestamp - 1, limit, tag: this.#tag('apps'), ...this.#scope() });
+        } catch {
+            if (this.#inflight.get('apps') === gen) this.#inflight.delete('apps');
+            return;
+        }
+        if (this.#inflight.get('apps') !== gen) return;
+        this.#inflight.delete('apps');
+        const held = this.#state.messages;
+        if (!held.length || !Array.isArray(page)) return;
+        const lo = held[0]!.timestamp;
+        const hi = this.#state.atTail ? Infinity : this.#newest();
+        const have = new Set(held.map((m) => keyOf(m)));
+        let rows = held;
+        for (const m of page) {
+            if (m?.content?.type !== 'webxdc_info' || have.has(keyOf(m)) || m.timestamp < lo || m.timestamp > hi) continue;
+            rows = insert(rows, m);
+        }
+        if (rows !== held) this.#patch({ messages: rows }, true);
     }
 
     /** The flags read again where a Delta Chat row here has one: an account's other chats, and one with nothing marked, ask nothing. */

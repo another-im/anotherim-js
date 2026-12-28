@@ -77,7 +77,7 @@ import { chatActions, dotTone, joinFailure, roomGate, roomOf } from '../state/ch
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { roomRemovals } from '../state/room-removals.js';
-import { membershipName, serviceActor } from './rows/service-row.js';
+import { infoActor, membershipName, serviceActor } from './rows/service-row.js';
 import { heardIdle, ownServerLine, personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-chat.js';
@@ -107,7 +107,7 @@ import {
     viewXml,
 } from './chat-actions.js';
 import { veiled } from './hide-sender.js';
-import { hiddenSenders } from '../state/hidden-senders.js';
+import { fromHidden, hiddenSenders } from '../state/hidden-senders.js';
 import { saveAttachment } from './file-actions.js';
 import { presenceTones, presenceWords } from './chat-row-styles.js';
 import type { AimComposer, ComposerBanner, NoteDetail, SendMenuDetail } from './composer.js';
@@ -4302,6 +4302,9 @@ export class AimChatView extends LitElement {
             // A network's word about the chat (a gateway's pin, timer,
             // screenshot ...; a Telegram secret chat's own): a centred line.
             if (isService(m)) {
+                const app = m.content?.type === 'webxdc_info';
+                // Sent by somebody the reader hid in this room: no line.
+                if (app && chat.groupchat && store && fromHidden(store, this.acc, chat.jid, { is_outgoing: m.content?.own === true, nick: m.content?.nick ?? '', occupant_id: m.content?.occupant_id ?? '' })) continue;
                 // A disappearing-messages notice names who set the timer in `by`.
                 const by = m.content?.type === 'ephemeral_timer' && m.content.by !== 'me' ? (m.content.by ?? '') : '';
                 const actor = m.content?.actor || by || (chat.groupchat ? '' : m.from_jid ?? '');
@@ -4313,7 +4316,9 @@ export class AimChatView extends LitElement {
                         data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .actor=${serviceActor(m, chat, (jid) => this.#memberName(jid))}
+                        .actor=${app
+                            ? infoActor(m, chat, (jid) => this.#memberName(jid), (nick) => authorOf(names, `${roomOf(chat.jid)}/${nick}`, nick))
+                            : serviceActor(m, chat, (jid) => this.#memberName(jid))}
                         ?own=${!!bare && bare === this.acc}
                         .network=${via ? gatewayName(via) : ''}
                     ></aim-service-row>`,
