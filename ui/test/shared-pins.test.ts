@@ -655,3 +655,64 @@ describe('a line in the chat for a pin for everyone (issue #176)', () => {
         expect(told).toHaveLength(1);
     });
 });
+
+describe('a pin for everyone the room refuses', () => {
+    const pin = (id: string, over: Record<string, unknown> = {}) => ({ id, message_id: `m-${id}`, timestamp: 5, at: 1, by: 'ann', own: true, ...over });
+    const rig = async (jid = ROOM) => {
+        const { store, transport } = await fakeStore();
+        const toast = vi.spyOn(store.ui, 'toast');
+        const left = (pins: unknown[]) => transport.event('chats', 'SharedPins', { acc: ACC, jid: `${jid}?join`.replace(`${PAVEL}?join`, PAVEL), pins: pins as unknown as JsonValue });
+        const make = async () => {
+            const done = sharedPins(store).pin(ACC, jid, 'm-new' as never);
+            await flush();
+            transport.answer('chats', 'pin_shared', [pin('old', { own: false }), pin('new')] as never);
+            await done;
+        };
+        return { store, transport, toast, left, make };
+    };
+
+    const said = () => new Promise((r) => setTimeout(r, 400));
+
+    it('says so when it is gone right after it was made, once', async () => {
+        const r = await rig();
+        await r.make();
+        r.left([pin('old', { own: false }), pin('new')]);
+        expect(r.toast).not.toHaveBeenCalled();
+        r.left([pin('old', { own: false })]);
+        r.left([]);
+        await said();
+        expect(r.toast.mock.calls.map(([t]) => t)).toEqual(['The room did not take the pin.']);
+    });
+
+    it('says nothing of one gone later, unpinned here, gone with its message or the connection, another device’s, or a contact’s chat', async () => {
+        const later = await rig();
+        await later.make();
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2_500);
+        later.left([]);
+        now.mockRestore();
+        const unpinned = await rig();
+        await unpinned.make();
+        // The event comes before the answer, as libtacky tells them.
+        const done = sharedPins(unpinned.store).unpin(ACC, ROOM, 'm-new' as never);
+        await flush();
+        unpinned.left([]);
+        unpinned.transport.answer('chats', 'unpin_shared', [] as never);
+        await done;
+        const deleted = await rig();
+        await deleted.make();
+        deleted.transport.event('message', 'Retracted', { acc: ACC, jid: `${ROOM}?join`, id: 'm-new' });
+        deleted.left([]);
+        const offline = await rig();
+        await offline.make();
+        offline.transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        offline.left([]);
+        const elsewhere = await rig();
+        elsewhere.left([pin('new')]);
+        elsewhere.left([]);
+        const contact = await rig(PAVEL);
+        await contact.make();
+        contact.left([]);
+        await said();
+        for (const r of [later, unpinned, deleted, offline, elsewhere, contact]) expect(r.toast).not.toHaveBeenCalled();
+    });
+});

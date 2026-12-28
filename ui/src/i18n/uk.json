@@ -2517,6 +2517,7 @@
   "The media list could not be read.": "Не вдалося прочитати список медіа.",
   "The message and its files are deleted from this device only.": "Повідомлення та його файли видаляються лише з цього пристрою.",
   "The message could not be pinned.": "Не вдалося закріпити повідомлення.",
+  "The room did not take the pin.": "Кімната не прийняла закріплення.",
   "The message could not be unpinned.": "Не вдалося відкріпити повідомлення.",
   "The message leaves this chat but stays in this device's archive. Nothing is deleted elsewhere.": "Повідомлення зникне з чату, але лишиться в архіві пристрою. Більше ніде нічого не видаляється.",
   "The message search failed.": "Не вдалося виконати пошук повідомлень.",
