@@ -8,6 +8,7 @@ import { dropAccount, onAccountRemoved } from './per-account.js';
 import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
 import { AVATAR_MAX_BYTES, base64Bytes, encodeCover } from './account-settings.js';
 import { fromBase64 } from '../protocol/bytes.js';
+import { BackendError } from '../protocol/backend.js';
 import { PROFILE_STYLES, showsDecorOf } from './preferences.js';
 
 /**
@@ -30,10 +31,19 @@ import { PROFILE_STYLES, showsDecorOf } from './preferences.js';
  * `public` anyone; a change of the visibility moves the cover (`reaudience`;
  * a cover of before 1.3 past libtacky's blob cap, 72 KiB where 128 were
  * taken, made to fit again with `encodeCover` on the way, or refused).
+ *
+ * Until libtacky 1.5-rc9 a cover moved from everyone to the contacts could
+ * stay on everyone's node (libtacky issue #194), our item held here naming
+ * the contacts already, which is all libtacky then takes back. So where ours
+ * is not known to stand for everyone, its place there is emptied when a
+ * cover is published to the contacts, moved to them or removed.
  */
 
 /** The shared item's key a cover is published under. */
 export const COVER_KEY = 'cover';
+
+/** The node of the items anyone reads (sync-0.md §5). */
+const OPEN_NODE = 'https://ns.another.im/shared/0/open';
 
 /** The audience a cover goes to for a profile visibility ('' or anything unknown: presence, the old nodes' default). */
 export function coverAudience(visibility: string): 'open' | 'presence' {
@@ -49,6 +59,8 @@ export class Covers extends Observable {
     #visible = new Set<string>();
     #busy = '';
     #error = '';
+    /** The change of ours on its way: the next waits for it (`#inTurn`). */
+    #turn: Promise<unknown> = Promise.resolve();
     #encode: (file: Blob) => Promise<{ data: string; type: string; width: number; height: number }> = encodeCover;
 
     constructor(store: Store) {
@@ -139,8 +151,29 @@ export class Covers extends Observable {
     async publish(acc: string, image: { data: string; type: string; width: number; height: number }): Promise<boolean> {
         return this.#run('publish', async () => {
             const audience = await this.#audience(acc);
+            const stood = await this.#stands(acc);
             await this.#put(acc, audience, image.data, image.type, image.width, image.height);
+            if (audience === 'presence' && stood !== 'open') await this.#emptyOpen(acc).catch(() => this.#stillOpen());
         });
+    }
+
+    /** The audience our cover stands at as libtacky holds it, '' for none known. */
+    async #stands(acc: string): Promise<string> {
+        const item = await this.#store.api.wire.shared.get<SharedItem>({ acc, jid: acc, key: COVER_KEY });
+        return item?.exists === false ? '' : (item?.audience ?? '');
+    }
+
+    /** Whatever an earlier version left of our cover on everyone's node taken away; nothing there is as good. */
+    async #emptyOpen(acc: string): Promise<void> {
+        try {
+            await this.#store.api.wire.pubsub.retract({ acc, node: OPEN_NODE, id: COVER_KEY });
+        } catch (err) {
+            if (!(err instanceof BackendError) || err.condition !== 'item-not-found') throw err;
+        }
+    }
+
+    #stillOpen(): void {
+        this.#store.ui.toast(t('Your cover is still visible to everyone. Set it again.'), 8000);
     }
 
     /** The blob, then the item naming it; ours drawn at once, not on the server's echo. */
@@ -157,6 +190,8 @@ export class Covers extends Observable {
     /** Take `acc`'s cover away. */
     async remove(acc: string): Promise<boolean> {
         return this.#run('remove', async () => {
+            // First: one left there would come back as our cover at the next start.
+            if ((await this.#stands(acc)) !== 'open') await this.#emptyOpen(acc);
             await this.#store.api.wire.shared.retract({ acc, key: COVER_KEY });
             this.#hash.delete(key(acc, acc));
         });
@@ -168,14 +203,22 @@ export class Covers extends Observable {
      * takes it from the old one. Nothing for a cover already there. One that
      * was to be hidden and still stands for everyone is said.
      */
-    async reaudience(acc: string, visibility: string): Promise<void> {
+    reaudience(acc: string, visibility: string): Promise<void> {
+        return this.#inTurn(() => this.#move(acc, visibility));
+    }
+
+    async #move(acc: string, visibility: string): Promise<void> {
         const shared = this.#store.api.wire.shared;
         const audience = coverAudience(visibility);
         let shown = false;
         try {
             const item = await shared.get<SharedItem>({ acc, jid: acc, key: COVER_KEY });
             const o = itemJson(item);
-            if (!o || !isBlobHash(o.image) || item.audience === audience) return;
+            if (!o || !isBlobHash(o.image)) return;
+            if (item.audience === audience) {
+                if (audience === 'presence') await this.#emptyOpen(acc).catch(() => this.#stillOpen());
+                return;
+            }
             shown = item.audience === 'open';
             const blob = item.blobs?.find((b) => b.hash === o.image);
             const data = String((await shared.blob<string>({ acc, hash: o.image })) ?? '').replace(/\s+/g, '');
@@ -186,7 +229,7 @@ export class Covers extends Observable {
             await this.#put(acc, audience, pic.data, pic.type, pic.width, pic.height);
         } catch {
             // Not moved (offline, a server refusing): the cover stays where it was until it is published again.
-            if (shown) this.#store.ui.toast(t('Your cover is still visible to everyone. Set it again.'), 8000);
+            if (shown) this.#stillOpen();
         }
     }
 
@@ -196,13 +239,24 @@ export class Covers extends Observable {
         this.changed();
     }
 
+    /**
+     * One change of ours after another: libtacky takes back the bytes no item
+     * names at each publish, so of two at once one lost its bytes, or the
+     * cover ended where the first change put it.
+     */
+    #inTurn<T>(call: () => Promise<T>): Promise<T> {
+        const mine = this.#turn.then(call);
+        this.#turn = mine.catch(() => undefined);
+        return mine;
+    }
+
     async #run(what: string, call: () => Promise<unknown>): Promise<boolean> {
         if (this.#busy) return false;
         this.#busy = what;
         this.#error = '';
         this.changed();
         try {
-            await call();
+            await this.#inTurn(call);
             return true;
         } catch (err) {
             this.#error = errorText(err) || t('Could not publish the picture');
