@@ -12,6 +12,7 @@ import { isSecret } from '../state/secret-chat.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSelfChat, selfTitle } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
+import { joinRow } from '../state/telegram-open.js';
 import type { MenuItem } from '../state/ui.js';
 import { holdsAll, setMembership, workspaceTargets } from '../state/workspace-membership.js';
 import { accountGroups, groupable, setChatGroups } from './chat-groups.js';
@@ -78,9 +79,9 @@ export function joinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
     const actions = chatActions(store);
     if (isLobby(chat) && isMux(chat)) {
         if (muxMember(store, acc, chat)) return null;
-        return { label: t('Join'), icon: 'login', run: () => void mux(store).join(acc, muxRoomOf(chat)) };
+        return { label: t('Join'), icon: 'login', run: () => joinRow(store, acc, chat.jid, () => void mux(store).join(acc, muxRoomOf(chat))) };
     }
-    return { label: t('Join'), icon: 'login', run: () => (chat.autojoin ? actions.forceJoin(acc, chat.jid) : actions.joinRoom(acc, chat.jid)) };
+    return { label: t('Join'), icon: 'login', run: () => joinRow(store, acc, chat.jid, () => (chat.autojoin ? actions.forceJoin(acc, chat.jid) : actions.joinRoom(acc, chat.jid))) };
 }
 
 /** The chat's one way out (see the top of this file); null for the chat with oneself. `follow` false opens no other chat after it. */

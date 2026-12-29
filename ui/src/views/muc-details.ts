@@ -8,6 +8,7 @@ import { roomOf, type Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
+import { joinRow } from '../state/telegram-open.js';
 import { nickCharsWarning } from '../state/nick-chars.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { roomRefusals } from '../state/room-refusals.js';
@@ -1436,7 +1437,7 @@ export class AimMucDetails extends LitElement {
                 // leaving keeps the bookmark, removing forgets the room too.
                 this.room.joined
                     ? { label: t('Leave room'), icon: 'logout', separator: true, run: () => chatActions(this.store).leaveRoom(this.acc, this.jid) }
-                    : { label: t('Join room'), icon: 'login', separator: true, run: () => chatActions(this.store).joinRoom(this.acc, this.jid) },
+                    : { label: t('Join room'), icon: 'login', separator: true, run: () => joinRow(this.store, this.acc, this.jid, () => chatActions(this.store).joinRoom(this.acc, this.jid)) },
                 // Follow without joining, Unfollow, Leave keep following (MUC/Sub, room-follow-actions.ts).
                 ...(() => {
                     const row = this.#row();

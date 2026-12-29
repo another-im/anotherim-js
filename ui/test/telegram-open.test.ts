@@ -72,8 +72,8 @@ const joins = (sent: Array<[string, string, Args]>) => sent.filter((f) => f[0] =
 const said = (sent: Array<[string, string, Args]>) => sent.filter((f) => f[0] === 'message' && /^(send|say)/.test(f[1]));
 
 /** A room of the gateway's in the chat list, its archive holding one message. */
-function room(store: Store, jid: string) {
-    const row = { ...store.state.chats.find((c) => c.groupchat)!, jid: `${jid}?join`, acc: ACCOUNT, name: 'A group' } as ChatEntry;
+function room(store: Store, jid: string, over: Partial<ChatEntry> = {}) {
+    const row = { ...store.state.chats.find((c) => c.groupchat)!, room_state: 'joined', jid: `${jid}?join`, acc: ACCOUNT, name: 'A group', ...over } as ChatEntry;
     Object.assign(store.state, { chats: [...store.state.chats, row] });
 }
 
@@ -185,6 +185,74 @@ describe('a Telegram link clicked in the app', () => {
         menu('see https://t.me/durov/5 and https://example.com/')!.run!();
         expect(web).toEqual(['https://t.me/durov/5']);
         expect(menu('see https://t.me/durov/5 and https://example.com/', 'https://example.com/')).toBeUndefined();
+        await backend.stop();
+    });
+});
+
+describe('a group that was left, its row still in the list (issue #343)', () => {
+    const LEFT = { room_state: 'idle', autojoin: false } as Partial<ChatEntry>;
+
+    it.each([
+        ['left', LEFT],
+        ['refused', { room_state: 'error', room_error: 'forbidden', autojoin: true } as Partial<ChatEntry>],
+    ])('is joined by its link through the gateway: %s', async (_, over) => {
+        const { backend, store, shell, asked, sent } = await boot();
+        room(store, OPEN, over);
+        shell.followUri('https://t.me/tallinn_open', ACCOUNT);
+        await question(store, 'Join this Telegram chat?', 'no');
+        await new Promise((r) => setTimeout(r, 50));
+        expect([joins(sent), store.state.openChat]).toEqual([[], '']);
+        shell.followUri('https://t.me/tallinn_open', ACCOUNT);
+        await question(store, 'Join this Telegram chat?');
+        await until(() => expect(store.state.openChat).toBe(`${OPEN}?join`));
+        expect(steps(asked)).toEqual(['start', 'next', 'start', 'next', 'complete']);
+        expect(joins(sent).map(([, , a]) => [a.jid, a.autojoin])).toEqual([[OPEN, 1]]);
+        await backend.stop();
+    });
+
+    it.each([
+        ['in it', { room_state: 'joined' }],
+        ['on the way in', { room_state: 'idle', autojoin: true }],
+    ])('opens as before while the user is %s, nothing asked or joined', async (_, over) => {
+        const { backend, store, shell, asked, sent } = await boot();
+        room(store, OPEN, over as Partial<ChatEntry>);
+        shell.followUri('https://t.me/tallinn_open', ACCOUNT);
+        await until(() => expect(store.state.openChat).toBe(`${OPEN}?join`));
+        expect([steps(asked), joins(sent), store.ui.state.dialog]).toEqual([[], [], null]);
+        await backend.stop();
+    });
+
+    const join = (store: Store) => {
+        const chat = store.state.chats.find((c) => c.jid === `${OPEN}?join`)!;
+        menuItems('chat-row', { acc: ACCOUNT, chat } as never, store).find((i) => i.label === 'Join')!.run!();
+    };
+
+    it('Join on the row goes the same way where a link has named the group', async () => {
+        const { backend, store, shell, asked } = await boot();
+        room(store, OPEN, LEFT);
+        shell.followUri('https://t.me/tallinn_open', ACCOUNT);
+        await question(store, 'Join this Telegram chat?', 'no');
+        join(store);
+        await question(store, 'Join this Telegram chat?');
+        await until(() => expect(steps(asked).slice(2)).toEqual(['start', 'next', 'complete']));
+        await backend.stop();
+    });
+
+    it('Join on the row is the room\'s to answer where no name is known, or the name is another\'s now', async () => {
+        let whose = OPEN;
+        const { backend, store, shell, asked, sent } = await boot({ answers: { 'gateway.translate': () => whose } });
+        room(store, OPEN, LEFT);
+        join(store);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(translated(asked)).toEqual([]);
+        shell.followUri('https://t.me/tallinn_open', ACCOUNT);
+        await question(store, 'Join this Telegram chat?', 'no');
+        whose = `-1009999@${TG}`;
+        // The first Join put it on its way in.
+        Object.assign(store.state, { chats: store.state.chats.map((c) => (c.jid === `${OPEN}?join` ? { ...c, ...LEFT } : c)) });
+        join(store);
+        await until(() => expect(joins(sent)).toHaveLength(2));
+        expect(steps(asked)).toEqual(['start', 'next']);
         await backend.stop();
     });
 });

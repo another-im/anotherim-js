@@ -29,7 +29,10 @@ Telegram is asked only on a tap, never for a link merely shown. Nothing is
 joined, sent or started by it:
 
 - a group you are not in shows what it is and asks "Join this Telegram
-  chat?" (the gateway's `join` command, whose last step is what joins);
+  chat?" (the gateway's `join` command, whose last step is what joins), also
+  when you left it and its old chat is still in the list. Join on that chat
+  goes the same way if a link opened since the start named the group; the
+  gateway takes a link or a name, no address, so else it refuses in words;
 - a bot's start words wait in the field;
 - what Telegram does not find says so and offers the browser.
 
