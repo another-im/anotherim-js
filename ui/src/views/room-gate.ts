@@ -7,6 +7,7 @@ import { captchas } from '../state/captcha.js';
 import { roomOf } from '../protocol/model.js';
 import { openRoom } from '../state/bookmarks.js';
 import { roomFollow } from '../state/room-follow.js';
+import { joinRow } from '../state/telegram-open.js';
 import { nickCharsWarning, refusedNickChars, safeNick } from '../state/nick-chars.js';
 import { sharedStyles } from './shared-styles.js';
 import { gateStyles } from './composer-gates.js';
@@ -74,7 +75,7 @@ export class AimRoomGate extends LitElement {
                 ? html`<button class="btn btn--quiet password" @click=${this.#askPassword}>${t('Enter password…')}</button>`
                 : g.verify
                 ? html`<button class="btn btn--quiet verify" @click=${this.#verify}>${t('Verify…')}</button>`
-                : html`<button class="btn btn--quiet join" @click=${() => this.#join(g.followed && this.store ? roomFollow(this.store).nickOf(this.acc, this.jid) : '')}>
+                : html`<button class="btn btn--quiet join" @click=${() => this.#tapJoin(g)}>
                       ${g.failed ? t('Try again') : g.followed ? t('Join to write') : t('Join')}
                   </button>`}`;
     }
@@ -84,6 +85,12 @@ export class AimRoomGate extends LitElement {
         return html`<div class="said" role="status">
             <span class="why">${g.why}</span>${g.reason ? html`<bdi class="reason">${t('Reason: {reason}', { reason: g.reason })}</bdi>` : nothing}
         </div>`;
+    }
+
+    /** Join, or Try again. */
+    #tapJoin(g: RoomGate) {
+        const { store, acc, jid } = this;
+        if (store) joinRow(store, acc, jid, () => this.#join(g.followed ? roomFollow(store).nickOf(acc, jid) : ''));
     }
 
     #join(nick = '', password = '') {

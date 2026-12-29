@@ -1,7 +1,8 @@
 import { t } from '../i18n/index.js';
-import { chatAcc, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { AdhocCommand, conditionOf, type AdhocState } from './adhoc.js';
 import { openRoom, roomRow } from './bookmarks.js';
+import { chatActions, inRoom } from './chat-actions.js';
 import { drafts } from './drafts.js';
 import { gateways, LINK_NODE, needsLink, networkName } from './gateways.js';
 import { isGuestAccount } from './guest-link.js';
@@ -152,15 +153,51 @@ export class TelegramLinks {
         const jid = await ui.toastWhile(t('Checking…'), gateways(this.#store).translate(acc, { jid: gateway }, `@${link.name}`));
         if (!live()) return;
         if (!jid) return this.#refused(t('Telegram did not find it.'), web);
-        // The account that has the chat, where the one asked has not.
-        const has = ways.find((w) => this.#row(w.acc, jid));
+        // The account that has the chat, where the one asked has not; a group's row stays after it was left, and is none.
+        const has = ways.find((w) => within(this.#row(w.acc, jid)));
         if (has) return this.#show(has.acc, this.#row(has.acc, jid)!.jid, link);
-        if (isGroup(jid)) return this.#join(acc, gateway, `https://t.me/${link.name}`, link, web, live);
+        if (isGroup(jid)) {
+            chatActions(this.#store).rememberUsername(jid, `@${link.name}`);
+            return this.#join(acc, gateway, `https://t.me/${link.name}`, link, web, live);
+        }
         return this.#show(acc, jid, link);
     }
 
+    /** The gateway `jid` is at, where the account is linked to it; '' for any other address. */
+    gatewayOf(acc: string, jid: string): string {
+        const at = roomOf(jid).toLowerCase();
+        const way = telegramLinked(this.#store).list().find((w) => w.acc === acc && at.endsWith(`@${w.jid.toLowerCase()}`));
+        return way?.jid ?? '';
+    }
+
     /**
-     * A group or channel the app has no chat of, by the gateway's `join`
+     * Join on the row of a group the user may have left (issue #343). Only
+     * the gateway's command lets one in again, and it takes a link or a
+     * public name, never an address: the name a link followed here had,
+     * asked anew whether it is still this group's. With none, `join` as any
+     * room, and the room says why it refuses.
+     */
+    async rejoin(acc: string, jid: string, join: () => void): Promise<void> {
+        const gen = ++this.#gen;
+        const live = () => gen === this.#gen;
+        const gateway = this.gatewayOf(acc, jid);
+        const group = roomOf(jid).toLowerCase().replace(/^(-\d+)\.\d+@/, '$1@');
+        const name = chatActions(this.#store).usernameOf(group);
+        const web = `https://t.me/${name.slice(1)}`;
+        const link = name ? parseTelegramLink(web) : null;
+        if (!link || this.#store.state.connState[acc] !== 'connected') return join();
+        const now = await this.#store.ui.toastWhile(t('Checking…'), gateways(this.#store).translate(acc, { jid: gateway }, name).catch(() => ''));
+        if (!live()) return;
+        if (now.toLowerCase() !== group) return join();
+        try {
+            await this.#join(acc, gateway, web, link, web, live);
+        } catch (err) {
+            if (live()) await this.#refused(t('Telegram did not open it.'), web, reason(err));
+        }
+    }
+
+    /**
+     * A group or channel the user is not in as far as the app knows, by the gateway's `join`
      * command (XEP-0050): it says what the link leads to, and joins on the
      * last step alone, which goes only on the user's yes. One the user is in
      * already is opened.
@@ -196,10 +233,11 @@ export class TelegramLinks {
         }
     }
 
-    /** Into the room of a group the user is a member of, which the app has no chat of yet. */
+    /** Into the room of a group the user is a member of, which the app has no chat of yet, or the row of one left. */
     async #enter(acc: string, jid: string, link: TelegramLink): Promise<void> {
         const chat = roomRow(this.#store, acc, jid);
         if (!chat) await openRoom(this.#store, acc, jid);
+        else if (!within(chat)) chatActions(this.#store).joinRoom(acc, jid);
         await this.#show(acc, chat?.jid ?? `${jid}?join`, link);
     }
 
@@ -278,6 +316,12 @@ function isGroup(jid: string): boolean {
     return /^-\d+(?:\.\d+)?@/.test(jid);
 }
 
+/** Whether a row stands for a chat we have: a person's always, a group's while we are in it or on the way in, not once it is left or refused. */
+function within(row: ChatEntry | undefined): boolean {
+    if (!row?.groupchat) return !!row;
+    return inRoom(row) && row.room_state !== 'error' && row.room_state !== 'disconnected';
+}
+
 /** The topic whose room `jid` is; '' for any other. */
 function topicOf(jid: string): string {
     return /^-\d+\.(\d+)@/.exec(jid)?.[1] ?? '';
@@ -302,6 +346,12 @@ function answered(command: AdhocCommand): Promise<AdhocState> {
             resolve(s);
         });
     });
+}
+
+/** Join a room from its row or its page: a Telegram group's by `rejoin`, any other's by `join`. */
+export function joinRow(store: Store, acc: string, jid: string, join: () => void): void {
+    if (isGroup(jid) && telegramLinks(store).gatewayOf(acc, jid)) void telegramLinks(store).rejoin(acc, jid, join);
+    else join();
 }
 
 export function telegramLinks(store: Store): TelegramLinks {

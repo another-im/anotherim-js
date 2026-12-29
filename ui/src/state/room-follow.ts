@@ -313,7 +313,7 @@ export class RoomFollow extends Observable {
         const k = key(acc, room);
         if (this.#out.has(k) || this.#refused.has(k) || this.#unfollowed().has(k)) return;
         // Among the subscriptions already; a MUX channel is there at `mentions` too, which may be nobody's choice.
-        const isMux = this.#muxNow(acc, room);
+        const isMux = this.isMux(acc, room);
         if (!isMux && this.followed(acc, room)) return;
         // The creator subscribes the room it makes itself.
         if (isMaking(acc, room)) return;
@@ -324,7 +324,7 @@ export class RoomFollow extends Observable {
     }
 
     /** Whether a room is a MUX one as far as known now: its row says so, or its service is one of the account's server. */
-    #muxNow(acc: string, room: string): boolean {
+    isMux(acc: string, room: string): boolean {
         const row = this.#row(acc, room);
         return !!row?.mux_room || !!row?.mux_encryption || !!mux(this.#store).services(acc)?.some((s) => s.jid.toLowerCase() === serviceOf(room));
     }
@@ -394,7 +394,7 @@ export class RoomFollow extends Observable {
     }
 
     async #subscribe(acc: string, room: string, nick: string, password = ''): Promise<void> {
-        if (this.#muxNow(acc, room)) return this.#setMuxLevel(acc, bare(this.#row(acc, room)?.mux_room ?? room), room);
+        if (this.isMux(acc, room)) return this.#setMuxLevel(acc, bare(this.#row(acc, room)?.mux_room ?? room), room);
         const k = key(acc, room);
         this.#out.add(k);
         try {
@@ -474,7 +474,7 @@ export class RoomFollow extends Observable {
 
     #publish(acc: string): void {
         // A gateway's MUX room sends copies of all its channels: nobody chose to follow one, and opening it joins it.
-        const own = [...(this.#subs.get(acc)?.keys() ?? [])].filter((j) => !(throughGateway(this.#store, acc, j) && this.#muxNow(acc, j)));
+        const own = [...(this.#subs.get(acc)?.keys() ?? [])].filter((j) => !(throughGateway(this.#store, acc, j) && this.isMux(acc, j)));
         this.#store.setFollowed(acc, new Set(own));
         this.changed();
     }
