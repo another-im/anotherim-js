@@ -1073,6 +1073,59 @@ describe('WebNotifier', () => {
         expect(shown.map((n) => [n.title, n.options.tag, n.options.data])).toEqual([['Mira', keyFor(WORK, MIRA), { acc: WORK, jid: MIRA }]]);
     });
 
+    describe('a notice still being put up', () => {
+        /** A browser lists a notice only once it is up (its icon fetched), in the place of the last of its tag. */
+        const slow = () => {
+            const { reg, shown } = fakeRegistration();
+            const put = reg.showNotification.getMockImplementation()!;
+            const waiting: Array<() => void> = [];
+            reg.showNotification.mockImplementation(async (title, options) => {
+                await new Promise<void>((up) => void waiting.push(up));
+                for (const n of shown) if (n.options.tag === options.tag) n.close();
+                await put(title, options);
+            });
+            withWorker(async () => reg);
+            const left = () => shown.filter((n) => !n.closed).map((n) => n.options.body);
+            return { left, up: async () => (waiting.shift()!(), await flush()) };
+        };
+        const key = keyFor(ANN, MIRA);
+
+        it('goes once it is up when its chat was read meanwhile', async () => {
+            const { left, up } = slow();
+            const web = new WebNotifier(() => undefined);
+            web.show(key, alert());
+            await flush();
+            web.withdraw(key);
+            await flush();
+            await up();
+            expect(left()).toEqual([]);
+        });
+
+        it('goes with a logged-out account', async () => {
+            const { left, up } = slow();
+            const web = new WebNotifier(() => undefined);
+            web.show(key, alert());
+            await flush();
+            web.withdrawAccount(ANN);
+            await flush();
+            await up();
+            expect(left()).toEqual([]);
+        });
+
+        it('one shown after the read stays', async () => {
+            const { left, up } = slow();
+            const web = new WebNotifier(() => undefined);
+            web.show(key, alert());
+            await flush();
+            web.withdraw(key);
+            web.show(key, alert({ body: 'later' }));
+            await flush();
+            await up();
+            await up();
+            expect(left()).toEqual(['later']);
+        });
+    });
+
     it('falls back to the constructor when the worker cannot be asked', async () => {
         withWorker(async () => {
             throw new Error('insecure');
