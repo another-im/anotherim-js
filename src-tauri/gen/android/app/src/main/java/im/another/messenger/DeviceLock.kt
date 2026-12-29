@@ -192,6 +192,9 @@ object DeviceLock {
   @Volatile private var heldSince: Long? = null
   @Volatile private var heldNext = 0L
   private var heldTries = 0
+  /** [shut] left the store without its call tier, or may have: no call rings until a look opens it. */
+  @Volatile private var callsShut = false
+  private var shutTold = false
 
   /** A close held back is looked at again after a twelfth of the hour, each time twice as long; after half an hour what holds it is ended ([shut]). */
   val heldLookMs: Long get() = LockHour.lengthMs / 12
@@ -586,7 +589,8 @@ object DeviceLock {
       onEvent(app, Event.LOCKED)
     }
     if (!LockHour.due()) {
-      if (heldSince == null || !LockHour.over() || LockHour.clock() < heldNext) return false
+      // A shut call tier is not waited for: a push's look tries it before the push is taken.
+      if (heldSince == null || !LockHour.over() || (LockHour.clock() < heldNext && !callsShut)) return false
       worker.execute { tryHeld(app) }
       return true
     }
@@ -770,6 +774,8 @@ object DeviceLock {
     }
     if (stays && LockHour.over()) {
       heldTries = 0
+      callsShut = false
+      shutTold = false
       heldSince = LockHour.clock()
       holdOn(app)
     }
@@ -789,37 +795,42 @@ object DeviceLock {
    * soon as nothing is in its way; here it is asked for again, and after
    * [heldMaxMs] what may hold it for ever is ended ([shut]): one transfer
    * after another, or one ring after another, which anybody can send.
-   * Never a call that is up.
+   * Never a call that is up, and its time does not count: the half hour
+   * begins anew at every look that finds one.
    */
   private fun tryHeld(app: Context) {
     val from = heldSince ?: return
     if (!LockHour.over()) return
     if (!closable()) {
-      heldSince = null
+      if (callsShut) openCalls(app) else heldSince = null
       return
     }
+    // Come early, for the call tier alone ([look]).
+    if (LockHour.clock() < heldNext) return
     val reply = NativeCalls.requestOrError("storage", "close_main", CLOSE)
     if (!heldBack(reply) && !reply.contains("\"error\"")) {
       heldSince = null
       return
     }
     val calls = CallsShell.get(app).coordinator
-    val endable = when (pendingOf(reply)) {
-      "transfer" -> true
-      "call" -> !GroupCallService.running && runCatching { calls.onlyRings() }.getOrDefault(false)
-      else -> false
-    }
-    if (endable && LockHour.clock() - from >= heldMaxMs) {
-      heldSince = null
-      shut(app)
-    } else holdOn(app)
+    val pending = pendingOf(reply)
+    val callUp = pending == "call" && (GroupCallService.running || !runCatching { calls.onlyRings() }.getOrDefault(false))
+    if (callUp) {
+      // Not where the unlock has just ended the hold.
+      synchronized(this) { if (heldSince != null) heldSince = LockHour.clock() }
+      heldTries = 0
+    } else if (pending.isNotEmpty() && LockHour.clock() - from >= heldMaxMs) return shut(app)
+    holdOn(app)
   }
 
   /**
    * On the worker: the whole store locked, which ends every transfer and
    * ring, and its call tier opened again at once with the device's key (K1,
    * as at a start: calls and pushes go on). The unlock opens the messages
-   * as after any close.
+   * as after any close. What came of it is read from the store, not from
+   * the answers (a lock not answered in time may still be carried out):
+   * still open, it is shut again at a later look; without its call tier,
+   * that is opened at the next one ([openCalls]).
    */
   private fun shut(app: Context) {
     Log.i(TAG, "the messages were held open too long after the hour: the store shut, its call tier opened again")
@@ -828,6 +839,45 @@ object DeviceLock {
     if (reply.contains("\"error\"")) Log.w(TAG, "storage lock: $reply")
     val err = DeviceUnlock.open(app, request)
     if (err.isNotEmpty()) Log.w(TAG, "the call tier did not open again: $err")
+    callsShut = true
+    when (val status = DeviceUnlock.answer(NativeCalls.requestOrError("storage", "status", "{}"))) {
+      "call" -> heldOver(app)
+      "locked" -> {
+        toldShut(app)
+        heldTries = 0
+        holdOn(app)
+      }
+      else -> {
+        Log.w(TAG, "the messages are not shut yet: ${(status as? DeviceUnlock.Failed)?.error ?: status}")
+        holdOn(app)
+      }
+    }
+  }
+
+  /** On the worker: the store found closed after a [shut] that did not end well; its call tier opened if it is not. */
+  private fun openCalls(app: Context) {
+    toldShut(app)
+    if (DeviceUnlock.answer(NativeCalls.requestOrError("storage", "status", "{}")) == "locked") {
+      val err = DeviceUnlock.open(app) { module, method, args -> NativeCalls.requestOrError(module, method, args) }
+      if (err.isNotEmpty()) {
+        Log.w(TAG, "the call tier did not open again: $err")
+        return holdOn(app)
+      }
+    }
+    heldOver(app)
+  }
+
+  /** On the worker: [shut] is done, the call tier open. */
+  private fun heldOver(app: Context) {
+    toldShut(app)
+    callsShut = false
+    heldSince = null
+  }
+
+  /** The messages are shut: the notices and the page told, once for each hold. */
+  private fun toldShut(app: Context) {
+    if (shutTold) return
+    shutTold = true
     closeHeld = false
     // libtacky says `main` only of its own close; here the notices and the page are told.
     LiveNotices.closed(app)

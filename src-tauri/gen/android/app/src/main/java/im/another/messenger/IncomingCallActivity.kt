@@ -131,14 +131,18 @@ class IncomingCallActivity : AppCompatActivity() {
     val ringing = shell.coordinator.ringing(key)
     ripple?.cancel()
     shown = ringing
+    deciding = false
     if (ringing != null) {
       // Another call rings over the one on this screen: its Answer ends that one (CallCoordinator.endOthers).
       behindLock = false
       noBack.isEnabled = false
-      deciding = false
       setContentView(view(ringing))
     } else if (locked(this) && shell.coordinator.ongoing(key) != null) stay()
-    else finish()
+    else {
+      // Over before it came to this screen: back to the call it would have taken it from.
+      behindLock = false
+      leave()
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -219,9 +223,12 @@ class IncomingCallActivity : AppCompatActivity() {
     // The ring came to a new screen: the call's own is this one only over open messages.
     if (deciding) return
     deciding = true
+    val over = key
     screenFor(this) { native ->
+      // Another ring took the screen while the store was asked: it is that one's.
+      if (isDestroyed || isFinishing || key != over) return@screenFor
       deciding = false
-      if (isDestroyed || isFinishing) return@screenFor
+      if (shell.coordinator.ringing(key) != null) return@screenFor
       if (native && shell.coordinator.ongoing(up) != null) backTo(up) else finish()
     }
   }

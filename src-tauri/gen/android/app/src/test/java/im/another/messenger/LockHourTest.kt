@@ -49,6 +49,7 @@ class LockHourTest {
   private val k2 = ByteArray(32) { (it * 5 + 3).toByte() }
   private val k2b64 = Base64.getEncoder().encodeToString(k2)
   private val probe = Probe()
+  private val sealer = DeviceUnlock.sealer
 
   private class Probe : EnrolmentProbe.Keys {
     @Volatile var intact = true
@@ -90,6 +91,7 @@ class LockHourTest {
     AppHosts.secure = false
     LockHour.end()
     Relock.drop()
+    DeviceUnlock.sealer = sealer
     FakeAndroidKeyStore.uninstall()
   }
 
@@ -485,6 +487,125 @@ class LockHourTest {
     assertTrue(Relock.closedForLock)
   }
 
+  /** K1 kept on the phone, and a `storage unlock` with it answered as libtacky does. */
+  private fun callTier() {
+    DeviceUnlock.sealer = object : DeviceUnlock.Sealer {
+      override fun seal(plain: ByteArray) = plain.copyOf()
+      override fun open(sealed: ByteArray) = sealed.copyOf()
+      override fun forget() = Unit
+    }
+    assertEquals("", DeviceUnlock.turnOn(app, { m, n, a -> NativeCalls.requestOrError(m, n, a) }, { use -> use(k2) }))
+    val inner = NativeFake.reply
+    NativeFake.reply = { m, n, a ->
+      if ("$m $n" == "storage unlock" && !a.contains("mainKey")) {
+        if (status == "locked") {
+          status = "call"
+          "{\"ok\":null}"
+        } else "{\"error\":\"storage is not locked\"}"
+      } else inner(m, n, a)
+    }
+  }
+
+  private fun shuts() = NativeFake.requests.count { it.startsWith("storage lock") }
+
+  /** A close held back by transfers for the whole hour, up to the forced one. */
+  private fun heldByTransfers(): Shell {
+    val s = openShell()
+    callTier()
+    NativeFake.appUp = true
+    LiveNotices.open = true
+    hold { "transfer" }
+    return s
+  }
+
+  private fun toTheForcedClose() {
+    lock()
+    now += LockHour.HOUR_MS
+    DeviceLock.look(app)
+    quiet()
+    var looks = 0
+    while (shuts() == 0 && looks++ < 60) lookFor(60_000)
+    assertEquals(1, shuts())
+  }
+
+  @Test fun aForcedCloseRefusedIsTriedAgain() {
+    val s = heldByTransfers()
+    var refuse = true
+    val inner = NativeFake.reply
+    NativeFake.reply = { m, n, a -> if (refuse && "$m $n" == "storage lock") "{\"error\":\"busy\"}" else inner(m, n, a) }
+    toTheForcedClose()
+    // Still open: nobody is told otherwise.
+    assertEquals("unlocked", status)
+    assertTrue(LiveNotices.open)
+    assertEquals(0, s.page.calls("__anotherMessagesShut").size)
+    refuse = false
+    lookFor(DeviceLock.heldMaxMs)
+    assertEquals(2, shuts())
+    assertEquals("call", status)
+    assertFalse(LiveNotices.open)
+    assertEquals(1, s.page.calls("__anotherMessagesShut").size)
+    lookFor(LockHour.HOUR_MS)
+    assertEquals(2, shuts())
+    unlock()
+    Shell.waitFor("the reopen") { status == "unlocked" }
+  }
+
+  @Test fun aForcedCloseCarriedOutLateHasItsCallTierOpenedAtTheNextLook() {
+    val s = heldByTransfers()
+    val inner = NativeFake.reply
+    NativeFake.reply = { m, n, a -> if ("$m $n" == "storage lock") "{\"error\":\"no answer in time\"}" else inner(m, n, a) }
+    toTheForcedClose()
+    status = "locked"
+    // A push's look: no waiting for the next time.
+    assertTrue(DeviceLock.look(app))
+    quiet()
+    assertEquals("call", status)
+    assertFalse(LiveNotices.open)
+    assertEquals(1, s.page.calls("__anotherMessagesShut").size)
+    assertFalse(DeviceLock.look(app))
+  }
+
+  @Test fun aCallTierThatDidNotOpenAfterTheForcedCloseIsOpenedLater() {
+    val s = heldByTransfers()
+    var refuse = true
+    val inner = NativeFake.reply
+    NativeFake.reply = { m, n, a -> if (refuse && "$m $n" == "storage unlock") "{\"error\":\"busy\"}" else inner(m, n, a) }
+    toTheForcedClose()
+    assertEquals("locked", status)
+    assertFalse(LiveNotices.open)
+    // An alarm is set for it, and it is the alarm that opens it.
+    val next = alarms().single().triggerAtMs - android.os.SystemClock.elapsedRealtime()
+    assertTrue("$next", next in 1..DeviceLock.heldLookMs)
+    refuse = false
+    now += DeviceLock.heldLookMs
+    LockHour.Receiver().onReceive(app, Intent())
+    quiet()
+    assertEquals("call", status)
+    assertEquals(1, shuts())
+    assertEquals(1, s.page.calls("__anotherMessagesShut").size)
+  }
+
+  @Test fun aCallsTimeIsNotCountedAgainstWhatHoldsTheCloseAfterIt() {
+    val c = answered()
+    shell.coordinator.backendEvent("Active", "ann@x", "s1", "", false)
+    Shell.idle()
+    var pending = "call"
+    hold { pending }
+    now += LockHour.HOUR_MS
+    DeviceLock.look(app)
+    quiet()
+    lookFor(DeviceLock.heldMaxMs + 10 * 60_000)
+    // The call is over and a file has just begun.
+    shell.coordinator.backendEvent("Ended", "ann@x", "s1", "", false, "")
+    Shell.idle()
+    pending = "transfer"
+    lookFor(DeviceLock.heldMaxMs - 10 * 60_000)
+    assertEquals(0, shuts())
+    lookFor(DeviceLock.heldMaxMs)
+    assertEquals(1, shuts())
+    c.destroy()
+  }
+
   @Test fun aCallThatIsUpIsNeverEndedForTheClose() {
     val c = answered()
     shell.coordinator.backendEvent("Active", "ann@x", "s1", "", false)
@@ -865,6 +986,55 @@ class LockHourTest {
     shell.coordinator.backendEvent("Incoming", "ann@x", "s2", "eve@x", false)
     Shell.idle()
     val c = Robolectric.buildActivity(IncomingCallActivity::class.java, Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, eve)).setup()
+    press(c.get(), R.string.call_decline)
+    Shell.waitFor("the first call") { texts(c.get()).contains("bob@x") }
+    onTheFirstCall(c.get())
+    c.destroy()
+  }
+
+  @Test fun aSecondRingOverBeforeItReachesTheScreenLeavesTheFirstCall() {
+    val c = answered()
+    shell.coordinator.backendEvent("Active", "ann@x", "s1", "", false)
+    Shell.idle()
+    c.newIntent(Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, eve))
+    Shell.idle()
+    onTheFirstCall(c.get())
+    c.destroy()
+  }
+
+  @Test fun aNewRingKeepsItsScreenFromTheWayBackOfTheOneBefore() {
+    val first = answered()
+    shell.coordinator.backendEvent("Active", "ann@x", "s1", "", false)
+    first.destroy()
+    shell.coordinator.backendEvent("Incoming", "ann@x", "s2", "eve@x", false)
+    Shell.idle()
+    val c = Robolectric.buildActivity(IncomingCallActivity::class.java, Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, eve)).setup()
+    // The store answers which screen follows only once the third caller rings here.
+    val gate = java.util.concurrent.CountDownLatch(1)
+    val asked = java.util.concurrent.CountDownLatch(1)
+    val answered = java.util.concurrent.CountDownLatch(1)
+    val inner = NativeFake.reply
+    NativeFake.reply = { m, n, a ->
+      if ("$m $n" == "storage status") {
+        asked.countDown()
+        gate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        answered.countDown()
+      }
+      inner(m, n, a)
+    }
+    press(c.get(), R.string.call_decline)
+    assertTrue(asked.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    shell.coordinator.backendEvent("Incoming", "ann@x", "s3", "cat@x", false)
+    Shell.idle()
+    c.newIntent(Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, CallCoordinator.ringKey("ann@x", "cat@x")))
+    Shell.idle()
+    gate.countDown()
+    assertTrue(answered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    Thread.sleep(200)
+    Shell.idle()
+    assertTrue(texts(c.get()).contains("cat@x"))
+    assertTrue(labels(c.get()).contains(app.getString(R.string.call_answer)))
+    // Its own end still finds the way back.
     press(c.get(), R.string.call_decline)
     Shell.waitFor("the first call") { texts(c.get()).contains("bob@x") }
     onTheFirstCall(c.get())
