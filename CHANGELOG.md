@@ -4,6 +4,10 @@
 
 Changes since 1.5.0-beta4.
 
+### Fixes
+
+- files: a screen reader reads a file's name whole; it had a space in the middle ("k iwi.txt")
+
 ## 1.5.0-beta4 — 2026-12-28
 
 Changes since 1.5.0-beta3. On libtacky 1.5-rc6.

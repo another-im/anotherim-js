@@ -216,16 +216,18 @@ export interface ThreadFooter {
  * unconfirmed word.
  */
 function unconfirmedName(a: Attachment) {
-    const flag = a.name_unauthenticated;
-    if (!(flag === true || Number(flag) === 1)) return nothing;
+    if (!isUnconfirmed(a)) return nothing;
     return html` <span class="dim small unconfirmed" title=${t("Nothing confirms this name: it is the sender's word.")}>${t('(name unconfirmed)')}</span>`;
 }
+
+const isUnconfirmed = (a: Attachment) => a.name_unauthenticated === true || Number(a.name_unauthenticated) === 1;
 
 /**
  * A file's name in its card's one line, cut in the middle where it is too
  * long (issue #322): the end with the extension stays, the stem before it
  * ellipsises (`.stem`, `.ext`). The end is plain ASCII only, so a name in
- * Arabic or Hebrew is never cut in two inside a word.
+ * Arabic or Hebrew is never cut in two inside a word. A button of it needs
+ * the whole name as its label: read from the two parts it has a space at the cut.
  */
 export function fileName(name: string): TemplateResult {
     const m = /^(.*?\S)([\w-]{0,4}\.\w{1,8})$/s.exec(name);
@@ -3883,17 +3885,19 @@ export class AimMessageRow extends LitElement {
         // so a press is seen even when the fetch fails again at once.
         const failed = tr?.state === 'failed';
         const retrying = failed && this.#retrying(a.url, tr);
+        const name = a.name || mtprotoFileName(a.url) || a.url;
         return html`<div class="attachment ${failed ? 'attachment--failed' : ''}">
             ${icon('attachFile', 18)}
             ${here
                 ? html`<button
                       class="grow name"
+                      aria-label=${isUnconfirmed(a) ? `${name} ${t('(name unconfirmed)')}` : name}
                       title=${t('Open or save')}
                       @click=${() => this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime })}
                   >
-                      ${fileName(a.name || mtprotoFileName(a.url) || a.url)}${unconfirmedName(a)}
+                      ${fileName(name)}${unconfirmedName(a)}
                   </button>`
-                : html`<span class="grow" title=${a.name || nothing}>${fileName(a.name || mtprotoFileName(a.url) || a.url)}${unconfirmedName(a)}</span>`}
+                : html`<span class="grow" title=${a.name || nothing}>${fileName(name)}${unconfirmedName(a)}</span>`}
             ${failed && !retrying
                 ? html`<span class="dim why" role="status" title=${tr.error || t('Could not fetch it')}>${t('Download failed')}</span>`
                 : html`<span class="dim">${size(a.size)}</span>`}
