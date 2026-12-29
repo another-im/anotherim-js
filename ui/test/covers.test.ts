@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { MOCK_COVERS } from '../src/protocol/mock/sync.js';
@@ -197,6 +197,121 @@ describe('a cover of before libtacky 1.3 (R8 review D6)', () => {
         await c.reaudience(ACCOUNT, 'contacts');
         expect(said.mock.calls.map(([w]) => w)).toEqual(['Your cover is still visible to everyone. Set it again.']);
         document.body.replaceChildren();
+        await backend.stop();
+    });
+});
+
+describe("a cover an earlier version left on everyone's node (libtacky issue #194)", () => {
+    const IMAGE = { data: '/9j/4AAQSkZJRg==', type: 'image/jpeg', width: 300, height: 100 };
+    const LEFT = { acc: ACCOUNT, node: 'https://ns.another.im/shared/0/open', id: 'cover' };
+    const SAID = 'Your cover is still visible to everyone. Set it again.';
+
+    /** The changes on the wire in their order; `refusal` is the server's answer to taking the item from everyone's node. */
+    async function wired(refusal?: { condition: string }) {
+        const o = await opened();
+        const calls: string[] = [];
+        const wire = o.store.api.wire;
+        const publish = wire.shared.publish.bind(wire.shared);
+        vi.spyOn(wire.shared, 'publish').mockImplementation(((a: { audience: string }) => {
+            calls.push(`publish ${a.audience}`);
+            return publish(a as never);
+        }) as never);
+        const retract = wire.shared.retract.bind(wire.shared);
+        vi.spyOn(wire.shared, 'retract').mockImplementation(((a: never) => {
+            calls.push('retract');
+            return retract(a);
+        }) as never);
+        const empty = vi.spyOn(wire.pubsub, 'retract').mockImplementation((async () => {
+            calls.push('empty open');
+            if (refusal) throw new BackendError('pubsub', 'retract', 'no', '', refusal.condition);
+            return '';
+        }) as never);
+        return { ...o, c: covers(o.store), calls, empty, said: vi.spyOn(o.store.ui, 'toast') };
+    }
+
+    it('goes when a cover is published to the contacts, after it; not where libtacky takes it back itself, nor for everyone', async () => {
+        const { store, backend, c, calls, empty, said } = await wired();
+        expect(await c.publish(ACCOUNT, IMAGE)).toBe(true);
+        expect(calls).toEqual(['publish presence', 'empty open']);
+        expect(empty).toHaveBeenCalledWith(LEFT);
+        calls.length = 0;
+        await profileVisibility(store, ACCOUNT).set('public');
+        await waitUntil(() => calls.length === 1);
+        expect(await c.publish(ACCOUNT, IMAGE)).toBe(true);
+        await c.reaudience(ACCOUNT, 'contacts');
+        expect(calls).toEqual(['publish open', 'publish open', 'publish presence']);
+        expect(said).not.toHaveBeenCalled();
+        await backend.stop();
+    });
+
+    it('goes when the level is set to the contacts and ours stands there already, and before ours is removed', async () => {
+        const { backend, c, calls } = await wired();
+        await c.reaudience(ACCOUNT, 'contacts');
+        expect(calls).toEqual(['empty open']);
+        expect(await c.remove(ACCOUNT)).toBe(true);
+        expect(calls).toEqual(['empty open', 'empty open', 'retract']);
+        await backend.stop();
+    });
+
+    it('waits for the change before it: a cover chosen, or a level, while ours still moves', async () => {
+        const { store, backend, c, calls } = await wired();
+        await c.publish(ACCOUNT, IMAGE);
+        calls.length = 0;
+        const put = store.api.wire.shared.put_blob.bind(store.api.wire.shared);
+        vi.spyOn(store.api.wire.shared, 'put_blob').mockImplementation((async (a: { audience: string }) => {
+            calls.push(`bytes ${a.audience}`);
+            await new Promise((r) => setTimeout(r, 20));
+            return put(a as never);
+        }) as never);
+        const v = profileVisibility(store, ACCOUNT);
+        await v.set('public');
+        const chosen = c.publish(ACCOUNT, { ...IMAGE, data: '/9j/4AAQSkZJRh==' });
+        await v.set('contacts');
+        expect(await chosen).toBe(true);
+        await waitUntil(() => calls.filter((x) => x === 'publish presence').length > 0 && calls.at(-1) !== 'bytes presence');
+        await c.reaudience(ACCOUNT, 'contacts');
+        // Each change's bytes and item stand together, and the last level's is where it ends.
+        expect(calls.filter((x) => x.startsWith('publish')).at(-1)).toBe('publish presence');
+        for (const [i, x] of calls.entries()) if (x.startsWith('bytes')) expect(calls[i + 1]).toBe(x.replace('bytes', 'publish'));
+        await backend.stop();
+    });
+
+    it('none there is no failure', async () => {
+        const { backend, c, said } = await wired({ condition: 'item-not-found' });
+        expect(await c.publish(ACCOUNT, IMAGE)).toBe(true);
+        expect(await c.remove(ACCOUNT)).toBe(true);
+        expect(said).not.toHaveBeenCalled();
+        await backend.stop();
+    });
+
+    it('is said when the server keeps it: published, moved; a removal then fails and ours stays', async () => {
+        const { backend, c, calls, said } = await wired({ condition: 'internal-server-error' });
+        expect(await c.publish(ACCOUNT, IMAGE)).toBe(true);
+        await c.reaudience(ACCOUNT, 'contacts');
+        expect(said.mock.calls.map(([w]) => w)).toEqual([SAID, SAID]);
+        expect(await c.remove(ACCOUNT)).toBe(false);
+        expect(c.error).not.toBe('');
+        expect(calls).not.toContain('retract');
+        expect(c.has(ACCOUNT, ACCOUNT)).toBe(true);
+        await backend.stop();
+    });
+});
+
+describe('a level the server refused (libtacky issue #193)', () => {
+    it('leaves the level, says why, and leaves the cover where it is', async () => {
+        const { store, backend, sent } = await opened();
+        const v = profileVisibility(store, ACCOUNT);
+        // A cover the mock's blobs take: its own is an SVG.
+        await covers(store).publish(ACCOUNT, { data: '/9j/4AAQSkZJRg==', type: 'image/jpeg', width: 300, height: 100 });
+        await v.set('public');
+        await waitUntil(() => sent.filter(([, f]) => f === 'publish').length === 2);
+        sent.length = 0;
+        vi.spyOn(store.api.wire.vcard, 'set_visibility').mockRejectedValue(new BackendError('vcard', 'set_visibility', 'vcard set_visibility: urn:xmpp:avatar:data could not be changed: forbidden', '', 'forbidden'));
+        expect(await v.set('contacts')).toBe(false);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(v.level).toBe('public');
+        expect(v.error).not.toBe('');
+        expect(sent).toEqual([]);
         await backend.stop();
     });
 });

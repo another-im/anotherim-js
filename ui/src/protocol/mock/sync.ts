@@ -344,6 +344,9 @@ mockHandler('shared.retract', (args, ctx) => {
     return '';
 });
 
+/** An item of our own node taken by its node: the mock keeps one item a key, so there is never one left behind to take. */
+mockHandler('pubsub.retract', () => '');
+
 mockHandler('shared.get', (args, ctx) => {
     const jid = lc(args.jid);
     const key = String(args.key ?? '');
