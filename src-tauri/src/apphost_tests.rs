@@ -55,7 +55,7 @@ fn b64(bytes: &[u8]) -> String {
 }
 
 /// The probe app's files for `instance`, handed over as the page would.
-fn hand(main: &WebviewWindow, instance: &str, port: u16, mode: &str, tag: &str) {
+pub(super) fn hand(main: &WebviewWindow, instance: &str, port: u16, mode: &str, tag: &str) {
     hand_via(main, instance, port, mode, tag, "");
 }
 
@@ -104,7 +104,7 @@ fn until_type(rx: &Receiver<Value>, t: &str, seen: &mut Vec<Value>) -> Value {
     }
 }
 
-fn open(main: &WebviewWindow, instance: &str) -> String {
+pub(super) fn open(main: &WebviewWindow, instance: &str) -> String {
     open_at(main, instance, None)
 }
 

@@ -3014,6 +3014,64 @@ fn dead_page(cx: &Ctx) {
     assert!(fresh(99, WAIT));
 }
 
+/// Every window beside the main one takes its page's process with it: the
+/// view is freed, and WebKit then ends the process. A view still referenced
+/// after its window is destroyed keeps the process, a hundred MB or so, until
+/// the app quits (wry before 0.57.3, by its own IPC handler). Each kind on its
+/// own, a few of each, so that one process WebKit may keep in hand is not taken
+/// for one kept by every window.
+fn pages_let_go(cx: &Ctx) {
+    const N: usize = 3;
+    let app = &cx.app;
+    let main = cx.main();
+    let acc = "ann@example.org";
+    let web = || webkit_children().into_iter().filter(|(comm, _)| comm.contains("WebKitWebPro")).count();
+    let others = || app.webview_windows().into_keys().filter(|l| l != "main").count();
+    until("the main window alone", || others() == 0);
+    let label = |v: Value| v.as_str().unwrap().to_owned();
+    type Open<'a> = Box<dyn Fn(usize) -> String + 'a>;
+    let instance = "c".repeat(32);
+    let kinds: [(&str, Open<'_>); 4] = [
+        ("call", Box::new(|n| label(ok(&main, "call_window_open", json!({ "key": format!("go{n}"), "acc": acc, "sid": format!("go{n}"), "title": "Call", "raise": false }))))),
+        ("page", Box::new(|_| label(ok(&main, "window_open", json!({ "acc": acc }))))),
+        ("console", Box::new(|_| {
+            ok(&main, "xml_console_window", json!({ "acc": acc, "title": "Console", "width": null, "height": null }));
+            crate::console_windows::label_for(acc)
+        })),
+        ("app", Box::new(|_| {
+            apphost_seal::hand(&main, &instance, 9, "read", "C");
+            apphost_seal::open(&main, &instance)
+        })),
+    ];
+    let mut kept = Vec::new();
+    for (kind, open) in &kinds {
+        let before = web();
+        for n in 0..N {
+            let l = open(n);
+            until("the window", || app.get_webview_window(&l).is_some());
+            let w = app.get_webview_window(&l).unwrap();
+            // Its page is there and has run.
+            std::thread::sleep(Duration::from_millis(500));
+            match *kind {
+                "call" => drop(ok(&main, "call_window_close", json!({ "key": format!("go{n}") }))),
+                "app" => drop(ok(&main, "apphost_close", json!({ "label": l }))),
+                _ => w.destroy().unwrap(),
+            }
+            drop(w);
+            until("the window gone", || app.get_webview_window(&l).is_none());
+        }
+        let end = Instant::now() + Duration::from_secs(10);
+        while web() > before && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        eprintln!("app_tests: pages_let_go: {kind}: {before} web processes before, {} after {N} windows", web());
+        if web() > before {
+            kept.push(format!("{kind}: {} of {N}", web() - before));
+        }
+    }
+    assert!(kept.is_empty(), "web processes outlived their windows: {}", kept.join(", "));
+}
+
 /// A request of the shell's own the backend never answers: given up on.
 fn unanswered(_cx: &Ctx) {
     assert_eq!(crate::app::shell_request("fake", "quiet", "{}").unwrap_err(), "the backend did not answer fake quiet");
@@ -3939,6 +3997,7 @@ fn the_app_on_a_real_display() {
                 ("the_page", the_page),
                 ("page_notices", page_notices),
                 ("dead_page", dead_page),
+                ("pages_let_go", pages_let_go),
                 ("apphost_seal", apphost_seal::apphost_seal),
                 ("apphost_real", apphost_seal::apphost_real),
                 ("apphost_page", apphost_seal::apphost_page),

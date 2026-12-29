@@ -378,6 +378,9 @@ mod login_item;
 // plain std, `make test-shell`.
 #[cfg(all(feature = "desktop", unix, not(target_os = "android")))]
 mod web_process;
+// A closed window's web view freed, so that its page's process ends (Linux).
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod view_let_go;
 // Touch ID reuse after the Mac's own unlock (presence_keyring.rs): plain
 // std, `make test-shell`.
 #[cfg(all(feature = "desktop", target_os = "macos"))]
