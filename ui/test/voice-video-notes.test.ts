@@ -25,6 +25,7 @@ import {
     noteExtension,
     offeredVideoTypes,
     pickVideoType,
+    VIDEO_NOTE_MAX_MS,
     VIDEO_NOTE_SIZE,
     VoiceRecorder,
 } from '../src/state/voice-recorder.js';
@@ -34,6 +35,9 @@ import '../src/views/video-note.js';
 import type { AimVideoNote } from '../src/views/video-note.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
+import { DeviceLock } from '../src/state/device-lock.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+import { seededStore } from './seeded-store.js';
 import { WAIT } from './timing.js';
 
 /*
@@ -783,5 +787,80 @@ describe('a video message in the chat', () => {
         );
         expect(el.shadowRoot!.querySelector('aim-voice-note')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('aim-video-note')).toBeNull();
+    });
+});
+
+describe('the phone locks over a recording', () => {
+    /** The page on Android, its lock told as the shell tells it. */
+    async function android() {
+        vi.stubGlobal('AndroidShell', { pushStatus: () => '{}' });
+        const { store } = await seededStore({ 'ann@another.im': [] });
+        new DeviceLock(store, () => undefined);
+        return () => androidCallbacks().__anotherScreenOff!();
+    }
+    const live = (m: Media) => m.tracks.filter((t) => t.stop.mock.calls.length === 0).length;
+
+    it('ends a video message, lets the camera and the microphone go, and sends nothing at the limit; Send sends it later', async () => {
+        const media = stubMedia();
+        const lock = await android();
+        const el = await composer();
+        await tap(el);
+        const sent = vi.fn();
+        el.addEventListener('video-note', sent);
+        const timers = vi.spyOn(globalThis, 'setTimeout');
+        await hold(el);
+        pointer(mic(el)!, 'pointermove', { y: -60 });
+        pointer(mic(el)!, 'pointerup', { y: -60 });
+        await vi.waitFor(() => expect(FakeRecorder.last?.state).toBe('recording'), WAIT);
+        await wait(600);
+        const at = timers.mock.calls.findIndex((c) => c[1] === VIDEO_NOTE_MAX_MS);
+        const limit = timers.mock.results[at]!.value as unknown;
+        const cleared = vi.spyOn(globalThis, 'clearTimeout');
+        lock();
+        expect(FakeRecorder.last!.state).toBe('inactive');
+        expect(live(media)).toBe(0);
+        expect(cleared).toHaveBeenCalledWith(limit);
+        await wait(50);
+        await el.updateComplete;
+        expect(sent).not.toHaveBeenCalled();
+        // The bar waits, as after an engine that stopped.
+        expect(q(el, '.recording')).not.toBeNull();
+        pointer(mic(el)!, 'pointerdown');
+        pointer(mic(el)!, 'pointerup');
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce(), WAIT);
+    });
+
+    it('a finger still on the button sends nothing as it lets go', async () => {
+        const media = stubMedia();
+        const lock = await android();
+        const el = await composer();
+        const sent = vi.fn();
+        el.addEventListener('voice-note', sent);
+        await hold(el);
+        await vi.waitFor(() => expect(FakeRecorder.last?.state).toBe('recording'), WAIT);
+        await wait(600);
+        lock();
+        pointer(mic(el)!, 'pointerup');
+        await wait(50);
+        expect(live(media)).toBe(0);
+        expect(sent).not.toHaveBeenCalled();
+    });
+
+    it('a microphone still opening is let go as it opens', async () => {
+        const media = stubMedia();
+        const lock = await android();
+        const el = await composer();
+        const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        let go!: () => void;
+        const gate = new Promise<void>((r) => (go = r));
+        navigator.mediaDevices.getUserMedia = async (c) => (await gate, open(c));
+        pointer(mic(el)!, 'pointerdown');
+        await wait(350);
+        lock();
+        go();
+        await vi.waitFor(() => expect(media.tracks.length).toBe(1), WAIT);
+        await vi.waitFor(() => expect(live(media)).toBe(0), WAIT);
+        await el.updateComplete;
+        expect(q(el, '.recording')).toBeNull();
     });
 });

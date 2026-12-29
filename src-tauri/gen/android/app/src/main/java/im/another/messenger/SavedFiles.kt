@@ -124,7 +124,8 @@ object SavedFiles {
     val n = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
-      .setContentText(name)
+      // Behind the lock no name either: the messages may be open there (DeviceLock).
+      .setContentText(if (ShellNotifications.sealedNow(context)) null else name)
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setPublicVersion(public)

@@ -11,6 +11,9 @@
     <string name="call_mute">Вимк. мікрофон</string>
     <string name="call_unmute">Увімк. мікрофон</string>
     <string name="call_leave">Вийти</string>
+    <string name="call_speaker">Динамік</string>
+    <string name="call_open">Відкрити</string>
+    <string name="call_hang_up">Завершити</string>
     <string name="channel_calls">Вхідні дзвінки</string>
     <string name="channel_calls_description">Вхідний дзвінок: мелодія й вібрація</string>
     <string name="channel_call">Дзвінок триває</string>

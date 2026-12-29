@@ -314,6 +314,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- The hour after the phone's lock is over (LockHour), set by an explicit PendingIntent. -->
+        <receiver
+            android:name=".LockHour$Receiver"
+            android:exported="false" />
+
         <!-- The connected service's keepalive alarm (KeepaliveReceiver), set by an explicit PendingIntent. -->
         <receiver
             android:name=".KeepaliveReceiver"

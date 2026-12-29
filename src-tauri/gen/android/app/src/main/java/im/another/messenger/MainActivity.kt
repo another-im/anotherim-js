@@ -417,6 +417,12 @@ class MainActivity : TauriActivity() {
   override fun onStart() {
     super.onStart()
     DeviceLock.started(this)
+    coverIfDue()
+  }
+
+  /** Back on screen with the phone's hour over and the messages not closed yet: the page is not drawn until they are. */
+  private fun coverIfDue() {
+    DeviceLock.coverIfDue(webView ?: return) { !isDestroyed }
   }
 
   /** Out of sight: on a phone with no secure lock the messages close (DeviceLock). */
@@ -730,6 +736,10 @@ class MainActivity : TauriActivity() {
         (if (answered) "true" else "false") + ")",
     )
   }
+
+  /** `acc`'s video call `sid` was answered behind the lock with our camera off: the page turns it on once it is in sight. */
+  fun callCameraAway(acc: String, sid: String) =
+    page("window.__anotherCallCameraAway && window.__anotherCallCameraAway(" + JSONObject.quote(acc) + "," + JSONObject.quote(sid) + ")")
 
   /**
    * One fix for the attach menu's Location (ui/src/state/content.ts
@@ -1506,6 +1516,14 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun deviceAway(): Boolean = DeviceLock.away(this@MainActivity)
+
+    /**
+     * Whether the messages close now because the phone was locked for an
+     * hour (DeviceLock.due): the page, in sight again, draws nothing of the
+     * chats until it reloads or this is false.
+     */
+    @JavascriptInterface
+    fun deviceLockDue(): Boolean = DeviceLock.due()
 
     /**
      * The texts the next presence prompt shows, in the page's language

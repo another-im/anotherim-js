@@ -12,6 +12,8 @@ import { keepNoticeContext } from './notice-context.js';
 import { keepLastPresence } from './last-presence.js';
 import { keepAvatars } from './avatars.js';
 import { typing } from './typing.js';
+import { voicePlayback } from './voice-playback.js';
+import { phoneLocked } from './phone-lock.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
 import { noteReload } from '../boot-watch.js';
 import { report } from '../trace.js';
@@ -32,9 +34,10 @@ import { isViewport, readViewport, restoreViewport, type Viewport } from './chat
  * closes them for good when the app is swiped from Recents, when the
  * phone's biometrics change, at "Lock now", and, on a phone with no secure
  * lock screen, as the app leaves the foreground; a process that dies loses
- * the key with it. Behind a secure lock screen it also closes them as the
- * phone locks and opens them again by itself, with no prompt, as it is
- * unlocked (the page reloading each time; Relock.kt):
+ * the key with it. Behind a secure lock screen it also closes them once the
+ * phone has been locked for an hour (LockHour.kt; within it the page stays
+ * as it was, silent) and opens them again by itself, with no prompt, as it
+ * is unlocked (the page reloading then; Relock.kt):
  * the reloaded gate waits on "Loading…" for that, and the chat that was on
  * screen opens again (`LOCK_CHAT`); where no copy of the key could be kept
  * for that, they close all the same and the gate says why it asks
@@ -97,6 +100,8 @@ export class DeviceLock extends Observable {
     #store: Store;
     #settle: ReturnType<typeof setTimeout> | undefined;
     #reloadDeferred = false;
+    #covered = false;
+    #reloading = false;
 
     constructor(store: Store, reload: () => void = () => location.reload()) {
         super();
@@ -110,6 +115,7 @@ export class DeviceLock extends Observable {
         }
         androidCallbacks().__anotherDeviceLocked = (kind, seq) => this.locked(kind, seq);
         androidCallbacks().__anotherCloseHeld = (pending) => this.held(pending);
+        androidCallbacks().__anotherMessagesShut = () => this.#mainClosed(store);
         androidCallbacks().__anotherScreenOff = () => this.screenOff();
         androidCallbacks().__anotherScreenUnlocked = () => {
             this.#backInSight();
@@ -122,7 +128,10 @@ export class DeviceLock extends Observable {
                 if (document.visibilityState === 'hidden') pauseTyping(this.#store);
                 // The lock's reload that waited for this goes first, and alone.
                 else if (this.#reloadIfDeferred()) return;
-                else this.#backInSight();
+                else {
+                    this.#coverIfDue();
+                    this.#backInSight();
+                }
                 this.#askPhone();
             });
         if (inDesktopApp()) {
@@ -163,6 +172,45 @@ export class DeviceLock extends Observable {
     }
 
     /**
+     * In sight again after a lock over an hour long that no timer of the
+     * shell's ended (the phone slept): the close goes now, and until its
+     * reload nothing of the chats is drawn. Shown again where the shell has
+     * nothing due any more and no reload came: the close was held back for
+     * a call, or refused.
+     */
+    #coverIfDue(): void {
+        const shell = androidShell();
+        const due = () => {
+            try {
+                return shell?.deviceLockDue?.() === true;
+            } catch {
+                return false;
+            }
+        };
+        if (this.#covered || !due()) return;
+        this.#covered = true;
+        const root = document.documentElement;
+        // Both: opacity for what says `visible` itself, visibility for the top layer's dialogs.
+        root.style.visibility = 'hidden';
+        root.style.opacity = '0';
+        const look = () => {
+            if (this.#reloading) return;
+            if (due()) {
+                setTimeout(look, COVER_LOOK_MS);
+                return;
+            }
+            // The store's word of the close may still be on its way.
+            setTimeout(() => {
+                if (this.#reloading) return;
+                this.#covered = false;
+                root.style.visibility = '';
+                root.style.opacity = '';
+            }, COVER_SETTLE_MS);
+        };
+        setTimeout(look, COVER_LOOK_MS);
+    }
+
+    /**
      * The shell's word that the device locked: the tier closes next (after
      * the drafts, `#flushed`), or is held back for a call. The words that
      * need it wait from now (`Backend.setMainTier`): libtacky's `storage
@@ -197,8 +245,17 @@ export class DeviceLock extends Observable {
 
     /** The screen locked: the gate's prompt waits for the unlock. */
     screenOff(): void {
-        // The first word of a lock on Android, before the tier closes.
+        // The first word of a lock on Android, and the only one for the hour
+        // the messages stay open behind it.
         pauseTyping(this.#store);
+        if (androidShell()) {
+            // No message is heard from a locked phone.
+            voicePlayback.hush();
+            // Nor recorded behind it: the microphone and the camera are let go; a call keeps its own.
+            phoneLocked();
+            // Kept now: the process may be killed before the phone is unlocked.
+            this.#keepDrafts();
+        }
         if (this.screenLocked) return;
         keepFlag(SCREEN_LOCKED);
         this.changed();
@@ -275,11 +332,7 @@ export class DeviceLock extends Observable {
         // Before the close the shell holds for `#flushed`: the contact is
         // told the typing stopped while the messages' tier still sends.
         pauseTyping(this.#store);
-        try {
-            attachDraftSync(this.#store, drafts(this.#store)).flushAll();
-        } catch {
-            // A store already stopped has nowhere to publish them.
-        }
+        this.#keepDrafts();
         this.#flushed(seq);
         // Only now: the drafts above are words for the main tier.
         this.#lockComing();
@@ -296,6 +349,14 @@ export class DeviceLock extends Observable {
         if (kind === 'relock' || kind === 'fingerprint') this.screenOff();
         this.#locks++;
         this.changed();
+    }
+
+    #keepDrafts(): void {
+        try {
+            attachDraftSync(this.#store, drafts(this.#store)).flushAll();
+        } catch {
+            // A store already stopped has nowhere to publish them.
+        }
     }
 
     /**
@@ -450,6 +511,7 @@ export class DeviceLock extends Observable {
         // Said to the page that comes back, or to the next start if none
         // does (boot-watch.ts RELOAD_KEY).
         noteReload('lock');
+        this.#reloading = true;
         this.#reload();
         if (typeof setTimeout !== 'function') return;
         setTimeout(() => {
@@ -461,6 +523,10 @@ export class DeviceLock extends Observable {
         }, RELOAD_LATE_MS);
     }
 }
+
+/** How often a covered page asks whether the close is still due, and how long it waits for the reload after (`#coverIfDue`). */
+export const COVER_LOOK_MS = 150;
+export const COVER_SETTLE_MS = 700;
 
 /** How long after the shell's word of a lock the main tier is read again (`DeviceLock.#lockComing`): the close waits up to a second for the drafts. */
 export const LOCK_SETTLE_MS = 5_000;
@@ -692,6 +758,6 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
     }
     if (c.pinSet) return t('Opens with your PIN.');
     return c.deviceTiers && c.deviceHardware === true
-        ? t('Locks with the phone and opens again with your screen lock.')
+        ? t('Locks an hour after the phone and opens again with your screen lock.')
         : '';
 }

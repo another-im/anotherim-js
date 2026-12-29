@@ -318,6 +318,9 @@ object ShellNotifications {
     false
   }
 
+  /** Whether a notice posted now is to say who and how many only. */
+  fun sealedNow(context: Context): Boolean = sealing || locked(context)
+
   /** The person is back (the phone unlocked, or the screen on again with no keyguard): messages read from here on show their words again. */
   fun present() {
     sealing = false

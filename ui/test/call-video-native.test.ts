@@ -327,6 +327,27 @@ describe('the native engine: a call through a gateway and the picker\'s parent (
 describe('the native engine: the app out of sight (#211)', () => {
     const video = (r: Awaited<ReturnType<typeof rig>>) => r.transport.sent.filter((f) => f[0] === 'video').map((f) => [f[1], f[2]]);
 
+    it('answered over the locked phone with the camera off, it comes on when the app is in sight', async () => {
+        const r = await rig({ video: true, permission: true });
+        r.engine.setAway(true);
+        await settle();
+        r.engine.setAway(false);
+        await settle();
+        await settle();
+        r.transport.sent = [];
+        // The shell has told libtacky already: only what the page shows changes.
+        r.engine.cameraAway(ACC, SID);
+        r.engine.cameraAway(ACC, 'another');
+        await settle();
+        expect(r.call().cameraOff).toBe(true);
+        expect(r.transport.to('set_video')).toEqual([]);
+        r.engine.setAway(false);
+        await settle();
+        await settle();
+        expect(r.transport.to('set_video').at(-1)).toEqual({ acc: ACC, sid: SID, on: 1, source: 'camera' });
+        expect(r.call().cameraOff).toBe(false);
+    });
+
     it('away, a video call\'s camera is turned off on purpose (the peer told); back, on again and the camera opened afresh', async () => {
         const r = await rig({ video: true, permission: true });
         r.engine.setAway(true);

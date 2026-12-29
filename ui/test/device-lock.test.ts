@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store, TIER_POLLS, TIER_POLL_MS } from '../src/state/store.js';
-import { DeviceLock, RELOAD_LATE_MS, LOCK_SETTLE_MS, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { COVER_LOOK_MS, COVER_SETTLE_MS, DeviceLock, RELOAD_LATE_MS, LOCK_SETTLE_MS, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { attachDraftSync } from '../src/state/draft-sync.js';
+import { voicePlayback } from '../src/state/voice-playback.js';
 import { traceSink } from '../src/trace.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
@@ -49,6 +51,76 @@ afterEach(() => {
     delete androidCallbacks().__anotherCloseHeld;
     delete androidCallbacks().__anotherScreenOff;
     delete androidCallbacks().__anotherScreenUnlocked;
+});
+
+describe('the hour behind the phone’s lock', () => {
+    const shellWith = (over: Partial<AndroidShell>) => vi.stubGlobal('AndroidShell', { pushStatus: () => '{}', ...over });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        document.documentElement.removeAttribute('style');
+    });
+    const sight = () => document.dispatchEvent(new Event('visibilitychange'));
+    const hidden = () => document.documentElement.style.visibility === 'hidden' && document.documentElement.style.opacity === '0';
+
+    it('in sight with the hour over, nothing is drawn until the lock’s reload', async () => {
+        let due = true;
+        shellWith({ deviceLockDue: () => due });
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let reloads = 0;
+        new DeviceLock(store, () => reloads++);
+        sight();
+        expect(hidden()).toBe(true);
+        transport.event('storage', 'Locked', { reason: 'main' });
+        await flush();
+        due = false;
+        expect(reloads).toBe(1);
+        await new Promise((r) => setTimeout(r, COVER_LOOK_MS + COVER_SETTLE_MS + 100));
+        expect(hidden()).toBe(true);
+    });
+
+    it('the lock stops what sounds and keeps the drafts, and reloads nothing', async () => {
+        shellWith({});
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let reloads = 0;
+        const lock = new DeviceLock(store, () => reloads++);
+        let stopped = 0;
+        voicePlayback.started({ hush: () => void stopped++ } as never);
+        const flushed = vi.spyOn(attachDraftSync(store, drafts(store)), 'flushAll');
+        lock.screenOff();
+        expect(stopped).toBe(1);
+        expect(flushed).toHaveBeenCalledTimes(1);
+        // The screen off again behind the same lock: still quiet.
+        voicePlayback.started({ hush: () => void stopped++ } as never);
+        lock.screenOff();
+        expect(stopped).toBe(2);
+        lock.screenUnlocked();
+        expect(reloads).toBe(0);
+    });
+
+    it('the store shut by the shell to end transfers that held the close: the page reloads', async () => {
+        shellWith({});
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let reloads = 0;
+        new DeviceLock(store, () => reloads++);
+        androidCallbacks().__anotherMessagesShut!();
+        await flush();
+        expect(reloads).toBe(1);
+    });
+
+    it('the close held back for a call or refused: shown again; within the hour never covered', async () => {
+        let due = false;
+        shellWith({ deviceLockDue: () => due });
+        const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        new DeviceLock(store, () => undefined);
+        sight();
+        expect(hidden()).toBe(false);
+        due = true;
+        sight();
+        expect(hidden()).toBe(true);
+        due = false;
+        await new Promise((r) => setTimeout(r, COVER_LOOK_MS + COVER_SETTLE_MS + 100));
+        expect(hidden()).toBe(false);
+    });
 });
 
 describe('the main tier closed with the device', () => {
@@ -539,7 +611,7 @@ describe('the privacy page’s line', () => {
 
     it('says the messages stay open on the phone while the app is in Recents, lock with the Mac or the PC, and with what they open', () => {
         expect(lockLine(split, null)).toBe(
-            'Locks with the phone and opens again with your screen lock.',
+            'Locks an hour after the phone and opens again with your screen lock.',
         );
         expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac sleeps');
         expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toBe('Locks when the PC sleeps; opens with Windows Hello.');

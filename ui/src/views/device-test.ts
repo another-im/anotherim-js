@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { MediaEngine } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { onPhoneLock } from '../state/phone-lock.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
@@ -114,8 +115,17 @@ export class AimDeviceTest extends LitElement {
     #audio: AudioContext | null = null;
     #frame = 0;
 
+    #offPhoneLock: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#offPhoneLock ??= onPhoneLock(() => this.stop());
+    }
+
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offPhoneLock?.();
+        this.#offPhoneLock = null;
         this.stop();
     }
 

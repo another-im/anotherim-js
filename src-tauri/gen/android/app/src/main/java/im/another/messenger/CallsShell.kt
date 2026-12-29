@@ -28,6 +28,8 @@ class CallsShell private constructor(context: Context) {
     CallNotifier(app),
     object : CallBackend {
       override fun accept(acc: String, sid: String) = send("calls", "accept", JSONObject().put("acc", acc).put("sid", sid))
+      override fun behindLock() = DeviceLock.keyguardLocked(app)
+      override fun cameraOff(acc: String, sid: String) = send("calls", "set_video", JSONObject().put("acc", acc).put("sid", sid).put("on", 0))
       override fun reject(acc: String, sid: String) = send("calls", "reject", JSONObject().put("acc", acc).put("sid", sid))
       override fun hangup(acc: String, sid: String) = send("calls", "hangup", JSONObject().put("acc", acc).put("sid", sid))
       override fun leaveGroup(acc: String, jid: String) = send("groupcall", "leave", JSONObject().put("acc", acc).put("jid", jid))
@@ -92,7 +94,7 @@ class CallsShell private constructor(context: Context) {
     // What Telecom asks goes to the coordinator; while it holds the call that is up, it routes the audio.
     system.actions = object : SystemActions {
       // A headset's, a car's or a watch's Answer: as the notification's, the call screen with it.
-      override fun answer(key: String) = coordinator.systemAnswer(key)
+      override fun answer(key: String) = coordinator.systemAnswer(key, DeviceLock.openBehindLock(app))
       override fun systemDisconnect(key: String) = coordinator.systemDisconnect(key)
       override fun systemHold(key: String, on: Boolean) = coordinator.systemHold(key, on)
       override fun systemMuted(on: Boolean) = coordinator.systemMuted(on)

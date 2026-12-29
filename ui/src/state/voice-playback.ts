@@ -167,6 +167,13 @@ export class VoicePlayback {
         this.#post();
     }
 
+    /** Whatever sounds stops where it is (the phone locked). */
+    hush() {
+        const was = this.#current;
+        this.#current = null;
+        was?.hush();
+    }
+
     /** `p` stopped (paused, failed): it is no longer what sounds. */
     stopped(p: Sounding) {
         if (this.#current === p) this.#current = null;

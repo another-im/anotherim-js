@@ -36,6 +36,8 @@ class KeepaliveReceiver : BroadcastReceiver() {
     }
     schedule(app)
     wake(app)
+    // The messages behind a lock an hour old close first.
+    DeviceLock.look(app)
     NetworkWatch.keepalive()
   }
 

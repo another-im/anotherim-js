@@ -2484,7 +2484,7 @@ describe('unlock with this device', () => {
         let locks = 0;
         (s as { lockNow?: () => void }).lockNow = () => void locks++;
         const { backend, store, root } = await page('unlocked', keyOnly(true));
-        expect(root.textContent).toContain('Locks with the phone and opens again with your screen lock.');
+        expect(root.textContent).toContain('Locks an hour after the phone and opens again with your screen lock.');
         // Not a row of Settings any more.
         expect(root.querySelector('.lock-now')).toBeNull();
         const item = () => accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Lock the app');

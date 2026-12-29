@@ -750,7 +750,7 @@ export class GroupCallGrid extends Observable {
 
     /**
      * The phone's screen kept on while we are in a call, null while it may
-     * time out: the messages close as the phone locks, and libtacky holds
+     * time out: the messages close an hour after the phone's lock, and libtacky holds
      * that back for a call with legs but not for one through a server
      * (MatrixRTC, a voice channel), which ends with it.
      */

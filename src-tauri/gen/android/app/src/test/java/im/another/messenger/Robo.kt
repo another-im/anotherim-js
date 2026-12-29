@@ -137,6 +137,13 @@ object Robo {
     DeviceLock.launchedOwn = false
     (getStatic(DeviceLock::class.java, "shown") as MutableCollection<*>).clear()
     DeviceLock.closeHeld = false
+    LockHour.end()
+    LockHour.lengthMs = LockHour.HOUR_MS
+    LockHour.clock = { android.os.SystemClock.elapsedRealtime() }
+    setStatic(DeviceLock::class.java, "late", false)
+    setStatic(DeviceLock::class.java, "lastHere", 0L)
+    setStatic(DeviceLock::class.java, "heldSince", null)
+    setStatic(DeviceLock::class.java, "ticking", null)
     // No page answers `deviceLockFlushed` here: a close waits a moment only.
     DeviceLock.flushWaitMs = 20L
     setStatic(DeviceLock::class.java, "flushSeq", 0)

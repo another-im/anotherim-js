@@ -456,6 +456,24 @@ class CallCoordinator(
 
   // -- what the person does, on the native surface ---------------------------
 
+  /** The calls ([ringKey]) answered behind the phone's lock with no picture of ours to go out ([answerBehindLock]), until accepted. */
+  private val cameraKept = HashSet<String>()
+
+  /**
+   * [answer] on the native screen over a locked phone, which shows no
+   * picture: our camera stays off (a video call goes on as sound) until the
+   * page is in sight after the unlock.
+   */
+  fun answerBehindLock(key: String) {
+    cameraKept.add(key)
+    answer(key)
+  }
+
+  /** The call under `key` answered here and not over, as its screen shows it; null for none. */
+  fun ongoing(key: String): Ongoing? =
+    calls.values.lastOrNull { it.key == key && it.phase != Phase.RINGING }?.let { ongoingOf(it) }
+      ?: expected[key]?.takeIf { it.answered }?.let { ongoingOf(it) }
+
   /** Answer the call ringing under `key`: the backend's, or the push's once its propose arrives. */
   fun answer(key: String) {
     val c = ringingCall(key)
@@ -477,6 +495,12 @@ class CallCoordinator(
   private fun accept(c: Call) {
     endOthers(c.key, c)
     c.phase = Phase.ANSWERING
+    // Before the accept: libtacky keeps the word for when the media comes, so the camera never opens.
+    // Unlocked by now (a push's call, answered before its propose came): the page is in sight, and the camera with it.
+    if (cameraKept.remove(c.key) && c.video && backend.behindLock()) {
+      backend.cameraOff(c.acc, c.sid)
+      ui.cameraAway(c.acc, c.sid)
+    }
     backend.accept(c.acc, c.sid)
     // Muted while a push's call waited for its propose: no backend may have been up to take the word.
     if (muted) backend.mute(true)
@@ -527,9 +551,10 @@ class CallCoordinator(
    * the background may not). A push's call (no propose yet) is handed off
    * too: the page opens on it when the propose comes.
    */
-  fun systemAnswer(key: String) {
+  fun systemAnswer(key: String, behindLock: Boolean = false) {
     val r = ringing(key) ?: return answer(key)
     handOff = key
+    if (behindLock) cameraKept.add(key)
     answer(key)
     if (handOff != key) return
     handOff = null
@@ -692,6 +717,14 @@ class CallCoordinator(
   /** Whether anything is ringing, up, or expected. */
   fun hasCalls(): Boolean = calls.isNotEmpty() || expected.isNotEmpty()
 
+  /** Whether calls only ring here: none answered or placed, no group call. False with no call at all. */
+  fun onlyRings(): Boolean = calls.isNotEmpty() && calls.values.all { it.phase == Phase.RINGING } && groups.isEmpty()
+
+  /** The key of a call that is up here, `but` aside: the one another call's ring took the screen from. */
+  fun upBeside(but: String): String? =
+    calls.values.lastOrNull { it.phase != Phase.RINGING && it.key != but }?.key
+      ?: expected.entries.lastOrNull { it.key != but && it.value.answered }?.key
+
   /** Whether a call is answered here or placed, and not over: one only ringing is not. */
   fun inCall(): Boolean = calls.values.any { it.phase != Phase.RINGING }
 
@@ -726,6 +759,7 @@ class CallCoordinator(
    * under the same key, a push's too (the two rang each other, issue #279).
    */
   private fun gone(key: String, cause: EndCause) {
+    cameraKept.remove(key)
     if (calls.values.none { it.key == key } && expected[key]?.declined != false) system.ended(key, cause)
     if (ringing(key) == null) ui.hideIncoming(key)
   }
@@ -836,6 +870,8 @@ interface CallUi {
    * one it is placing) as its one-call rule would have.
    */
   fun openCall(acc: String, sid: String, answered: Boolean) = openCall(sid)
+  /** `acc`'s video call `sid` was answered with our camera off (behind the lock): the page turns it on once in sight. */
+  fun cameraAway(acc: String, sid: String) {}
   /**
    * The system answered `call` (a headset, a car, a watch): the app's call
    * screen comes up as from the notification's Answer (CallNotifier:
@@ -847,6 +883,10 @@ interface CallUi {
 /** The backend, past the page (NativeCalls → native_calls.rs). Nothing here waits for an answer. */
 interface CallBackend {
   fun accept(acc: String, sid: String)
+  /** Whether the phone is still locked: a call answered behind the lock may be accepted only later. */
+  fun behindLock(): Boolean = true
+  /** Our camera off in this call (`calls set_video`), said before its media comes too. */
+  fun cameraOff(acc: String, sid: String) {}
   fun reject(acc: String, sid: String)
   fun hangup(acc: String, sid: String)
   /** Out of the group call held in `jid` (`groupcall leave`). */

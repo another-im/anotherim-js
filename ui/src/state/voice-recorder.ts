@@ -54,9 +54,10 @@
  * the reason is the system's, in words.
  *
  * The screen stays on from the start of a recording to its end, whatever
- * ends it -- sent, cancelled, the engine stopping, the composer going away
- * (`keep-screen-on.ts`): a phone that timed its screen out would lock and
- * cut the note off.
+ * ends it -- sent, cancelled, the engine stopping, the phone's lock, the
+ * composer going away (`keep-screen-on.ts`): a phone that timed its screen
+ * out would lock and cut the note off (`halt`: it ends there, and waits for
+ * Send or Cancel; it is never sent by itself).
  *
  * The level (0..1) is the RMS of the microphone signal, for the ring around
  * the button -- `media <RecordLevel>`'s role in the Qt client.
@@ -419,6 +420,22 @@ export class VoiceRecorder {
         return this.#end(false);
     }
 
+    /**
+     * The phone locked: the recording ends here, the microphone and the
+     * camera let go at once, and the note so far waits for `stop` or
+     * `cancel` as one the engine ended (`onEnded`). Its limit sends nothing
+     * any more. False where nothing records yet (a device still opening).
+     */
+    halt(): boolean {
+        const rec = this.#recorder;
+        if (!rec) return this.#kept !== null;
+        clearTimeout(this.#limitTimer);
+        this.#limitTimer = undefined;
+        if (rec.state !== 'inactive') rec.stop();
+        this.#letGo();
+        return true;
+    }
+
     /** Stop and throw the note away. */
     cancel(): void {
         void this.#end(true);
@@ -524,6 +541,11 @@ export class VoiceRecorder {
         }
     }
 
+    /** Every track of the microphone, the camera and the canvas stopped. */
+    #letGo() {
+        for (const t of new Set([this.#recorded, this.#stream].flatMap((s) => s?.getTracks?.() ?? []))) t.stop();
+    }
+
     #teardown() {
         this.#screen?.();
         this.#screen = null;
@@ -541,14 +563,7 @@ export class VoiceRecorder {
             }
             this.#camera = null;
         }
-        const seen = new Set<MediaStreamTrack>();
-        for (const s of [this.#recorded, this.#stream]) {
-            for (const t of s?.getTracks?.() ?? []) {
-                if (seen.has(t)) continue;
-                seen.add(t);
-                t.stop();
-            }
-        }
+        this.#letGo();
         this.#stream = null;
         this.#recorded = null;
         this.#recorder = null;

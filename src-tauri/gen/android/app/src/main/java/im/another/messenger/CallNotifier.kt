@@ -196,14 +196,7 @@ class CallNotifier(private val context: Context) : CallUi {
   /** The ongoing call's notification, for the service to hold up. */
   fun ongoingNotification(call: CallCoordinator.Ongoing): Notification {
     channels()
-    val open = activity(
-      ONGOING_ID + 1,
-      ShellIntents.stamp(
-        context,
-        Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CALL).putExtra(EXTRA_SID, call.sid).putExtra(EXTRA_ACC, call.acc)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-      ),
-    )
+    val open = activity(ONGOING_ID + 1, openIntent(context, call))
     val hangup = broadcast(
       ONGOING_ID + 2,
       Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_HANGUP)
@@ -387,6 +380,10 @@ class CallNotifier(private val context: Context) : CallUi {
     MainActivity.page?.openCall(acc, sid, answered)
   }
 
+  override fun cameraAway(acc: String, sid: String) {
+    MainActivity.page?.callCameraAway(acc, sid)
+  }
+
   /**
    * The system answered `call` (a headset, a car, a watch) and no lock-screen
    * call screen took it (IncomingCallActivity starts it itself, being up):
@@ -396,11 +393,15 @@ class CallNotifier(private val context: Context) : CallUi {
    * activity while Telecom is bound to its ConnectionService (before
    * Android 14, BIND_ALLOW_BACKGROUND_ACTIVITY_STARTS); elsewhere it may
    * drop the start, and the ongoing call's notification opens the call as
-   * before.
+   * before. Behind the lock with the messages open it is the native call
+   * screen (IncomingCallActivity.behindLock).
    */
   override fun handOff(call: CallCoordinator.Ringing) {
-    runCatching { context.startActivity(answerIntent(context, call)) }
-      .onFailure { Log.w(NativeCalls.TAG, "the call screen could not be started for the system's answer: ${it.message}") }
+    IncomingCallActivity.screenFor(context) { native ->
+      val intent = if (native) IncomingCallActivity.ongoingIntent(context, call.key) else answerIntent(context, call)
+      runCatching { context.startActivity(intent) }
+        .onFailure { Log.w(NativeCalls.TAG, "the call screen could not be started for the system's answer: ${it.message}") }
+    }
   }
 
   companion object {
@@ -473,6 +474,14 @@ class CallNotifier(private val context: Context) : CallUi {
     const val EXTRA_VIDEO = "video"
     /** The Mute action's word: mute (true) or unmute (false). */
     const val EXTRA_MUTE = "mute"
+
+    /** The call `call` that is up, in the app: the ongoing notice's tap, with the shell's token. */
+    fun openIntent(context: Context, call: CallCoordinator.Ongoing): Intent =
+      ShellIntents.stamp(
+        context,
+        Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CALL).putExtra(EXTRA_SID, call.sid).putExtra(EXTRA_ACC, call.acc)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      )
 
     /** Answer on `call`, from its notification or the lock-screen activity: MainActivity, with the shell's token (ShellIntents). */
     fun answerIntent(context: Context, call: CallCoordinator.Ringing): Intent =

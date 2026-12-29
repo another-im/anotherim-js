@@ -11,6 +11,9 @@
     <string name="call_mute">Silenciar</string>
     <string name="call_unmute">Activar micrófono</string>
     <string name="call_leave">Salir</string>
+    <string name="call_speaker">Altavoz</string>
+    <string name="call_open">Abrir</string>
+    <string name="call_hang_up">Colgar</string>
     <string name="channel_calls">Llamadas entrantes</string>
     <string name="channel_calls_description">Una llamada sonando: el tono y la vibración</string>
     <string name="channel_call">Llamada en curso</string>

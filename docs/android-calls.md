@@ -310,12 +310,14 @@ the update) is opened whole by `open`, as before the split.
 
 Since 2026-10-27 the messages need the fingerprint again only once the
 app's task is gone (`DeviceLock.kt`, Kraken-style), and behind a secure
-lock screen they close as the phone locks and open again by themselves,
+lock screen they close once the phone has been locked for an hour
+(`LockHour.kt`; docs/push.md) and open again by themselves,
 with no prompt, as it is unlocked (`Relock.kt`: a copy of K2 under a
 Keystore key with `setUnlockedDeviceRequired(true)` and no per-use
 authentication, in memory only). A call answered over the lock screen
+after that hour
 therefore meets the call tier, as above, and its window shows over the
-keyguard; the reopen waits for the phone's real unlock
+keyguard; within the hour it meets the open store (next section). The reopen waits for the phone's real unlock
 (`ACTION_USER_PRESENT`, or the screen on with no keyguard locked), never
 for the call's window coming to the front over the lock, and the
 Keystore refuses the copy while the phone is locked anyway. A close
@@ -324,7 +326,7 @@ and an unlock before then calls it off; meanwhile a fresh window (the
 launcher, the call's notice after the task was swiped away) takes the
 store as closed (`deviceClosePending`) and asks for the fingerprint,
 while the call goes on in its notice. Behind a secure lock a split store
-closes at the lock even where no copy is held (the unlock then asks for
+closes after the hour even where no copy is held (the unlock then asks for
 the fingerprint). Where a close is held back for the call, a call over
 the lock screen finds the messages open, the window does not show over the keyguard
 (`MainActivity.overLockForCall`), and the call goes on behind the lock
@@ -336,6 +338,30 @@ as the app leaves the foreground; a call that rings after that meets the
 store as above, with the backend already up. libtacky itself holds a
 close back while a call or a file transfer is under way and carries it
 out once they end.
+
+### Within the hour: the native call screen
+
+While the messages are open behind the lock, `MainActivity` never comes
+over the keyguard: its window is the whole app. libtacky holds a close
+back from the moment a call rings, so the store cannot be closed for it
+either. The call stays on `IncomingCallActivity` instead, the window it
+rang on (`behindLock`): Answer, and an answer the system gave (a headset,
+`CallNotifier.handOff`), ask the store's tier (`DeviceLock.tierSoon`,
+1.5 s, no answer counted as open) and go to `MainActivity` only over a
+closed store or an unlocked phone. The screen has no page: the caller, the
+account, the state or the call's time, Mute, Speaker, Open and Hang up.
+Open asks for the phone's own lock (`requestDismissKeyguard`); the unlock,
+by it or by hand, opens the app on the call. Back and the screen turning
+stay on the screen; Home and the call's end lead to the keyguard, never into
+the app. A call answered with the microphone not allowed yet keeps ringing and
+asks for the phone's unlock first. Another call ringing (on another account;
+one account turns a second caller away as busy) takes the screen while it
+rings; given up or declined, the screen goes back to the call that is up.
+
+A video call answered there is sound only until the unlock: our camera is
+turned off before the accept (`calls set_video`, `CallCoordinator.answerBehindLock`),
+the page is told (`__anotherCallCameraAway`) and turns it on as it comes in
+sight, as it does for a call it was away from.
 
 The swipe ends the activity, and the last window's end would end the Tauri
 app and the process with it. With a call up or "Stay connected" on,

@@ -1302,7 +1302,7 @@
   "Lock the app": "Bloquear",
   "Locks when the Mac sleeps; opens with Touch ID or your password.": "Se bloquea cuando el Mac duerme; se abre con Touch ID o tu contraseña.",
   "Locks when the PC sleeps; opens with Windows Hello.": "Se bloquea cuando el PC duerme; se abre con Windows Hello.",
-  "Locks with the phone and opens again with your screen lock.": "Se bloquea con el teléfono y se abre con tu bloqueo de pantalla.",
+  "Locks an hour after the phone and opens again with your screen lock.": "Se bloquea una hora después que el teléfono y se abre con tu bloqueo de pantalla.",
   "Log": "Registro",
   "Log file": "Archivo de registro",
   "Log level": "Nivel de registro",

@@ -383,6 +383,9 @@ object AppHosts {
     if (a != null) a.runOnUiThread { a.finish() } else gone(label)
   }
 
+  /** The phone locked: every app goes on without a sound, the hour the messages stay open (DeviceLock). On the main thread. */
+  fun hush() = windows.values.forEach { it.activity?.mute(true) }
+
   /** Every app window closed: the messages closed (DeviceLock), the main activity gone. */
   fun closeAll() {
     windows.keys.toList().forEach(::close)
