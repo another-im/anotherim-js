@@ -187,20 +187,23 @@ export class ChatlistView extends Observable {
      * 2026-12-17): the unread messages its rows show, summed -- a room on
      * mentions only and a muted chat too, each chat once (a MUX space's row
      * is its channels' sum, protocol/mux.ts rollUp). Chats marked unread add no
-     * message: with those alone the badge is a dot.
+     * message: with those alone the badge is a dot. `more`: a row of them
+     * may hold more than it counts ("11+").
      */
-    unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number; messages: number } {
+    unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number; messages: number; more: boolean } {
         let count = 0;
         let muted = 0;
         let messages = 0;
+        let more = false;
         const room = !!this.oneRoom();
         for (const r of rows) {
             if (!waits(r) || !underTab(id, r, room)) continue;
             messages += Math.max(0, Number(r.unread) || 0);
+            more ||= !!r.unread_more && Number(r.unread) > 0;
             if (isMuted(r)) muted++;
             else count++;
         }
-        return { count, muted, messages };
+        return { count, muted, messages, more };
     }
 }
 

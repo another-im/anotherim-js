@@ -772,7 +772,7 @@ export class AimDrawer extends LitElement {
                                 ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
                                 ><span class="line">${line.text}</span></span
                             >
-                            ${x === front && !allFront ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
+                            ${x === front && !allFront ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting, { more: unread.shownMore(x) }) : nothing}
                         </button>
                         <button
                             class="more"

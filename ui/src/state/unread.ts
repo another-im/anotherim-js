@@ -44,7 +44,7 @@ export interface UnreadSource {
     readonly state?: Pick<AppState, 'accounts' | 'activeAccount' | 'chats'>;
 }
 
-type Row = Pick<ChatEntry, 'jid' | 'unread' | 'muted' | 'muted_until' | 'closed'>;
+type Row = Pick<ChatEntry, 'jid' | 'unread' | 'unread_more' | 'muted' | 'muted_until' | 'closed'>;
 
 export class UnreadTotal extends Observable {
     #src: UnreadSource;
@@ -56,6 +56,9 @@ export class UnreadTotal extends Observable {
     #byAccount = new Map<string, number>();
     /** acc -> its unread as its rows show them, muted chats too, for the drawer's and the header's counts (`shown`). */
     #shownByAccount = new Map<string, number>();
+    /** Whether the total, and which accounts' `shown`, are of a part (ChatEntry.unread_more). */
+    #more = false;
+    #shownMore = new Set<string>();
     #accounts: readonly string[] | null = null;
     #chats: readonly ChatEntry[] | null = null;
     #expiry: ReturnType<typeof setTimeout> | null = null;
@@ -153,6 +156,11 @@ export class UnreadTotal extends Observable {
         return this.#total;
     }
 
+    /** Whether there may be more than `total`: a chat counted in it says so. The title reads "(11+)"; the icon's number stays a number. */
+    get more(): boolean {
+        return this.#more;
+    }
+
     /** One account's share of the total, on the same terms (an enabled account's chats, a muted chat counting none). */
     of(acc: string): number {
         return this.#byAccount.get(acc) ?? 0;
@@ -168,6 +176,11 @@ export class UnreadTotal extends Observable {
      */
     shown(acc: string): number {
         return this.#shownByAccount.get(acc) ?? 0;
+    }
+
+    /** Whether there may be more than `shown(acc)`. */
+    shownMore(acc: string): boolean {
+        return this.#shownMore.has(acc);
     }
 
     /** Ask which accounts are enabled, and read each one's list. */
@@ -211,6 +224,8 @@ export class UnreadTotal extends Observable {
         let total = 0;
         const byAccount = new Map<string, number>();
         const shownByAccount = new Map<string, number>();
+        let more = false;
+        const shownMore = new Set<string>();
         let nextExpiry = Infinity;
         for (const [acc, rows] of this.#rows) {
             if (!this.#enabled.has(acc)) continue;
@@ -222,6 +237,7 @@ export class UnreadTotal extends Observable {
                 // Closed: out of the list until reopened (see the rule above).
                 if (isClosedChat(c)) continue;
                 shown += unread;
+                if (c.unread_more) shownMore.add(acc);
                 if (isMuted(c, now)) {
                     // A timed mute running out puts its count back.
                     const at = c.muted_until && c.muted_until !== 'never' ? Date.parse(c.muted_until) : NaN;
@@ -229,6 +245,7 @@ export class UnreadTotal extends Observable {
                     continue;
                 }
                 mine += unread;
+                more ||= !!c.unread_more;
             }
             total += mine;
             if (mine) byAccount.set(acc, mine);
@@ -244,8 +261,11 @@ export class UnreadTotal extends Observable {
         // A count moving between accounts leaves the total as it was and
         // still changes what the account menu shows.
         const same = (a: Map<string, number>, b: Map<string, number>) => a.size === b.size && [...a].every(([k, n]) => b.get(k) === n);
-        if (total === this.#total && same(byAccount, this.#byAccount) && same(shownByAccount, this.#shownByAccount)) return;
+        const sameMore = more === this.#more && shownMore.size === this.#shownMore.size && [...shownMore].every((a) => this.#shownMore.has(a));
+        if (sameMore && total === this.#total && same(byAccount, this.#byAccount) && same(shownByAccount, this.#shownByAccount)) return;
         this.#total = total;
+        this.#more = more;
+        this.#shownMore = shownMore;
         this.#byAccount = byAccount;
         this.#shownByAccount = shownByAccount;
         this.changed();
@@ -253,7 +273,7 @@ export class UnreadTotal extends Observable {
 }
 
 function row(c: ChatEntry): Row {
-    return { jid: c.jid, unread: c.unread, muted: c.muted, muted_until: c.muted_until, closed: c.closed };
+    return { jid: c.jid, unread: c.unread, unread_more: c.unread_more, muted: c.muted, muted_until: c.muted_until, closed: c.closed };
 }
 
 function str(v: unknown): string {
@@ -278,11 +298,11 @@ export function shellProfile(g: typeof globalThis = globalThis): string {
 /**
  * The window's title for N unread: `(N) another.im`, or the name alone at
  * 0; under a profile the name is `another.im — NAME`, so two instances are
- * told apart.
+ * told apart. `more`: `(N+)`.
  */
-export function titleFor(unread: number, profile = ''): string {
+export function titleFor(unread: number, profile = '', more = false): string {
     const name = profile ? `${APP_NAME} \u2014 ${profile}` : APP_NAME;
-    return unread > 0 ? `(${unread}) ${name}` : name;
+    return unread > 0 ? `(${unread}${more ? '+' : ''}) ${name}` : name;
 }
 
 /**
@@ -330,16 +350,19 @@ export const TITLE_DEBOUNCE_MS = 250;
  * only when it changed. Returns the way to stop.
  */
 export function installWindowTitle(total: UnreadTotal, sink: TitleSink = defaultTitleSink(), profile = shellProfile()): () => void {
-    let shown: number | null = null;
+    let shown: string | null = null;
+    let badge: number | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const apply = () => {
         timer = null;
         const n = total.total;
-        if (n === shown) return;
-        shown = n;
-        const title = titleFor(n, profile);
+        const title = titleFor(n, profile, total.more);
+        if (title === shown) return;
+        shown = title;
         sink.document(title);
         sink.window?.(title).catch((err: unknown) => console.warn('anotherim: window title', err));
+        if (n === badge) return;
+        badge = n;
         sink.badge?.(n).catch((err: unknown) => console.warn('anotherim: unread badge', err));
     };
     const off = total.subscribe(() => {

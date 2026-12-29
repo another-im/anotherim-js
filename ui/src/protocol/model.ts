@@ -1769,7 +1769,7 @@ export interface ChatEntry {
      * The page's own mark (state/mux.ts `sighted`): a channel its room shows us
      * no more. Its row counts nothing then; what it counted waits here.
      */
-    mux_ended?: Pick<ChatEntry, 'unread' | 'unread_mentions' | 'marked_unread'>;
+    mux_ended?: Pick<ChatEntry, 'unread' | 'unread_mentions' | 'unread_more' | 'marked_unread'>;
     /** Such a room, not encrypted, we encrypted in before: `ask` or `required` (state/lobby-choice.ts); absent with nothing to ask. */
     mux_lobby_choice?: string;
     /**
@@ -1781,6 +1781,12 @@ export interface ChatEntry {
     last_activity: number;
     unread: number;
     unread_mentions: number;
+    /**
+     * `unread` is of a part: the archive may hold more that this device has
+     * not fetched (libtacky 1.5.0). Drawn as "11+", and so is every total
+     * with such a row in it, but for the number on the app's icon.
+     */
+    unread_more?: boolean;
     /**
      * How many of `unread` are messages read already that a correction made
      * unread again (Message.unread_again; libtacky 1.4). libtacky counts

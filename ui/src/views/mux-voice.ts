@@ -12,7 +12,7 @@ import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
-import { badge, badgeStyles } from './badge.js';
+import { badge, badgeStyles, orMore } from './badge.js';
 import './avatar.js';
 import { notHere } from '../state/reason.js';
 
@@ -48,7 +48,7 @@ export function voiceChatBadges(row: ChatEntry | undefined) {
     const unread = row?.unread ?? 0;
     const mentions = row?.unread_mentions ?? 0;
     return html`${mentions ? badge(mentions, { cls: 'badge--mention', title: t('Mentions'), text: '@' }) : nothing}${unread
-        ? badge(unread, { cls: isMuted(row) ? 'badge--muted' : '', label: t('{n} unread', { n: unread }) })
+        ? badge(unread, { cls: isMuted(row) ? 'badge--muted' : '', more: !!row?.unread_more, label: t('{n} unread', { n: orMore(String(unread), !!row?.unread_more) }) })
         : nothing}`;
 }
 

@@ -2006,7 +2006,7 @@ export class Mux extends Observable {
             const starts = !!c.unread && this.#starting.size > 0 && this.#starting.has(foldKey(accOf(c), low(c.jid)));
             if (!u && !starts) return;
             out ??= [...rows];
-            out[i] = { ...c, unread: (starts ? 0 : (c.unread ?? 0)) + (u?.unread ?? 0), unread_mentions: (starts ? 0 : (c.unread_mentions ?? 0)) + (u?.mentions ?? 0) };
+            out[i] = { ...c, unread: (starts ? 0 : (c.unread ?? 0)) + (u?.unread ?? 0), unread_mentions: (starts ? 0 : (c.unread_mentions ?? 0)) + (u?.mentions ?? 0), ...(starts && c.unread_more ? { unread_more: false } : {}) };
         });
         return out ?? rows;
     }

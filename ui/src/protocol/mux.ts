@@ -970,8 +970,8 @@ export function foldable(c: ChatEntry): boolean {
 /** A channel's row as one its room shows us no more, or as it was: it counts nothing while it is. */
 export function endedRow(c: ChatEntry, ended: boolean): ChatEntry {
     if (ended) {
-        const { unread, unread_mentions, marked_unread } = c;
-        return c.mux_ended ? c : { ...c, unread: 0, unread_mentions: 0, marked_unread: false, mux_ended: { unread, unread_mentions, marked_unread } };
+        const { unread, unread_mentions, unread_more, marked_unread } = c;
+        return c.mux_ended ? c : { ...c, unread: 0, unread_mentions: 0, unread_more: false, marked_unread: false, mux_ended: { unread, unread_mentions, unread_more, marked_unread } };
     }
     if (!c.mux_ended) return c;
     const { mux_ended, ...rest } = c;
@@ -1010,6 +1010,7 @@ function rollUp(
             ...head,
             unread: (head.unread ?? 0) + unread,
             unread_mentions: (head.unread_mentions ?? 0) + mentions,
+            ...(others.some((r) => !!r.unread_more) ? { unread_more: true } : {}),
             ...(marked ? { marked_unread: true } : {}),
             ...(newer ? { last_message: newest!.last_message, last_activity: Math.max(head.last_activity ?? 0, newest!.last_activity ?? 0) } : {}),
         },

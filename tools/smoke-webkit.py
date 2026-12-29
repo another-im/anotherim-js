@@ -3445,6 +3445,14 @@ SCREENS = [
         ('the muted one grey, the other the accent', f"(() => {{ const c = (j) => getComputedStyle({LIST}.querySelector(`li[data-jid=\"${{j}}\"] .badge`)).backgroundColor; return c('pavel@another.im') !== c('mira@example.org') && {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge').matches('.badge--muted'); }})()"),
         ('in the middle of the place a count takes', f"(() => {{ const at = (e) => {{ const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.width]; }}; const one = [...{LIST}.querySelectorAll('.marks .badge')].find((b) => /^\\d$/.test(b.textContent.trim())); const dot = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] .badge'); return !!one && Math.abs(at(one)[0] - at(dot)[0]) < 1; }})()"),
     ]),
+    # A count of a part (libtacky 1.5.0, `unread_more`): a plus, in one line
+    # and inside the row; a plain number once the rest is here.
+    ('more unread', 380, 760, [
+        "window.__more = (n, more) => { const c = anotherim.store.state.chats.find((x) => x.jid === 'pavel@another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: n, unread_more: more } } }); }; __more(1234, true)",
+        ('the row counts "1.2K+", in one line inside it', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] .badge'); if (b?.textContent.trim() !== '1.2K+') return false; const r = b.getBoundingClientRect(); const li = b.closest('li').getBoundingClientRect(); return r.height < 26 && r.right <= li.right && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        "__more(1234, false)",
+        ('and "1.2K" once the rest is here', f"{LIST}.querySelector('li[data-jid=\"pavel@another.im\"] .badge')?.textContent.trim() === '1.2K'"),
+    ]),
     ('unread again row', 1100, 720, [
         PEER_EDIT('Did the archive relink', 'The archive did not relink after the trim. Do not ship it.', "unread_again: 'late', at: ROW.timestamp + 2 * 3600000000"),
         ('counted in the chat before it is opened', "anotherim.store.state.chats.find((x) => x.jid === 'pavel@another.im').unread_again === 1"),
