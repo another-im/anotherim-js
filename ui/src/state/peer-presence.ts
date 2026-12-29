@@ -106,13 +106,15 @@ export function showText(show: string | undefined): string {
  * the client's tag, a dot and its own few characters for that device
  * (ejabberd: ten, from a hash of the account and the device's SASL2 id), so
  * five of one client are "another.im (Js)" by their caps name and differ
- * only there.
+ * only there. Prosody writes a tilde for the dot. On any other bind libtacky asks for the name, a space and a
+ * number of the device's own ("another.im (Js) 482137").
  * The whole resource where it does not start with the name, "" where there
  * is no name or it is the resource itself.
  */
 export function deviceTag(client: string, resource: string): string {
     if (!client || client === resource) return '';
-    return resource.startsWith(`${client}.`) ? resource.slice(client.length + 1) : resource;
+    const rest = resource.startsWith(client) ? resource.slice(client.length) : '';
+    return /^([.~]| \d+([.~]|$))/.test(rest) ? rest.slice(1) : resource;
 }
 
 /** The device glyph for a client form (icons.ts: desktop, smartphone, globe). */
