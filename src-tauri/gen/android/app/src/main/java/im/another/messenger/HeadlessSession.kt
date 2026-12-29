@@ -273,7 +273,7 @@ class HeadlessSession(
           return
         }
         chatTokens.remove(token)?.let { acc ->
-          chats[acc] = PushConnect.chats(data)
+          chats[acc] = PushConnect.chats(data).also { ChatFaces.checked(ctx, acc, it) }
           flush(acc)
         }
       }

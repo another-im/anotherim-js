@@ -42,8 +42,9 @@ import androidx.core.content.LocusIdCompat
  * A readable notice is a conversation: Reply and Mark as read (NoticeActions, which
  * Android Auto and Wear OS take as they are), the chat's shortcut
  * (ChatShortcuts: the shade's Conversations section) and the contact's
- * picture. A sealed notice has none of these: who and how many, nothing
- * that can be done from the lock screen.
+ * picture. A sealed notice says who and how many, nothing that can be done
+ * from the lock screen; a contact by the name and the picture the app shows
+ * for them, in a process that has neither page nor messages too (ChatFaces).
  *
  * They are one group: when two or more chats have a notice, an InboxStyle
  * summary counts their messages and lists them, a line a chat ("Bob: hi",
@@ -405,13 +406,15 @@ object ShellNotifications {
    */
   @Synchronized
   fun showSealed(
-    context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
+    context: Context, rawKey: String, called: String, body: String, acc: String, jid: String, count: Int,
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), t: Long = 0,
     hushed: Boolean = false, beside: Boolean = false,
   ): Boolean {
     if (!allowed(context)) return false
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
+    // A contact goes by the name the app shows, whatever the push calls them.
+    val title = ChatFaces.titled(context, key, jid, called)
     // A message the chat was read past already (its push overtaken by the
     // read's, or replayed): nothing to tell. `t` the push's server time.
     if (NoticeMarks.seen(NoticeMarks.load(context)[key], t) == NoticeMarks.Seen.READ) {
@@ -505,12 +508,14 @@ object ShellNotifications {
    */
   @Synchronized
   fun showLocked(
-    context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
+    context: Context, rawKey: String, called: String, body: String, acc: String, jid: String, count: Int,
     silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), ts: Long = 0, another: Boolean = false,
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
+    // A contact goes by the name the app shows, as in [showSealed].
+    val title = ChatFaces.titled(context, key, jid, called)
     val now = clock()
     val shade = shade(context, now)
     // A message a push already rang for: counted, without a second sound,
@@ -559,6 +564,7 @@ object ShellNotifications {
     quietChannel: Boolean = false,
   ) {
     channel(context)
+    ChatFaces.ready(context)
     // Never so many that Android refuses the next one: the oldest go first (ChatNotices.MAX_CHATS).
     val over = ChatNotices.overflow(shade, notice.key)
     for (key in over) {
@@ -614,6 +620,7 @@ object ShellNotifications {
       NoticeActions.actions(context, n).forEach { b.addAction(it) }
     } else {
       b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
+      ChatFaces.onto(b, n)
     }
     NotificationManagerCompat.from(context).notify(n.key, NoticeIds.CHAT_ID, b.build())
     PushLog.say("notice: posted (${if (silent || quietChannel) "quiet" else "alert"}, ${if (n.readable) "readable" else "sealed"}, ${PushLog.chat(n.acc, n.jid)})")

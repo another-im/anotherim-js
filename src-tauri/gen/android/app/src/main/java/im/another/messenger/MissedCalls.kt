@@ -65,7 +65,7 @@ object MissedCalls {
 
   private fun name(context: Context, m: Missed): String {
     val key = ChatNotices.key(PushNotices.keyOf(m.acc, m.peer))
-    return ShellNotifications.titleOf(context, key) ?: synchronized(this) { names[key] } ?: NoticeWho.title("", NoticeWho.address(m.peer))
+    return ChatFaces.nameOf(context, key).ifEmpty { null } ?: ShellNotifications.titleOf(context, key) ?: synchronized(this) { names[key] } ?: NoticeWho.title("", NoticeWho.address(m.peer))
   }
 
   /** This phone rang for it, and nobody answered. */

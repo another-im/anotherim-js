@@ -555,6 +555,8 @@ object DeviceUnlock {
     file(context).delete()
     pending(context).delete()
     unsettled = false
+    // Kept only beside a store this phone keeps the key to.
+    ChatFaces.forget(context, "")
     try {
       sealer.forget()
     } catch (e: Exception) {

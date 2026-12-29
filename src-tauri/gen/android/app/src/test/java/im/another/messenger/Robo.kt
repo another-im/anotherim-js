@@ -110,6 +110,9 @@ object Robo {
     SealedNotices.forget()
     SealedNotices.forgetTold()
     ChatShortcuts.forget()
+    ChatFaces.restartedForTest()
+    ChatFaces.forget(app, "")
+    ChatFaces.sealer = ChatFaces.KeystoreSealer
     NoticeActions.take(app)
     PushWake.holdMs = PushWake.HOLD_MS
     PushWake.nudgedAt = 0L

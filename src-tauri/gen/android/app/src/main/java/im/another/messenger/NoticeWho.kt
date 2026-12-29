@@ -25,6 +25,10 @@ object NoticeWho {
     return (if (length(said) <= max) said else first(said, max - 1).trimEnd() + "…") + " ($beside)"
   }
 
+  /** Whether `title` is what [title] makes of `address`, whatever name stands before it: it names somebody by the address. */
+  fun addressed(title: String, address: String): Boolean =
+    address.isNotEmpty() && (title == fitted(address, TITLE_MAX) || title.endsWith(" (${fitted(address, BESIDE_MAX)})"))
+
   /** The bare address of `jid` as the app shows it, its escapes undone. */
   fun address(jid: String): String {
     val bare = jid.substringBefore('?').substringBefore('/')
