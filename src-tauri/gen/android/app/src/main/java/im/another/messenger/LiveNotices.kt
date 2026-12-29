@@ -194,9 +194,9 @@ object LiveNotices {
         } catch (_: org.json.JSONException) {
           JSONObject().put("error", "not JSON")
         }
-        if (o.has("ok") && o.opt("ok") is org.json.JSONArray) PushConnect.chats(o.opt("ok")).let {
-          chats.answered(acc, it, clock())
-          ChatFaces.checked(context, acc, it)
+        if (o.has("ok") && o.opt("ok") is org.json.JSONArray) {
+          chats.answered(acc, PushConnect.chats(o.opt("ok")), clock())
+          ChatFaces.check(context, acc)
         }
         else {
           PushLog.warn(tag = TAG, text = "chatlist get refused (${o.optString("error")}): the notice shows with what is known")
@@ -256,7 +256,7 @@ object LiveNotices {
       try {
         val status = answer("storage", "status", JSONObject()) as? String ?: return@execute
         if (PushConnect.gated(status)) return@execute
-        ChatFaces.opened(app, status)
+        ChatFaces.opened(app, status, acc)
         RoomsHeld.opened(app, acc)
         // Whatever a run that was killed left untold is told of or read here.
         PushConnect.walksForgotten(app)
@@ -335,7 +335,6 @@ object LiveNotices {
       val list = answer("chatlist", "get", JSONObject().put("acc", acc)) as? org.json.JSONArray ?: continue
       val known = PushConnect.chats(list)
       chats.answered(acc, known, clock())
-      ChatFaces.checked(context, acc, known)
       val unread = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.associate { it.optString("jid") to it.optInt("unread") }
       for (n in notices) {
         val chat = listOf(n.jid, n.jid + "?join", n.jid.removeSuffix("?join")).firstOrNull { it in known } ?: continue

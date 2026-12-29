@@ -428,6 +428,8 @@ class MainActivity : TauriActivity() {
   /** Out of sight: on a phone with no secure lock the messages close (DeviceLock). */
   override fun onStop() {
     super.onStop()
+    // The notices to come are not the page's: who was removed in it is no contact in them.
+    ChatFaces.check(this)
     DeviceLock.background(this)
   }
 

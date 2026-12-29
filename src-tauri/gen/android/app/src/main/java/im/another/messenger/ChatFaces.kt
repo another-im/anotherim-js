@@ -67,8 +67,8 @@ object ChatFaces {
   private const val TRANSFORM = "AES/GCM/NoPadding"
   private val AAD = "another.im chat faces v1".toByteArray()
 
-  /** `tag`: what the picture was made from (ChatShortcuts.tagOf), "" for none. */
-  private class Face(val name: String, val room: Boolean, val tag: String, val picture: ByteArray?) {
+  /** `acc` as the app spells it; `tag`: what the picture was made from (ChatShortcuts.tagOf), "" for none. */
+  private class Face(val acc: String, val name: String, val room: Boolean, val tag: String, val picture: ByteArray?) {
     val bitmap: Bitmap? by lazy { picture?.let { SmallBitmap.decode(it, SIDE) } }
   }
 
@@ -81,6 +81,9 @@ object ChatFaces {
 
   /** Counts the removals: a list on its way to the worker since before one is not kept. */
   private var gone = 0
+
+  /** The chats of the page's last list, by key; the worker's. */
+  private var listed: Set<String> = emptySet()
 
   /** One write at a time, each of what is kept as it begins. */
   private val disk = Any()
@@ -128,14 +131,21 @@ object ChatFaces {
   private fun status(): String? =
     runCatching { JSONObject(NativeCalls.requestOrError("storage", "status", "{}")).opt("ok") as? String }.getOrNull()
 
-  /** The store is open, as `status` has it (LiveNotices.opened): what is kept goes where it may not be. */
-  fun opened(context: Context, status: String) {
-    if (allowed(context) { status } == false) forget(context, "")
+  /**
+   * The store is open, as `status` has it, or `acc`'s session is up over it
+   * (LiveNotices.opened): what is kept goes where it may not be, else is
+   * held against the chat list.
+   */
+  fun opened(context: Context, status: String, acc: String = "") {
+    if (allowed(context) { status } == false) forget(context, "") else check(context, acc)
   }
 
-  /** The page's recent chats, newest first (ChatShortcuts.publish): kept on a thread of its own. */
+  /**
+   * The page's recent chats, newest first (ChatShortcuts.publish): kept on a
+   * thread of its own. One that left the list may be of somebody removed,
+   * which the list does not say: the backend is asked ([check]).
+   */
   fun told(context: Context, chats: List<Told>) {
-    if (chats.isEmpty()) return
     val app = context.applicationContext ?: context
     val since = synchronized(this) { gone }
     worker().execute {
@@ -160,7 +170,7 @@ object ChatFaces {
           // No picture named is one not loaded yet: the one kept stays.
           val same = was != null && (t.picture == null || was.tag == t.tag)
           val room = t.entry.jid.endsWith("?join")
-          val now = if (same) Face(name, room, was!!.tag, was.picture) else Face(name, room, t.tag, t.picture?.let(::small))
+          val now = if (same) Face(t.entry.acc, name, room, was!!.tag, was.picture) else Face(t.entry.acc, name, room, t.tag, t.picture?.let(::small))
           val unchanged = same && was!!.name == name && was.room == room
           kept[key] = if (unchanged) was!! else now
           changed = changed || !unchanged
@@ -172,42 +182,70 @@ object ChatFaces {
         changed
       }
       if (changed) save(app)
+      val now = chats.map { PushNotices.keyOf(it.entry.acc, it.entry.jid) }.toSet()
+      val left = synchronized(this) { (listed - now).mapNotNull { faces?.get(it)?.acc } }.toSet()
+      listed = now
+      for (acc in left) ask(app, acc, since)
     }
   }
 
-  /**
-   * `acc`'s whole chat list as the backend has it: who is no contact any
-   * more, or not in it, is not known by name; one renamed goes by the new name.
-   */
+  /** What is kept of `acc`, "" for every account, held against the backend's chat lists, where it gives them. */
+  fun check(context: Context, acc: String = "") {
+    val app = context.applicationContext ?: context
+    val since = synchronized(this) { gone }
+    worker().execute {
+      val of = if (acc.isEmpty()) "" else PushNotices.keyOf(acc, "")
+      val accs = synchronized(this) { load(app)?.filterKeys { it.startsWith(of) }?.values?.map { it.acc }?.toSet() } ?: return@execute
+      for (a in accs) ask(app, a, since)
+    }
+  }
+
+  /** On the worker, so that a list of the page's said after the answer comes after it. A refusal (the messages closed) changes nothing. */
+  private fun ask(context: Context, acc: String, since: Int) {
+    val list = runCatching { JSONObject(NativeCalls.requestOrError("chatlist", "get", JSONObject().put("acc", acc).toString())).opt("ok") as? JSONArray }.getOrNull() ?: return
+    if (hold(context, acc, PushConnect.chats(list), since)) save(context)
+  }
+
+  /** `acc`'s whole chat list as a headless run has it; an empty one is one not known. */
   fun checked(context: Context, acc: String, chats: Map<String, PushConnect.Chat>) {
     if (chats.isEmpty()) return
     val app = context.applicationContext ?: context
     val since = synchronized(this) { gone }
-    worker().execute {
-      val rows = HashMap<String, PushConnect.Chat>()
-      for ((jid, c) in chats) rows[PushNotices.keyOf(acc, jid)] = c
-      val of = PushNotices.keyOf(acc, "")
-      val changed = synchronized(this) {
-        if (since != gone) return@execute
-        val kept = load(app) ?: return@execute
-        var changed = false
-        for (key in kept.keys.filter { it.startsWith(of) }) {
-          val face = kept[key]!!
-          val row = rows[key]
-          if (row == null || row.stranger || (!face.room && !row.contact)) {
-            kept.remove(key)
-            changed = true
-            continue
-          }
-          val name = if (face.room) "" else known(row.name, key.substring(of.length))
-          if (name.isEmpty() || name == face.name) continue
-          kept[key] = Face(name, false, face.tag, face.picture)
-          changed = true
-        }
-        changed
-      }
-      if (changed) save(app)
+    worker().execute { if (hold(app, acc, chats, since)) save(app) }
+  }
+
+  /**
+   * What the page would show alone for a chat now, of what is kept of it:
+   * the name as the list has it, the one kept where the list has none, or
+   * null, and it goes: no contact any more, or a name that came with their
+   * own message. Such a name stands alone only behind a gateway that vouches
+   * for it, which the page alone knows: it stays as the page said it, and
+   * another is not taken here.
+   */
+  private fun alone(face: Face, row: PushConnect.Chat?, jid: String): String? = when {
+    row == null -> null
+    face.room -> face.name
+    row.stranger || !row.contact -> null
+    row.carried -> face.name.takeIf { it == row.name.trim() }
+    else -> known(row.name, jid).ifEmpty { face.name }
+  }
+
+  /** What is kept of `acc` held against its chat list; whether that changed it. */
+  private fun hold(context: Context, acc: String, chats: Map<String, PushConnect.Chat>, since: Int): Boolean = synchronized(this) {
+    if (since != gone) return false
+    val kept = load(context) ?: return false
+    val rows = HashMap<String, PushConnect.Chat>()
+    for ((jid, c) in chats) rows[PushNotices.keyOf(acc, jid)] = c
+    val of = PushNotices.keyOf(acc, "")
+    var changed = false
+    for (key in kept.keys.filter { it.startsWith(of) }) {
+      val face = kept[key]!!
+      val name = alone(face, rows[key], key.substring(of.length))
+      if (name == face.name) continue
+      changed = true
+      if (name == null) kept.remove(key) else kept[key] = Face(face.acc, name, face.room, face.tag, face.picture)
     }
+    changed
   }
 
   private fun small(b: Bitmap): ByteArray? {
@@ -308,7 +346,7 @@ object ChatFaces {
 
   private fun toJson(kept: Map<String, Face>): String {
     val a = JSONArray()
-    for ((key, f) in kept) a.put(JSONObject().put("k", key).put("n", f.name).put("r", f.room).put("t", f.tag).put("p", f.picture?.let { Base64.getEncoder().encodeToString(it) } ?: ""))
+    for ((key, f) in kept) a.put(JSONObject().put("k", key).put("a", f.acc).put("n", f.name).put("r", f.room).put("t", f.tag).put("p", f.picture?.let { Base64.getEncoder().encodeToString(it) } ?: ""))
     return a.toString()
   }
 
@@ -317,7 +355,7 @@ object ChatFaces {
     val out = LinkedHashMap<String, Face>()
     for (i in 0 until a.length()) {
       val o = a.getJSONObject(i)
-      out[o.getString("k")] = Face(o.getString("n"), o.optBoolean("r"), o.optString("t"), o.optString("p").ifEmpty { null }?.let { Base64.getDecoder().decode(it) })
+      out[o.getString("k")] = Face(o.getString("a"), o.getString("n"), o.optBoolean("r"), o.optString("t"), o.optString("p").ifEmpty { null }?.let { Base64.getDecoder().decode(it) })
     }
     return out
   }
@@ -396,5 +434,6 @@ object ChatFaces {
   internal fun restartedForTest() {
     drain()
     synchronized(this) { faces = null }
+    worker().submit { listed = emptySet() }.get(10, TimeUnit.SECONDS)
   }
 }

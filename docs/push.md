@@ -360,9 +360,11 @@ the pushes:
   sealed ones the picture. Only a name the page shows alone gets in: a title with
   anything in brackets at its end is a stranger's or cannot be told from
   one, and takes away what was kept. The lookup is by the account and the
-  whole address; nothing a push or a message says is kept. The backend's
-  whole chat list, wherever the shell reads it, takes out who is no contact
-  any more. On the disk it is one file in `noBackupFilesDir`, AES-GCM under
+  whole address; nothing a push or a message says is kept. What is
+  kept is held against the backend's chat list as the messages open, as a
+  session comes up over them, as a chat leaves the page's list and as the
+  app leaves the screen: who is no contact any more goes, one renamed takes
+  the new name, and a name that came with their own message is never taken. On the disk it is one file in `noBackupFilesDir`, AES-GCM under
   a Keystore key that asks for nobody (a push behind the lock screen reads
   it), and it goes with the account and with Start over. Beside a store that
   opens only with a passphrase (the phone keeps no key to it) nothing is

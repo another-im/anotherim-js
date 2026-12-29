@@ -142,6 +142,80 @@ class ChatFacesTest {
     assertEquals("Elias", ChatFaces.nameOf(app, PushNotices.keyOf(ann, "eli@x")))
   }
 
+  /** The backend's chat list from here on. */
+  private fun rows(vararg rows: JSONObject) {
+    NativeFake.reply = { m, meth, _ -> if ("$m $meth" == "chatlist get") JSONObject().put("ok", JSONArray(rows.toList())).toString() else "{\"ok\":null}" }
+  }
+
+  private fun row(jid: String, name: String, source: String = "roster", nameSource: String = "roster") =
+    JSONObject().put("jid", jid).put("name", name).put("source", source).put("name_source", nameSource)
+
+  @Test fun aContactRemovedInTheAppIsNamedByTheAddressByTheNextPush() {
+    for (told in listOf("the list the chat left", "the app leaving the screen", "the store opened")) {
+      rows(row(bob, "Bobby"), row("cat@x", "Cat"))
+      page(bob to "Bobby", "cat@x" to "Cat")
+      rows(row(bob, bob, source = "", nameSource = ""), row("cat@x", "Cat"))
+      when (told) {
+        "the list the chat left" -> page("cat@x" to "Cat")
+        "the app leaving the screen" -> ChatFaces.check(app)
+        else -> ChatFaces.opened(app, "unlocked")
+      }
+      ChatFaces.drain()
+      newProcess()
+      push(bob, "Bobby", told)
+      assertEquals(told, "Bobby (bob@x)", title(shown(bob)))
+      assertNull(told, shown(bob).getLargeIcon())
+      assertEquals(told, "Cat", ChatFaces.nameOf(app, PushNotices.keyOf(ann, "cat@x")))
+      Robo.nm.cancelAll()
+    }
+    // The only one there was.
+    rows(row(bob, "Bobby"))
+    page(bob to "Bobby")
+    rows()
+    page()
+    assertEquals("", ChatFaces.nameOf(app, key))
+  }
+
+  @Test fun theActivityLeavingTheScreenAsksForEveryAccountThatHasNames() {
+    page(bob to "Bobby")
+    page(bob to "Bob", acc = "Eve@x")
+    rows()
+    Shell().controller.pause().stop()
+    ChatFaces.drain()
+    assertEquals(setOf("ann@x", "Eve@x"), NativeFake.requests.filter { it.startsWith("chatlist get") }.map { JSONObject(it.removePrefix("chatlist get ")).getString("acc") }.toSet())
+    assertEquals("", ChatFaces.nameOf(app, key))
+  }
+
+  @Test fun closedMessagesAnswerNothingAndNobodyIsForgottenForIt() {
+    page(bob to "Bobby")
+    NativeFake.reply = { _, _, _ -> "{\"error\":\"storage is locked\"}" }
+    page()
+    ChatFaces.check(app)
+    ChatFaces.drain()
+    newProcess()
+    assertEquals("Bobby", ChatFaces.nameOf(app, key))
+  }
+
+  @Test fun aNameTheirOwnMessageBroughtNeverTakesTheContactsPlace() {
+    val chats = { r: JSONObject -> PushConnect.chats(JSONArray().put(r)) }
+    page("kati@x" to "kati")
+    ChatFaces.checked(app, ann, chats(row("kati@x", "Mom", nameSource = "carried")))
+    ChatFaces.drain()
+    newProcess()
+    push("kati@x", "Mom")
+    assertEquals("Mom (kati@x)", title(shown("kati@x")))
+    assertNull(shown("kati@x").getLargeIcon())
+    // Behind a gateway the page shows such a name alone, and says so.
+    page("5550@tg.x" to "Ivan")
+    ChatFaces.checked(app, ann, chats(row("5550@tg.x", "Ivan", nameSource = "carried")))
+    ChatFaces.drain()
+    assertEquals("Ivan", ChatFaces.nameOf(app, PushNotices.keyOf(ann, "5550@tg.x")))
+    // The nick a contact publishes stands alone in the page too.
+    ChatFaces.checked(app, ann, chats(row("5550@tg.x", "Ivan P.", nameSource = "pep")))
+    ChatFaces.drain()
+    assertEquals("Ivan P.", ChatFaces.nameOf(app, PushNotices.keyOf(ann, "5550@tg.x")))
+  }
+
   @Test fun aNameIsKnownOnlyWhereTheAppShowsItAlone() {
     for (t in listOf("", " ", "Bob (bob@x)", "Bob (Telegram)", "Bob (work)", "bob@x", "BOB@x", NoticeWho.title("", "bob@x"))) assertEquals(t, "", ChatFaces.known(t, "bob@x"))
     val long = "a.very.long.address.that.does.not.fit@some.long.domain.example.org"

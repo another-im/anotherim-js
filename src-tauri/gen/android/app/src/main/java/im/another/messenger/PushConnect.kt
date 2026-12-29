@@ -371,6 +371,8 @@ object PushConnect {
   data class Chat(
     val name: String, val groupchat: Boolean, val kind: String = "", val peer: String = "", val stranger: Boolean = false,
     val contact: Boolean = false,
+    /** The name is the one their own message brought (`name_source` `carried`). */
+    val carried: Boolean = false,
   )
 
   /** A Telegram secret chat's address (the page's `isMtprotoJid`, state/secret-chat.ts). */
@@ -388,7 +390,7 @@ object PushConnect {
     for (i in 0 until a.length()) {
       val o = a.optJSONObject(i) ?: continue
       val jid = o.optString("jid")
-      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster", o.optString("source") == "roster")
+      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster", o.optString("source") == "roster", o.optString("name_source") == "carried")
     }
     return out
   }
