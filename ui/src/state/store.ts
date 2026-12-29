@@ -2816,7 +2816,7 @@ export class Store {
      */
     async refreshChats(acc = this.#state.activeAccount): Promise<void> {
         if (!acc) return;
-        this.#takeAnswer(acc, await this.api.chatList(acc));
+        await this.#backend.taken(this.api.chatList(acc), (rows) => this.#takeAnswer(acc, rows));
     }
 
     /**
@@ -3977,9 +3977,9 @@ export class Store {
             this.#staleLists.delete(acc);
         }
         const read = this.#listsRead.get(acc) ?? 0;
-        let rows: ChatEntry[];
         try {
-            rows = await this.api.chatList(acc);
+            // As the answer comes: an `<Item>` right behind it, in the same run of frames, is newer.
+            await this.#backend.taken(this.api.chatList(acc), (rows) => this.#takeAnswer(acc, rows));
         } catch (err) {
             console.warn(`anotherim: ${acc}'s chat list could not be read again`, err);
             // A read that answered meanwhile, or one already waiting to be made, is the one that counts.
@@ -3995,9 +3995,7 @@ export class Store {
                     if (this.#state.accounts.includes(acc) && (!this.#state.storageBlocked || this.#hidOpen)) void this.#rereadChats(acc, failed + 1);
                 }, wait),
             );
-            return;
         }
-        this.#takeAnswer(acc, rows);
     }
 
     /** `acc`'s list as `chatlist get` answered it: a read still to be made again is not needed any more. */
@@ -4033,7 +4031,8 @@ export class Store {
      */
     async #seedCalls(acc: string): Promise<void> {
         if (this.#mirror) return;
-        this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
+        // As the answer comes: a call it names may end right behind it.
+        await this.#backend.taken(this.api.callsList(acc), (rows) => this.#calls.seed(acc, rows)).catch(() => undefined);
     }
 
     /**

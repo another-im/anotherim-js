@@ -102,6 +102,13 @@ interface Pending {
     frame?: OutboundFrame;
     /** How many times libtacky refused it as closed (`Backend.TIER_RETRIES` at most). */
     refused?: number;
+    /** Told of the answer as its frame comes (`taken`). */
+    heard: Array<(value: JsonValue) => void>;
+}
+
+/** A shared answer as one of its askers gets it: a caller may sort or fill in what it was given. */
+function ownCopy<T>(v: T): T {
+    return v !== null && typeof v === 'object' ? structuredClone(v) : v;
 }
 
 /**
@@ -310,6 +317,8 @@ export class Backend {
     /** The shared reads out now, by their words. */
     #sharing = new Map<string, Promise<unknown>>();
     #pending = new Map<number, Pending>();
+    /** The request a promise was given for, and whether it is a later asker's own copy (`taken`). */
+    #asked = new WeakMap<Promise<unknown>, { token: number; copy: boolean }>();
     /** The requests that timed out, token to `module.method`, for the line a late reply gets; the newest TIMED_OUT_KEPT. */
     #timedOut = new Map<number, string>();
     static readonly TIMED_OUT_KEPT = 256;
@@ -562,7 +571,12 @@ export class Backend {
         const key = JSON.stringify([name, this.#spellArgs(args), !!opts.opening]);
         const out = this.#sharing.get(key) as Promise<T> | undefined;
         // Its own copy: a caller may sort or fill in what it was given.
-        if (out) return out.then((v) => (v !== null && typeof v === 'object' ? structuredClone(v) : v));
+        if (out) {
+            const mine = out.then(ownCopy);
+            const first = this.#asked.get(out);
+            if (first) this.#asked.set(mine, { token: first.token, copy: true });
+            return mine;
+        }
         // Over the moment its answer is read, not a microtask later: an event of the same run is newer than it.
         const asked = this.#ask<T>(module, method, args, opts, () => {
             if (this.#sharing.get(key) === asked) this.#sharing.delete(key);
@@ -593,7 +607,8 @@ export class Backend {
                 : name === 'message.upload_slot' && this.#timeoutMs > 0
                   ? Math.max(this.#timeoutMs, Backend.SLOT_TIMEOUT_MS)
                   : this.#timeoutMs;
-        return new Promise<T>((resolve, reject) => {
+        const heard: Pending['heard'] = [];
+        const asked = new Promise<T>((resolve, reject) => {
             const timer =
                 limit > 0
                     ? setTimeout(() => {
@@ -618,6 +633,7 @@ export class Backend {
                 method,
                 resolve: (value: JsonValue) => {
                     over?.();
+                    for (const take of heard) take(value);
                     (resolve as (value: JsonValue) => void)(value);
                 },
                 reject: (err) => {
@@ -625,12 +641,15 @@ export class Backend {
                     reject(err);
                 },
                 timer,
+                heard,
             });
             const frame: OutboundFrame = [module, method, this.#spellArgs(args), token];
             if (Backend.needsMain(module, args)) this.#pending.get(token)!.frame = frame;
             if (gated) this.#deferred.set(token, frame);
             else this.#transport.send(frame);
         });
+        this.#asked.set(asked, { token, copy: false });
+        return asked;
     }
 
     /**
@@ -713,6 +732,33 @@ export class Backend {
     /** Whether the request sent with `token` has had no reply yet. */
     waiting(token: number): boolean {
         return this.#pending.has(token);
+    }
+
+    /**
+     * `take` gets the answer `asked` stands for as its frame comes, before
+     * any frame after it: for a state read whole that events then keep
+     * current. The frames of a run (tauri-transport.ts takeRun) are handed
+     * over in one task and a promise goes on after all of them, so an answer
+     * taken there lands on top of the newer events. `asked` is what a
+     * request gave, itself: of one made from it, or of a request that has not
+     * gone out yet, the answer is taken as the promise goes on.
+     * Settles as `asked` does, and fails if `take` threw.
+     */
+    taken<T>(asked: Promise<T>, take: (value: T) => void): Promise<void> {
+        const of = this.#asked.get(asked);
+        const pending = of && this.#pending.get(of.token);
+        if (!of || !pending) return asked.then(take);
+        let failed: { err: unknown } | null = null;
+        pending.heard.push((v) => {
+            try {
+                take((of.copy ? ownCopy(v) : v) as T);
+            } catch (err) {
+                failed = { err };
+            }
+        });
+        return asked.then(() => {
+            if (failed) throw failed.err;
+        });
     }
 
     /** How many requests are still waiting. Used by the tests and the debug pane. */

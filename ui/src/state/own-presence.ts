@@ -196,8 +196,11 @@ export class OwnPresence extends Observable {
 
     async #readPresence(acc: string): Promise<void> {
         try {
-            const own = await this.#store.backend.request<Record<string, JsonValue>>('presence', 'own', { acc });
-            if (own) this.#set(acc, { ...this.of(acc), show: asShow(own.show), status: String(own.status ?? '') });
+            // As the answer comes: a <Own> right behind it is newer.
+            const { backend } = this.#store;
+            await backend.taken(backend.request<Record<string, JsonValue>>('presence', 'own', { acc }), (own) => {
+                if (own) this.#set(acc, { ...this.of(acc), show: asShow(own.show), status: String(own.status ?? '') });
+            });
         } catch {
             // An older backend without `presence own`: a plain "Online".
         }

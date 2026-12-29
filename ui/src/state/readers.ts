@@ -131,23 +131,23 @@ export class Readers extends Observable {
         const pending = this.#reading.get(k);
         if (pending) return pending;
         const gen = this.#gen;
-        const p = this.#store.api.messageReaders(acc, jid).then(
-            (rows) => {
+        // As the answer comes: a <Readers> right behind it is newer, and finds the list.
+        const p: Promise<void> = this.#store.backend
+            .taken(this.#store.api.messageReaders(acc, jid), (rows) => {
                 if (gen !== this.#gen || this.#reading.get(k) !== p) return;
                 this.#reading.delete(k);
                 if (this.#lists.has(k)) return;
                 this.#lists.set(k, (Array.isArray(rows) ? rows : []).map((r: ReaderRow) => ({ ...r, timestamp: Number(r.timestamp) || 0, read_at: Number(r.read_at) || 0 })));
                 this.changed();
-            },
-            () => {
+            })
+            .catch(() => {
                 // Refused (a 1:1 chat on an older libtacky, a room
                 // gone): none, kept until the next connect rather than
                 // asked again on every redraw.
                 if (gen !== this.#gen || this.#reading.get(k) !== p) return;
                 this.#reading.delete(k);
                 if (!this.#lists.has(k)) this.#lists.set(k, []);
-            },
-        );
+            });
         this.#reading.set(k, p);
         return p;
     }

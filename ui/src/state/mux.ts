@@ -596,11 +596,13 @@ export class Mux extends Observable {
         const k = low(room);
         s.asking.add(`r ${k}`);
         try {
-            const r = await this.#ask<MuxRoom>('room', { acc, jid: k });
-            if (!r || typeof r !== 'object') throw new Error('no room');
-            s.rooms.set(k, { ...r, jid: r.jid || k });
-            s.readAt.set(`r ${k}`, Date.now());
-            s.retryAt.delete(`r ${k}`);
+            // As the answer comes: the room gone right behind it is newer.
+            await this.#store.backend.taken(this.#ask<MuxRoom>('room', { acc, jid: k }), (r) => {
+                if (!r || typeof r !== 'object') throw new Error('no room');
+                s.rooms.set(k, { ...r, jid: r.jid || k });
+                s.readAt.set(`r ${k}`, Date.now());
+                s.retryAt.delete(`r ${k}`);
+            });
             return s.rooms.get(k) ?? null;
         } catch {
             s.retryAt.set(`r ${k}`, Date.now() + RETRY_MS);
@@ -792,8 +794,9 @@ export class Mux extends Observable {
         const out = this.#permsRun.get(run);
         if (out) return out;
         s.asking.add(`p ${k}`);
-        const asked = this.#ask<MuxPermissions>('permissions', { acc, jid: k })
-            .then((v) => {
+        // As the answer comes: a <PermissionsChanged> right behind it is newer.
+        const asked = this.#store.backend
+            .taken(this.#ask<MuxPermissions>('permissions', { acc, jid: k }), (v) => {
                 if (v && Array.isArray(v.allow)) s.perms.set(k, v);
                 s.retryAt.delete(`p ${k}`);
             })

@@ -572,10 +572,12 @@ export class MucRoom extends Stateful<RoomState> {
         const gen = this.#gen;
         const args = { acc: this.#acc, jid: this.room };
         const ask = <T>(method: string, apply: (v: T) => void) =>
-            this.#store.backend.request<T>('muc', method, args).then(
-                (v) => gen === this.#gen && apply(v),
-                () => undefined,
-            );
+            // As the answer comes: an event right behind it is newer.
+            this.#store.backend
+                .taken(this.#store.backend.request<T>('muc', method, args), (v) => {
+                    if (gen === this.#gen) apply(v);
+                })
+                .catch(() => undefined);
         this.#readPeople();
         void ask<string>('get_subject', (v) => this.patch({ subject: String(v ?? '') }));
         void ask<string>('my_nick', (v) => this.patch({ myNick: String(v ?? '') }));
@@ -826,19 +828,20 @@ export class MucRoom extends Stateful<RoomState> {
         const senders = this.#sendersDue;
         this.#sendersDue = false;
         const args = { acc: this.#acc, jid: this.room, ...(senders ? { senders: true } : {}) };
-        this.#store.backend.request<unknown>('muc', 'people', args).then(
-            (v) => {
+        const { backend } = this.#store;
+        const read = backend.request<unknown>('muc', 'people', args);
+        backend
+            .taken(read, (v) => {
                 if (gen !== this.#gen || asked !== this.#peopleGen) return;
                 const got = splitPeople(v);
                 if (senders) this.#senderRows = got.absent.filter((o) => isFlag(o.sender));
                 else if (this.#senderRows.length) got.absent = withSenders(got, this.#senderRows);
                 this.patch(got);
-            },
-            () => {
+            })
+            .catch(() => {
                 // Not read: asked again with the next read.
                 if (senders) this.#sendersDue = true;
-            },
-        );
+            });
     }
 
     /**
