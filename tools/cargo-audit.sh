@@ -14,7 +14,9 @@
 # A vulnerability advisory fails; an unmaintained, unsound or yanked one is a
 # warning, printed. audit.toml at the root is the allow-list: every entry an
 # id with a reason and the date it was let through (the file says how); an
-# entry without both fails the audit.
+# entry without both fails the audit. An entry can be bound: `crate` and
+# `versions` name the versions of the crate it was written for, and another
+# one in a lock file fails; `until` is the last day it holds.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 db=${AUDIT_DB:-$root/build/advisory-db}
@@ -30,9 +32,16 @@ command -v "$tool" >/dev/null 2>&1 || \
 
 # The allow-list, as --ignore flags; an entry without an id, a reason or a
 # YYYY-MM-DD date fails here.
-ignores=$(python3 - "$allow" <<'EOF'
-import re, sys, tomllib
+ignores=$(python3 - "$allow" "$@" <<'EOF'
+import datetime, re, sys, tomllib
 path = sys.argv[1]
+locks = {}
+for lock in sys.argv[2:]:
+    try:
+        with open(lock, "rb") as f:
+            locks[lock] = tomllib.load(f).get("package", [])
+    except (FileNotFoundError, tomllib.TOMLDecodeError) as e:
+        sys.exit(f"audit: {lock}: {e}")
 try:
     with open(path, "rb") as f:
         doc = tomllib.load(f)
@@ -49,6 +58,20 @@ for i, e in enumerate(doc.get("ignore", [])):
     if not ok:
         bad.append(f"  entry {i + 1}: {e!r}")
         continue
+    if "crate" in e or "versions" in e:
+        if not isinstance(e.get("crate"), str) or not isinstance(e.get("versions"), list) or not e["versions"]:
+            bad.append(f"  entry {i + 1}: crate and versions go together: {e['id']}")
+            continue
+        for lock, packages in locks.items():
+            for p in packages:
+                if p["name"] == e["crate"] and p["version"] not in e["versions"]:
+                    sys.exit(f"audit: {path}: {e['id']} was let through for {e['crate']} {', '.join(e['versions'])}; {lock} has {p['version']}: look again")
+    if "until" in e:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(e["until"])):
+            bad.append(f"  entry {i + 1}: until = \"YYYY-MM-DD\": {e['id']}")
+            continue
+        if datetime.date.today().isoformat() > str(e["until"]):
+            sys.exit(f"audit: {path}: {e['id']} was let through until {e['until']}: look again")
     print(e["id"])
 if bad:
     sys.exit(f"audit: {path}: every entry needs id = \"RUSTSEC-YYYY-NNNN\", reason and date = \"YYYY-MM-DD\":\n" + "\n".join(bad))
