@@ -1391,6 +1391,8 @@ export class Notifications {
 /** The browser's notices, through the service worker when there is one. */
 export class WebNotifier implements Notifier {
     #open = new Map<string, Notification>();
+    /** key -> the newest notice still being put up: the browser lists it (`getNotifications`) only once it is up, its icon fetched. */
+    #putting = new Map<string, Promise<void>>();
     #onClick: (acc: string, jid: string) => void;
 
     constructor(onClick: (acc: string, jid: string) => void) {
@@ -1413,7 +1415,7 @@ export class WebNotifier implements Notifier {
             badge: './icons/badge-96.png',
             data: { acc: a.acc, jid: a.jid },
         };
-        void this.#registration().then((reg) => {
+        const up: Promise<void> = this.#registration().then((reg) => {
             if (reg) {
                 // Its click goes to the worker, which messages the page back
                 // (`anotherim:open-chat`, main.ts).
@@ -1429,9 +1431,26 @@ export class WebNotifier implements Notifier {
             this.#open.set(key, n);
             return undefined;
         });
+        this.#putting.set(key, up);
+        const done = () => {
+            if (this.#putting.get(key) === up) this.#putting.delete(key);
+        };
+        void up.then(done, done);
     }
 
     withdraw(key: string): void {
+        this.#close(key);
+        // One still being put up is not listed yet: taken down once it is,
+        // unless another of its key came since, which takes its place.
+        const up = this.#putting.get(key);
+        if (!up) return;
+        const again = () => {
+            if (!this.#putting.has(key)) this.#close(key);
+        };
+        void up.then(again, again);
+    }
+
+    #close(key: string): void {
         this.#open.get(key)?.close();
         this.#open.delete(key);
         // Every registration's: a key of its own has one (state/push.ts `subscriptionFor`).
@@ -1446,7 +1465,7 @@ export class WebNotifier implements Notifier {
 
     withdrawAccount(acc: string): void {
         const of = noticeKey(acc, '');
-        for (const key of [...this.#open.keys()]) if (key.startsWith(of)) this.withdraw(key);
+        for (const key of new Set([...this.#open.keys(), ...this.#putting.keys()])) if (key.startsWith(of)) this.withdraw(key);
         void this.#registrations().then(async (regs) => {
             for (const reg of regs) for (const n of await reg.getNotifications().catch(() => [])) if (n.tag.startsWith(of)) n.close();
         });
