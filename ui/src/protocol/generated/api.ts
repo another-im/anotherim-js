@@ -15793,7 +15793,7 @@ export class MatrixWire {
         return this.#backend.request<T>('matrix', 'sas_mismatch', args);
     }
 
-    /** Turn on encryption in the chat (m.room.encryption); a new DM is created encrypted. Errorcode {MATRIX FORBIDDEN} when our power level is below the room's; {MATRIX NOT_READY} while `olm_enabled` is 0 (since 1.5.0 for a gateway's chat too). */
+    /** Turn on encryption in the chat (m.room.encryption); a new DM is created encrypted. Errorcode {MATRIX FORBIDDEN} when our power level is below the room's; {MATRIX NOT_READY} while `olm_enabled` is 0 (since 1.5.0 for a gateway's chat too). The answer says that the switch has begun. `<State>` with `encrypted` 1 says that it is done; until then messages go out under the encryption the chat had. A failure after the answer is told by `<DecryptFailed>` with `code` `encryption_refused`. */
     set_encrypted<T = string>(args: MatrixSetEncryptedArgs): Promise<T> {
         return this.#backend.request<T>('matrix', 'set_encrypted', args);
     }
@@ -18074,7 +18074,7 @@ export class VcardWire {
         return this.#backend.request<T>('vcard', 'set_nick', args);
     }
 
-    /** Choose who sees our profile, modern XMPP's three-way choice over XEP-0222 access models: `contacts` (everything for contacts only), `basic` (the picture and the nickname public, the rest for contacts) or `public` (everything public). The avatar's nodes (urn:xmpp:avatar:data and :metadata) and the nick's (XEP-0172) are configured to access_model open (basic, public) or presence (contacts), each that exists (one not there yet is skipped; from now on every avatar and nick publish carries the model), then the vCard4 item is published again at public or contacts with its vcard-temp mirror (`set` with `access`). Kept per account. "" once every node and the vCard took it. A server with no PEP keeps only the choice and the vcard-temp (where contacts fails as `set` does). Before a level is chosen, avatar and nick publishes carry no access model (the server's default, presence on Prosody and ejabberd). */
+    /** Choose who sees our profile, modern XMPP's three-way choice over XEP-0222 access models: `contacts` (everything for contacts only), `basic` (the picture and the nickname public, the rest for contacts) or `public` (everything public). The avatar's nodes (urn:xmpp:avatar:data and :metadata) and the nick's (XEP-0172) are configured to access_model open (basic, public) or presence (contacts), each that exists (one not there yet is skipped; from then on every avatar and nick publish carries the model), then the vCard4 item is published again at public or contacts with its vcard-temp mirror (`set` with `access`). Kept per account. "" once every node and the vCard took it, and only then does `visibility` answer the new level. An error where one was refused or did not answer: what came before it may be changed already, so ask again. A server with no PEP keeps only the choice and the vcard-temp (where contacts fails as `set` does). Before a level is chosen, avatar and nick publishes carry no access model (the server's default, presence on Prosody and ejabberd). */
     set_visibility<T = string>(args: VcardSetVisibilityArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'set_visibility', args);
     }
