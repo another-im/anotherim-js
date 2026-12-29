@@ -188,14 +188,14 @@ export class PeerPresence {
     }
 
     async #readStatus(acc: string, jid: string, gen: number): Promise<void> {
-        let one: Record<string, JsonValue> | null = null;
-        try {
-            one = await this.#store.backend.request<Record<string, JsonValue>>('status', 'get', { acc, jid });
-        } catch {
-            return; // a backend without the module: the device's status stands
-        }
-        if (gen !== this.#gen || !one) return;
-        this.#set({ ...this.#state, oneStatus: joinStatus(String(one.emoji ?? ''), String(one.text ?? '')) });
+        const { backend } = this.#store;
+        // As the answer comes: a status <Changed> right behind it is newer.
+        await backend
+            .taken(backend.request<Record<string, JsonValue> | null>('status', 'get', { acc, jid }), (one) => {
+                if (gen !== this.#gen || !one) return;
+                this.#set({ ...this.#state, oneStatus: joinStatus(String(one.emoji ?? ''), String(one.text ?? '')) });
+            })
+            .catch(() => undefined); // a backend without the module: the device's status stands
     }
 
     async #readBest(acc: string, jid: string, gen: number): Promise<void> {

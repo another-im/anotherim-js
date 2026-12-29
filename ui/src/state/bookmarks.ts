@@ -137,12 +137,16 @@ export class Bookmarks extends Observable {
             try {
                 do {
                     this.#again.delete(acc);
-                    const v = await this.#store.api.wire.bookmarks.get<JsonValue>({ acc }).catch(() => null);
-                    if (Array.isArray(v)) {
-                        this.#answered.add(acc);
-                        this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byShownName));
-                    }
-                    else if (!this.#byAcc.has(acc)) this.#set(acc, []);
+                    const { backend, api } = this.#store;
+                    // As the answer comes: a <RoomState> right behind it is newer.
+                    await backend
+                        .taken(api.wire.bookmarks.get<JsonValue>({ acc }), (v) => {
+                            if (!Array.isArray(v)) return;
+                            this.#answered.add(acc);
+                            this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byShownName));
+                        })
+                        .catch(() => undefined);
+                    if (!this.#byAcc.has(acc)) this.#set(acc, []);
                 } while (this.#again.has(acc));
             } finally {
                 this.#inflight.delete(acc);

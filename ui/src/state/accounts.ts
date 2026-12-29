@@ -127,14 +127,14 @@ export class AccountsState extends Observable {
     refresh(): void {
         this.#enabledKnown = false;
         const { api } = this.#store;
-        api.accountListEnabled().then(
-            (jids) => {
+        // As the answer comes: an <Enabled> right behind it is newer.
+        this.#store.backend
+            .taken(api.accountListEnabled(), (jids) => {
                 this.#enabled = new Set(jids);
                 this.#enabledKnown = true;
                 this.changed();
-            },
-            () => undefined,
-        );
+            })
+            .catch(() => undefined);
         api.accountList().then(
             (jids) => {
                 for (const acc of jids) {
