@@ -11,12 +11,12 @@ that looks like a bug in the build. Naming the type costs three lines.
 The rest is what a demo server owes you: no caching, so a rebuild is one
 reload rather than a puzzle, and a log line per request.
 
-Not a deployment. It is single-threaded, it serves the tree as it finds it, and
-it binds the loopback interface unless a host is named: `0.0.0.0` opens it to
-the local network, for a phone on the same Wi-Fi. Mind that a browser treats
-only localhost as a secure context: over a LAN address the page loads but the
-service worker and Web Push do not, so a phone test of push goes through
-`adb reverse tcp:8000 tcp:8000` and http://localhost:8000 on the phone instead.
+Not a deployment. It serves the tree as it finds it, and it binds the loopback
+interface unless a host is named: `0.0.0.0` opens it to the local network, for
+a phone on the same Wi-Fi. Mind that a browser treats only localhost as a
+secure context: over a LAN address the page loads but the service worker and
+Web Push do not, so a phone test of push goes through `adb reverse tcp:8000
+tcp:8000` and http://localhost:8000 on the phone instead.
 
     tools/serve.py [directory] [port] [host]
 """
@@ -144,7 +144,10 @@ def guest_redirect(path):
     return None
 
 
-class Server(socketserver.TCPServer):
+class Server(socketserver.ThreadingTCPServer):
+    # A thread for each connection: a browser opens some ahead and leaves them
+    # idle, and one such held every other request up, for minutes once.
+    daemon_threads = True
     # Without this, restarting inside the kernel's TIME_WAIT window fails with
     # "address already in use", which for a demo server is pure friction.
     allow_reuse_address = True

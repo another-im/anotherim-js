@@ -86,6 +86,16 @@ want = {
     '/m/Mt7p': '/#m/Mt7p', '/i/': '/', '/m/a%0d%0aSet-Cookie:x=1/tok': '/', '/m/a@b.c/t%0d%0aX:1': '/', '/x': None,
 }
 bad = [(p, m.guest_redirect(p), w) for p, w in want.items() if m.guest_redirect(p) != w]
+# A connection a browser opens ahead and leaves idle holds no other up.
+import functools, os, socket, threading, urllib.request
+h = functools.partial(m.Handler, directory=os.path.dirname(sys.argv[1])); m.Handler.log_message = lambda *a: None
+with m.Server(('127.0.0.1', 0), h) as httpd:
+    threading.Thread(target=httpd.serve_forever, daemon=True).start(); at = httpd.server_address
+    with socket.create_connection(at):
+        try: got = urllib.request.urlopen('http://%s:%d/serve.py' % at, timeout=5).status
+        except OSError as e: got = str(e)
+    httpd.shutdown()
+if got != 200: bad.append(('beside an idle connection', got, 200))
 for p, got, w in bad: print(f'FAIL  serve.py {p} -- {got!r}, wanted {w!r}')
 print(' ok   serve.py' if not bad else '', end='\n' if not bad else '')
 sys.exit(1 if bad else 0)
