@@ -113,7 +113,7 @@ describe('a chat marked unread', () => {
         expect((await pill([entry()]))!.classList.contains('badge--dot')).toBe(true);
         expect((await pill([entry(), { ...entry(), jid: 'b@x', unread: 3, marked_unread: false }]))!.textContent!.trim()).toBe('3');
         expect(await pill([{ ...entry(), marked_unread: false }])).toBeNull();
-        expect(chatlistView(store).unread('all', [entry()])).toEqual({ count: 1, muted: 0, messages: 0 });
+        expect(chatlistView(store).unread('all', [entry()])).toEqual({ count: 1, muted: 0, messages: 0, more: false });
 
         const total = unreadTotal(store);
         await vi.waitFor(() => expect(total.total).toBeGreaterThan(0), WAIT);

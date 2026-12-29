@@ -121,6 +121,8 @@ mockHandler('disco.info', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (jid === MOCK_PUSH_SERVICE && mockPushListed(ctx)) return { identities: MOCK_PUSH_ENTRY.identities, features: MOCK_PUSH_ENTRY.features };
     if (mockBot(ctx, jid)) return { identities: [{ category: 'client', type: 'bot', name: 'Tallinn Weather' }], features: [COMMANDS] };
+    // The account's own address, which its server answers for (XEP-0030, 8).
+    if (jid === ctx.acc.toLowerCase()) return { identities: [{ category: 'account', type: 'registered', name: '' }], features: [] };
     if (jid === DOMAIN || jid === ctx.acc.split('@')[1]) {
         return {
             identities: [{ category: 'server', type: 'im', name: 'ejabberd' }],

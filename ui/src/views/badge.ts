@@ -42,11 +42,14 @@ export function countText(n: number, locale: string = formatLocale()): string {
 /** Whether countText shortens n, so the exact number belongs in a title. */
 export const countShortened = (n: number): boolean => n >= 1000;
 
-/** The unread pill: n as countText says it, or `text` in its place (an @); a shortened count keeps its exact number in the title. */
-export function badge(n: number, o: { cls?: string; label?: string; title?: string; text?: string } = {}): TemplateResult {
-    const exact = o.text === undefined && countShortened(n) ? String(n) : undefined;
+/** `text` for a count of a part (`ChatEntry.unread_more`): "11+". */
+export const orMore = (text: string, more = false): string => (more ? `${text}+` : text);
+
+/** The unread pill: n as countText says it (`more`: "11+"), or `text` in its place (an @); a shortened count keeps its exact number in the title. */
+export function badge(n: number, o: { cls?: string; label?: string; title?: string; text?: string; more?: boolean } = {}): TemplateResult {
+    const exact = o.text === undefined && countShortened(n) ? orMore(String(n), o.more) : undefined;
     return html`<span class="badge${o.cls ? ` ${o.cls}` : ''}" aria-label=${o.label || exact || nothing} title=${o.title || exact || nothing}
-        >${o.text ?? countText(n)}</span
+        >${o.text ?? orMore(countText(n), o.more)}</span
     >`;
 }
 
@@ -56,14 +59,14 @@ export function badge(n: number, o: { cls?: string; label?: string; title?: stri
  * mention or without, the mention then a small "@" of the same grey before
  * the count (the owner, 2026-12-14, as Telegram has it).
  */
-export function unreadBadge(n: number, o: { mentions?: boolean; muted?: boolean; label?: string; cls?: string } = {}): TemplateResult {
+export function unreadBadge(n: number, o: { mentions?: boolean; muted?: boolean; label?: string; cls?: string; more?: boolean } = {}): TemplateResult {
     if (o.muted && o.mentions) {
         return html`<span class="badges${o.cls ? ` ${o.cls}` : ''}"
-            >${badge(0, { cls: 'badge--muted badge--at', text: '@', title: t('Mentions') })}${badge(n, { cls: 'badge--muted', label: o.label })}</span
+            >${badge(0, { cls: 'badge--muted badge--at', text: '@', title: t('Mentions') })}${badge(n, { cls: 'badge--muted', label: o.label, more: o.more })}</span
         >`;
     }
     const tone = o.mentions ? 'badge--mention' : o.muted ? 'badge--muted' : '';
-    return badge(n, { cls: [o.cls, tone].filter(Boolean).join(' '), label: o.label });
+    return badge(n, { cls: [o.cls, tone].filter(Boolean).join(' '), label: o.label, more: o.more });
 }
 
 /** The unread badge without a count: a chat marked unread with nothing new in it; grey when muted. */
@@ -73,8 +76,8 @@ export function unreadDot(o: { muted?: boolean; cls?: string } = {}): TemplateRe
 }
 
 /** What a chat's row shows of its unread: the count, a dot for one marked unread with none (ChatEntry.marked_unread), or nothing. */
-export function chatBadge(c: Pick<ChatEntry, 'unread' | 'unread_mentions' | 'marked_unread'>, muted: boolean): TemplateResult | typeof nothing {
-    if (c.unread) return unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted });
+export function chatBadge(c: Pick<ChatEntry, 'unread' | 'unread_mentions' | 'unread_more' | 'marked_unread'>, muted: boolean): TemplateResult | typeof nothing {
+    if (c.unread) return unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted, more: !!c.unread_more });
     return c.marked_unread ? unreadDot({ muted }) : nothing;
 }
 

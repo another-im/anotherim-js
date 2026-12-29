@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.js';
 import { BackendError, RouteWaits } from '../protocol/backend.js';
+import { quotedWords } from './strangers-words.js';
 
 /**
  * The text of a failed request as it came, without what is put in front of
@@ -9,15 +10,47 @@ import { BackendError, RouteWaits } from '../protocol/backend.js';
  * it. An XMPP condition in front (`not-allowed: ...`) stays: the callers
  * that tell a refusal's kind (a condition, libtacky's `TACKY ...` code, its
  * English words) read it here. Not for the reader: `reason()` words it.
+ * Nor for a log: it may hold a service's words (`logText`).
  */
 export function rawReason(err: unknown): string {
     if (!(err instanceof BackendError)) return err instanceof Error ? err.message : String(err);
-    let text = err.message;
+    let text = err.whole;
     for (const prefix of [`${err.module}.${err.method}: `, `${err.method}: `]) {
         if (text.startsWith(prefix) && text.length > prefix.length) text = text.slice(prefix.length);
     }
     return text;
 }
+
+/** A failure for the console and the log: without the words a server, room or service gave (`BackendError.said`). */
+export function logText(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * A refusal in short words, what whoever refused wrote quoted after them:
+ * "Not allowed (“Only owners may do that”)"; the quotation alone where the
+ * condition says nothing, '' with neither.
+ */
+export function refusalLine(condition: string, text: string): string {
+    const words = conditionWords(condition);
+    const said = quotedWords(text);
+    return words && said ? `${words} (${said})` : words || said;
+}
+
+/** `words` for the refusal `err`, what whoever refused wrote quoted after them, if anything. */
+export function withSaid(words: string, err: unknown): string {
+    const said = err instanceof BackendError ? quotedWords(err.said) : '';
+    return said ? `${words} (${said})` : words;
+}
+
+/** `refusalLine` of a failure that came with somebody's own words (1.5.0's `ErrorDetail.text`); '' for any other. */
+export function saidLine(err: unknown): string {
+    if (!(err instanceof BackendError) || !quotedWords(err.said) || NO_KEY.test(err.whole)) return '';
+    return refusalLine(err.condition, err.said);
+}
+
+/** An edit, a retraction or a reaction to a Delta Chat contact whose key is not here. */
+const NO_KEY = /\bno (Delta Chat )?key (is )?(known|here) for\b/i;
 
 /** libtacky's own code for the failure (`CHATMAIL NO_KEY`, 1.5.0's ErrorDetail), '' for one that came without. */
 export function errorCode(err: unknown): string {
@@ -219,8 +252,7 @@ export function reasonWords(text: string, condition = '', foreign = !!condition)
     const s = text.trim().replace(COMMAND, '$1');
     const own = foreign ? '' : ownWords(s);
     if (own) return own;
-    // An edit, a retraction or a reaction to a Delta Chat contact whose key is not here.
-    if (/\bno (Delta Chat )?key (is )?(known|here) for\b/i.test(s)) return t('Exchange invites with them first.');
+    if (NO_KEY.test(s)) return t('Exchange invites with them first.');
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {
@@ -241,7 +273,8 @@ export function reasonWords(text: string, condition = '', foreign = !!condition)
 /**
  * The words to show for a failed request: the backend's own (`rawReason()`),
  * an XMPP condition said in short words and the server's text kept as the
- * detail. A caller that tells a refusal's kind asks `refusedAs()`, never
+ * detail, or quoted where libtacky says which words are the service's
+ * (`saidLine`). A caller that tells a refusal's kind asks `refusedAs()`, never
  * this.
  */
 export function reason(err: unknown): string {
@@ -252,7 +285,7 @@ export function reason(err: unknown): string {
     if (notBuilt(err)) return notHere();
     if (matrixOff(err)) return matrixOffLine();
     if (accountIsOff(err)) return accountOffLine(err);
-    return reasonWords(rawReason(err), errorCondition(err), detailed(err));
+    return saidLine(err) || reasonWords(rawReason(err), errorCondition(err), detailed(err));
 }
 
 /**
@@ -264,5 +297,5 @@ export function reason(err: unknown): string {
 export function reactionReason(err: unknown): string {
     if (notBuilt(err)) return notHere();
     if (matrixOff(err)) return matrixOffLine();
-    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err), detailed(err));
+    return saidLine(err) || reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err), detailed(err));
 }

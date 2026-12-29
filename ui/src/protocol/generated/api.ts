@@ -623,6 +623,8 @@ export type ChatEntry = {
     /** Since 1.4.0. How many of `unread` are messages read already that a peer's XEP-0308 correction made unread again (Message.unread_again); since 1.5.0 only those of them a correction named us in (`mention`) count in `unread_mentions` too. `message own_read` names the first. */
     unread_again: number;
     unread_mentions: number;
+    /** Since 1.5.0. `unread` is of a part: the server's archive may hold more unread messages this device has not fetched (the first catch-up of a new device takes the newest 1000 lines). Draw the count as "11+". False when `unread` is 0, and once the history down to the read point is here. */
+    unread_more?: boolean;
 };
 
 /** Since 1.3.0-rc8 the JSON shape of the sync store's well-known `shared` keys `chatstyle/<chat>` and `chatstyle` (docs/protocol/sync-0.md section 7.1); the hosts keep it, libtacky reads none of it. Before 1.3.0 (`chats style`): Since 1.3.0-rc8. A chat's style (`chats style`, `chats styles`, ChatEntry.style), the account's own and synced across its devices (docs/protocol/chatstyle-0.md). Each field only when chosen; the host draws the rest from the account's default, then its own. Other fields may arrive, as strings. */
@@ -978,6 +980,8 @@ export type ErrorDetail = {
     code?: string;
     /** The defined condition of the stanza error the request failed on (RFC 6120, 8.3.3), `unknown` when it named none. libtacky's own answers to a request use the same words: `remote-server-timeout` (no answer), `policy-violation` (too large to send), `undefined-condition` (the account was closed or disabled). */
     condition?: string;
+    /** With `condition`: the words the server, room or service gave with the refusal, at most 500 characters; absent when it gave none and for libtacky's own answers. A stranger's words in a language of its choosing: show them as a quotation of the service, as plain text, and write them to no log. */
+    text?: string;
     /** With `condition`: the stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`), `""` when it had none. */
     type?: string;
 };
@@ -12893,6 +12897,18 @@ export type MucSubjectEvent = {
     subject?: string;
 };
 
+/** The room did not take a subject of ours (`subject`): its error message, matched by the id. Nothing comes for one it took but <Subject>. */
+export type MucSubjectFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The error's defined condition (`unknown` when it has none). */
+    error: string;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The room's own words, at most 500 characters, "" when it sent none. */
+    text: string;
+};
+
 /** An occupant left. */
 export type MucUnavailableEvent = {
     /** The account the event is about. */
@@ -12958,7 +12974,7 @@ export type MucsubUnsubscribedEvent = {
     reason: string;
 };
 
-/** A MUX room's channel list moved: its space node told of a channel made, changed, renamed, removed or hidden from us, or we made or removed one; mux channels has the new list. Since 1.5.0-rc1 also with changed and removed both empty: what changed is not known (the account is back on a new connection and still a member of the room, or this device follows the room's list from now on), and a host that has read mux channels for the room reads it again. */
+/** A MUX room's channel list moved: its space node told of a channel made, changed, renamed, removed or hidden from us, or we made or removed one; mux channels has the new list. Since 1.5.0-rc1 also with changed and removed both empty: what changed is not known (the account is back on a new connection, not after a lock on the same session, and still a member of the room, or this device follows the room's list from now on), and a host that has read mux channels for the room reads it again. */
 export type MuxChannelsChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -14128,6 +14144,7 @@ export interface TackyEvents {
     'muc.RoomCreated': MucRoomCreatedEvent;
     'muc.RoomInfo': MucRoomInfoEvent;
     'muc.Subject': MucSubjectEvent;
+    'muc.SubjectFailed': MucSubjectFailedEvent;
     'muc.Unavailable': MucUnavailableEvent;
     'muc.VoiceRequest': MucVoiceRequestEvent;
     'mucsub.Changed': MucsubChangedEvent;
@@ -15145,7 +15162,7 @@ export class DiscoWire {
         this.#backend = backend;
     }
 
-    /** An entity's disco#info: identities and features. Tcl: the `describe` method (snit keeps `info` for itself). */
+    /** An entity's disco#info: identities and features. A service's (a JID with no `@`) is answered from what it said earlier on this session, for up to an hour; anybody else is asked each time. Tcl: the `describe` method (snit keeps `info` for itself). */
     info<T = DiscoInfo>(args: DiscoInfoArgs): Promise<T> {
         return this.#backend.request<T>('disco', 'info', args);
     }
@@ -16574,7 +16591,7 @@ export class MucWire {
         this.#backend.notify('muc', 'status', args);
     }
 
-    /** Set the room's subject. */
+    /** Set the room's subject. A refusal comes as <SubjectFailed>. */
     subject(args: MucSubjectArgs): void {
         this.#backend.notify('muc', 'subject', args);
     }

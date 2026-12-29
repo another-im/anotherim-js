@@ -1,5 +1,5 @@
 import { normJid } from '../protocol/jid.js';
-import { reason, refusedAs } from './reason.js';
+import { reason, refusedAs, withSaid } from './reason.js';
 import { t } from '../i18n/index.js';
 import { matchesQuery } from './order.js';
 
@@ -103,10 +103,10 @@ export function subscriberItems(answer: unknown): MemberItem[] {
 /**
  * Why a tab could not be read, as one short line: a refusal by our
  * standing (an admin asking some servers for the owners) said plainly,
- * anything else in the room's words.
+ * and what the room said of it quoted; anything else in the room's words.
  */
 export function readFailure(err: unknown): string {
-    return refusedAs(err, { conditions: ['forbidden'], text: /forbidden|do not have permission/i }) ? t('Not allowed for your role') : reason(err);
+    return refusedAs(err, { conditions: ['forbidden'], text: /forbidden|do not have permission/i }) ? withSaid(t('Not allowed for your role'), err) : reason(err);
 }
 
 /** Whether a filter lets a row through: its name, nick or JID, without case. */

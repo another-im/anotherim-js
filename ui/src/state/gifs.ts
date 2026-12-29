@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { heldBackNow } from './mux-rights.js';
 import { Observable, errorText } from './observable.js';
+import { logText } from './reason.js';
 import { forgetGifs, idbShelf, type GifRecord, type GifShelf } from './gif-shelf.js';
 import { ShelfFull, ShelfTooLarge, ShelfUnsupported, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, syncFull, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { localJson, localSetJson } from './local.js';
@@ -194,7 +195,7 @@ class Gifs extends Observable implements GifStore {
                 this.changed();
             },
             (err: unknown) => {
-                console.warn('anotherim: saved GIFs of before not read', errorText(err));
+                console.warn('anotherim: saved GIFs of before not read', logText(err));
                 this.#legacyRows = [];
                 this.changed();
             },
@@ -317,7 +318,7 @@ class Gifs extends Observable implements GifStore {
                     localSetJson(GIFS_MOVED_KEY, { acc, state: 'stopped' });
                     this.changed();
                 } else {
-                    console.warn('anotherim: a saved GIF was not moved into the account', errorText(err));
+                    console.warn('anotherim: a saved GIF was not moved into the account', logText(err));
                 }
                 return;
             }

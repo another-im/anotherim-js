@@ -431,6 +431,31 @@ describe('the mux state', () => {
         expect(m.member(ACC, 'p@m')).toBe(false);
     });
 
+    it('reads a held list again that could not be read when it moved: libtacky tells of it once', async () => {
+        const { transport, store } = await setup();
+        const m = mux(store);
+        const names = () => (m.channels(ACC, 'p@m') ?? []).map((c) => c.jid);
+        const asked = () => transport.calls('mux', 'channels').length;
+        names();
+        transport.answer('mux', 'channels', [{ jid: 'p@m', kind: 'text' }]);
+        await flush();
+        transport.event('mux', 'ChannelsChanged', { acc: ACC, room: 'p@m', changed: ['p.dev@m'], removed: [] });
+        transport.fail('mux', 'channels', 'The service did not answer');
+        await flush();
+        const was = asked();
+        // Held and shown meanwhile, and not asked for at every redraw.
+        expect([names(), names()]).toEqual([['p@m'], ['p@m']]);
+        expect(asked()).toBe(was);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(names()).toEqual(['p@m']);
+        expect(asked()).toBe(was + 1);
+        transport.answer('mux', 'channels', [{ jid: 'p@m', kind: 'text', position: 0 }, { jid: 'p.dev@m', kind: 'text', position: 10 }]);
+        await flush();
+        expect(names()).toEqual(['p@m', 'p.dev@m']);
+        expect(asked()).toBe(was + 1);
+    });
+
     it('takes a failed read of a room or its channels as no answer: not asked at every redraw, again at the next connect', async () => {
         const { transport, store } = await setup();
         const m = mux(store);

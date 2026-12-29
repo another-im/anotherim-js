@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
-import { refusedAs } from './reason.js';
-import { Observable, errorText } from './observable.js';
+import { logText, refusedAs } from './reason.js';
+import { Observable } from './observable.js';
 import type { SyncStore } from './sync.js';
 import { onAccountRemoved } from './per-account.js';
 import type { SharedAudience, SharedBlob, SyncStatus } from '../protocol/generated/api.js';
@@ -647,7 +647,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
                     for (const r of rows) if (!st.held.has(r.id)) st.held.set(r.id, { blob: r.blob, src: URL.createObjectURL(r.blob), meta: r.meta ?? {} });
                     this.changed();
                 },
-                (err: unknown) => console.warn('anotherim: the saved items were not read', errorText(err)),
+                (err: unknown) => console.warn('anotherim: the saved items were not read', logText(err)),
             );
         }
         return a;
@@ -865,7 +865,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         const now = Math.floor(this.#now() / 1000);
         if (now - lastUsed(found.entry) <= USED_STALE_S) return;
         await this.#sync.set(acc, this.#prefix + id, this.#write({ ...found.entry, used: now })).catch((err: unknown) => {
-            console.warn('anotherim: a saved item was not marked used', errorText(err));
+            console.warn('anotherim: a saved item was not marked used', logText(err));
         });
     }
 
@@ -921,7 +921,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         let meta: Record<string, string> = a.held.get(id)?.meta ?? {};
         if (!Object.keys(meta).length && this.#kind.describe) {
             meta = await this.#kind.describe(acc, typed, entry).catch((err: unknown) => {
-                console.warn('anotherim: a saved item was not read', errorText(err));
+                console.warn('anotherim: a saved item was not read', logText(err));
                 return {};
             });
         }
@@ -931,7 +931,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         a.held.set(id, { blob: typed, src: URL.createObjectURL(typed), meta });
         a.failed.delete(id);
         await this.#cache.put(this.#kind.kind, { key: cacheKey(acc, id), acc, id, blob: typed, meta }).catch((err: unknown) => {
-            console.warn('anotherim: a saved item was not cached', errorText(err));
+            console.warn('anotherim: a saved item was not cached', logText(err));
         });
         this.changed();
     }
@@ -983,7 +983,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
             } catch (err) {
                 if (err instanceof PartsMissing) a.gone.add(id);
                 else a.failed.set(id, this.#now());
-                console.warn('anotherim: a saved item was not fetched', errorText(err));
+                console.warn('anotherim: a saved item was not fetched', logText(err));
             } finally {
                 this.#done();
                 a.busy.delete(id);

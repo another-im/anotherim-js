@@ -186,6 +186,26 @@ describe('installWindowTitle', () => {
         expect(sink.badges).toEqual([3, 0]);
     });
 
+    it('says "+" while a chat it counts may hold more, the badge its number, told once', async () => {
+        const { total, transport } = await counted({ [ANN]: [chat('a@x', 10, { unread_more: true }), chat('b@x', 1)], [BOB]: [chat('q@x', 5, { unread_more: true, muted: 1, muted_until: 'never' })] });
+        expect([total.total, total.more]).toEqual([11, true]);
+        // Quiet in the total, counted beside its account.
+        expect([total.shownMore(ANN), total.shownMore(BOB), total.shown(BOB)]).toEqual([true, true, 5]);
+        vi.useFakeTimers();
+        const sink = recorder();
+        installWindowTitle(total, sink);
+        expect(sink.titles).toEqual(['(11+) another.im']);
+        expect(sink.badges).toEqual([11]);
+        // The history down to the read point came: the same count, whole.
+        item(transport, ANN, chat('a@x', 10, { unread_more: false }));
+        await Promise.resolve();
+        vi.advanceTimersByTime(TITLE_DEBOUNCE_MS);
+        expect(sink.titles).toEqual(['(11+) another.im', '(11) another.im']);
+        expect(sink.windows).toEqual(sink.titles);
+        expect(sink.badges).toEqual([11]);
+        expect([total.shownMore(ANN), total.shownMore(BOB)]).toEqual([false, true]);
+    });
+
     it('is document.title in a browser, with no shell to call', async () => {
         const sink = defaultTitleSink();
         expect(sink.window).toBeUndefined();

@@ -1,10 +1,10 @@
-import { strangersWords } from './room-removals.js';
+import { strangersWords } from './strangers-words.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Occupant, OccupantCaps } from '../protocol/model.js';
 import type { Store } from './store.js';
 import type { Backend } from '../protocol/backend.js';
-import { roomOf } from '../protocol/model.js';
-import { reason } from './reason.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
+import { reason, refusalLine } from './reason.js';
 import type { Bookmarks } from './bookmarks.js';
 import { t } from '../i18n/index.js';
 import type { Mux } from './mux.js';
@@ -304,6 +304,24 @@ export function watchInviteRefusals(store: Store): void {
         // The person as the chat names them, the address only for one with no name (issue #250).
         const who = (to && personNameOf(store, String(args.acc ?? ''), to)) || to;
         store.ui.toast(t('Could not invite {who} to {room}: {why}', { who, room: row?.name || room, why }), 6000);
+    });
+}
+
+const subjectsWatched = new WeakSet<Store>();
+
+/**
+ * A subject of ours the room did not take (`muc <SubjectFailed>`, 1.5.0),
+ * told as a refused invitation is. The room keeps the subject it had, and
+ * so do we: ours was never shown, it comes with the room's `<Subject>`.
+ */
+export function watchSubjectRefusals(store: Store): void {
+    if (subjectsWatched.has(store)) return;
+    subjectsWatched.add(store);
+    store.backend.on('muc', 'SubjectFailed', (args) => {
+        const room = String(args.jid ?? '');
+        const row = store.state.chats.find((c) => c.groupchat && roomOf(c.jid) === room && chatAcc(c, store.state.activeAccount) === String(args.acc ?? ''));
+        const why = refusalLine(String(args.error ?? ''), String(args.text ?? '')) || t('Not accepted');
+        store.ui.toast(t('Could not change the subject of {room}: {why}', { room: row?.name || room, why }), 6000);
     });
 }
 

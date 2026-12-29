@@ -6,7 +6,7 @@ import { t, tn } from '../i18n/index.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
-import { badgeStyles, unreadBadge, unreadDot } from './badge.js';
+import { badgeStyles, orMore, unreadBadge, unreadDot } from './badge.js';
 
 /**
  * The groups' tab bar over the chat list: "All", "Groups" (the group chats and rooms),
@@ -217,7 +217,7 @@ export class AimGroupBar extends LitElement {
                         ${n
                             ? // The muted chat's counter itself (badge.ts), whatever the tab counts (the owner, 2026-12-14);
                               // the unread messages its rows show, summed (the owner, 2026-12-17).
-                              unreadBadge(n, { muted: true, cls: 'pill', label: tn('{n} unread message', '{n} unread messages', n) })
+                              unreadBadge(n, { muted: true, cls: 'pill', more: u.more, label: tn('{n} unread message', '{n} unread messages', n, { n: orMore(String(n), u.more) }) })
                             : u.count + u.muted
                               ? unreadDot({ muted: true, cls: 'pill' })
                               : nothing}

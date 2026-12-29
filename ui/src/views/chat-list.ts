@@ -47,7 +47,7 @@ import { RowWindow } from './row-window.js';
 import { steadily } from '../state/batch.js';
 import { sharedStyles } from './shared-styles.js';
 import { emptyStyles, listEmpty } from './list-row.js';
-import { chatBadge, countText, unreadBadge } from './badge.js';
+import { chatBadge, countText, orMore, unreadBadge } from './badge.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
@@ -2227,9 +2227,9 @@ export class AimChatList extends LitElement {
         const a = store ? accountsState(store) : null;
         const sole = store ? soleAccount(store) : '';
         const one = !!sole && sole === acc;
-        const others = store ? this.#othersUnread(store) : 0;
+        const { n: others, more } = store ? this.#othersUnread(store) : { n: 0, more: false };
         const badge = others
-            ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}>${countText(others)}</span>`
+            ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others, { n: orMore(String(others), more) })}>${orMore(countText(others), more)}</span>`
             : nothing;
         let name: string;
         let line = '';
@@ -2563,11 +2563,12 @@ export class AimChatList extends LitElement {
      * account but the one in front, or with a workspace in front those it
      * does not take.
      */
-    #othersUnread(store: Store): number {
+    #othersUnread(store: Store): { n: number; more: boolean } {
         const unread = unreadTotal(store);
         const view = chatActions(store).viewWorkspace();
         const shown = view ? workspaces(store).accountsOf(view) : [this.acc];
-        return store.state.accounts.reduce((n, x) => (shown.includes(x) ? n : n + unread.shown(x)), 0);
+        const others = store.state.accounts.filter((x) => !shown.includes(x));
+        return { n: others.reduce((n, x) => n + unread.shown(x), 0), more: others.some((x) => unread.shownMore(x)) };
     }
 
     #newChat = () => {

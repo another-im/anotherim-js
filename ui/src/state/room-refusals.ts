@@ -2,8 +2,9 @@ import type { JsonValue } from '../protocol/frames.js';
 import { stanzaNode, walk } from '../protocol/node-text.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable } from './observable.js';
-import { roomRemovals, strangersWords } from './room-removals.js';
+import { roomRemovals } from './room-removals.js';
 import type { Store } from './store.js';
+import { strangersWords } from './strangers-words.js';
 
 /**
  * What a room said as it refused our join (issue #336): the words in its

@@ -4,8 +4,10 @@ import type { Message, QuickAction, QuickResponse } from '../protocol/model.js';
 import { messageBody } from '../protocol/model.js';
 import { QUICK_PRESSED_KEY } from './local-keys.js';
 import { errorText, Observable } from './observable.js';
+import { conditionWords } from './reason.js';
 import { askOfflineSend } from './offline-send.js';
 import type { Store } from './store.js';
+import { strangersWords } from './strangers-words.js';
 
 /**
  * XEP-0439 Quick Responses, what a gateway turns a
@@ -74,7 +76,8 @@ export class QuickPending extends Observable {
             const chat = String(a.chat ?? '');
             const key = eventKey(a, 'message_id');
             if (!this.end(acc, chat, key)) return;
-            const why = String(a.text ?? '') || String(a.condition ?? '');
+            const condition = String(a.condition ?? '');
+            const why = strangersWords(String(a.text ?? '')) || conditionWords(condition) || condition;
             store.ui.toast(why ? t('Refused: {why}', { why }) : t('Refused'), 5000);
         });
         store.backend.on('message', 'Edited', (a) => {

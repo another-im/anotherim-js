@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable } from './observable.js';
-import { strangersWords } from './room-removals.js';
+import { strangersWords } from './strangers-words.js';
 import type { Store } from './store.js';
 
 /**

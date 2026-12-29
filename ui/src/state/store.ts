@@ -2,7 +2,7 @@ import { metered } from './metered.js';
 import { heldBack, withheld, withheldText } from './mux-rights.js';
 import type { Mux } from './mux.js';
 import type { Drafts } from './drafts.js';
-import { errorCode, detailed, errorCondition, matrixOff, notHere, offToDownload, rawReason, reason, reasonWords } from './reason.js';
+import { errorCode, detailed, errorCondition, matrixOff, notHere, offToDownload, rawReason, reason, reasonWords, saidLine } from './reason.js';
 import type { BuildProtocols } from './build-protocols.js';
 import { withKind } from './secret-chat.js';
 import { accChatKey } from './per-account.js';
@@ -4230,7 +4230,7 @@ export async function readable(file: File): Promise<boolean> {
 export function uploadError(err: unknown, file: File): string {
     if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
     // The backend's own words, without the command they came from.
-    return reasonWords(rawReason(err).replace(/^send_(file|album): /, ''), errorCondition(err), detailed(err));
+    return saidLine(err) || reasonWords(rawReason(err).replace(/^send_(file|album): /, ''), errorCondition(err), detailed(err));
 }
 
 function message(err: unknown): string {

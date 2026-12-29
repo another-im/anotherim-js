@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Backend, BackendError } from '../src/protocol/backend.js';
 import { mockRig, type MockRig } from './mock-cov-helpers.js';
-import { errorCode, errorCondition, reason, reasonWords, refusedAs } from '../src/state/reason.js';
+import { errorCode, errorCondition, logText, reactionReason, reason, reasonWords, refusedAs } from '../src/state/reason.js';
 import { uploadError } from '../src/state/store.js';
 import { readFailure } from '../src/state/room-members.js';
 import { refusal } from '../src/state/otr.js';
@@ -130,5 +130,55 @@ describe('over the mock (mock.fail with a detail)', () => {
         await rig.call('mock', 'fail', { method: 'polls.send', reason: 'Нельзя' });
         expect(await ask()).toMatchObject({ condition: '', type: '' });
         expect(reason(await ask())).toBe('Нельзя');
+    });
+});
+
+/*
+ * `ErrorDetail.text` (issue #346): what the server, room or service wrote
+ * with its refusal. Shown quoted, on one line; never in what is logged.
+ */
+describe("a refusal's own words", () => {
+    const err = (message: string, condition: string, text: string, code = '') => new BackendError('muc', 'role', message, code, condition, 'cancel', text);
+
+    it('are quoted after ours, or alone where the condition says nothing', () => {
+        expect(reason(err('The server does not allow that action', 'not-allowed', 'Moderators only'))).toBe('Not allowed (“Moderators only”)');
+        expect(reason(err('The action could not be completed', 'undefined-condition', 'Too many admins'))).toBe('“Too many admins”');
+        // libtacky's message holds them already: said once.
+        expect(reason(err('Too many admins (resource-constraint)', 'resource-constraint', 'Too many admins'))).toBe('The server is busy (“Too many admins”)');
+        expect(reactionReason(err('the reaction was not sent: no', 'forbidden', 'no reactions here'))).toBe('Not allowed (“no reactions here”)');
+        expect(readFailure(err('You do not have permission to do that', 'forbidden', 'Owners only'))).toBe('Not allowed for your role (“Owners only”)');
+        expect(uploadError(err('send_file: no', 'not-acceptable', 'File too large'), new File([], 'x'))).toBe('Not accepted (“File too large”)');
+    });
+
+    it('are one line of plain characters, and no longer than one', () => {
+        expect(reason(err('x', 'not-allowed', ' Ask\n\tan \u202eadmin <b>now</b> '))).toBe('Not allowed (“Ask an admin <b>now</b>”)');
+        expect([...reason(err('x', 'undefined-condition', 'No. '.repeat(125)))]).toHaveLength(202);
+    });
+
+    it('leave what is said as it was where there are none, or only the condition again', () => {
+        for (const text of ['', ' ', 'not-allowed']) expect(reason(err('The server does not allow that action', 'not-allowed', text))).toBe('Not allowed (The server does not allow that action)');
+        expect(reason(err('закрыто', 'forbidden', 'locked', 'TACKY TIER call message'))).toBe('Your messages are locked');
+    });
+
+    it('are in nothing that is logged or printed of the error', () => {
+        const long = `${'secret words '.repeat(38)}secret`.slice(0, 500);
+        for (const e of [
+            err('Could not publish: Ann left at noon (forbidden)', 'forbidden', 'Ann left at noon'),
+            err(`${long} and more of the secret (forbidden)`, 'forbidden', long),
+            err('The server does not allow that action', 'not-allowed', 'Ann left at noon'),
+        ]) {
+            for (const out of [logText(e), String(e), e.message, e.stack ?? '', JSON.stringify(e), JSON.stringify({ ...e })]) expect(out).not.toMatch(/Ann|secret/);
+            expect(e.said).not.toBe('');
+        }
+        expect(logText(err('Could not publish: Ann left at noon (forbidden)', 'forbidden', 'Ann left at noon'))).toBe('muc.role: Could not publish: … (forbidden)');
+        expect(logText(err('refused: forbidden', 'forbidden', 'forbidden'))).toBe('muc.role: refused: forbidden');
+    });
+
+    it("come with the frame of libtacky's", async () => {
+        const rig = await mockRig();
+        await rig.call('mock', 'fail', { method: 'muc.kick', reason: 'The action could not be completed', detail: { condition: 'resource-constraint', type: 'wait', text: 'Slow down' } });
+        const e = await rig.call('muc', 'kick', { acc: 'ann@another.im', jid: 'x@y', nick: 'z' }).catch((x: unknown) => x);
+        expect(reason(e)).toBe('The server is busy (“Slow down”)');
+        await rig.stop();
     });
 });

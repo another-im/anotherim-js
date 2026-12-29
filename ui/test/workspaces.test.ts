@@ -597,8 +597,8 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(ids).toContain('g:Work');
         expect(rows.filter((r) => underTab('g:Family', r)).map((r) => r.jid)).toEqual(['a@x', 'b@x', 'r@muc.x']);
         expect(rows.filter((r) => underTab('groups', r)).map((r) => r.jid)).toEqual(['r@muc.x']);
-        expect(view.unread('all', rows)).toEqual({ count: 2, muted: 1, messages: 6 });
-        expect(view.unread('g:Work', rows)).toEqual({ count: 0, muted: 1, messages: 1 });
+        expect(view.unread('all', rows)).toEqual({ count: 2, muted: 1, messages: 6, more: false });
+        expect(view.unread('g:Work', rows)).toEqual({ count: 0, muted: 1, messages: 1, more: false });
         view.select('g:Work');
         expect(view.narrow(rows).map((r) => r.jid)).toEqual(['b@x', 'c@x']);
         // A tab gone falls back to All; the bar hidden narrows nothing.
@@ -632,13 +632,13 @@ describe("the chat list's view switches and the groups' bar", () => {
             // A mute that ran out is loud again.
             row({ jid: 'g@x', groups: ['Over'], unread: 2, muted: true, muted_until: '2000-01-01T00:00:00Z' } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>),
         ];
-        expect(view.unread('g:Loud', rows)).toEqual({ count: 2, muted: 0, messages: 40 });
-        expect(view.unread('g:Read', rows)).toEqual({ count: 0, muted: 0, messages: 0 });
-        expect(view.unread('g:Mixed', rows)).toEqual({ count: 1, muted: 2, messages: 8 });
-        expect(view.unread('g:Quiet', rows)).toEqual({ count: 0, muted: 3, messages: 10 });
-        expect(view.unread('g:Over', rows)).toEqual({ count: 1, muted: 0, messages: 2 });
-        expect(view.unread('groups', rows)).toEqual({ count: 0, muted: 1, messages: 3 });
-        expect(view.unread('all', rows)).toEqual({ count: 4, muted: 3, messages: 53 });
+        expect(view.unread('g:Loud', rows)).toEqual({ count: 2, muted: 0, messages: 40, more: false });
+        expect(view.unread('g:Read', rows)).toEqual({ count: 0, muted: 0, messages: 0, more: false });
+        expect(view.unread('g:Mixed', rows)).toEqual({ count: 1, muted: 2, messages: 8, more: false });
+        expect(view.unread('g:Quiet', rows)).toEqual({ count: 0, muted: 3, messages: 10, more: false });
+        expect(view.unread('g:Over', rows)).toEqual({ count: 1, muted: 0, messages: 2, more: false });
+        expect(view.unread('groups', rows)).toEqual({ count: 0, muted: 1, messages: 3, more: false });
+        expect(view.unread('all', rows)).toEqual({ count: 4, muted: 3, messages: 53, more: false });
         // What the bar draws of them: the messages, in the muted grey pill, else nothing.
         await import('../src/views/group-bar.js');
         const bar = document.createElement('aim-group-bar');

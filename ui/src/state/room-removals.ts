@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
+import { strangersWords } from './strangers-words.js';
 
 /**
  * How a room put us out (issue #299): `muc <Left>` with `-involuntary 1` and
@@ -25,22 +26,9 @@ export interface RoomRemoval {
 }
 
 const ACTOR_MAX = 64;
-const REASON_MAX = 200;
 
 const key = (acc: string, jid: string) => `${acc}\n${roomOf(jid).toLowerCase()}`;
 const str = (v: JsonValue | undefined) => (typeof v === 'string' ? v : '');
-
-/** Words someone else wrote, for one line of ours: no control or direction characters, one line, `max` characters. */
-export function strangersWords(text: string, max = REASON_MAX): string {
-    const line = [
-        ...text
-            .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
-            .replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim(),
-    ];
-    return line.length > max ? `${line.slice(0, max - 1).join('').trimEnd()}…` : line.join('');
-}
 
 /** What the codes of a `<Left>` say; null for a stream that went, which is no room's doing. */
 function howOf(codes: readonly number[]): RoomRemoval['how'] | null {

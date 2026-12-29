@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { syncStore } from '../src/state/sync.js';
@@ -548,7 +548,15 @@ describe('an older version pinning while both are online', () => {
         await a.pin(chat(2));
         await rest(200);
         expect(asked).toBeGreaterThan(0);
+        // Of our own address: a service's answer may be one libtacky kept (1.5.0), and says nothing of now.
+        expect(dead.mock.calls.filter(([m]) => m === 'disco').every(([, , x]) => (x as { jid: string }).jid === ACC)).toBe(true);
         expect((await listed(a)).filter.pins).toHaveLength(1);
+        // libtacky's own word that no answer came is none; a server that refuses the question is there.
+        dead.mockImplementation(((m: string, n: string, x: never) => (m === 'disco' ? Promise.reject(new BackendError(m, n, 'no answer', '', 'remote-server-timeout', 'wait')) : real(m, n, x))) as never);
+        await rest(200);
+        expect((await listed(a)).filter.pins).toHaveLength(1);
+        dead.mockImplementation(((m: string, n: string, x: never) => (m === 'disco' ? Promise.reject(new BackendError(m, n, 'no', '', 'service-unavailable', 'cancel')) : real(m, n, x))) as never);
+        await until(async () => (await listed(a)).filter.pins!.length === 2);
         dead.mockRestore();
         await until(async () => (await listed(a)).filter.pins!.length === 2);
     });

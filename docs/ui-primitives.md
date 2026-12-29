@@ -110,7 +110,7 @@ someone.
 | `.search` | the search field: 38 px, the field colour, a 6 px corner, the accent's edge while typing |
 | `.empty` | what a list says with nothing in it, centred, dim |
 | `unreadBadge()` (`badge.ts`) | an unread count: the accent's; red with a mention of us; grey when muted, the same grey (the second hairline's, the words' colour) with or without a mention, the mention then a small grey "@" before the count. The chat list, the workspace rail and the feed's arrows use it |
-| `chatBadge()`, `unreadDot()` (`badge.ts`) | what a chat's row shows of its unread: the count, or, marked unread here or on another device with nothing new in it (`ChatEntry.marked_unread`), a 10 px dot in the middle of a one-digit count's place, the accent's or a muted chat's grey. A folder's tab is a dot while its chats are only marked; a workspace counts a marked chat as one. The title and the app's icon count messages, so a mark adds nothing there |
+| `chatBadge()`, `unreadDot()` (`badge.ts`) | what a chat's row shows of its unread: the count, or, marked unread here or on another device with nothing new in it (`ChatEntry.marked_unread`), a 10 px dot in the middle of a one-digit count's place, the accent's or a muted chat's grey. A folder's tab is a dot while its chats are only marked; a workspace counts a marked chat as one. The title and the app's icon count messages, so a mark adds nothing there. A count of a part (`ChatEntry.unread_more`: the archive may hold more) reads "11+" (`orMore()`), and so does every total with such a chat in it; the icon keeps its number |
 
 Buttons (`shared-styles.ts`): `.btn` primary, `.btn--quiet` secondary,
 `.btn--danger`, all 36 px; `.tool` a 28 px square glyph button, `.icon-btn`

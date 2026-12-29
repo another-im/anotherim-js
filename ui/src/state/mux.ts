@@ -338,7 +338,9 @@ export class Mux extends Observable {
                 return void s?.answers.clear();
             }
             if (s?.retryAt.size) {
+                const held = [...s.retryAt.keys()].filter((x) => x.startsWith('c ') && s.channels.has(x.slice(2)));
                 s.retryAt.clear();
+                for (const x of held) s.retryAt.set(x, 0);
                 this.changed();
             }
         });
@@ -613,7 +615,8 @@ export class Mux extends Observable {
         const s = this.#account(acc);
         const k = low(room);
         const c = s.channels.get(k);
-        if (!c && this.#may(s, `c ${k}`) && acc) void this.refreshChannels(acc, k);
+        // One held that could not be read again when it moved is asked for anew: libtacky tells of it once.
+        if ((!c || s.retryAt.has(`c ${k}`)) && this.#may(s, `c ${k}`) && acc) void this.refreshChannels(acc, k);
         // Not read, and not asked again yet: none to show for now.
         return c ? channelOrder(c) : s.retryAt.has(`c ${k}`) ? [] : null;
     }
@@ -2006,7 +2009,7 @@ export class Mux extends Observable {
             const starts = !!c.unread && this.#starting.size > 0 && this.#starting.has(foldKey(accOf(c), low(c.jid)));
             if (!u && !starts) return;
             out ??= [...rows];
-            out[i] = { ...c, unread: (starts ? 0 : (c.unread ?? 0)) + (u?.unread ?? 0), unread_mentions: (starts ? 0 : (c.unread_mentions ?? 0)) + (u?.mentions ?? 0) };
+            out[i] = { ...c, unread: (starts ? 0 : (c.unread ?? 0)) + (u?.unread ?? 0), unread_mentions: (starts ? 0 : (c.unread_mentions ?? 0)) + (u?.mentions ?? 0), ...(starts && c.unread_more ? { unread_more: false } : {}) };
         });
         return out ?? rows;
     }

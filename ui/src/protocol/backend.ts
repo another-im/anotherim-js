@@ -39,11 +39,43 @@ export class BackendError extends Error {
         readonly condition = '',
         /** That stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`). */
         readonly type = '',
+        /** What the server, room or service wrote with it (`ErrorDetail.text`): see `said`. */
+        text = '',
     ) {
-        // Shown, logged and copied: no backup code in it.
-        super(`${module}.${method}: ${maskCodes(message)}`);
+        // Shown, logged and copied: no backup code in it. Nor, for the log's sake, the service's words, which libtacky's may repeat.
+        const whole = maskCodes(message);
+        const said = maskCodes(text);
+        super(`${module}.${method}: ${withoutWords(whole, said)}`);
         this.name = 'BackendError';
+        this.#whole = `${module}.${method}: ${whole}`;
+        this.#said = said;
     }
+
+    // Private, so that an error printed whole does not print them.
+    #whole: string;
+    #said: string;
+
+    /** `message` with the service's words left in it: to be read, never logged. */
+    get whole(): string {
+        return this.#whole;
+    }
+
+    /** The service's own words for the refusal, a stranger's, as they came: shown through `reason()`, never logged; '' for none. */
+    get said(): string {
+        return this.#said;
+    }
+}
+
+/** libtacky's cap on `ErrorDetail.text`: words that long may go on in its message. */
+const SAID_MAX = 500;
+
+/** `message` with the service's words in it put as "…"; a bare condition is no words. */
+function withoutWords(message: string, said: string): string {
+    if (!said.trim() || /^[a-z]+(-[a-z]+)*$/.test(said)) return message;
+    const at = message.indexOf(said);
+    if (at < 0) return message;
+    if (said.length < SAID_MAX) return message.split(said).join('…');
+    return `${message.slice(0, at)}…${/ \([a-z]+(?:-[a-z]+)*\)$/.exec(message.slice(at + said.length))?.[0] ?? ''}`;
 }
 
 /**
@@ -748,7 +780,7 @@ export class Backend {
         if (isError(frame)) {
             if (typeof frame[2] === 'string' && frame[2].includes('written by a newer libtacky')) newerStoreHook?.(frame[2]);
             const said = (k: string): string => (typeof frame[3]?.[k] === 'string' ? (frame[3][k] as string) : '');
-            pending.reject(new BackendError(pending.module, pending.method, frame[2], said('code'), said('condition'), said('type')));
+            pending.reject(new BackendError(pending.module, pending.method, frame[2], said('code'), said('condition'), said('type'), said('text')));
         } else {
             if (pending.module === 'account' && pending.method === 'list' && Array.isArray(frame[2])) {
                 for (const acc of frame[2]) if (typeof acc === 'string') this.#learn(acc);

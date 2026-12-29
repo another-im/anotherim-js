@@ -55,7 +55,7 @@ import { destroyedRooms } from './state/destroyed-rooms.js';
 import { roomRefusals } from './state/room-refusals.js';
 import { roomRemovals } from './state/room-removals.js';
 import { watchNickFallback } from './state/nick-fallback.js';
-import { watchInviteRefusals } from './state/muc-room.js';
+import { watchInviteRefusals, watchSubjectRefusals } from './state/muc-room.js';
 import { watchCreatedRooms } from './state/create-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
@@ -357,6 +357,8 @@ export async function main(): Promise<void> {
     captchas(store).prompts = !beside;
     // A room's refusal of an invitation of ours comes after the picker is gone.
     watchInviteRefusals(store);
+    // And of a subject of ours, whatever is on screen by then.
+    watchSubjectRefusals(store);
     // A room our join created and nobody configures is unlocked:
     // once, from the main window, which every window's events come to.
     if (!beside) watchCreatedRooms(store);

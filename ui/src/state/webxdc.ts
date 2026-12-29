@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { reason, refusedAs } from './reason.js';
+import { logText, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { messageAttachments, type Attachment, type Message } from '../protocol/model.js';
 import { writeFile } from '../protocol/transport.js';
@@ -753,7 +753,7 @@ export class WebxdcHost {
                 return;
             case 'realtime':
                 if (!s.joined) return;
-                this.#store.api.wire.webxdc.send_realtime({ acc, jid: chat, app_id: appId, data: m.data }).catch((err: unknown) => console.warn('anotherim: realtime data not sent', errorText(err)));
+                this.#store.api.wire.webxdc.send_realtime({ acc, jid: chat, app_id: appId, data: m.data }).catch((err: unknown) => console.warn('anotherim: realtime data not sent', logText(err)));
                 return;
             case 'send-to-chat':
                 void this.#toChat(s, m.id, m.text, m.name, m.base64);

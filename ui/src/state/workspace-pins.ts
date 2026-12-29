@@ -1,3 +1,4 @@
+import { errorCondition } from './reason.js';
 import type { Store } from './store.js';
 import type { SyncValue } from './sync.js';
 import { normJid, type TagMatch } from './tag-filter.js';
@@ -323,12 +324,23 @@ export class Still {
         return Math.max(this.#all, this.#until.get(key) ?? 0);
     }
 
-    /** Whether each account's server answers now. */
+    /**
+     * Whether each account's server answers now: asked of the account's own
+     * address. What a service says of itself libtacky keeps for an hour
+     * (since 1.5.0), and answers from it on a dead connection too. A refusal
+     * is an answer, but for libtacky's own word that none came.
+     */
     async #answer(accounts: readonly string[]): Promise<boolean> {
         const { state, api } = this.#store;
         if (!accounts.every((acc) => state.connState[acc] === 'connected')) return false;
         try {
-            await Promise.all(accounts.map((acc) => api.wire.disco.info({ acc, jid: normJid(acc).split('@').pop()! })));
+            await Promise.all(
+                accounts.map((acc) =>
+                    api.wire.disco.info({ acc, jid: normJid(acc) }).catch((err: unknown) => {
+                        if (['', 'remote-server-timeout'].includes(errorCondition(err))) throw err;
+                    }),
+                ),
+            );
             return true;
         } catch {
             return false;
