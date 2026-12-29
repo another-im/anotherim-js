@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QrScanner } from '../src/views/qr-scanner.js';
+import { phoneLocked } from '../src/state/phone-lock.js';
 import { Ecc, QrCode } from '../src/vendor/qrcodegen.js';
 
 /*
@@ -71,5 +72,38 @@ describe('the QR scanner', () => {
         expect(QrScanner.supported).toBe(false);
         vi.stubGlobal('BarcodeDetector', class {});
         expect(QrScanner.supported).toBe(true);
+    });
+
+    it('the phone locks: the camera is let go, and opened again in sight unless the sheet stopped it', async () => {
+        const stops: number[] = [];
+        vi.stubGlobal('navigator', {
+            userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9; wv)',
+            mediaDevices: {
+                getUserMedia: async () => {
+                    const n = stops.push(0) - 1;
+                    return { getTracks: () => [{ stop: () => void stops[n]!++ }] };
+                },
+            },
+        });
+        const page = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+        vi.stubGlobal('document', page);
+        const sight = () => {
+            page.visibilityState = 'visible';
+            page.dispatchEvent(new Event('visibilitychange'));
+        };
+        const el = { readyState: 0, srcObject: null as unknown, play: async () => undefined };
+        const scanner = new QrScanner(() => undefined, () => el as unknown as HTMLVideoElement);
+        expect(await scanner.start()).toBe('on');
+        phoneLocked();
+        expect(stops).toEqual([1]);
+        expect(scanner.stream).toBeNull();
+        sight();
+        await vi.waitFor(() => expect(el.srcObject).not.toBeNull());
+        expect(stops).toEqual([1, 0]);
+        phoneLocked();
+        scanner.stop();
+        sight();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(stops).toEqual([1, 1]);
     });
 });

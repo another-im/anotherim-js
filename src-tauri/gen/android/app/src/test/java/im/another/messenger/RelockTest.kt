@@ -42,6 +42,8 @@ class RelockTest {
 
   @Before fun setUp() {
     Robo.reset()
+    // The hour behind the lock (LockHourTest) is over at once here: what the close and the reopen do.
+    LockHour.lengthMs = 0
     FakeAndroidKeyStore.install()
     EnrolmentProbe.keys = Probe()
     status = "unlocked"

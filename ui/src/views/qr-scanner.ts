@@ -17,6 +17,8 @@
  * one.
  */
 
+import { onPhoneLock } from '../state/phone-lock.js';
+
 /* The slice of the Shape Detection API used here. */
 interface BarcodeDetectorLike {
     detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>>;
@@ -58,6 +60,7 @@ export class QrScanner {
     async start(): Promise<'on' | 'failed' | 'stopped'> {
         if (this.#stream) return 'on';
         const gen = ++this.#gen;
+        this.#offPhoneLock ??= onPhoneLock(() => this.#pause());
         try {
             const { BarcodeDetector: Detector } = (onAndroid() ? await import('qr/decode.js') : globalThis) as unknown as {
                 BarcodeDetector: BarcodeDetectorCtor;
@@ -73,13 +76,37 @@ export class QrScanner {
             this.#ticker = setInterval(() => void this.#tick(), 300);
             return 'on';
         } catch {
-            return gen === this.#gen ? 'failed' : 'stopped';
+            if (gen !== this.#gen) return 'stopped';
+            this.stop();
+            return 'failed';
         }
+    }
+
+    #offPhoneLock: (() => void) | null = null;
+
+    /** The phone locked: the camera let go, and opened again as the page is back in sight, unless stopped by then. */
+    #pause(): void {
+        this.stop();
+        const gen = this.#gen;
+        const back = () => {
+            if (document.visibilityState === 'hidden') return;
+            document.removeEventListener('visibilitychange', back);
+            if (gen !== this.#gen) return;
+            void this.start().then((how) => {
+                const video = this.#video();
+                if (how !== 'on' || !video) return;
+                video.srcObject = this.#stream;
+                void video.play()?.catch(() => undefined);
+            });
+        };
+        document.addEventListener('visibilitychange', back);
     }
 
     /** Let the camera go; a start still opening it drops its stream when it arrives. */
     stop(): void {
         this.#gen++;
+        this.#offPhoneLock?.();
+        this.#offPhoneLock = null;
         if (this.#ticker !== undefined) clearInterval(this.#ticker);
         this.#ticker = undefined;
         if (this.#stream) for (const track of this.#stream.getTracks()) track.stop();

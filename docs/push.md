@@ -482,8 +482,8 @@ the pushes:
   there, once, through the same prompt.
 
   `deviceUnlockHardware()` false also means no prompt is ever shown for
-  K2, so the page says the messages lock with the phone only when it
-  answers true; it is cheap to ask (the Keystore's answer is kept
+  K2, so the page says the messages lock an hour after the phone only when
+  it answers true; it is cheap to ask (the Keystore's answer is kept
   for the process once a key exists, dropped on `off` and on a new key).
   `deviceLocked()` is the keyguard right now (`isKeyguardLocked`), for the
   page to ask before it prompts on its own while the activity may be over
@@ -504,8 +504,8 @@ the pushes:
   Full notices come while the messages are open. Since 2026-10-27 they
   need the fingerprint again only once the app's task is gone,
   Kraken-style (`DeviceLock.kt`, `ui/src/state/device-lock.ts`), and
-  behind a secure lock screen they close as the phone locks (the screen
-  going off over the keyguard, which also seals the notices' words) and
+  behind a secure lock screen they close once the phone has been locked for
+  an hour, and
   open again by themselves as it is unlocked (`ACTION_USER_PRESENT`, the
   screen on with no keyguard locked, the activity in front with none):
   `Relock.kt` holds a copy of K2, wrapped under a Keystore key of its own
@@ -519,14 +519,32 @@ the pushes:
   was on screen opened again (its newest messages, not the scroll
   position); the reloaded gate shows only "Loading…" meanwhile
   (`deviceRelockPending()`, `__anotherRelock(opened)`; after 15 s with no
-  word the gate offers the fingerprint). A split store open at the lock
+  word the gate offers the fingerprint). The lock itself (the screen going
+  off over the keyguard) seals the notices' words, those of the hour too,
+  stops what the page plays and publishes the drafts; an unlock within the
+  hour reloads nothing. The hour (`LockHour.kt`) is counted by
+  `elapsedRealtime`, sleep included, and looked at when the screen comes
+  on, at the unlock, as a window of ours comes to the front, and at each
+  push and keepalive, before anything is read; a Handler and an alarm
+  allowed in Doze carry it out with nobody there. An hour that a sleeping
+  phone let pass is closed first at the unlock, the page drawing nothing
+  meanwhile (`deviceLockDue()`). A lock a frozen process hears of late
+  counts from when the person was last seen in it. A debug build takes a
+  shorter hour from `files/lock-hour-ms`.
+  Out of sight the app notes every 20 seconds, by a timer that wakes nothing
+  and stands still in a frozen process, that the person has the phone: a
+  lock counts from itself where the last note is fresh, else from that note,
+  the earliest the lock can have been. A close held back for a call or a
+  transfer is asked for again after 5 minutes, then ever less often; after
+  half an hour transfers, and rings nobody answered, are ended for it (the
+  store locked, its call tier opened again), a call that is up never. A split store open at the hour's end
   closes even with no copy held (the Keystore would not make one, the
   phone locked while K2 was opening the tier): the page is told
   `__anotherDeviceLocked('fingerprint')` and the gate says the unlock
   asks for the fingerprint this time. Locks, reopens and closes run in
   order on one worker, so a screen-off heard during a reopen closes the
-  tier again, and an open that ends with the phone locked is closed at
-  once. Before each close the page publishes its drafts
+  tier again once its hour is over, and an open that ends with the phone
+  locked has that lock's hour run over it. Before each close the page publishes its drafts
   (`deviceLockFlushed(seq)`, at most a second; `seq` is the number
   `__anotherDeviceLocked(kind, seq)` gave, so a late answer to an earlier
   close releases no later one). A close libtacky holds back
@@ -560,7 +578,7 @@ the pushes:
   (K2 reaches libtacky as base64 in JVM strings, released, not zeroed,
   so earlier copies may linger in freed memory of the process);
   the open tier's keys in libtacky's memory are guarded by the phone's
-  own screen lock while it is in use. The page reloads on `storage
+  own screen lock while it is in use and for the hour after its lock. The page reloads on `storage
   <Locked> -reason main`, keeping only each chat's name and mute state
   (sessionStorage) for the notices of the locked time: libtacky's
   `notify <Sealed>` names the chat and nothing of the message, so they

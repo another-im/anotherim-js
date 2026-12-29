@@ -356,6 +356,13 @@ describe('with the Android app', () => {
 });
 
 describe('out of sight (#211)', () => {
+    it('the shell says a video call was answered behind the lock, our camera off', async () => {
+        const { store } = await booted(fakeShell().shell);
+        const camera = vi.spyOn(store.callEngine, 'cameraAway');
+        (globalThis as unknown as { __anotherCallCameraAway(a: string, s: string): void }).__anotherCallCameraAway('ann@x', 's1');
+        expect(camera.mock.calls).toEqual([['ann@x', 's1']]);
+    });
+
     it('tells the call engine when the page goes out of sight and back; without a shell, nothing', async () => {
         const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
         const sight = (state: DocumentVisibilityState) => {

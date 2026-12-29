@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/views/device-test.js';
 import type { AimDeviceTest } from '../src/views/device-test.js';
+import { phoneLocked } from '../src/state/phone-lock.js';
 import { WAIT } from './timing.js';
 
 /** A stream whose tracks remember being stopped. */
@@ -67,6 +68,18 @@ afterEach(() => {
 });
 
 describe('the device checks on the Calls page', () => {
+    it('lets the microphone go as the phone locks', async () => {
+        const stream = fakeStream();
+        mediaDevices(async () => stream);
+        fakeAudio(0.1);
+        const el = await mount({ kind: 'microphone' });
+        await el.start();
+        phoneLocked();
+        expect(stream.tracks[0]!.stop).toHaveBeenCalledTimes(1);
+        await el.updateComplete;
+        expect(btn(el).textContent!.trim()).toBe('Start');
+    });
+
     it('says the browser offers no devices when it has no getUserMedia', async () => {
         mediaDevices(undefined);
         const el = await mount({ kind: 'microphone' });

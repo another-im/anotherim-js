@@ -207,6 +207,9 @@ What the client does with one is in docs/webapps.md. On the shell's side:
   Permission and location requests are refused.
 - Back closes the app. Screenshot protection follows the main window. When
   the messages close (`DeviceLock.close`), every app activity finishes.
+  The phone's lock silences them at once (`AppHosts.hush`; under a WebView
+  that cannot be muted their windows close then); the messages close an
+  hour later.
 
 ## The seal, observed (`make apphost-seal`)
 

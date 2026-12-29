@@ -195,7 +195,8 @@ class WatchesTest {
     DeviceLock.watch(app)
   }
 
-  @Test fun behindASecureLockScreenASplitStoreClosesAtTheLockEvenWithNoCopyForTheUnlock() {
+  @Test fun behindASecureLockScreenASplitStoreClosesEvenWithNoCopyForTheUnlock() {
+    LockHour.lengthMs = 0
     // No copy of K2 held (the Keystore
     // would not make one, the store opened another way): closed all the
     // same, the page told the unlock asks for the fingerprint.

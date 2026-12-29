@@ -1276,7 +1276,7 @@
   "Lock the app": "Lukusta",
   "Locks when the Mac sleeps; opens with Touch ID or your password.": "Lukustub, kui Mac uinub; avaneb Touch ID või parooliga.",
   "Locks when the PC sleeps; opens with Windows Hello.": "Lukustub, kui arvuti uinub; avaneb Windows Helloga.",
-  "Locks with the phone and opens again with your screen lock.": "Lukustub koos telefoniga ja avaneb ekraanilukuga.",
+  "Locks an hour after the phone and opens again with your screen lock.": "Lukustub tund pärast telefoni ja avaneb ekraanilukuga.",
   "Log": "Logi",
   "Log file": "Logifail",
   "Log level": "Logitase",

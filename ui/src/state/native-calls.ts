@@ -71,6 +71,7 @@ export class NativeCalls {
         if (!shell) return;
         const cb = androidCallbacks();
         cb.__anotherCallOpen = (sid: string, acc?: string, answered?: boolean) => this.#open(sid, acc ?? '', answered === true);
+        cb.__anotherCallCameraAway = (acc: string, sid: string) => store.callEngine.cameraAway(acc, sid);
         cb.__anotherCallAudioRoute = (route: string, routes?: string[]) => this.#setRoute(route, routes);
         cb.__anotherCallPermission = (granted: boolean) => {
             const waiting = this.#permission;

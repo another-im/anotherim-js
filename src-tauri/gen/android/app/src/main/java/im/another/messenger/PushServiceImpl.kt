@@ -96,6 +96,16 @@ class PushServiceImpl : PushService() {
      * service it came through says). Both ways end the same.
      */
     fun deliver(context: Context, content: ByteArray, fcm: Boolean = false, sentAt: Long = 0) {
+      // The phone locked for an hour and no timer ran (Doze): the messages
+      // close before the push wakes anything that reads. The CPU is held for
+      // it. In front the phone is the person's.
+      if (!MainActivity.inFront && DeviceLock.look(context)) {
+        KeepaliveReceiver.wake(context)
+        DeviceLock.after { take(context, content, fcm, sentAt) }
+      } else take(context, content, fcm, sentAt)
+    }
+
+    private fun take(context: Context, content: ByteArray, fcm: Boolean, sentAt: Long) {
       // The live session announces its own messages while the page is in
       // front, as the desktop connector defers to a focused window. A call's
       // end is not one of them: the push-only ring in Telecom (a watch's, a

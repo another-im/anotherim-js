@@ -12,6 +12,7 @@ import type { Mention } from '../protocol/generated/api.js';
 import { safeImage } from './rows/link-card.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
+import { onPhoneLock } from '../state/phone-lock.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind, type Recording } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
@@ -1637,6 +1638,7 @@ export class AimComposer extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        this.#offPhoneLock ??= onPhoneLock(this.#endAtLock);
         this.#watchPictures();
         this.#offLayer ??= onDismissLayer(
             this.#dismissLayer,
@@ -1702,6 +1704,8 @@ export class AimComposer extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offPhoneLock?.();
+        this.#offPhoneLock = null;
         this.#offPictures?.();
         this.#offPictures = null;
         this.#offLayer?.();
@@ -1903,7 +1907,11 @@ export class AimComposer extends LitElement {
         // The press records; the caret stays in the field it was in.
         this.#keepCaret(e);
         if (e.button !== 0) return;
-        if (this.rec?.locked) return;
+        if (this.rec?.locked) {
+            // A new press: one the phone's lock ended is over, its release heard or not.
+            this.#press = null;
+            return;
+        }
         // The account is off: no note can go, so none is recorded.
         if (this.hold?.hard && !this.rec) {
             void this.sendGate?.();
@@ -1952,7 +1960,7 @@ export class AimComposer extends LitElement {
         }
         if (r.locked) {
             // Locked: the press on the send arrow sends, and the release of
-            // the press that locked it does nothing.
+            // the press that locked it does nothing, nor of one the phone's lock ended.
             if (!p?.locked) void this.#stopVoice(true);
             return;
         }
@@ -1967,6 +1975,22 @@ export class AimComposer extends LitElement {
         this.#press = null;
         clearTimeout(this.#holdTimer);
         if (this.rec && !this.rec.locked) void this.#stopVoice(false);
+    };
+
+    #offPhoneLock: (() => void) | null = null;
+
+    /**
+     * The phone locked: a recording ends and waits for Send or Cancel, a
+     * finger still on the button sending nothing at its release; one whose
+     * microphone is still opening never starts.
+     */
+    #endAtLock = () => {
+        this.#press = this.rec && this.#press ? { ...this.#press, locked: true } : null;
+        clearTimeout(this.#holdTimer);
+        const recorder = this.#recorder;
+        if (!recorder || !this.rec) return;
+        if (!recorder.halt()) void this.#stopVoice(false);
+        else if (this.rec) this.rec = { ...this.rec, locked: true, lift: 0 };
     };
 
     /** What the recording was begun with: its chat, and that chat's questions before the send. */

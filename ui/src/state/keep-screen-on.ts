@@ -4,7 +4,7 @@ import { androidShell } from './android-shell.js';
  * The screen kept on while something the person is not touching runs: a
  * voice or video note being recorded (state/voice-recorder.ts). Without it
  * Android's screen timeout turns the screen off forty seconds into a note
- * and the phone's lock ends the recording;
+ * and the phone's lock ends the recording there (state/phone-lock.ts);
  * Telegram keeps the screen on for as long as it records. On Android it is
  * FLAG_KEEP_SCREEN_ON on the window (MainActivity.kt `keepScreenOn`);
  * elsewhere nothing (desktops do not lock under a recording, iOS later).

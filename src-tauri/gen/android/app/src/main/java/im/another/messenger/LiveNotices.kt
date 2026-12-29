@@ -319,6 +319,13 @@ object LiveNotices {
   private fun answer(module: String, method: String, args: JSONObject): Any? =
     runCatching { JSONObject(NativeCalls.requestOrError(module, method, args.toString())).opt("ok") }.getOrNull()
 
+  /** The phone unlocked with the messages open all through its lock (DeviceLock): the words sealed at the lock come back. */
+  fun unsealed(context: Context) {
+    if (!open || !appsOwn()) return
+    val app = context.applicationContext ?: context
+    worker().execute { runCatching { reword(app) }.onFailure { PushLog.warn(tag = TAG, text = "the notices kept no words: ${it.message}") } }
+  }
+
   private fun reword(context: Context) {
     for ((acc, notices) in ShellNotifications.wordlessChats(context).groupBy { it.acc }) {
       val list = answer("chatlist", "get", JSONObject().put("acc", acc)) as? org.json.JSONArray ?: continue

@@ -1330,7 +1330,7 @@
   "Lock the app": "Заблокувати",
   "Locks when the Mac sleeps; opens with Touch ID or your password.": "Блокується, коли Mac засинає; відкривається Touch ID або паролем.",
   "Locks when the PC sleeps; opens with Windows Hello.": "Блокується, коли ПК засинає; відкривається Windows Hello.",
-  "Locks with the phone and opens again with your screen lock.": "Блокується разом із телефоном і відкривається блокуванням екрана.",
+  "Locks an hour after the phone and opens again with your screen lock.": "Закривається через годину після блокування телефону й відкривається разом із ним.",
   "Log": "Журнал",
   "Log file": "Файл журналу",
   "Log level": "Рівень журналу",

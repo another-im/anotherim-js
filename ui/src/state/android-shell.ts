@@ -321,6 +321,12 @@ export interface AndroidShell {
      */
     deviceAway?(): boolean;
     /**
+     * Whether the messages close now because the phone was locked for an
+     * hour (DeviceLock.due): asked as the page comes back in sight, which
+     * draws nothing of the chats meanwhile. Absent on an older shell.
+     */
+    deviceLockDue?(): boolean;
+    /**
      * "Lock now": the messages' tier closes at once (DeviceLock.lockNow:
      * the chats' notices sealed, `__anotherDeviceLocked` told, `storage
      * close_main`). Absent on an older shell.
@@ -426,6 +432,8 @@ export interface AndroidCallbacks {
     __anotherPresence?: (id: string, error: string) => void;
     /** A call was just answered over the phone's lock screen: the storage gate prompts for nothing until the phone is unlocked. */
     __anotherOverLockScreen?: () => void;
+    /** A video call was answered on the native screen over the locked phone, our camera off: on again once the page is in sight. */
+    __anotherCallCameraAway?: (acc: string, sid: string) => void;
     /**
      * The shell has asked libtacky to close the messages' tier (DeviceLock.kt):
      * `relock` when the phone locked and the unlock opens them again by
@@ -446,6 +454,12 @@ export interface AndroidCallbacks {
      * (state/device-lock.ts).
      */
     __anotherCloseHeld?: (pending?: string) => void;
+    /**
+     * The shell shut the whole store and opened the call tier alone, to end
+     * transfers that held the close back too long (DeviceLock.kt): the page
+     * reloads as at the main tier's close.
+     */
+    __anotherMessagesShut?: () => void;
     /** The phone unlocked and the shell tried to open the messages again without a prompt: whether they opened. */
     __anotherRelock?: (opened: boolean) => void;
     /**

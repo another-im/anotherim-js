@@ -221,12 +221,24 @@ class AppHostActivity : ComponentActivity() {
   override fun onStart() {
     super.onStart()
     DeviceLock.started(this)
+    web?.let { DeviceLock.coverIfDue(it) { !isDestroyed } }
   }
 
   override fun onResume() {
     super.onResume()
     DeviceLock.front(this)
+    mute(false)
     AppHosts.front = entry?.instance.orEmpty()
+  }
+
+  /**
+   * No sound of an app from a locked phone ([AppHosts.hush]); again as its
+   * window is in front. A WebView too old to be silenced: the window closes
+   * at the lock, as every app's did before the messages' hour.
+   */
+  fun mute(on: Boolean) {
+    val view = web ?: return
+    if (!silence(view, on) && on) finish()
   }
 
   override fun onPause() {
@@ -254,6 +266,11 @@ class AppHostActivity : ComponentActivity() {
   companion object {
     private const val TAG = "anotherim-apphost"
     private const val EXTRA_LABEL = "label"
+
+    /** A window's sound off or on again; false where this WebView cannot. The tests' own. */
+    @Volatile internal var silence: (WebView, Boolean) -> Boolean = { view, on ->
+      WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO).also { if (it) WebViewCompat.setAudioMuted(view, on) }
+    }
 
     fun start(context: Context, label: String) {
       val i = Intent(context, AppHostActivity::class.java).putExtra(EXTRA_LABEL, label)

@@ -1177,6 +1177,18 @@ export class Calls {
         if (keys.length) void this.#cameraBack(keys);
     }
 
+    /**
+     * `acc`'s video call `sid` was answered on Android's native screen over
+     * the locked phone, with our camera off from the start: as one
+     * `setAway` turned off, it comes on when the app is in sight.
+     */
+    cameraAway(acc: string, sid: string): void {
+        const c = Object.values(this.#calls).find((x) => x.acc === acc && x.sid === sid);
+        if (!c || !c.video || callOver(c)) return;
+        this.#awayCameras.add(c.key);
+        this.#update(c.key, (x) => ({ ...x, cameraOff: true }));
+    }
+
     async #cameraBack(keys: string[]): Promise<void> {
         for (const key of keys) this.#update(key, (x) => ({ ...x, cameraOff: false }));
         const granted = await this.#cameraPermission().catch(() => false);

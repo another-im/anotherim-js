@@ -11,6 +11,9 @@
     <string name="call_mute">Выкл. микрофон</string>
     <string name="call_unmute">Вкл. микрофон</string>
     <string name="call_leave">Выйти</string>
+    <string name="call_speaker">Динамик</string>
+    <string name="call_open">Открыть</string>
+    <string name="call_hang_up">Завершить</string>
     <string name="channel_calls">Входящие звонки</string>
     <string name="channel_calls_description">Входящий звонок: мелодия и вибрация</string>
     <string name="channel_call">Текущий звонок</string>
