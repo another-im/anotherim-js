@@ -9,7 +9,6 @@ checks that each window of an app is as its page should be (docs/webxdc.md
 import functools
 import json
 import os
-import socketserver
 import subprocess
 import sys
 import tempfile
@@ -34,10 +33,6 @@ NONE = ("undefined", "out of reach", "no window", "did not run")
 WANTED = {"this page": ("function",), "its own scripts": ("run",), **{w: ("undefined",) for w in WINDOWS}, **{w: NONE for w in OTHERS}}
 
 
-class Threads(socketserver.ThreadingMixIn, Server):
-    daemon_threads = True
-
-
 def run(root, argv):
     said = {}
 
@@ -51,7 +46,7 @@ def run(root, argv):
         def log_message(self, *args):
             pass
 
-    with Threads(("127.0.0.1", 0), functools.partial(Page, directory=root)) as httpd, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+    with Server(("127.0.0.1", 0), functools.partial(Page, directory=root)) as httpd, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         url = f"http://localhost:{httpd.server_address[1]}/"
         browser = subprocess.Popen([a.format(profile=profile) for a in argv] + [url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
