@@ -8,6 +8,7 @@ import { t, tn } from '../i18n/index.js';
 import { wireStr } from '../protocol/coerce.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
 import { errorText } from './observable.js';
+import { logText } from './reason.js';
 import { localGet, localSet } from './local.js';
 
 /**
@@ -965,7 +966,7 @@ export class Push {
                 // within 30 s: pushes still arrive through the
                 // old one, so it is on, and the refresh is tried again once,
                 // a minute on.
-                console.warn(`anotherim: push refresh for ${acc} failed, the earlier registration stands`, why);
+                console.warn(`anotherim: push refresh for ${acc} failed, the earlier registration stands`, logText(err));
                 this.#account(acc, 'on', '', prior.service, prior.public);
                 this.#retryLater(acc, epoch);
                 return;
@@ -1027,7 +1028,7 @@ export class Push {
         } catch (err) {
             // The old registration still stands; the unlock tries again.
             owe();
-            console.warn(`anotherim: push: the new token for ${acc} was not declared while locked`, errorText(err));
+            console.warn(`anotherim: push: the new token for ${acc} was not declared while locked`, logText(err));
             return;
         }
         if ((this.#epoch.get(acc) ?? 0) !== epoch) {
@@ -1072,7 +1073,7 @@ export class Push {
             const why = errorText(err);
             const delay = Math.min((backoff?.delay ?? PUBLIC_BACKOFF_MS / 2) * 2, PUBLIC_BACKOFF_MAX_MS);
             this.#publicBackoff.set(acc, { until: Date.now() + delay, delay, why });
-            console.warn(`anotherim: push: the new node for ${acc} was not registered at ${service} while locked`, why);
+            console.warn(`anotherim: push: the new node for ${acc} was not registered at ${service} while locked`, logText(err));
             return;
         }
         if ((this.#epoch.get(acc) ?? 0) !== epoch) {

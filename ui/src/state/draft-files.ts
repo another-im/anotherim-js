@@ -15,7 +15,7 @@ import { isSecretChatJid } from './secret-chat.js';
 import { fileWords } from './file-words.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
-import { rawReason } from './reason.js';
+import { logText } from './reason.js';
 import { addressOf, uploadDeletes } from './upload-delete.js';
 import { fileSha256 } from '../protocol/sha256.js';
 import { sha256Base64, uploadSealed } from './uploads.js';
@@ -638,7 +638,7 @@ export class DraftFiles {
                 // No service, no room, no network: it stays on this device. Tried again the next time the draft is left, or connected, a few times.
                 if (this.#store.state.connState[o.acc] === 'connected') o.tries++;
                 else o.cuts++;
-                console.warn(`anotherim: a draft's file was not put up: ${rawReason(err)}`);
+                console.warn(`anotherim: a draft's file was not put up: ${logText(err)}`);
             } finally {
                 o.abort = undefined;
             }

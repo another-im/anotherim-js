@@ -3,6 +3,8 @@ import { chatActions, joinErrorText } from './chat-actions.js';
 import { roomRow } from './bookmarks.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { errorText, Observable } from './observable.js';
+import { conditionWords, logText } from './reason.js';
+import { strangersWords } from './strangers-words.js';
 import { t } from '../i18n/index.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
@@ -149,7 +151,7 @@ export class RoomInvites extends Observable {
             await this.#store.backend.request('muc', 'accept_invite', { acc, chat, ...keyArgs(key) });
         } catch (err) {
             try {
-                this.#store.api.logWrite('warning', `room invite: ${room} not accepted: ${errorText(err)}`);
+                this.#store.api.logWrite('warning', `room invite: ${room} not accepted: ${logText(err)}`);
             } catch {
                 /* no log in this host */
             }
@@ -177,7 +179,7 @@ export class RoomInvites extends Observable {
             if (String(a.acc ?? '') !== acc || String(a.room ?? '').toLowerCase() !== r) return;
             off();
             if (timer) clearTimeout(timer);
-            this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: String(a.text ?? '') || String(a.condition ?? '') }), 5000);
+            this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: strangersWords(String(a.text ?? '')) || conditionWords(String(a.condition ?? '')) || String(a.condition ?? '') }), 5000);
         });
         timer = setTimeout(off, REFUSAL_WAIT_MS);
     }

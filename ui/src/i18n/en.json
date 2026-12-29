@@ -534,6 +534,7 @@
   "Could not be decrypted on this device. New messages should read again.": "",
   "Could not change the encryption: {reason}": "",
   "Could not change the server’s history: {reason}": "",
+  "Could not change the subject of {room}: {why}": "",
   "Could not change the verification: {reason}": "",
   "Could not check how this account connects. Try again.": "",
   "Could not check that it is you. Try again.": "",
@@ -4001,6 +4002,7 @@
   "{who} gets an invitation to {room}, with your address.": "",
   "{who}:": "",
   "{who}: {text}": "",
+  "“{text}”": "",
   "“{text}” is not an address": "",
   "…in public rooms": ""
 }

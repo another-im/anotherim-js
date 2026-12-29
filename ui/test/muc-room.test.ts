@@ -14,6 +14,7 @@ import {
     memberSections,
     occupantIgnored,
     watchInviteRefusals,
+    watchSubjectRefusals,
 } from '../src/state/muc-room.js';
 import { mentionAsks } from '../src/state/mentions.js';
 import { Store } from '../src/state/store.js';
@@ -1275,6 +1276,44 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         expect(inviteRefusalText('remote-server-timeout', '')).toBe('Their server did not answer');
         expect(inviteRefusalText('service-unavailable', '')).toBe('They cannot be reached now');
         expect(inviteRefusalText('unknown', 'item-not-found')).toBe('The room is gone');
+    });
+});
+
+describe('a subject the room did not take', () => {
+    it('is told, with the words of the room quoted, and is never the subject shown', async () => {
+        const { transport, store } = await setup();
+        watchSubjectRefusals(store);
+        watchSubjectRefusals(store);
+        const room = new MucRoom(store, ACC, ROOM);
+        transport.event('muc', 'Subject', { acc: ACC, jid: ROOM, nick: 'ann', subject: 'Ducks' });
+        room.setSubject('Geese');
+        await flush();
+        expect(transport.calls('muc', 'subject')).toHaveLength(1);
+        expect(room.state.subject).toBe('Ducks');
+        const said = vi.spyOn(store.ui, 'toast');
+        transport.event('muc', 'SubjectFailed', { acc: ACC, jid: ROOM, error: 'forbidden', text: 'Only\n moderators' });
+        await flush();
+        expect(said).toHaveBeenCalledTimes(1);
+        expect(store.ui.state.toast).toBe(`Could not change the subject of ${ROOM}: Not allowed (“Only moderators”)`);
+        expect(room.state.subject).toBe('Ducks');
+        store.state.chats = [chatRow({ acc: ACC, jid: `${ROOM}?join`, name: 'Pond', groupchat: true })];
+        transport.event('muc', 'SubjectFailed', { acc: ACC, jid: ROOM, error: 'unknown', text: '' });
+        await flush();
+        expect(store.ui.state.toast).toBe('Could not change the subject of Pond: Not accepted');
+        room.dispose();
+    });
+
+    it('and a refused right quotes the room', async () => {
+        const { transport, store } = await setup();
+        const room = new MucRoom(store, ACC, ROOM);
+        const failed = vi.fn();
+        room.onActionFailed = failed;
+        room.setAffiliation('carol@x', 'admin');
+        const [, , , token] = transport.sent.filter((f) => f[0] === 'muc' && f[1] === 'affiliation').at(-1) as unknown as [string, string, unknown, number];
+        transport.deliver(['error', token, 'The action could not be completed', { condition: 'resource-constraint', type: 'wait', text: 'Too many admins' }] as never);
+        await flush();
+        expect(failed).toHaveBeenCalledWith('Affiliation change', 'The server is busy (“Too many admins”)');
+        room.dispose();
     });
 });
 

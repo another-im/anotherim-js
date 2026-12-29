@@ -113,7 +113,7 @@ export function mockRoomRefused(ctx: MockContext, jid: string, reason: string, b
 /*
  * `mock.fail {method, reason}`: a rule added at run time, as `?fail=`
  * would have it (`method` may hold several, as the switch's value does;
- * `detail`, an object, is the frame's ErrorDetail: `{code}` or `{condition, type}`);
+ * `detail`, an object, is the frame's ErrorDetail: `{code}` or `{condition, type, text}`);
  * `{method, clear: 1}` takes that rule back, `{clear: 1}` alone all of
  * them. Answers the rules now in force, `module.method` to reason.
  */
