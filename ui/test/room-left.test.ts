@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { bookmarks } from '../src/state/bookmarks.js';
 import { chatActions } from '../src/state/chat-actions.js';
+import { mux } from '../src/state/mux.js';
 import { ROOMS_IN_KEY, forgetLocal } from '../src/state/local-keys.js';
 import { RoomLeft } from '../src/state/room-left.js';
 import { roomIn } from '../src/state/rooms-in.js';
@@ -141,6 +142,69 @@ describe('a room left on another device', () => {
         await s.tell('update', [mark()], { closed: 1 } as never);
         expect(s.t.calls('chatlist', 'reopen').map(([a]) => a.jid)).toEqual([CHAT]);
         expect(roomIn(ACC, ROOM)).toBe('on');
+    });
+});
+
+describe('a room left in another client, which knows nothing of our MUC/Sub subscription (issue #339)', () => {
+    const subs = () => [{ jid: ROOM, nick: 'ann' }];
+
+    it('closes when its bookmark is taken away, and the subscription ends', async () => {
+        const s = await start([row()], [mark()], subs);
+        await s.tell('remove', [], { source: 'free', autojoin: false, room_state: 'idle' });
+        expect(s.closed()).toEqual([CHAT]);
+        expect(s.t.calls('mucsub', 'unsubscribe').map(([a]) => a.jid)).toEqual([ROOM]);
+    });
+
+    it('stays when only autojoin is off: "Leave, keep following" looks the same', async () => {
+        const s = await start([row()], [mark()], subs);
+        await s.tell('update', [mark(OFF)]);
+        expect(s.closed()).toEqual([]);
+        expect(s.t.calls('mucsub', 'unsubscribe')).toEqual([]);
+    });
+});
+
+describe('a MUX room left as a whole (issue #339)', () => {
+    const DEV = 'tea.dev@rooms.another.im';
+    const rows = () => [row({ mux_room: ROOM } as never), row({ jid: `${DEV}?join`, name: 'dev', mux_room: ROOM } as never), row({ jid: 'pond@rooms.another.im?join', name: 'pond' })];
+    const marks = [mark(), mark({ jid: DEV }), mark({ jid: 'pond@rooms.another.im' })];
+    /** As libtacky ends a membership: the bookmarks away, then the word. */
+    const ended = async (s: Awaited<ReturnType<typeof start>>, reason: string) => {
+        s.t.auto.set('bookmarks.get', () => [marks[2]] as never);
+        for (const jid of [ROOM, DEV]) s.t.event('bookmarks', 'Changed', { acc: ACC, action: 'remove', jid });
+        s.t.event('mux', 'Left', { acc: ACC, room: ROOM, reason });
+        await settled();
+    };
+
+    it('on another device: its lobby and channels close, and are back when it is joined there again', async () => {
+        const s = await start(rows(), marks);
+        await ended(s, 'left');
+        expect(s.closed().sort()).toEqual([`${DEV}?join`, CHAT].sort());
+        s.t.auto.set('bookmarks.get', () => marks as never);
+        s.t.event('bookmarks', 'Changed', { acc: ACC, action: 'add', jid: ROOM });
+        await settled();
+        expect(s.t.calls('chatlist', 'reopen').map(([a]) => a.jid).sort()).toEqual([`${DEV}?join`, CHAT].sort());
+    });
+
+    it.each(['removed', 'banned', 'destroyed'])('stays when the membership ended otherwise: %s', async (reason) => {
+        const s = await start(rows(), marks);
+        await ended(s, reason);
+        expect(s.closed()).toEqual([]);
+    });
+
+    it('on this device: nothing is taken for another one’s leave; one refused here is', async () => {
+        const s = await start(rows(), marks);
+        s.t.auto.set('mux.leave', () => '');
+        void mux(s.store).leave(ACC, ROOM);
+        await ended(s, 'left');
+        expect(s.closed()).toEqual([]);
+        localStorage.clear();
+        const again = await start(rows(), marks);
+        const tried = mux(again.store).leave(ACC, ROOM);
+        await flush();
+        again.t.fail('mux', 'leave', 'not-allowed');
+        expect(await tried).not.toBe('');
+        await ended(again, 'left');
+        expect(again.closed()).toHaveLength(2);
     });
 });
 

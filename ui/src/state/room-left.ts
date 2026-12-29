@@ -3,6 +3,7 @@ import { chatAcc, isClosedChat, roomOf } from '../protocol/model.js';
 import { bookmarks, bookmarkJoined, roomRow } from './bookmarks.js';
 import { chatActions } from './chat-actions.js';
 import { destroyedRooms } from './destroyed-rooms.js';
+import { mux } from './mux.js';
 import { roomFollow } from './room-follow.js';
 import { leavingHere, roomIn, roomsIn, setRoomIn, setRoomsIn, type RoomIn } from './rooms-in.js';
 import type { Store } from './store.js';
@@ -18,8 +19,13 @@ import type { Store } from './store.js';
  *
  * - autojoin off in the bookmark of one of them, whether told now or found
  *   in the list read at the next connect: its chat is closed;
- * - its bookmark removed, told while we run: the same. Missing from a whole
- *   list is no leave: a client or a server may have rewritten the bookmarks;
+ * - its bookmark removed, told while we run: the same, and our MUC/Sub
+ *   subscription ends as with a leave here (`RoomFollow.left`), for the
+ *   client that left knows nothing of it. Missing from a whole list is no
+ *   leave: a client or a server may have rewritten the bookmarks;
+ * - `mux <Left>` with the reason `left` and no leave of ours: the service
+ *   says that another device of the account left the MUX room. Its lobby and
+ *   channels are closed;
  * - autojoin on again for one closed here for that: its chat is back.
  *
  * As with any closed chat the history stays, and a new message brings it
@@ -28,8 +34,11 @@ import type { Store } from './store.js';
  *
  * Not closed: a room the user left on this device with Leave (it says so
  * first, `leavingHere`), one destroyed (its chat says so), one still
- * followed ("Leave, keep following"), and a MUX room whose membership
- * ended, as this device cannot tell a leave elsewhere from a removal there.
+ * followed while its bookmark stands ("Leave, keep following", and a leave
+ * in another client that leaves our subscription: they look the same), and a
+ * MUX room whose membership ended for any other reason. One left while this
+ * device was off is among those: the service says then only that we are no
+ * member.
  */
 
 /** How long a leave is let settle: the subscription's end follows it, and a join may. */
@@ -71,6 +80,7 @@ export class RoomLeft {
             const acc = str(a.acc);
             const room = roomOf(str(a.room)).toLowerCase();
             const s = this.#store.state;
+            if (a.reason === 'left' && roomIn(acc, room) !== 'left' && !this.#leaving.has(acc)) return this.#muxLeft(acc, room);
             leavingHere(acc, room);
             for (const c of s.chats) if (c.mux_room?.toLowerCase() === room && chatAcc(c, s.activeAccount) === acc) leavingHere(acc, c.jid);
         });
@@ -89,6 +99,15 @@ export class RoomLeft {
     /** `acc` is being removed, or every account: what its rooms say on the way out is not kept. */
     forget(acc?: string): void {
         for (const a of acc === undefined ? Object.keys(this.#store.state.connState) : [acc]) this.#leaving.add(a);
+    }
+
+    /** Another device left the MUX room: its rows closed, to be back with their bookmarks. */
+    #muxLeft(acc: string, room: string): void {
+        const { chats, activeAccount } = this.#store.state;
+        const rows = chats.filter((c) => c.groupchat && chatAcc(c, activeAccount) === acc && (roomOf(c.jid).toLowerCase() === room || roomOf(c.mux_room ?? '').toLowerCase() === room));
+        setRoomsIn(acc, new Map(rows.map((c) => [c.jid, isClosedChat(c) ? null : 'shut'])));
+        mux(this.#store).leftElsewhere(acc, room);
+        for (const c of rows) if (!isClosedChat(c)) chatActions(this.#store).close(acc, c.jid, false);
     }
 
     #scan(): void {
@@ -131,9 +150,15 @@ export class RoomLeft {
                 if (!this.#gone(acc, room, removed)) return;
                 const row = roomRow(this.#store, acc, room);
                 if (row?.room_state === 'joined' || row?.room_state === 'joining') continue;
-                const followed = await roomFollow(this.#store).stillFollowed(acc, room);
+                const follow = roomFollow(this.#store);
+                let followed = await follow.stillFollowed(acc, room);
                 // Joined again, or left here, while that was asked.
                 if (!this.#gone(acc, room, removed)) return;
+                // With its bookmark gone nobody keeps following it: the subscription goes too.
+                if (followed && !bookmarks(this.#store).find(acc, room) && !follow.isMux(acc, room)) {
+                    follow.left(acc, room);
+                    followed = false;
+                }
                 const now = roomRow(this.#store, acc, room);
                 const close = !!now && !isClosedChat(now) && !followed && !destroyedRooms(this.#store).get(acc, room);
                 setRoomIn(acc, room, close ? 'shut' : null);

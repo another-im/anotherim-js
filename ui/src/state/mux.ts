@@ -56,6 +56,7 @@ import { steadily } from './batch.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
 import { roomFollow } from './room-follow.js';
+import { joiningHere, leavingHere } from './rooms-in.js';
 import { roomDms } from './mux-dms.js';
 import { gatewayBehind, throughGateway } from './through-gateway.js';
 import { WEB_APPS, guestWebLink, isGuestAccount, roomServer, webAppOf } from './guest-link.js';
@@ -1001,7 +1002,11 @@ export class Mux extends Observable {
 
     /** Leave the room: the membership ends, and every channel's chat with it. */
     async leave(acc: string, room: string): Promise<string> {
+        // Said first: another device's leave of it is told by the same event (state/room-left.ts).
+        const mine = [low(room), ...this.rowsOf(acc, room).map((c) => c.jid)];
+        for (const j of mine) leavingHere(acc, j);
         const why = await this.#run(acc, 'leave', { room: low(room) });
+        if (why) for (const j of mine) joiningHere(acc, j);
         if (!why) {
             const s = this.#account(acc);
             s.perms.delete(low(room));
@@ -1013,6 +1018,14 @@ export class Mux extends Observable {
             this.changed();
         }
         return why;
+    }
+
+    /** The room was left on another device: what a leave here does to it, its rows apart (state/room-left.ts). */
+    leftElsewhere(acc: string, room: string): void {
+        roomFollow(this.#store).ended(acc, [low(room), ...this.rowsOf(acc, room).map((c) => c.jid)]);
+        this.#pageGone(acc, room);
+        void workspaces(this.#store).roomLeft(acc, room);
+        this.changed();
     }
 
     // -- subscriptions and the room's default rules (mux-0 §8.2) ------------------------

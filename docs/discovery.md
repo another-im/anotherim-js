@@ -119,8 +119,14 @@ also when that was while the app was closed
 A room left on another device (its bookmark's autojoin turned off, or the
 bookmark removed) is left here by libtacky and its chat closed
 (`ui/src/state/room-left.ts`), at the next connect if this device was
-offline; joined again there, the chat is back. The history stays. A room
-still followed after the leave, one destroyed, and a MUX room keep their row.
+offline; joined again there, the chat is back. The history stays. Where the
+bookmark is removed, the MUC/Sub subscription the app made ends too. A MUX
+room left as a whole on another device closes with its channels (`mux
+<Left>`, reason `left`), only while this device is online: later the service
+says no more than that we are no member. A room destroyed keeps its row, as
+does a MUX room we were put out of, and one still followed whose bookmark
+stands: "Leave, keep following" on another device and a leave in another
+client look the same.
 
 ## New chat
 
