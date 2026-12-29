@@ -11,6 +11,7 @@ import { roomWord } from './room-word.js';
 import { wireBool } from '../protocol/coerce.js';
 import { isGuestAccount } from './guest-link.js';
 import { dropAccount } from './per-account.js';
+import { roomIn } from './rooms-in.js';
 
 /**
  * Following a room without joining it: ejabberd's MUC/Sub
@@ -320,7 +321,7 @@ export class RoomFollow extends Observable {
         if (isMux || (await mux(this.#store).knownRoom(acc, room))) return this.#muxLevel(acc, room, k);
         if (!(await this.supports(acc, room))) return;
         if (this.followed(acc, room) || !this.auto) return;
-        await this.#subscribe(acc, room, nick || this.#nickFor(acc, room)).catch(() => this.#refused.add(k));
+        await this.#subscribe(acc, room, nick || this.#nickFor(acc, room), '', true).catch(() => this.#refused.add(k));
     }
 
     /** Whether a room is a MUX one as far as known now: its row says so, or its service is one of the account's server. */
@@ -393,12 +394,13 @@ export class RoomFollow extends Observable {
         this.#set(acc, room, '-');
     }
 
-    async #subscribe(acc: string, room: string, nick: string, password = ''): Promise<void> {
+    /** `inside`: a room we are in, or kept joined, followed by itself. */
+    async #subscribe(acc: string, room: string, nick: string, password = '', inside = false): Promise<void> {
         if (this.isMux(acc, room)) return this.#setMuxLevel(acc, bare(this.#row(acc, room)?.mux_room ?? room), room);
         const k = key(acc, room);
         this.#out.add(k);
         try {
-            await this.#bookmark(acc, room, nick, password);
+            await this.#bookmark(acc, room, nick, password, inside);
             await this.#store.backend.request('mucsub', 'subscribe', { acc, jid: room, nick, ...(password ? { password } : {}) });
             this.#set(acc, room, nick);
         } finally {
@@ -410,9 +412,11 @@ export class RoomFollow extends Observable {
      * The room bookmarked before it is subscribed: our other devices take a
      * subscription no bookmark names for somebody else's doing, and show an
      * invitation (libtacky 1.5). One it has is left as it is; a refusal
-     * keeps us from subscribing.
+     * keeps us from subscribing. One we are `inside` is set to join, whatever
+     * its row says: the row comes after `muc <Joined>` and may not be there
+     * yet, or say we are out. Not one left since.
      */
-    async #bookmark(acc: string, room: string, nick: string, password: string): Promise<void> {
+    async #bookmark(acc: string, room: string, nick: string, password: string, inside: boolean): Promise<void> {
         const list = await this.#store.backend.request<JsonValue>('bookmarks', 'get', { acc });
         if (Array.isArray(list) && list.some((b) => !!b && typeof b === 'object' && !Array.isArray(b) && bare(str(b.jid)) === room)) return;
         const row = this.#row(acc, room);
@@ -420,7 +424,7 @@ export class RoomFollow extends Observable {
             acc,
             jid: room,
             nick,
-            autojoin: row && inRoom(row) ? 1 : 0,
+            autojoin: (inside && roomIn(acc, room) !== 'left') || (row && inRoom(row)) ? 1 : 0,
             ...(row?.name ? { name: row.name } : {}),
             ...(password ? { password } : {}),
         });

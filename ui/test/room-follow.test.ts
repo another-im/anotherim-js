@@ -156,6 +156,24 @@ describe('the bookmark a followed room has (libtacky 1.5: without one our other 
         await had.done();
     });
 
+    it('joins by itself for a room just joined whose row is not here yet or still says we are out, and not for one left meanwhile', async () => {
+        const w = await world([room(POND, { room_state: 'idle', autojoin: false, source: 'free' })], { books: new Set() });
+        await w.connect();
+        const items = () => w.transport.calls('bookmarks', 'item').map(([a]) => [a.jid, a.autojoin]);
+        w.transport.event('muc', 'Joined', { acc: ACC, jid: TCL, nick: 'ann' });
+        await w.go();
+        w.transport.event('muc', 'Joined', { acc: ACC, jid: POND, nick: 'ann' });
+        await w.go();
+        expect(items()).toEqual([[TCL, 1], [POND, 1]]);
+        // Left between the join and the bookmark, the subscription kept: that is no autojoin.
+        const gone = `gone@${SUB}`;
+        w.transport.event('muc', 'Joined', { acc: ACC, jid: gone, nick: 'ann' });
+        chatActions(w.store).leaveRoom(ACC, gone, true);
+        await w.go();
+        expect(items().filter(([jid]) => jid === gone).every(([, on]) => on === 0)).toBe(true);
+        await w.done();
+    });
+
     it('not written, nothing is subscribed, and Follow says so', async () => {
         const w = await world([room(POND, { room_state: 'idle', autojoin: false })], { books: new Set(), noBooks: true });
         await w.connect();
