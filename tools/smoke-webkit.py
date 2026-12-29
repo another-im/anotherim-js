@@ -7489,8 +7489,8 @@ SCREENS = [
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key.
-        ('android', 'android', 'Key in StrongBox, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
-        ('android keystore', 'android-keystore', 'Key in the Android Keystore, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
+        ('android', 'android', 'Key in StrongBox, behind your screen lock or fingerprint.', 'Locks an hour after the phone and opens again with your screen lock.'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, behind your screen lock or fingerprint.', 'Locks an hour after the phone and opens again with your screen lock.'),
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
         ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
     )
