@@ -42,7 +42,7 @@
   </developer>
 
   <releases>
-    <release version="1.5.0~rc9" date="2026-12-28" type="development">
+    <release version="1.5.0~rc9" date="2026-12-30" type="development">
       <description>
         <p>
           The first release candidate of 1.5, on libtacky 1.5-rc9 and
