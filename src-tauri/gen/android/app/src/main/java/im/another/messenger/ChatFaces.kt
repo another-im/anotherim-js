@@ -34,7 +34,10 @@ import javax.crypto.spec.SecretKeySpec
  * takes away what was kept for that chat. Nothing of a push or of a
  * message gets in here, and a name is found by the whole address alone, so
  * nobody comes to a contact's name by calling themselves so. Where there is
- * any doubt nothing is kept, and the notice shows the address.
+ * any doubt nothing is kept, and the notice shows the address. The page
+ * lists a few chats only: the room left goes to the other contacts of the
+ * backend's chat list, the latest first, by the name their notices with
+ * words have (PushConnect.aloneName), with no picture.
  *
  * On the disk it is one file, sealed under a Keystore key of its own that
  * needs nobody there (as the call tier's, DeviceUnlock: a push behind the
@@ -195,7 +198,8 @@ object ChatFaces {
     val since = synchronized(this) { gone }
     worker().execute {
       val of = if (acc.isEmpty()) "" else PushNotices.keyOf(acc, "")
-      val accs = synchronized(this) { load(app)?.filterKeys { it.startsWith(of) }?.values?.map { it.acc }?.toSet() } ?: return@execute
+      val accs = synchronized(this) { load(app)?.filterKeys { it.startsWith(of) }?.values?.map { it.acc }?.toMutableSet() } ?: return@execute
+      if (acc.isNotEmpty() && accs.none { PushNotices.noticeJid(it) == PushNotices.noticeJid(acc) }) accs.add(acc)
       for (a in accs) ask(app, a, since)
     }
   }
@@ -203,7 +207,7 @@ object ChatFaces {
   /** On the worker, so that a list of the page's said after the answer comes after it. A refusal (the messages closed) changes nothing. */
   private fun ask(context: Context, acc: String, since: Int) {
     val list = runCatching { JSONObject(NativeCalls.requestOrError("chatlist", "get", JSONObject().put("acc", acc).toString())).opt("ok") as? JSONArray }.getOrNull() ?: return
-    if (hold(context, acc, PushConnect.chats(list), since)) save(context)
+    if (hold(context, acc, PushConnect.chats(list), since, allowed(context, ::status) == true)) save(context)
   }
 
   /** `acc`'s whole chat list as a headless run has it; an empty one is one not known. */
@@ -211,7 +215,7 @@ object ChatFaces {
     if (chats.isEmpty()) return
     val app = context.applicationContext ?: context
     val since = synchronized(this) { gone }
-    worker().execute { if (hold(app, acc, chats, since)) save(app) }
+    worker().execute { if (hold(app, acc, chats, since, allowed(app) { null } == true)) save(app) }
   }
 
   /**
@@ -226,12 +230,12 @@ object ChatFaces {
     row == null -> null
     face.room -> face.name
     row.stranger || !row.contact -> null
-    row.carried -> face.name.takeIf { it == row.name.trim() }
+    row.carried -> PushConnect.aloneName(row, jid, face.name).ifEmpty { null }
     else -> known(row.name, jid).ifEmpty { face.name }
   }
 
-  /** What is kept of `acc` held against its chat list; whether that changed it. */
-  private fun hold(context: Context, acc: String, chats: Map<String, PushConnect.Chat>, since: Int): Boolean = synchronized(this) {
+  /** What is kept of `acc` held against its chat list, its other contacts added where there is room (`add`); whether that changed it. */
+  private fun hold(context: Context, acc: String, chats: Map<String, PushConnect.Chat>, since: Int, add: Boolean): Boolean = synchronized(this) {
     if (since != gone) return false
     val kept = load(context) ?: return false
     val rows = HashMap<String, PushConnect.Chat>()
@@ -245,7 +249,17 @@ object ChatFaces {
       changed = true
       if (name == null) kept.remove(key) else kept[key] = Face(face.acc, name, face.room, face.tag, face.picture)
     }
-    changed
+    if (!add) return changed
+    val more = chats.entries.filter { (jid, _) -> keeps(acc, jid) && PushNotices.keyOf(acc, jid) !in kept }
+      .mapNotNull { (jid, c) -> known(PushConnect.aloneName(c, jid), jid).ifEmpty { null }?.let { Triple(PushNotices.keyOf(acc, jid), it, c.last) } }
+      .sortedByDescending { it.third }.take(maxOf(0, MAX - kept.size))
+    if (more.isEmpty()) return changed
+    // Before the page's own, so that these are the first to go.
+    val before = LinkedHashMap(kept)
+    kept.clear()
+    for ((key, name, _) in more.asReversed()) kept[key] = Face(acc, name, false, "", null)
+    kept.putAll(before)
+    true
   }
 
   private fun small(b: Bitmap): ByteArray? {

@@ -216,6 +216,64 @@ class ChatFacesTest {
     assertEquals("Ivan P.", ChatFaces.nameOf(app, PushNotices.keyOf(ann, "5550@tg.x")))
   }
 
+  /** The title of `jid`'s notice with words (the app in the background), then without (locked, a push). */
+  private fun both(jid: String, r: JSONObject, said: String): Pair<String, String> {
+    val chats = PushConnect.chats(JSONArray().put(r))
+    ChatFaces.checked(app, ann, chats)
+    ChatFaces.drain()
+    ShellNotifications.sealAll(app)
+    Robo.nm.cancelAll()
+    LiveNotices.post(app, JSONObject().put("acc", ann).put("jid", jid).put("nick", said).put("body", "hi").put("message_id", "w-$jid$said"), chats, 1L)
+    val words = title(shown(jid))
+    Robo.nm.cancelAll()
+    newProcess()
+    push(jid, said, "p-$jid$said")
+    return words to title(shown(jid))
+  }
+
+  @Test fun aContactHasOneNameWithTheScreenLockedAndNot() {
+    // The nick of their messages is their address's short form: as the app calls a contact without a name.
+    assertEquals("tlasol" to "tlasol", both("tlasol@server.tld", row("tlasol@server.tld", "tlasol", nameSource = "carried"), "tlasol"))
+    // Any other is their own word: with the address in both.
+    assertEquals("Mom (kati@x)" to "Mom (kati@x)", both("kati@x", row("kati@x", "Mom", nameSource = "carried"), "Mom"))
+    // Where the page vouches for it (a gateway), alone in both.
+    page("5550@tg.x" to "Ivan")
+    assertEquals("Ivan" to "Ivan", both("5550@tg.x", row("5550@tg.x", "Ivan", nameSource = "carried"), "Ivan"))
+    // Never on the page's list: named, publishing a nick, without a name.
+    assertEquals("Dan D" to "Dan D", both("dan@x", row("dan@x", "Dan D"), "dd"))
+    assertEquals("Eli" to "Eli", both("eli@x", row("eli@x", "Eli", nameSource = "pep"), "Eli"))
+    assertEquals("cat" to "cat", both("cat@x", row("cat@x", "", nameSource = ""), "Kitty"))
+    // A stranger, by the very same nick: with the address.
+    assertEquals("tlasol (tlasol@evil.x)" to "tlasol (tlasol@evil.x)", both("tlasol@evil.x", row("tlasol@evil.x", "tlasol", source = "", nameSource = "carried"), "tlasol"))
+  }
+
+  @Test fun theSessionComingUpBringsTheContactsThePageDidNotList() {
+    rows(row(bob, "Bobby"))
+    ChatFaces.opened(app, "unlocked", ann)
+    ChatFaces.drain()
+    assertEquals("Bobby", ChatFaces.nameOf(app, key))
+    ChatFaces.forget(app, "")
+    // Beside a store that opens only with a passphrase: nothing.
+    k1.delete()
+    NativeFake.reply = { _, m, _ -> if (m == "status") "{\"ok\":\"unlocked\"}" else JSONObject().put("ok", JSONArray().put(row(bob, "Bobby"))).toString() }
+    ChatFaces.check(app, ann)
+    ChatFaces.drain()
+    assertEquals("", ChatFaces.nameOf(app, key))
+    assertFalse(file.exists())
+  }
+
+  @Test fun thePagesChatsAreNotPutOutByTheOthersAndTheLatestOfThoseComeFirst() {
+    page(bob to "Bobby")
+    val many = (1..ChatFaces.MAX + 5).associate { "c$it@x" to PushConnect.Chat("C $it", false, contact = true, last = it.toLong()) }
+    ChatFaces.checked(app, ann, many + (bob to PushConnect.Chat("Bobby", false, contact = true)))
+    ChatFaces.drain()
+    newProcess()
+    fun name(jid: String) = ChatFaces.nameOf(app, PushNotices.keyOf(ann, jid))
+    assertEquals(listOf("Bobby", "C ${ChatFaces.MAX + 5}", "C 7", ""), listOf(name(bob), name("c${ChatFaces.MAX + 5}@x"), name("c7@x"), name("c6@x")))
+    page("new@x" to "New")
+    assertEquals(listOf("Bobby", "New", ""), listOf(name(bob), name("new@x"), name("c7@x")))
+  }
+
   @Test fun aNameIsKnownOnlyWhereTheAppShowsItAlone() {
     for (t in listOf("", " ", "Bob (bob@x)", "Bob (Telegram)", "Bob (work)", "bob@x", "BOB@x", NoticeWho.title("", "bob@x"))) assertEquals(t, "", ChatFaces.known(t, "bob@x"))
     val long = "a.very.long.address.that.does.not.fit@some.long.domain.example.org"

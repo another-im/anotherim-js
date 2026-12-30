@@ -138,6 +138,15 @@ describe('whose names need the address', () => {
         expect(strangerAddress(store, ACC, { ...impostor, source: 'roster' })).toBe(EVIL);
     });
 
+    it("leaves a contact's carried nick alone where it is their address's short form, never a stranger's", async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        const same = chatRow({ jid: 'tlasol@server.example', name: 'Tlasol', name_source: 'carried', source: 'roster', subscription: 'both' });
+        expect(strangerHint(store, ACC, same)).toEqual({ address: '', network: null, label: '' });
+        expect(chatTitle(store, ACC, same)).toBe('Tlasol');
+        expect(chatTitle(store, ACC, { ...same, source: 'free' })).toBe('Tlasol (tlasol@server.example)');
+        expect(chatTitle(store, ACC, { ...same, name: 'tlaso1' })).toBe('tlaso1 (tlasol@server.example)');
+    });
+
     it("keeps a Matrix stranger's Matrix ID beside the name", async () => {
         const { store } = await seededStore({ [ACC]: [] });
         gateways(store).apply(ACC, GATEWAYS);

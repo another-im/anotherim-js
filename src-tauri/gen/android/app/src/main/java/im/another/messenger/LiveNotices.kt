@@ -195,8 +195,9 @@ object LiveNotices {
           JSONObject().put("error", "not JSON")
         }
         if (o.has("ok") && o.opt("ok") is org.json.JSONArray) {
-          chats.answered(acc, PushConnect.chats(o.opt("ok")), clock())
-          ChatFaces.check(context, acc)
+          val answer = PushConnect.chats(o.opt("ok"))
+          chats.answered(acc, answer, clock())
+          ChatFaces.checked(context, acc, answer)
         }
         else {
           PushLog.warn(tag = TAG, text = "chatlist get refused (${o.optString("error")}): the notice shows with what is known")
@@ -228,7 +229,7 @@ object LiveNotices {
     quieter: (PushConnect.Notice) -> Boolean = { false },
   ): PushConnect.Notice? {
     NoticeWords.install(context)
-    val n = PushConnect.notice(args, chats, PushMutes.rules(context, args.optString("acc")), now, words) ?: return null
+    val n = PushConnect.notice(args, chats, PushMutes.rules(context, args.optString("acc")), now, words, ChatFaces.nameOf(context, PushNotices.keyOf(args.optString("acc"), args.optString("jid")))) ?: return null
     if (n.sender.isEmpty() && '?' !in n.jid) MissedCalls.known(ChatNotices.key(n.key), n.title)
     // A catch-up can alert several times for one chat: the first rings,
     // the rest within the window only update it (`burst`).
@@ -349,9 +350,10 @@ object LiveNotices {
   private fun reword(context: Context, key: String, acc: String, chat: String, known: Map<String, PushConnect.Chat>, count: Int, rows: List<JSONObject>) {
     NoticeWords.install(context)
     val rules = PushMutes.rules(context, acc)
+    val kept = ChatFaces.nameOf(context, key)
     val told = rows.filter { !flag(it.opt("is_outgoing")) && !flag(it.opt("retracted")) && it.optString("unreadable") != "run" }
       .sortedBy { it.optLong("timestamp") }.takeLast(count)
-      .mapNotNull { m -> PushConnect.notice(asNotify(acc, chat, m, count), known, rules, clock(), PushConnect.mediaWord(m))?.let { m to it } }
+      .mapNotNull { m -> PushConnect.notice(asNotify(acc, chat, m, count), known, rules, clock(), PushConnect.mediaWord(m), kept)?.let { m to it } }
     val title = told.lastOrNull()?.second?.title ?: return
     ShellNotifications.reworded(
       context, key, title,

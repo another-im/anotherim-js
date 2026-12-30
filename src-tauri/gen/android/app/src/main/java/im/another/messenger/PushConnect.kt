@@ -373,7 +373,26 @@ object PushConnect {
     val contact: Boolean = false,
     /** The name is the one their own message brought (`name_source` `carried`). */
     val carried: Boolean = false,
+    /** When the chat last had a message, libtacky's microseconds; 0 for never. */
+    val last: Long = 0,
   )
+
+  /**
+   * What a contact goes by with no address beside it, or "" where the app
+   * shows one, or `row` is no contact's own chat: the person's name for
+   * them, the nick they publish, the address's short form for one without
+   * a name. A nick that came with their message is nobody's word but
+   * theirs, so it stands alone only where it is that short form again, or
+   * where the page says so (`kept`, ChatFaces: a gateway that vouches for
+   * its people). The page's rule (stranger-name.ts `strangerHint`), for the
+   * notices with words and for those without.
+   */
+  fun aloneName(row: Chat, jid: String, kept: String = ""): String {
+    if (!row.contact || row.groupchat || row.kind.isNotEmpty() || '/' in jid) return ""
+    val name = row.name.trim()
+    val short = ChatNotices.addressTitle(jid)
+    return if (name.isEmpty()) short else if (!row.carried || name.equals(short, ignoreCase = true) || name == kept) name else ""
+  }
 
   /** A Telegram secret chat's address (the page's `isMtprotoJid`, state/secret-chat.ts). */
   private val TELEGRAM_SECRET = Regex("[^@/]*\\+e2e-[-\\d]+@[^/]+")
@@ -390,7 +409,7 @@ object PushConnect {
     for (i in 0 until a.length()) {
       val o = a.optJSONObject(i) ?: continue
       val jid = o.optString("jid")
-      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster", o.optString("source") == "roster", o.optString("name_source") == "carried")
+      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster", o.optString("source") == "roster", o.optString("name_source") == "carried", o.optLong("last_activity"))
     }
     return out
   }
@@ -423,7 +442,7 @@ object PushConnect {
    * not listed, by its address. A Telegram secret
    * chat's (`mtproto`) says only that a message came, under the chat's name.
    */
-  fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long, words: String? = null): Notice? {
+  fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long, words: String? = null, kept: String = ""): Notice? {
     val acc = args.optString("acc")
     val jid = args.optString("jid")
     if (acc.isEmpty() || jid.isEmpty()) return null
@@ -450,7 +469,7 @@ object PushConnect {
     // A name nobody vouched for stands with the address, as the page's title and SealedNotices' have it.
     val named = row?.name.orEmpty()
     val title = when {
-      named.isNotEmpty() -> if (row!!.stranger && !room) SealedNotices.withAddress(named, jid) else named
+      named.isNotEmpty() -> if (!room && (row!!.stranger || (row.contact && row.carried && aloneName(row, jid, kept).isEmpty()))) SealedNotices.withAddress(named, NoticeWho.address(jid)) else named
       // A contact without a name by the address's short form, as the chat list has them (the page's plainName).
       !room && row?.contact == true -> ChatNotices.addressTitle(jid)
       !room && nick.isNotEmpty() -> SealedNotices.withAddress(nick, jid)
