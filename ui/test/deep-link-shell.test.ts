@@ -60,8 +60,9 @@ async function boot(hash: string, options: { accounts?: string[] } = {}, roomInf
     const request = backend.request.bind(backend);
     vi.spyOn(backend, 'request').mockImplementation((m, n, a) => {
         asked.push([m, n, a ?? {}]);
-        // The room's disco#info as `muc room_info` reads it, where a test gives one.
+        // The room's disco#info as `disco info` and `muc room_info` read it, where a test gives one.
         if (roomInfo && m === 'muc' && n === 'room_info') return Promise.resolve(roomInfo as never);
+        if (roomInfo && m === 'disco' && n === 'info' && a?.jid === roomInfo.jid) return Promise.resolve(roomInfo as never);
         // Any other answer a test gives, by `module.method`.
         if (`${m}.${n}` in answers) return Promise.resolve(answers[`${m}.${n}`] as never);
         return request(m, n, a);

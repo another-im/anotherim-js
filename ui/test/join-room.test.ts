@@ -5,7 +5,7 @@ import { forgetLocal } from '../src/state/local-keys.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { joinErrorText, joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
+import { LINK_ASK_MS, chatActions, joinErrorText, joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { setLanguage } from '../src/i18n/index.js';
 import type { ChatEntry } from '../src/protocol/model.js';
@@ -356,16 +356,82 @@ describe('<aim-room-sheet> Join', () => {
         expect(hint()).toBe('');
         transport.sent = [];
         await submit();
+        // Whether "duck" is the room's own password, kept as before join_by_link, or a token: the room's disco#info says.
+        expect(transport.calls('disco', 'info').at(-1)![0]).toEqual({ acc: ACC, jid: 'club@conference.example.org' });
+        transport.answer('disco', 'info', { features: ['muc_passwordprotected', 'urn:xmpp:muc-token-invite:0'] });
+        await settle();
         expect(transport.calls('muc', 'join_by_link')[0]![0]).toEqual({ acc: ACC, uri, nick: 'ann' });
         expect(transport.calls('bookmarks', 'item')).toEqual([]);
         transport.answer('muc', 'join_by_link', 'club@conference.example.org');
         await settle();
-        // Whether "duck" is the room's own password, kept as before join_by_link, or a token: the room's disco#info says.
-        expect(transport.calls('muc', 'room_info')[0]![0]).toEqual({ acc: ACC, jid: 'club@conference.example.org' });
-        transport.answer('muc', 'room_info', { jid: 'club@conference.example.org', fetched: true, password_protected: false, features: ['urn:xmpp:muc-token-invite:0'] });
-        await settle();
-        expect(transport.calls('bookmarks', 'item')[0]![0]).toEqual({ acc: ACC, jid: 'club@conference.example.org', autojoin: 1, nick: 'ann' });
+        expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'club@conference.example.org', autojoin: 1, nick: 'ann' }]);
+        expect(transport.calls('muc', 'room_info')).toEqual([]);
         el.remove();
+    });
+
+    describe('the bookmark of a room joined by a link with a password', () => {
+        const ROOM = 'club@conference.example.org';
+        const OWN = { jid: ROOM, fetched: true, password_protected: true, features: ['muc_passwordprotected'] };
+        const items = (transport: Awaited<ReturnType<typeof mounted>>['transport']) => transport.calls('bookmarks', 'item').map(([a]) => a);
+        async function joining() {
+            const m = await mounted();
+            await m.type('#join-room-jid', `xmpp:${ROOM}?join;password=duck`);
+            m.transport.sent = [];
+            await m.submit();
+            return m;
+        }
+
+        it('has the password as it goes out, with the answer of the join: the room is asked before it', async () => {
+            const { transport, el, settle } = await joining();
+            expect(transport.calls('muc', 'join_by_link')).toEqual([]);
+            transport.answer('disco', 'info', { features: OWN.features });
+            await settle();
+            expect(items(transport)).toEqual([]);
+            transport.answer('muc', 'join_by_link', ROOM);
+            await settle();
+            expect(items(transport)).toEqual([{ acc: ACC, jid: ROOM, autojoin: 1, nick: 'ann', password: 'duck' }]);
+            expect(transport.calls('muc', 'room_info')).toEqual([]);
+            el.remove();
+        });
+
+        it('goes out as the join is answered where the room took too long to say, and gets the password when it does', async () => {
+            const { transport, el, settle } = await joining();
+            await vi.waitFor(() => expect(transport.calls('muc', 'join_by_link')).toHaveLength(1), { timeout: LINK_ASK_MS + 2000 });
+            transport.answer('muc', 'join_by_link', ROOM);
+            await settle();
+            expect(items(transport)).toEqual([{ acc: ACC, jid: ROOM, autojoin: 1, nick: 'ann' }]);
+            transport.answer('disco', 'info', { features: OWN.features });
+            await settle();
+            expect(items(transport).slice(1)).toEqual([{ acc: ACC, jid: ROOM, password: 'duck' }]);
+            el.remove();
+        });
+
+        it('asks a room that says nothing to one outside again from inside', async () => {
+            const { transport, el, settle } = await joining();
+            transport.fail('disco', 'info', 'forbidden');
+            await settle();
+            transport.answer('muc', 'join_by_link', ROOM);
+            await settle();
+            expect(items(transport)).toHaveLength(1);
+            expect(transport.calls('muc', 'room_info')).toHaveLength(1);
+            transport.answer('muc', 'room_info', OWN);
+            await settle();
+            expect(items(transport).slice(1)).toEqual([{ acc: ACC, jid: ROOM, password: 'duck' }]);
+            el.remove();
+        });
+
+        it('is not written again for the password once the room was left', async () => {
+            const { transport, store, el, settle } = await joining();
+            transport.fail('disco', 'info', 'forbidden');
+            await settle();
+            transport.answer('muc', 'join_by_link', ROOM);
+            await settle();
+            chatActions(store).removeBookmark(ACC, ROOM);
+            transport.answer('muc', 'room_info', OWN);
+            await settle();
+            expect(items(transport)).toHaveLength(1);
+            el.remove();
+        });
     });
 
     it('says the characters of a nick a server refused, by the condition', async () => {
@@ -375,6 +441,8 @@ describe('<aim-room-sheet> Join', () => {
         await type('#join-room-nick', 'ann 🦆');
         await type('#join-room-jid', 'xmpp:club@conference.example.org?join;password=old');
         await submit();
+        transport.answer('disco', 'info', { features: ['muc_passwordprotected'] });
+        await settle();
         transport.fail('muc', 'join_by_link', 'Неверный адрес', { condition: 'jid-malformed', type: 'modify' });
         await settle();
         expect(store.ui.state.toast).toContain('🦆');
@@ -386,6 +454,8 @@ describe('<aim-room-sheet> Join', () => {
         await type('#join-room-jid', 'xmpp:club@conference.example.org?join;password=old');
         transport.sent = [];
         await submit();
+        transport.answer('disco', 'info', { features: ['muc_passwordprotected'] });
+        await settle();
         transport.fail('muc', 'join_by_link', 'The invite link has expired');
         await settle();
         expect(transport.calls('bookmarks', 'item')).toEqual([]);

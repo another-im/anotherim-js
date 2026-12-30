@@ -211,3 +211,22 @@ describe('a new channel without encryption', () => {
         expect(clearRefusal("We may not manage this room's channels")).toBe(false);
     });
 });
+
+describe('the maker of a channel is in it at once', () => {
+    it.each([{ clear: true }, { clear: false }])('its bookmark goes out before the list is read again (clear: $clear)', async ({ clear }) => {
+        const { backend, store } = await world();
+        const order: string[] = [];
+        const { request, notify } = { request: backend.request.bind(backend), notify: backend.notify.bind(backend) };
+        const seen = (m: string, n: string, a: Record<string, unknown> = {}) => {
+            if ((m === 'mux' && (n === 'create_channel' || n === 'channels')) || (m === 'bookmarks' && n === 'item')) order.push(n === 'item' ? `item ${String(a.jid)} ${String(a.autojoin)}` : n);
+        };
+        backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => (seen(m, n, a), request(m, n, a as never))) as typeof backend.request;
+        backend.notify = ((m: string, n: string, a: Record<string, unknown> = {}) => (seen(m, n, a), notify(m, n, a as never))) as typeof backend.notify;
+        await mux(store).createChannel(ACC, MUX_ROOM, { name: 'News', clear });
+        const at = order.indexOf('create_channel');
+        expect(order.slice(at, at + 2)).toEqual(['create_channel', `item ${JID} 1`]);
+        expect(order.filter((x) => x.startsWith('item'))).toHaveLength(1);
+        expect(order.slice(at + 2)).toContain('channels');
+        await backend.stop();
+    });
+});

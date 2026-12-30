@@ -17,7 +17,7 @@ import { isSelfChat, selfTitle } from './self-chat.js';
 import { chatlistView, sameTask } from './chatlist-view.js';
 import { pinKey, workspaces, type Workspace } from './workspaces.js';
 import { roomMirror } from './room-mirror.js';
-import { joiningHere, leavingHere } from './rooms-in.js';
+import { joiningHere, leavingHere, roomIn } from './rooms-in.js';
 import { gateways } from './gateways.js';
 import { roomFollow } from './room-follow.js';
 import { isNickCharsRefusal, nickCharsRefusal, refusedNickChars } from './nick-chars.js';
@@ -31,6 +31,11 @@ export { roomOf } from '../protocol/model.js';
 
 /** XEP-0488: the room hands out invite tokens, which a `?join;password=` link carries. */
 const TOKEN_INVITE = 'urn:xmpp:muc-token-invite:0';
+/** XEP-0045: the room lets nobody in without its password. */
+const PASSWORD_ROOM = 'muc_passwordprotected';
+
+/** How long a join by a link waits for the room to say whether the link's password is its own. */
+export const LINK_ASK_MS = 3000;
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -212,29 +217,47 @@ export class ChatActions extends Observable {
      * joined before join_by_link kept it (`linkPassword`). Resolves to the
      * room's bare JID (`jid` when libtacky names none); rejects with the
      * room's refusal ("The invite link has expired"), bookmarking nothing.
+     *
+     * The bookmark goes out as the join is answered, with nothing waited for
+     * in between: a lock or an end of the app right then would leave the room
+     * without one, or without the password it needs, and us out of it from
+     * the next connect on. So the room is asked about the password before the
+     * join (`LINK_ASK_MS` at most); what it says only later is added.
      */
     async joinByLink(acc: string, jid: string, uri: string, nick = ''): Promise<string> {
+        const asked = this.#linkPassword(acc, roomOf(jid).toLowerCase(), uri, false);
+        let late: ReturnType<typeof setTimeout> | undefined;
+        const known = await Promise.race([asked, new Promise<null>((r) => (late = setTimeout(() => r(null), LINK_ASK_MS)))]);
+        clearTimeout(late);
         const room = await this.#store.api.wire.muc.join_by_link({ acc, uri, ...(nick ? { nick } : {}) });
         const joined = String(room || jid).toLowerCase();
-        this.joinRoom(acc, joined, nick, await this.#linkPassword(acc, joined, uri));
+        this.joinRoom(acc, joined, nick, known ?? '');
+        if (known !== null) return joined;
+        // Not answered yet, or not to one outside: asked again from inside.
+        const password = (await asked) ?? (await this.#linkPassword(acc, joined, uri, true));
+        if (password && roomIn(acc, joined) !== 'left') this.#edit('bookmarks', 'item', acc, { jid: joined, password });
         return joined;
     }
 
     /**
      * The link's password when it is the room's own password, '' for a
      * XEP-0488 token, told apart as join_by_link does it, by the room's
-     * disco#info (`muc room_info`): a password-protected room that hands out
-     * no invite tokens (no urn:xmpp:muc-token-invite:0, so no MUX room
-     * either) took it as its password. Unknown (no answer) keeps nothing.
+     * disco#info: a password-protected room that hands out no invite tokens
+     * (no urn:xmpp:muc-token-invite:0, so no MUX room either) took it as its
+     * password. Null when the room does not say. From outside the room is
+     * asked itself, from inside libtacky knows (`muc room_info`).
      */
-    async #linkPassword(acc: string, room: string, uri: string): Promise<string> {
+    async #linkPassword(acc: string, room: string, uri: string, inside: boolean): Promise<string | null> {
         const password = parseXmppUri(uri)?.params.password ?? '';
         if (!password) return '';
-        const info = await this.#store.backend
-            .request<{ fetched?: boolean; password_protected?: boolean; features?: string[] }>('muc', 'room_info', { acc, jid: room })
-            .catch(() => null);
-        if (!info?.fetched || !info.password_protected) return '';
-        return (info.features ?? []).includes(TOKEN_INVITE) ? '' : password;
+        const b = this.#store.backend;
+        let features: string[] | null | undefined;
+        if (inside) {
+            const info = await b.request<{ fetched?: boolean; password_protected?: boolean; features?: string[] }>('muc', 'room_info', { acc, jid: room }).catch(() => null);
+            features = info?.fetched ? [...(info.features ?? []), ...(info.password_protected ? [PASSWORD_ROOM] : [])] : null;
+        } else features = (await b.request<{ features?: string[] }>('disco', 'info', { acc, jid: room }).catch(() => null))?.features;
+        if (!features) return null;
+        return features.includes(PASSWORD_ROOM) && !features.includes(TOKEN_INVITE) ? password : '';
     }
 
     /**

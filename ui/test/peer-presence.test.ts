@@ -94,11 +94,16 @@ describe("a contact's status line (state/peer-presence.ts)", () => {
 describe('deviceTag', () => {
     it("is the resource's own part after the client's name", () => {
         expect(deviceTag('another.im (Js)', 'another.im (Js).vIRzbUtBlU')).toBe('vIRzbUtBlU');
+        expect(deviceTag('another.im (Js)', 'another.im (Js)~u8h/HVl5L/Rm')).toBe('u8h/HVl5L/Rm');
         expect(deviceTag('another.im (iOS)', 'another.im (iOS).Q2x-9fLmNa')).toBe('Q2x-9fLmNa');
+        expect(deviceTag('another.im (Js)', 'another.im (Js) 482137')).toBe('482137');
+        expect(deviceTag('another.im (Js)', 'another.im (Js) 482137.vIRzbUtBlU')).toBe('482137.vIRzbUtBlU');
+        expect(deviceTag('another.im (Js)', 'another.im (Js) 2')).toBe('2');
     });
 
     it('is the whole resource where it does not start with the name, and nothing without a name or when they are one', () => {
         expect(deviceTag('Gajim', 'laptop')).toBe('laptop');
+        expect(deviceTag('another.im (Js)', 'another.im (Js) at home')).toBe('another.im (Js) at home');
         expect(deviceTag('another.im (Js)', 'another.im (Js)x')).toBe('another.im (Js)x');
         expect(deviceTag('', 'another.im (Js).vIRzbUtBlU')).toBe('');
         expect(deviceTag('Conversations', 'Conversations')).toBe('');
