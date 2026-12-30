@@ -1291,15 +1291,21 @@ export class Mux extends Observable {
             throw new ChannelMadeOtherwise(is === 'omemo' || is === 'megolm');
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
-        await this.refreshChannels(acc, room);
         // Its maker is in it at once, as in the channels a new room is made
-        // with (#created): a text channel through its bookmark.
-        if (jid && (o.kind ?? 'text') === 'text') {
+        // with (#created): a text channel through its bookmark. Before the
+        // list is read again, where the answer says this build can use it: a
+        // lock right then would leave them out.
+        const first = made?.channels?.[0];
+        const join = (listed: MuxChannel | undefined) => {
             const s = this.#store.state;
             const row = s.chats.find((c) => c.groupchat && low(c.jid) === jid && chatAcc(c, s.activeAccount) === acc);
-            const listed = this.channel(acc, room, jid);
             this.#joinChannel(acc, jid, row, listed);
-        }
+        };
+        const text = !!jid && (o.kind ?? 'text') === 'text';
+        const early = text && !!first && !missingFeatures(this.#store, acc, first).length;
+        if (early) join(first);
+        await this.refreshChannels(acc, room);
+        if (text && !early) join(this.channel(acc, room, jid));
         return jid;
     }
 
