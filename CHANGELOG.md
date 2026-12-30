@@ -1,9 +1,87 @@
 # Changes
 
-## Unreleased
+## 1.5.0-rc9 — unreleased
 
-Changes since 1.5.0-beta4.
+Changes since 1.5.0-beta4. On libtacky 1.5-rc9.
 
+### Upgrading
+
+- devices: update every device of an account
+- devices: there is no 1.5.0-rc1 to 1.5.0-rc8: this first release candidate has the name of the libtacky it is built on
+- android: messages now stay open for an hour after the phone's lock, they closed at once before; "Lock the app" in the account menu still closes them at once
+- profile: if you once changed your profile from everyone to contacts only, set your cover again or remove it: an older version may have left a copy that anyone can see
+
+### Closed issues
+
+- calls: Android shows the other side's camera and shared screen at the same time; a small phone still gets one picture ([#331])
+- files: an animated AVIF goes without place, time and camera data too ([#332])
+- files: for a camera's raw the Send menu offers "Send as JPEG", the camera's own JPEG without place and time ([#332])
+- rooms: files, polls and pins in a channel are offered only to who may send them, encrypted channels too ([#333])
+- rooms: a room's page shows the rights its server knows ([#333])
+- rooms: a channel you can no longer see counts no unread and says so in its place ([#333])
+- linux: the app stays open when the session bus restarts; its tray icon, notifications and second launch come back ([#334])
+- desktop: a changed network (Wi-Fi to cable, a VPN on or off) is noticed at once, not after a minute ([#335])
+- linux: the chat's scroll bar no longer shows over a sheet, a call or the media viewer ([#327])
+- calls: every button is on screen on a phone on its side and in a low window; Hang up lay below the edge ([#341])
+- rooms: a refused join says banned only where the room says so, else in the room's own words ([#336])
+- sign-in: a connection that may be tampered with is told as that, not as a wrong password ([#340])
+- notifications: an account that connects before its messages are open is registered for push too; at some starts on Linux push did not work until a restart ([#344])
+- chats: a chat marked unread on another device has a dot in the list ([#345])
+- linux: closing a call, page, console or app window frees its memory ([#347])
+- telegram: a t.me link to a group you have left joins it; before, it opened the old chat, where Join was refused ([#343])
+- rooms: a refusal shows the room's or service's own words ([#346])
+- rooms: the words of a refused invitation are shown cleaned ([#346])
+- messages: far fewer encrypted receipts are sent, so there is less to catch up on: one of your devices answers, not every one ([libtacky #182])
+- messages: after time away the newest messages are fetched once, not twice ([libtacky #184])
+
+### New
+
+- android: the PIN's screen is drawn anew: the whole screen, large round keys, the fingerprint in the keypad's corner
+- encryption: a line from a device its sender's list does not name is marked "Device not confirmed", and its files wait for a tap
+
+### Changes
+
+- calls: the text about the call code is more exact
+- webxdc: a line in the chat says who sent it
+- android: the messages close an hour after the phone's lock, not at once; an unlock within the hour finds the app as it was
+- android: a call answered on the locked phone within that hour has a screen of its own
+- linux: D-Bus libraries updated (RUSTSEC-2026-0740, RUSTSEC-2026-0741); the older pair, used by the credential store alone, waits for its own update
+
+### Fixes
+
+- rooms: a room left on one device closes on your others too, its history stays ([#339])
+- rooms: one whose bookmark another app removed closes too, and so does a whole room with channels you leave on another device ([#339])
+- rooms: a subject the room did not take is told
+- rooms: on a slow connection a room no longer stays not joined after an unlock
+- rooms: a message that came while the app was locked stands at its own time
+- rooms: a room just joined, by a link with a password too, or a channel just made, is joined again after a lock right behind it
+- android: unlocking the app asks the server for less and reads less from it ([libtacky #183])
+- android: typing the PIN fast with two thumbs loses no digit
+- android: a contact's notice shows the name and picture the app shows, also when the app was closed or the phone locked
+- chats: what is read or marked unread on one device shows on the others at once, also while they are in the background
+- web: a notice goes when its message is read on another device in the moment it comes up
+- webxdc: what an app says to you while you are away is told once after you connect
+- webxdc: deleting an app takes its lines with it
+- messages: what was written on a device that logged out afterwards opens in one-to-one chats
+- messages: an album sent into a room whose settings have just changed stays one album
+- messages: one answered on another device is read here too, and the "New messages" line goes
+- calls: your own picture no longer covers the buttons on a narrow phone when the camera starts late
+- calls: a group call no longer shows as running after everybody has left
+- calls: your camera is seen when the other side turned its video on while your connection was lost
+- calls: who answers a video call with the camera on is seen at once by a caller who only receives
+- calls: a group call its server refuses, and one that was lost, are told apart
+- chats: a pin for everyone that the room refuses is said
+- chats: unread messages are counted as "11+" while there may be more than this device has fetched
+- matrix: a message waits 5 seconds, not a minute, for the key of a device whose connection is dead
+- chats: a row in the list, or a room's page, no longer keeps an old state, count or last message after an unlock
+- chats: the list is drawn far less often while missed messages come in
+- logs: the Debug level no longer slows the app down while logging is off
+- settings: Blocked contacts is shown only where the server can block
+- contacts: accepting an invitation opens the chat with whoever sent it
+- contacts: a device's line names the client once
+- accounts: a device stays signed in after you change the password on it
+- sign-in: a new installation has a name of its own on the server, so two devices of one account no longer throw each other out
+- profile: a cover for contacts only no longer stays readable to everyone ([libtacky #194])
 ## 1.5.0-beta4 — 2026-12-28
 
 Changes since 1.5.0-beta3. On libtacky 1.5-rc6.
@@ -4041,7 +4119,22 @@ Changes since 0.2.0. On libtacky 0.9.9-alpha4.
 [#321]: https://dev.another.im/another-im/anotherim-js/issues/321
 [#322]: https://dev.another.im/another-im/anotherim-js/issues/322
 [#325]: https://dev.another.im/another-im/anotherim-js/pulls/325
+[#327]: https://dev.another.im/another-im/anotherim-js/issues/327
 [#328]: https://dev.another.im/another-im/anotherim-js/issues/328
+[#331]: https://dev.another.im/another-im/anotherim-js/issues/331
+[#332]: https://dev.another.im/another-im/anotherim-js/issues/332
+[#333]: https://dev.another.im/another-im/anotherim-js/issues/333
+[#334]: https://dev.another.im/another-im/anotherim-js/issues/334
+[#335]: https://dev.another.im/another-im/anotherim-js/issues/335
+[#336]: https://dev.another.im/another-im/anotherim-js/issues/336
+[#339]: https://dev.another.im/another-im/anotherim-js/issues/339
+[#340]: https://dev.another.im/another-im/anotherim-js/issues/340
+[#341]: https://dev.another.im/another-im/anotherim-js/issues/341
+[#343]: https://dev.another.im/another-im/anotherim-js/issues/343
+[#344]: https://dev.another.im/another-im/anotherim-js/issues/344
+[#345]: https://dev.another.im/another-im/anotherim-js/issues/345
+[#346]: https://dev.another.im/another-im/anotherim-js/issues/346
+[#347]: https://dev.another.im/another-im/anotherim-js/issues/347
 [libtacky #5]: https://dev.another.im/another-im/libtacky/issues/5
 [libtacky #7]: https://dev.another.im/another-im/libtacky/pulls/7
 [libtacky #12]: https://dev.another.im/another-im/libtacky/issues/12
@@ -4060,6 +4153,10 @@ Changes since 0.2.0. On libtacky 0.9.9-alpha4.
 [libtacky #79]: https://dev.another.im/another-im/libtacky/issues/79
 [libtacky #80]: https://dev.another.im/another-im/libtacky/issues/80
 [libtacky #88]: https://dev.another.im/another-im/libtacky/issues/88
+[libtacky #182]: https://dev.another.im/another-im/libtacky/issues/182
+[libtacky #183]: https://dev.another.im/another-im/libtacky/issues/183
+[libtacky #184]: https://dev.another.im/another-im/libtacky/issues/184
+[libtacky #194]: https://dev.another.im/another-im/libtacky/issues/194
 [interop #39]: https://dev.another.im/another-im/interop/issues/39
 [interop #40]: https://dev.another.im/another-im/interop/issues/40
 [interop #44]: https://dev.another.im/another-im/interop/pulls/44

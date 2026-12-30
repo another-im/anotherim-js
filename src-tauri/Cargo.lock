@@ -78,7 +78,7 @@ dependencies = [
 
 [[package]]
 name = "anotherim-tauri"
-version = "1.5.0-beta4"
+version = "1.5.0-rc9"
 dependencies = [
  "aes-gcm",
  "async-io",

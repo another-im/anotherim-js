@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="1.5.0~rc9" date="2026-12-28" type="development">
+      <description>
+        <p>
+          The first release candidate of 1.5, on libtacky 1.5-rc9 and
+          named after it, for testing. Rooms with channels offer files,
+          polls and pins only to who may send them. On Android the PIN's
+          screen is new, the messages close an hour after the phone's
+          lock, and a call shows the other side's camera and shared
+          screen together. On Linux the app outlives a restart of the
+          session bus, and a changed network is noticed at once.
+        </p>
+      </description>
+    </release>
     <release version="1.5.0~beta4" date="2026-12-28" type="development">
       <description>
         <p>
