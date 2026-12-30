@@ -350,6 +350,28 @@ the pushes:
   address (`push/who.ts`, `push_notice.rs` `notice_who`, `NoticeWho.kt`; one
   set of cases, `ui/test/notice-who-cases.tsv`), fitted into 40 characters
   with the end of the domain kept.
+- **A contact's name and picture on Android.** Shortcuts go while the phone
+  is locked, and a process a push started has no page and no messages, so
+  the same contact was "Bob" with a picture in one notice and
+  "Bob (bob@example.org)" without one in the next. `ChatFaces.kt` keeps what
+  the page last told of its recent chats (`chatShortcuts`, 64 chats at
+  most, a picture of 128 pixels each), and the sealed notices (a push's,
+  the call tier's) and the missed calls take the name from it, and the
+  sealed ones the picture. Only a name the page shows alone gets in: a title with
+  anything in brackets at its end is a stranger's or cannot be told from
+  one, and takes away what was kept. The lookup is by the account and the
+  whole address; nothing a push or a message says is kept. What is
+  kept is held against the backend's chat list as the messages open, as a
+  session comes up over them, as a chat leaves the page's list and as the
+  app leaves the screen: who is no contact any more goes, one renamed takes
+  the new name, and a name that came with their own message is never taken. On the disk it is one file in `noBackupFilesDir`, AES-GCM under
+  a Keystore key that asks for nobody (a push behind the lock screen reads
+  it), and it goes with the account and with Start over. Beside a store that
+  opens only with a passphrase (the phone keeps no key to it) nothing is
+  kept, and turning "Unlock with this device" off takes the file away: the
+  notices show the address there. "Lock now" leaves it: the notices after
+  it name the chat as before. The version of a notice
+  a phone shows when it hides private content has no picture.
 - **Contact request.** The user, 2026-11-18: a subscription request made
   no push, since a presence goes to no session without a priority and is
   no message. anotherim-server's mod_apush (feat/r14-subscribe-push, hook

@@ -194,7 +194,10 @@ object LiveNotices {
         } catch (_: org.json.JSONException) {
           JSONObject().put("error", "not JSON")
         }
-        if (o.has("ok") && o.opt("ok") is org.json.JSONArray) chats.answered(acc, PushConnect.chats(o.opt("ok")), clock())
+        if (o.has("ok") && o.opt("ok") is org.json.JSONArray) {
+          chats.answered(acc, PushConnect.chats(o.opt("ok")), clock())
+          ChatFaces.check(context, acc)
+        }
         else {
           PushLog.warn(tag = TAG, text = "chatlist get refused (${o.optString("error")}): the notice shows with what is known")
           chats.refused(acc, clock())
@@ -253,6 +256,7 @@ object LiveNotices {
       try {
         val status = answer("storage", "status", JSONObject()) as? String ?: return@execute
         if (PushConnect.gated(status)) return@execute
+        ChatFaces.opened(app, status, acc)
         RoomsHeld.opened(app, acc)
         // Whatever a run that was killed left untold is told of or read here.
         PushConnect.walksForgotten(app)

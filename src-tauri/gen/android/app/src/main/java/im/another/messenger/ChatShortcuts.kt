@@ -28,7 +28,7 @@ import java.util.Base64
  * the most recent, each with its name and picture); a readable notice for a
  * chat not among them adds one of its own ([ensure]), with the picture the
  * page gave its notice, if any ([remember]). The pictures are kept in
- * memory only, never written by the shell.
+ * memory; a small copy of each, sealed, is ChatFaces'.
  *
  * A shortcut shows who the chat is with, outside the app, so they exist only
  * while the messages are open: when the messages lock with the phone
@@ -156,9 +156,9 @@ object ChatShortcuts {
     decode(dataUrl)?.let { pictures[k] = Picture(tag, it) }
   }
 
-  /** The chat's picture, if the page gave one. */
+  /** The chat's picture, if the page gave one, to this process or to one before it (ChatFaces). */
   @Synchronized
-  fun picture(key: String): Bitmap? = pictures[ChatNotices.key(key)]?.bitmap
+  fun picture(key: String): Bitmap? = pictures[ChatNotices.key(key)]?.bitmap ?: ChatFaces.picture(key)
 
   /** The chat's icon: its picture, or none (the system draws the name's initial or the app's icon). */
   fun icon(key: String): IconCompat? = picture(key)?.let { IconCompat.createWithBitmap(it) }
@@ -168,6 +168,8 @@ object ChatShortcuts {
   fun publish(context: Context, json: String) {
     val list = parse(json)
     for (e in list) remember(PushNotices.keyOf(e.acc, e.jid), e.avatar)
+    // What a notice of a process without the page names them by (ChatFaces).
+    ChatFaces.told(context, list.map { e -> pictures[ChatNotices.key(PushNotices.keyOf(e.acc, e.jid))]?.takeIf { e.avatar.isNotEmpty() }.let { ChatFaces.Told(e, it?.tag.orEmpty(), it?.bitmap) } })
     // The pictures are in [pictures] now; the list kept holds none.
     val next = list.map { it.copy(avatar = "") }
     if (next != last) stale = true
@@ -262,11 +264,18 @@ object ChatShortcuts {
     }
   }
 
-  /** `acc` was logged out: its chats' shortcuts go, those the system keeps for a notice too, and their pictures. */
-  fun forgetAccount(context: Context, acc: String) = forgetOf(context, PushNotices.noticeJid(acc) + "\u001f")
+  /** `acc` was logged out: its chats' shortcuts go, those the system keeps for a notice too, and their names and pictures. */
+  fun forgetAccount(context: Context, acc: String) {
+    if (acc.isEmpty()) return
+    forgetOf(context, PushNotices.noticeJid(acc) + "\u001f")
+    ChatFaces.forget(context, acc)
+  }
 
   /** Every account's (Start over), an earlier process's too. */
-  fun forgetAll(context: Context) = forgetOf(context, "")
+  fun forgetAll(context: Context) {
+    forgetOf(context, "")
+    ChatFaces.forget(context, "")
+  }
 
   @Synchronized
   private fun forgetOf(context: Context, of: String) {
