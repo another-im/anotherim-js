@@ -615,6 +615,7 @@ object ShellNotifications {
       })
     if (n.readable) {
       b.setStyle(messaging(n))
+      if (n.room && n.more > 0) b.setSubText(ChatNotices.moreText(n.more))
       // The chat as a conversation: its shortcut, and what can be done from here.
       shortcut?.let { b.setShortcutId(it).setLocusId(LocusIdCompat(it)) }
       NoticeActions.actions(context, n).forEach { b.addAction(it) }
@@ -644,7 +645,7 @@ object ShellNotifications {
       style.setConversationTitle(n.title)
       style.setGroupConversation(true)
     }
-    val chat = Person.Builder().setName(n.title).setKey(n.key).apply { ChatShortcuts.icon(n.key)?.let { setIcon(it) } }.build()
+    val chat = Person.Builder().setName(if (n.room) ChatNotices.roomVoice(n) else n.title).setKey(n.key).apply { ChatShortcuts.icon(n.key)?.let { setIcon(it) } }.build()
     for (l in n.lines) {
       val who = when {
         l.mine -> null
@@ -653,7 +654,8 @@ object ShellNotifications {
       }
       style.addMessage(l.text, l.at, who)
     }
-    if (n.more > 0) style.addMessage(ChatNotices.moreText(n.more), n.at, chat)
+    // A room's stands in the header ([post]): nobody in it says so.
+    if (n.more > 0 && !n.room) style.addMessage(ChatNotices.moreText(n.more), n.at, chat)
     return style
   }
 
@@ -846,7 +848,8 @@ object ShellNotifications {
     val summary = (if (step == ChatNotices.SummaryStep.POST) ChatNotices.summary(shade.values, one = true) else null) ?: return
     if (!allowed(context)) return
     channel(context)
-    val inbox = NotificationCompat.InboxStyle().setBigContentTitle(summary.title).setSummaryText(summary.text)
+    val inbox = NotificationCompat.InboxStyle().setBigContentTitle(summary.title)
+    // No summary text: the shade drew "from 4 chats" as a heading over those very chats.
     summary.lines.forEach { inbox.addLine(it) }
     val open = Intent(context, MainActivity::class.java)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

@@ -310,6 +310,18 @@ object ChatNotices {
    */
   fun titled(n: Notice, label: String?): Notice = if (label.isNullOrEmpty() || label == n.title) n else n.copy(title = label)
 
+  /**
+   * Who says a room's line that names no sender (a pin, a reply that was
+   * not sent, a message without a nick): the room by its address, never by
+   * the notice's own title. The shade draws a group's sender under the
+   * title, so the title again there read as the room's notice twice, an
+   * empty one and one with the words.
+   */
+  fun roomVoice(n: Notice): String {
+    val short = addressTitle(n.jid)
+    return if (short.equals(n.title.trim(), ignoreCase = true)) NoticeWho.address(n.jid) else short
+  }
+
   /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */
   fun moreText(more: Int): String = NoticeWords.current.moreNewMessages(more)
 
