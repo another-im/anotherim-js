@@ -639,9 +639,12 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         el.transfers = { 'p2p:4242': { state: 'done', loaded: 1, total: 1, src: 'blob:x', width: 0, height: 0, error: '' } };
         await el.updateComplete;
         expect(mark()).not.toBeNull();
+        const label = () => el.shadowRoot!.querySelector('button.name')!.getAttribute('aria-label');
+        expect(label()).toBe('invoice.pdf (name unconfirmed)');
         el.message = unconfirmed({ url: 'p2p:4242', name: 'invoice.pdf' });
         await el.updateComplete;
         expect(mark()).toBeNull();
+        expect(label()).toBe('invoice.pdf');
     });
 
     it('of ours, going on over the next transport, is being sent, not put up', async () => {

@@ -651,6 +651,8 @@ describe('<aim-message-row>', () => {
         el.addEventListener('choose-attachment', (e) => asked.push((e as CustomEvent).detail));
         const name = el.shadowRoot!.querySelector<HTMLButtonElement>('.attachment button.name')!;
         expect(name.textContent?.trim()).toBe('data.csv');
+        // Drawn in two parts, which a screen reader would read as "d ata.csv".
+        expect(name.getAttribute('aria-label')).toBe('data.csv');
         name.click();
         expect(asked).toEqual([{ url: 'https://x/data.csv', name: 'data.csv', mime: 'text/csv' }]);
     });
