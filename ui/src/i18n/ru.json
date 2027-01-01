@@ -2485,6 +2485,7 @@
   "The code as text": "Код в виде текста",
   "The command did not finish.": "Команда не завершилась.",
   "The connection could not be made. Check the network and try again.": "Не удалось установить соединение. Проверьте сеть и попробуйте ещё раз.",
+  "The connection was lost.": "Соединение прервалось.",
   "The copy set to start at login was moved. Turn this off and on again.": "Копия, стоявшая в автозапуске, перемещена. Выключите и включите снова",
   "Type the current password.": "Введите текущий пароль.",
   "The current password is not right.": "Текущий пароль неверен.",

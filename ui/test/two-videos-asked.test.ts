@@ -35,10 +35,18 @@ it.each([
     const { workerUrl } = await import('../src/protocol/backend-choice.js');
     expect(TWO_VIDEOS).toBe(tv === '1');
     expect(workerUrl().searchParams.get('tv')).toBe(tv);
+    // An ICE restart every browser can.
+    expect(workerUrl().searchParams.get('ir')).toBe('1');
 });
 
 it('the worker hands it to the backend', () => {
-    expect(readFileSync('../worker/web/tacky-worker.js', 'utf8')).toMatch(/\[\?&\]tv\(.*' -media-sfu-caps twoVideos' : ''/);
+    const src = readFileSync('../worker/web/tacky-worker.js', 'utf8');
+    const lines = /const asked = [\s\S]*?(?=\n    const args)/.exec(src)![0];
+    const said = (search: string) => new Function('self', `${lines}; return caps;`)({ location: { search } });
+    expect(['?fe=1&tv=1&ir=1', '?tv=1', '?ir=1', '?fe=1', ''].map(said)).toEqual([
+        ' -media-sfu-caps {twoVideos iceRestart}', ' -media-sfu-caps {twoVideos}', ' -media-sfu-caps {iceRestart}', '', '',
+    ]);
+    expect(src).toContain('-media remote${frameE2ee}${caps} ');
 });
 
 it('the shell asks for the desktop apps, and for a phone that is not a small one', () => {

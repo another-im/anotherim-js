@@ -25,7 +25,7 @@ const NOT_OUTWARD: Record<string, string> = {
     avatar: 'cancel data disable inject invisible metadata publish refresh visible',
     blocking: 'block list report supported unblock unblock_all',
     bookmarks: 'autojoin compat default_nick force_join get get_notification item leave nick pin remove request set_groups set_listed set_nick_all set_notification storage',
-    calls: 'accept audio_level conference_info data_low data_message data_state frame_state hangup hide history list local_candidate local_description media_failed media_state media_track reject set_devices set_hold set_mute set_screen_share set_video start stats status',
+    calls: 'accept audio_level conference_info data_low data_message data_state frame_state hangup hide history list local_candidate local_description media_failed media_received media_state media_track reject set_devices set_hold set_mute set_screen_share set_video start stats status',
     caps: 'server_features server_identities software_version time',
     captcha: 'answer cancel',
     chatlist: 'close get mark_unread move pin reopen unpin',

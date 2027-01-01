@@ -378,9 +378,13 @@ async function main() {
      * with it.
      */
     const frameE2ee = FRAME_E2EE ? ' -media-frame-e2ee transform' : '';
-    // The page shows a peer's shared screen beside its camera, and shares its own so (`tv` in this script's URL).
-    const twoVideos = /[?&]tv(=|&|$)/.test(String(self.location?.search ?? '')) ? ' -media-sfu-caps twoVideos' : '';
-    const args = `${dirs} -media remote${frameE2ee}${twoVideos} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web -error-detail 1`;
+    // What the page's calls do, said in this script's URL: it shows a peer's
+    // shared screen beside its camera and shares its own so (`tv`); it
+    // follows the peer's ICE restart, and makes one when asked (`ir`).
+    const asked = new URLSearchParams(String(self.location?.search ?? ''));
+    const callCaps = [asked.has('tv') && 'twoVideos', asked.has('ir') && 'iceRestart'].filter(Boolean);
+    const caps = callCaps.length ? ` -media-sfu-caps {${callCaps.join(' ')}}` : '';
+    const args = `${dirs} -media remote${frameE2ee}${caps} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web -error-detail 1`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

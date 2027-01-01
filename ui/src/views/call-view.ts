@@ -1469,7 +1469,7 @@ export class AimCallView extends LitElement {
         const video = remote || selfView(c);
         const emoji = c.state === 'active' && sasShown(c, callGateway(this.store, c.acc, c.peer));
         const name = this.peerName || c.peer;
-        const why = c.state === 'failed' ? failureText(c.endedReason) : emoji && c.warning === unsealedWords() ? unsealedWords(true, c.sasWeak ? name : '') : c.warning;
+        const why = c.state === 'failed' ? failureText(c.endedReason, !!c.startedAt) : emoji && c.warning === unsealedWords() ? unsealedWords(true, c.sasWeak ? name : '') : c.warning;
         const pulse = callAlerting(c);
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';

@@ -2147,6 +2147,11 @@ export class TackyApi {
         this.wire.tell.calls.media_state({ acc, sid, state });
     }
 
+    /** The peer's media comes though the pc does not say `connected`: at most once a second. */
+    callsMediaReceived(acc: string, sid: string): void {
+        this.wire.tell.calls.media_received({ acc, sid });
+    }
+
     /** The page could not do its half; the backend ends the session properly. */
     callsMediaFailed(acc: string, sid: string, reason: string): void {
         this.wire.tell.calls.media_failed({ acc, sid, reason });

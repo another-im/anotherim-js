@@ -1922,6 +1922,14 @@ describe('the peer\'s screen and camera at once (libtacky 1.5.0)', () => {
 });
 
 describe('why a call failed, in words', () => {
+    it('a call lost after it was up says so, one that never came up says the other', () => {
+        const over = (endedReason: string, startedAt: number) => stripStatus({ state: 'failed', direction: 'outgoing', endedReason, startedAt });
+        for (const why of ['media path failed (ICE/DTLS)', 'media did not come back after the path broke']) {
+            expect(over(why, 5)).toBe('The connection was lost.');
+            expect(over(why, 0)).toBe('The connection could not be made. Check the network and try again.');
+        }
+    });
+
     it('never shows a script error, nor the page\u2019s own "peer connection unavailable"', () => {
         expect(failureText('the call could not be placed (service-unavailable)')).toBe('The call did not reach them.');
         expect(failureText('the caller could not be answered (item-not-found)')).toBe('The caller is no longer there.');
@@ -1930,6 +1938,11 @@ describe('why a call failed, in words', () => {
         expect(failureText('peer connection unavailable: Failed to construct')).toBe(setUp);
         // Taken by the other side, and no session came; our own device list not answered for (libtacky 18a87d996).
         expect(failureText('the peer reported timeout')).toBe(setUp);
+        expect(failureText('the peer reported connectivity-error')).toBe(setUp);
+        expect(failureText('the peer reported connectivity-error', true)).toBe('The connection was lost.');
+        expect(failureText('the peer reported general-error', true)).toBe('The connection was lost.');
+        expect(failureText('the media did not come back after an ICE restart', true)).toBe('The connection was lost.');
+        expect(failureText('the peer reported failed-application', true)).toBe(setUp);
         // With the condition since libtacky 1.5.
         expect(failureText('session-initiate rejected: bad-request')).toBe(setUp);
         expect(failureText('session-accept rejected: item-not-found')).toBe(setUp);

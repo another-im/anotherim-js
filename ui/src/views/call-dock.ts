@@ -258,15 +258,18 @@ export class AimCallDock extends LitElement {
  * "remote offer rejected: ..."), which the debug overlay keeps and the
  * line's tooltip shows; a reason the page made itself (state/media-errors.ts,
  * the microphone refused and the like) is already in words and stays.
+ * `wasUp`: the call had been connected.
  */
-export function failureText(reason: string): string {
+export function failureText(reason: string, wasUp = false): string {
     if (!reason) return '';
     // "Hide my IP address" is on and the server lists no
     // TURN relay, so the call was not made rather than go direct.
     if (reason === 'relay-unavailable') return t("Can't call: your server has no relay");
     // A Matrix chat turned out encrypted after the call began (libtacky 1.5): the next one goes inside its encryption.
     if (reason === 'the chat is encrypted now') return t('The chat is encrypted now. Call again.');
-    if (/\bICE\b|DTLS|media path/i.test(reason)) return t('The connection could not be made. Check the network and try again.');
+    // Their path went first, and their word of it reached us.
+    if (wasUp && /^the peer reported (connectivity-error|timeout|general-error)\b/.test(reason)) return t('The connection was lost.');
+    if (/\bICE\b|DTLS|media path|media did not come back/i.test(reason)) return wasUp ? t('The connection was lost.') : t('The connection could not be made. Check the network and try again.');
     // Our own invitation, or our answer, came back as an error (libtacky 1.5), its condition in brackets.
     if (/^the call could not be placed\b/.test(reason)) return t('The call did not reach them.');
     if (/^the caller could not be answered\b/.test(reason)) return t('The caller is no longer there.');
@@ -282,7 +285,7 @@ export function failureText(reason: string): string {
  * over how it ended ("Declined", "No answer", "Missed call"); the clock is
  * drawn beside it, not in it.
  */
-export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'> & Partial<Pick<Call, 'outcome' | 'video'>>): string {
+export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'> & Partial<Pick<Call, 'outcome' | 'video' | 'startedAt'>>): string {
     switch (c.state) {
         case 'calling':
             return t('Calling…');
@@ -295,7 +298,7 @@ export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'>
         case 'ended':
             return outcomeText(c.outcome ?? '') || t('Call ended');
         case 'failed':
-            return failureText(c.endedReason) || t('Call failed');
+            return failureText(c.endedReason, !!c.startedAt) || t('Call failed');
     }
 }
 

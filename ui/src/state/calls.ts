@@ -33,10 +33,11 @@ export { MEDIA_TIMEOUT_MS, mediaErrorText };
  *   `<MediaRemote>`     apply the peer's description; answer it if it is an
  *                       offer
  *   `<MediaCandidate>`  one trickled ICE candidate
+ *   `<MediaRestartIce>` offer again under new ICE credentials
  *   `<MediaClose>`      close it all and stop the devices
  *
- * and takes four notifies back: `local_description`, `local_candidate`,
- * `media_state` and `media_failed`. That is the whole contract. Converse's
+ * and takes five notifies back: `local_description`, `local_candidate`,
+ * `media_state`, `media_received` and `media_failed`. That is the whole contract. Converse's
  * `rtp.js` owns the same object; what it also does -- building Jingle from SDP
  * in `sdp.js` -- is the part that stays in Tcl here, so the two desktop clients
  * and this one negotiate a call with one piece of code.
@@ -326,6 +327,18 @@ interface Peer {
     /** The shared screen's sound on an SFU publisher (`<MediaAddScreen> -audio 1`): its track and its own line. */
     screenAudio?: MediaStreamTrack | null;
     screenAudioSender?: RTCRtpSender | null;
+    /** The offer without an answer is an ICE restart's (`#restartIce`). */
+    restarting?: boolean;
+    /** The path went (`disconnected`, `failed`) and is not back: `connecting` on the way, under an ICE restart. */
+    broken?: boolean;
+    /** It has been connected. */
+    up?: boolean;
+    /** ICE was restarted, and nothing has been seen to come since. */
+    renewed?: boolean;
+    /** `#pathGone` is at it. */
+    looking?: boolean;
+    /** `#listen` is at it. */
+    listening?: boolean;
     /**
      * The video we offered mid-call (CONTRACT-video.md case 1) and what it
      * was for, until `<Renegotiated>` says how it went: one at a time.
@@ -780,7 +793,7 @@ export class Calls {
                 return;
             }
             // Kept for when the path is back (onconnectionstatechange), unless taken back by then.
-            if (pathDown(peer.pc)) return;
+            if (pathDown(peer)) return;
         }
         const failed = (err: unknown) => {
             // Gone for good, perhaps: the next press takes whichever there is.
@@ -1394,6 +1407,7 @@ export class Calls {
         if (c?.both && purpose === 'camera' && local && !peer.closed && c.state === 'active' && (peer.pending || !stable)) {
             peer.waiting = { track, purpose };
             peer.due = true;
+            this.#lookAgain(key, peer);
             local.addTrack(track);
             this.#update(key, (x) => ({ ...x, video: true, cameraOff: false, localStream: local }));
             return;
@@ -1439,8 +1453,9 @@ export class Calls {
      */
     async #offerOrWait(key: string, peer: Peer, acc: string, sid: string): Promise<void> {
         const { pc, waiting, local, screen } = peer;
-        if (!isStable(pc) || pathDown(pc)) {
+        if (!isStable(pc) || pathDown(peer)) {
             peer.due = true;
+            this.#lookAgain(key, peer);
             return;
         }
         peer.due = false;
@@ -1480,6 +1495,14 @@ export class Calls {
         this.#settled(key, peer, args);
         if (peer) peer.tries = 0;
         if (peer?.due) this.#offerDue(key, peer);
+    }
+
+    /** What waits behind a restart is looked at again: no word ends the wait for an answer that never comes. */
+    #lookAgain(key: string, peer: Peer): void {
+        if (!peer.restarting || pathDown(peer)) return;
+        setTimeout(() => {
+            if (peer.due && !peer.closed) this.#offerDue(key, peer);
+        }, OFFER_AGAIN_MS);
     }
 
     #offerDue(key: string, peer: Peer): void {
@@ -1888,6 +1911,8 @@ export class Calls {
                     this.#update(key, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
                     return;
                 }
+                // The peer looks for a new path and the backend cannot follow: the veil says it all.
+                if (wireStr(args.reason).startsWith(CANNOT_FOLLOW)) return;
                 // The native screen share ended by itself (<ScreenShare>
                 // enabled 0 follows): the person's own Stop or a cancelled
                 // picker needs no words, a share that could not start does.
@@ -2021,7 +2046,7 @@ export class Calls {
                 this.#addVideo(key, acc, sid);
                 return;
             case 'MediaRestartIce':
-                this.#restartPublisher(key, acc, sid);
+                this.#restartIce(key, acc, sid);
                 return;
             case 'MediaAddScreen':
                 this.#addScreen(key, acc, sid, wireBool(args.audio));
@@ -2241,10 +2266,20 @@ export class Calls {
         };
         pc.onconnectionstatechange = () => {
             if (peer.closed) return;
+            // The restart libtacky would try cannot bring this pc back: the call ends here, as without one.
+            if (pc.connectionState === 'failed' && peer.up && !peer.sfu && failedForGood(globalThis.navigator?.userAgent ?? '')) {
+                this.api.callsMediaFailed(acc, sid, PATH_FAILED);
+                return;
+            }
             this.api.callsMediaState(acc, sid, pc.connectionState);
             // Seen here first; the backend's warning follows after its grace.
-            if (pc.connectionState === 'disconnected') this.#update(key, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
+            if (pathDown(peer) || (peer.up && pc.connectionState === 'connecting')) peer.broken = true;
+            if (peer.broken && pc.connectionState !== 'connected') this.#update(key, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
+            if (peer.up && !peer.sfu && pc.connectionState !== 'connected') void this.#listen(key, peer, acc, sid);
             if (pc.connectionState !== 'connected') return;
+            peer.up = true;
+            peer.broken = false;
+            if (peer.renewed) void this.#pathGone(key, peer, acc, sid);
             this.#update(key, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
             // What was pressed while the path was gone and needs a line of its own.
             if (this.#calls[key]?.state === 'active' && this.#wantsCamera(key) && !this.#cameraTrack(peer)) this.#cameraWished(key);
@@ -2372,11 +2407,19 @@ export class Calls {
                 for (const mid of markedScreens(sdp)) if (mid !== peer.peerScreen) (peer.marked ??= new Set()).add(mid);
             }
             try {
-                if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer') await this.#giveWay(peer);
+                const had = ufrag(pc.currentRemoteDescription?.sdp ?? '');
+                const restart = type === 'offer' && peer.negotiated && !peer.sfu && !!had && ufrag(sdp) !== had;
+                if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer' && !peer.restarting) await this.#giveWay(peer);
                 const both = !!this.#calls[key]?.both;
                 await pc.setRemoteDescription({ type, sdp: type !== 'offer' ? withinOffer(sdp, pc.localDescription?.sdp ?? '') : both ? knownExtensions(withOurLines(sdp, pc.currentLocalDescription?.sdp ?? ''), pc.currentLocalDescription?.sdp ?? '', peer.givenUp) : sdp });
+                const renewed = peer.restarting;
+                peer.restarting = false;
                 if (type !== 'offer') {
                     peer.negotiated = true;
+                    if (renewed) {
+                        peer.renewed = true;
+                        void this.#pathGone(key, peer, acc, sid);
+                    }
                     return;
                 }
                 // The peer adding video to a call that is up (its content-add):
@@ -2389,6 +2432,9 @@ export class Calls {
                 await pc.setLocalDescription(answer);
                 peer.negotiated = true;
                 this.api.callsLocalDescription(acc, sid, pc.localDescription?.sdp ?? answer.sdp ?? '', 'answer');
+                if (!restart) return;
+                peer.renewed = true;
+                void this.#pathGone(key, peer, acc, sid);
             } catch (err) {
                 // A renegotiation the browser cannot take ends nothing: the
                 // call goes on as it stood (CONTRACT-video.md), only the
@@ -2400,6 +2446,64 @@ export class Calls {
                 this.api.callsMediaFailed(acc, sid, `remote ${type} rejected: ${message(err)}`);
             }
         });
+    }
+
+    /**
+     * ICE was restarted: does anything come over the new path? Firefox calls
+     * the old one `connected` for another ten seconds, or for good, though
+     * nothing does. While neither sound nor picture nor a report of the
+     * peer's comes (a muted one sends those too), the screen says
+     * "Reconnecting…", and a call silent for GONE_LOOKS is over.
+     */
+    async #pathGone(key: string, peer: Peer, acc: string, sid: string): Promise<void> {
+        const mine = () => !peer.closed && peer.pc.connectionState === 'connected' && !!this.#calls[key] && !this.#calls[key]!.peerHeld;
+        const say = (reconnecting: boolean) => this.#update(key, (c) => (c.state === 'active' && c.reconnecting !== reconnecting ? { ...c, reconnecting } : c));
+        if (peer.looking) return;
+        peer.looking = true;
+        try {
+            const had = await mediaIn(peer.pc);
+            for (let i = 0; i < GONE_LOOKS && had; i++) {
+                await new Promise((r) => setTimeout(r, GONE_LOOK_MS));
+                if (!mine()) return;
+                const now = await mediaIn(peer.pc);
+                if (!mine()) return;
+                say(now === had);
+                if (now !== had) {
+                    peer.renewed = false;
+                    return;
+                }
+            }
+            if (had && mine()) this.api.callsMediaFailed(acc, sid, 'the media did not come back after an ICE restart');
+        } finally {
+            peer.looking = false;
+        }
+    }
+
+    /**
+     * The pc of a call that was up says anything but `connected`: whether the
+     * peer's media comes all the same, which a browser may not say for the
+     * rest of the call. libtacky hears of it (`media_received`) and does not
+     * end such a call; "Reconnecting…" goes while it is so.
+     */
+    async #listen(key: string, peer: Peer, acc: string, sid: string): Promise<void> {
+        if (peer.listening) return;
+        peer.listening = true;
+        try {
+            let had = await mediaIn(peer.pc);
+            for (let silent = 0; ; ) {
+                await new Promise((r) => setTimeout(r, LISTEN_MS));
+                const now = await mediaIn(peer.pc);
+                if (peer.closed || !this.#calls[key] || peer.pc.connectionState === 'connected') return;
+                silent = now === had ? silent + 1 : 0;
+                had = now;
+                if (!silent) this.api.callsMediaReceived(acc, sid);
+                // On hold only the reports come, every five seconds.
+                const reconnecting = silent > (this.#calls[key]!.peerHeld ? 6 : 1);
+                if (!silent || reconnecting) this.#update(key, (c) => (c.state === 'active' && c.reconnecting !== reconnecting ? { ...c, reconnecting } : c));
+            }
+        } finally {
+            peer.listening = false;
+        }
     }
 
     /**
@@ -2718,16 +2822,27 @@ export class Calls {
     }
 
     /**
+     * `<MediaRestartIce>`: a new offer under new ICE credentials.
+     *
      * An SFU call's connection came back to the session it had: the SFU
      * restarts what we receive by an offer of its own, what we send is ours
-     * to restart, by an offer under new ICE credentials. Without it nobody
-     * in the call gets our sound or picture. An offer still unanswered is
-     * made again so, whatever it carried with it.
+     * to restart. Without it nobody in the call gets our sound or picture.
+     * An offer still unanswered is made again so, whatever it carried with it.
+     *
+     * A call we made (a group call's leg too), its path broken or restarted
+     * by the peer: libtacky sends the new credentials on and brings the
+     * peer's as the answer. The one called is asked for nothing: the restart
+     * is an offer it answers (`#remote`). An offer of our camera or screen
+     * that crossed gives way first, or its lines would go into this one,
+     * whose answer cannot take them, and is made after it (`#giveWay`).
      */
-    #restartPublisher(key: string, acc: string, sid: string): void {
+    #restartIce(key: string, acc: string, sid: string): void {
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
-            if (!peer || peer.closed || peer.sfu !== 'publisher') return;
+            if (!peer || peer.closed || peer.channel || (peer.sfu && peer.sfu !== 'publisher')) return;
+            // A restart's own still without an answer has nothing to give way: made anew.
+            if (this.#calls[key]?.both && peer.pc.signalingState === 'have-local-offer' && !peer.restarting) await this.#giveWay(peer);
+            peer.restarting = !peer.sfu;
             await this.#offerPublisher(peer, acc, sid, true);
         });
     }
@@ -3193,9 +3308,48 @@ const TOO_EARLY = /own change came first|is under way/;
 const MAX_OFFER_TRIES = 4;
 const OFFER_AGAIN_MS = 1500;
 
+/** The ICE user fragment of a description, its first: another one is an ICE restart. */
+function ufrag(sdp: string): string {
+    return /^a=ice-ufrag:(\S+)/m.exec(sdp)?.[1] ?? '';
+}
+
+/** libtacky's own words for it (calls.tcl MediaFailed). */
+const PATH_FAILED = 'media path failed (ICE/DTLS)';
+
+/**
+ * Firefox (157) says `failed` 30 s after the peer last answered it, and a pc
+ * that did never sends again: after an ICE restart it is `connected` and hears
+ * the peer, its own packets go nowhere. Chromium's comes back.
+ */
+export function failedForGood(userAgent: string): boolean {
+    return /\bFirefox\//.test(userAgent);
+}
+
+/** How often, and how many times, the peer's media is looked for after an ICE restart: 30 s, calls.tcl MEDIA_DEAD_MS. */
+const GONE_LOOK_MS = 1500;
+const GONE_LOOKS = 20;
+
+/** How often a call whose pc is not `connected` is listened to (calls.tcl MEDIA_FRESH_MS). */
+const LISTEN_MS = 1000;
+
+/** What came from the peer so far: its RTP packets of any kind and its last report on ours; '' where the pc does not say. */
+async function mediaIn(pc: RTCPeerConnection): Promise<string> {
+    let packets = 0;
+    let report = 0;
+    try {
+        (await pc.getStats()).forEach((r: { type?: string; packetsReceived?: number; timestamp?: number }) => {
+            if (r.type === 'inbound-rtp') packets += r.packetsReceived ?? 0;
+            if (r.type === 'remote-inbound-rtp') report = Math.max(report, r.timestamp ?? 0);
+        });
+    } catch {
+        return '';
+    }
+    return `${packets} ${report}`;
+}
+
 /** The media path is gone for now. A line made meanwhile may never send: libwebrtc starts one only on a transport that can write. */
-function pathDown(pc: RTCPeerConnection): boolean {
-    return pc.connectionState === 'disconnected' || pc.connectionState === 'failed';
+function pathDown({ pc, broken }: Peer): boolean {
+    return !!broken || pc.connectionState === 'disconnected' || pc.connectionState === 'failed';
 }
 
 /** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */
@@ -3294,6 +3448,10 @@ const QUIET_SCREEN_ENDS = ['the screen share was cancelled', 'the screen share w
 
 /** The backend's warning for a media path that dropped while up (calls.tcl `WarnInterrupted`). */
 const INTERRUPTED = 'media path interrupted';
+
+/** Its warning for a peer's ICE restart it does not follow (`FollowIceRestart`; a page's, before libtacky 1.5-rc10). */
+const CANNOT_FOLLOW = 'the peer restarted ICE';
+
 /** calls <Warning>'s reason for a peer that sealed calls with us before and now sends in the clear (libtacky 1.3.5). */
 const UNSEALED = 'unsealed:';
 
