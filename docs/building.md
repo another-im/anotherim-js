@@ -58,8 +58,8 @@ betaN 300 + N, rcN 600 + N, the release 900.
 
 Name it for a release too: Tauri's own for a config without one (1005000 for
 1.5.0) is below the betas'. 0.11 had minor * 1000 + patch (0.11.0-betaN
-10900 + N, rcN 10950 + N). 0.10's is counted by hand (0.10.6 is 9130, 0.10.7
-9140) and stays below 10900. No build of an older line installs over a newer
+10900 + N, rcN 10950 + N). 0.10's was counted by hand (0.10.6, its
+last, is 9130). No build of an older line installs over a newer
 line's app.
 
 The other packages go by the version itself, and take 1.5.0-beta1 as newer

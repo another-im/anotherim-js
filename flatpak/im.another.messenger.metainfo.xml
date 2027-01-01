@@ -42,6 +42,22 @@
   </developer>
 
   <releases>
+    <release version="1.5.0" date="2027-01-01" type="stable">
+      <description>
+        <p>
+          The first stable release of 1.5, on libtacky 1.5; 0.10 ends
+          with 0.10.6. Your messages, keys and settings are kept; update
+          every device of an account. On Android the app asks you to
+          create a PIN, and one app serves phones with and without
+          Google. New since 0.10: photos go without place and camera
+          data, camera and screen together in calls, rights and bans in
+          rooms with channels, OpenPGP and Delta Chat as experiments.
+          New since the release candidate: a call answered as the
+          connection broke goes on, a contact has one name in every
+          notice on Android.
+        </p>
+      </description>
+    </release>
     <release version="1.5.0~rc9" date="2026-12-30" type="development">
       <description>
         <p>

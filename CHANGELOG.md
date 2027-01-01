@@ -1,15 +1,44 @@
 # Changes
 
-## Unreleased
+## 1.5.0 — unreleased
 
-Changes since 1.5.0-rc9.
+Changes since 1.5.0-rc9. On libtacky 1.5.
+
+### Upgrading
+
+- devices: update every device of an account
+- devices: coming from 0.10, read the Upgrading parts from 1.5.0-rc9 down to 0.11-rc1 too; 0.10 ends with 0.10.6
+- android: coming from 0.10, the app asks you to create a PIN at the first start; it cannot be recovered
+
+### Closed issues
+
+- telegram: the pictures of a channel can be downloaded always; the button failed before ([#350])
+- android: a contact has one name in every notice, the phone locked or not (PR [#349])
+- android: a room's name stands once in its notice (PR [#349])
+- files: a screen reader reads a file's name whole; it had a space in the middle (PR [#348])
+- calls: a call answered as the connection broke goes on, and so does one under way, when the app has to sign in anew ([libtacky #197])
+- calls: after a short loss of the network, a call from an app to somebody in Firefox goes on, with sound and picture on both sides ([libtacky #189])
+- calls: muted while a group call is still connecting, you stay muted in it ([libtacky #203])
+- calls: an encrypted call no longer waits for the keys of all old devices of both sides before it starts ([libtacky #206])
+- calls: a voice channel or a Matrix call that loses its media says "Reconnecting…", and says so once when it is lost ([libtacky #208])
+- profile: when the server keeps an old cover that more people can see, the app says so, and it is asked to delete it again later ([libtacky #204])
+- matrix: a contact whose identity changed can be verified or trusted anew, from the chat, the failed message and the keys window ([libtacky #207])
+- matrix: a message that no trusted device of the contact can read says so, and leads to their keys ([libtacky #207])
+
+### Changes
+
+- linux: D-Bus library updated (RUSTSEC-2026-0752); the older one, used by the credential store alone, waits for its own update
 
 ### Fixes
 
-- files: a screen reader reads a file's name whole; it had a space in the middle ("k iwi.txt")
+- calls: in the browser client a one-to-one call follows the other side to a new path ([#330])
+- calls: a call that was up and is lost says that the connection was lost, not that it could not be made
 - android: unmuting from the notification or a headset and unmuting in the app each undo the other's mute, and the other side sees it
 - calls: the microphone's slider moved up from a mute unmutes the call, and of two calls both
 - calls: in a group call and a voice channel the others see that your microphone is at 0
+- calls: the OMEMO device in a call is checked through the whole call, as Conversations does
+- sign-in: in a browser, signing in to an Openfire 5.1 server works; it refused the right password
+- sign-in: on Openfire, a connection that stays silent right after the sign-in is made anew
 
 ## 1.5.0-rc9 — 2026-12-30
 
@@ -4132,6 +4161,7 @@ Changes since 0.2.0. On libtacky 0.9.9-alpha4.
 [#325]: https://dev.another.im/another-im/anotherim-js/pulls/325
 [#327]: https://dev.another.im/another-im/anotherim-js/issues/327
 [#328]: https://dev.another.im/another-im/anotherim-js/issues/328
+[#330]: https://dev.another.im/another-im/anotherim-js/issues/330
 [#331]: https://dev.another.im/another-im/anotherim-js/issues/331
 [#332]: https://dev.another.im/another-im/anotherim-js/issues/332
 [#333]: https://dev.another.im/another-im/anotherim-js/issues/333
@@ -4146,6 +4176,9 @@ Changes since 0.2.0. On libtacky 0.9.9-alpha4.
 [#345]: https://dev.another.im/another-im/anotherim-js/issues/345
 [#346]: https://dev.another.im/another-im/anotherim-js/issues/346
 [#347]: https://dev.another.im/another-im/anotherim-js/issues/347
+[#348]: https://dev.another.im/another-im/anotherim-js/pulls/348
+[#349]: https://dev.another.im/another-im/anotherim-js/pulls/349
+[#350]: https://dev.another.im/another-im/anotherim-js/issues/350
 [libtacky #5]: https://dev.another.im/another-im/libtacky/issues/5
 [libtacky #7]: https://dev.another.im/another-im/libtacky/pulls/7
 [libtacky #12]: https://dev.another.im/another-im/libtacky/issues/12
@@ -4167,7 +4200,14 @@ Changes since 0.2.0. On libtacky 0.9.9-alpha4.
 [libtacky #182]: https://dev.another.im/another-im/libtacky/issues/182
 [libtacky #183]: https://dev.another.im/another-im/libtacky/issues/183
 [libtacky #184]: https://dev.another.im/another-im/libtacky/issues/184
+[libtacky #189]: https://dev.another.im/another-im/libtacky/issues/189
 [libtacky #194]: https://dev.another.im/another-im/libtacky/issues/194
+[libtacky #197]: https://dev.another.im/another-im/libtacky/issues/197
+[libtacky #203]: https://dev.another.im/another-im/libtacky/issues/203
+[libtacky #204]: https://dev.another.im/another-im/libtacky/issues/204
+[libtacky #206]: https://dev.another.im/another-im/libtacky/issues/206
+[libtacky #207]: https://dev.another.im/another-im/libtacky/issues/207
+[libtacky #208]: https://dev.another.im/another-im/libtacky/issues/208
 [interop #39]: https://dev.another.im/another-im/interop/issues/39
 [interop #40]: https://dev.another.im/another-im/interop/issues/40
 [interop #44]: https://dev.another.im/another-im/interop/pulls/44

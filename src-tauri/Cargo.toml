@@ -8,7 +8,7 @@
 [package]
 name = "anotherim-tauri"
 description = "The Tauri desktop shell for anotherim-js: a host of Tacky's JSON protocol over libtacky.a"
-version = "1.5.0-rc9"
+version = "1.5.0"
 edition = "2024"
 rust-version = "1.91"
 license = "MPL-2.0"
