@@ -127,6 +127,17 @@ describe('a correction that came back refused', () => {
         expect(begun.editDraft(ANN, PAVEL)).toEqual({ key: keyOf(m), text: 'third', orig: 'second' });
     });
 
+    it('one that was to go encrypted only says the chat is not', async () => {
+        const w = await world();
+        const p = await said(w, 'first');
+        const m = find(w.store, 'first');
+        edit(w.store, m, 'second');
+        await until(() => find(w.store, 'second'));
+        w.backend.notify('mock', 'editRefused', { jid: PAVEL, condition: 'not_encrypted', error: 'the chat is not encrypted: nothing was sent' });
+        await until(() => rowOf(p, m).querySelector('.refused'));
+        expect(rowOf(p, m).querySelector('.refused .why')!.textContent).toBe('Edit not sent: Not encrypted');
+    });
+
     it('refused before the call is answered keeps its line and its words', async () => {
         const w = await world();
         const p = await said(w, 'first');

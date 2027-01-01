@@ -82,6 +82,7 @@ const SETS: Record<string, { jid: string; rows: (ctx: MockContext, jid: string) 
         jid: PAVEL,
         rows: () => [
             failed('Upload refused', { fail_reason: 'upload' }, true),
+            failed('Chat not encrypted', { fail_reason: 'not_encrypted', error: 'the chat is not encrypted: nothing was sent' }, true),
             failed('Could not be encrypted', { fail_reason: 'encrypt' }),
             failed('Refused by the server', { fail_reason: 'policy-violation' }),
             failed('Never delivered', { fail_reason: 'delivery' }),

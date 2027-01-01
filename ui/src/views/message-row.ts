@@ -3735,6 +3735,7 @@ export class AimMessageRow extends LitElement {
             // Nor libtacky's of a room that never said how it is encrypted.
             (m.fail_reason === 'room_unknown' ? failReasonText(m.fail_reason) : '') ||
             (m.fail_reason === 'identity_changed' ? failReasonText(m.fail_reason) : '') ||
+            (m.fail_reason === 'not_encrypted' ? failReasonText(m.fail_reason) : '') ||
             // libtacky's words for these name addresses and modules: ours.
             (m.encryption === 'openpgp' && (m.fail_reason === 'encrypt' || m.fail_reason === 'openpgp' || m.fail_reason === 'key') ? failReasonText(m.fail_reason === 'encrypt' ? 'openpgp' : m.fail_reason) : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
@@ -5479,7 +5480,7 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason === 'matrix' && m.error && sendErrorText(m.error)) || (m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.fail_reason !== 'identity_changed' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason === 'matrix' && m.error && sendErrorText(m.error)) || (m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.fail_reason !== 'identity_changed' && m.fail_reason !== 'not_encrypted' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if ((server === 'pending' || server === '') && this.queued) {
             const words = this.queued;
@@ -6022,6 +6023,9 @@ export function failReasonText(reason: string | undefined): string {
             return t('Cancelled');
         case 'encrypt':
             return t('Could not encrypt');
+        case 'not_encrypted':
+            // To go encrypted or not at all, and the chat is not (libtacky since 1.5-rc10; `upload` before).
+            return t('Not sent: the chat is not encrypted');
         case 'openpgp':
             // An OpenPGP message with no key to encrypt it to.
             return t('Not sent: a key is missing');

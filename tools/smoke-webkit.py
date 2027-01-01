@@ -20313,6 +20313,23 @@ SCREENS += [(f'room refused {room}{suffix} {theme}', w, 720, [
     ('Try again beside it, both inside the window', f"(() => {{ const g = {REFUSED_GATE}; const b = g.querySelector('.join'); return b.textContent.trim() === 'Try again' && [b, g.querySelector('.why')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5; }}); }})()"),
 ], '', None, theme) for room, why in (('notyet', 'You are not a member of this group on Telegram'), ('forbidden', 'You may not join this room now.'), ('banned', 'You are banned from this room.')) for w, suffix, theme in ((1100, '', 'day'), (360, ' phone', 'night'))]
 
+NOTENC_ROW = f"[...{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row')].find((r) => r.message.fail_reason === 'not_encrypted')"
+# A file that was to go encrypted or not at all, in a chat that is not (libtacky's issue #205): why, and Retry, whole.
+SCREENS += [(f'not encrypted row{suffix}{" " + lang if lang else ""}{" day" if theme == "day" else ""}', w, h, [
+    "anotherim.store.openChat('pavel@another.im')", '',
+    "anotherim.backend.notify('mock', 'rowStates', { set: 'failed' })", '',
+    f"(() => {{ const r = {NOTENC_ROW}; r.scrollIntoView({{ block: 'center' }}); }})()", '',
+    ('why, and Retry, both inside the window', f"(() => {{ const l = {NOTENC_ROW}.shadowRoot.querySelector('.failed-line'); const [y, b] = [l.querySelector('.why'), l.querySelector('.retry-send')]; return y.textContent === {json.dumps(why)} && [y, b].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 0.5; }}); }})()"),
+], '', None, theme) for suffix, w, h, lang, why, theme in (
+    ('', 1100, 800, '', 'Not sent: the chat is not encrypted', 'night'),
+    (' phone', 360, 720, '', 'Not sent: the chat is not encrypted', 'day'),
+    (' phone', 360, 720, 'ru', 'Не отправлено: чат не зашифрован', 'night'),
+    (' phone', 360, 720, 'uk', 'Не надіслано: чат не зашифровано', 'night'),
+    (' phone', 360, 720, 'et', 'Saatmata: vestlus pole krüpteeritud', 'day'),
+    (' phone', 360, 720, 'es', 'No enviado: el chat no está cifrado', 'day'))]
+for _lang, _day in (('ru', ''), ('uk', ''), ('et', ' day'), ('es', ' day')):
+    PRE_BOOT[f'not encrypted row phone {_lang}{_day}'] = f"try {{ localStorage.setItem('anotherim.language', '{_lang}') }} catch (e) {{}}"
+
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.

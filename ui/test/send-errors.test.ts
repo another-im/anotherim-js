@@ -88,6 +88,26 @@ describe("a failed send's words", () => {
         el.remove();
     });
 
+    it('says the chat is not encrypted, by the word of its own and by the upload it was before', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        document.body.appendChild(el);
+        const said = async (over: Partial<Message>) => {
+            el.message = failed(over);
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('.failed-line .retry-send')?.textContent?.trim()).toBe('Retry');
+            return el.shadowRoot!.querySelector('.failed-line .why')?.textContent;
+        };
+        const words = 'Not sent: the chat is not encrypted';
+        const error = 'the chat is not encrypted: nothing was sent';
+        expect(await said({ fail_reason: 'upload', error })).toBe(words);
+        expect(await said({ fail_reason: 'not_encrypted', error })).toBe(words);
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.failed[role=img]')?.title).toBe(words);
+        // libtacky's other words for it, and none at all.
+        expect(await said({ fail_reason: 'not_encrypted', error: 'no OMEMO devices for kati@another.im' })).toBe(words);
+        expect(await said({ fail_reason: 'not_encrypted' })).toBe(words);
+        el.remove();
+    });
+
     it('shows them on the row, over the bare code', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = failed({ fail_reason: 'upload', error: 'file exceeds server limit (11534336 > 10485760)' });
