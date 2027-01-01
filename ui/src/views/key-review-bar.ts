@@ -11,6 +11,7 @@ import { mailChats } from '../state/chatmail.js';
 import { openPgp } from '../state/openpgp.js';
 import { keyList, type KeyList } from '../state/key-list.js';
 import { matrixChats } from '../state/matrix.js';
+import { liveDevices, type MatrixPerson } from '../protocol/megolm.js';
 import { shield, shieldStyles } from './shield.js';
 import { openEncryptionInfo } from './encryption-info.js';
 import { sharedStyles } from './shared-styles.js';
@@ -49,6 +50,12 @@ import { sharedStyles } from './shared-styles.js';
  * libtacky's `attention` counts devices this run was not told of. It goes
  * once a trust (Verified or Blocked) is picked for each in the Encryption
  * information window.
+ *
+ * A member whose whole identity changed since it was verified
+ * (`MatrixMember.identity`) gets nothing at all, so that is said before all
+ * else, in place of their devices: in a 1:1 with its two ways out, Verify
+ * (the emoji) and Trust the new identity (asked again), in a room by name,
+ * with Review.
  *
  * Draws nothing otherwise.
  */
@@ -104,6 +111,46 @@ export class AimKeyReviewBar extends LitElement {
             .bar:focus-visible {
                 outline: 2px solid var(--accent);
                 outline-offset: 2px;
+            }
+
+            /* A changed identity: its words whole, its two ways out beside them or, on a phone, under them. */
+            .bar.identity {
+                flex-wrap: wrap;
+                justify-content: center;
+                row-gap: 2px;
+                cursor: default;
+            }
+
+            .bar.identity:hover {
+                background: var(--surface);
+                --shield-cut: var(--surface);
+            }
+
+            .identity .said {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            .identity .text,
+            .whole .text {
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+
+            .identity .ways {
+                display: inline-flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 4px;
+            }
+
+            .identity button.go {
+                border: 0;
+                font: inherit;
+                font-weight: 600;
+                cursor: pointer;
             }
 
             .glyph {
@@ -191,7 +238,7 @@ export class AimKeyReviewBar extends LitElement {
         if (!store || !this.acc || !subject) return false;
         const mx = matrixChats(store);
         if (mx.isMatrix(this.acc, subject)) {
-            return (mx.entry(this.acc, subject)?.encrypted ?? false) && (mx.attention(this.acc, subject).length > 0 || mx.attentionCount(this.acc, subject) > 0);
+            return (mx.entry(this.acc, subject)?.encrypted ?? false) && (mx.changedMembers(this.acc, subject).length > 0 || mx.attention(this.acc, subject).length > 0 || mx.attentionCount(this.acc, subject) > 0);
         }
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
@@ -262,7 +309,9 @@ export class AimKeyReviewBar extends LitElement {
         const mx = matrixChats(this.store);
         const subject = this.#subject();
         const own = mx.ownMxid(this.acc);
-        const all = mx.attention(this.acc, subject);
+        // A changed identity outweighs anything about that member's devices.
+        const people = mx.changedMembers(this.acc, subject);
+        const all = mx.attention(this.acc, subject).filter((a) => !people.some((m) => m.mxid === a.mxid));
         const items = all.filter((a) => !own || a.mxid !== own);
         const mine = all.length - items.length;
         const name = this.name || subject;
@@ -270,6 +319,7 @@ export class AimKeyReviewBar extends LitElement {
         const withheld = items.filter((a) => a.kind === 'withheld').length;
         const fresh = items.length - changed.length - withheld;
         const parts: string[] = [];
+        if (people.length) parts.push(this.#identityWords(people));
         if (changed.length === 1) parts.push(t("{name}'s device changed its key", { name: this.room ? mx.memberName(this.acc, changed[0]!.mxid) : name }));
         else if (changed.length > 1) parts.push(this.room ? tn('{n} key in {name} to review', '{n} keys in {name} to review', changed.length, { name }) : tn('{n} key of {name} to review', '{n} keys of {name} to review', changed.length, { name }));
         if (withheld > 0) {
@@ -290,12 +340,37 @@ export class AimKeyReviewBar extends LitElement {
         return parts.join(' · ') || t('Review encryption keys');
     }
 
+    /** Whose identity changed: the contact as the header names them, a room's members by their own names. */
+    #identityWords(people: readonly MatrixPerson[]): string {
+        const mx = matrixChats(this.store);
+        const names = people.map((m) => (this.room ? '' : this.name) || mx.memberName(this.acc, m.mxid));
+        if (names.length > 1) return t('Identity changed: {names}', { names: names.join(', ') });
+        const name = names[0]!;
+        return mx.atGateway(this.acc, this.#subject()) ? t("{name}'s Matrix identity changed", { name }) : t("{name}'s Megolm identity changed", { name });
+    }
+
+    /** A 1:1's contact whose identity changed: said, with what the user can do about it. */
+    #identity(m: MatrixPerson) {
+        const mx = matrixChats(this.store);
+        return html`<div class="bar identity" role="status">
+            <span class="said"><span class="glyph" aria-hidden="true">${shield('unchecked', 'solid', 16)}</span><span class="text">${this.#identityWords([m])}</span></span>
+            <span class="ways">
+                ${liveDevices(m).length ? html`<button type="button" class="go verify" @click=${() => mx.startVerify(this.acc, m.mxid)}>${t('Verify')}</button>` : nothing}
+                <button type="button" class="go trust" @click=${() => void mx.trustIdentity(this.acc, this.#subject(), m.mxid)}>${t('Trust the new identity')}</button>
+            </span>
+        </div>`;
+    }
+
     override render() {
         // Out of the layout altogether while there is nothing to show.
         this.hidden = !this.due;
         if (this.hidden) return nothing;
+        const person = this.room ? undefined : matrixChats(this.store).changedMembers(this.acc, this.#subject())[0];
+        if (person) return this.#identity(person);
         const words = this.words;
-        return html`<button type="button" class="bar" title=${words} @click=${() => this.#open()}>
+        // Who it is and what, never cut short.
+        const whole = matrixChats(this.store).changedMembers(this.acc, this.#subject()).length > 0;
+        return html`<button type="button" class="bar ${whole ? 'whole' : ''}" title=${words} @click=${() => this.#open()}>
             <span class="glyph" aria-hidden="true">${shield('unchecked', 'solid', 16)}</span>
             <span class="text">${words}</span>
             <span class="go">${t('Review')}</span>

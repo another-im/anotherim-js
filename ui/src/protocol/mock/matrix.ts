@@ -1,10 +1,11 @@
 import type { Args, JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
-import type { MatrixDevice, MatrixMember, MatrixTrust } from '../generated/api.js';
+import type { MatrixDevice, MatrixTrust } from '../generated/api.js';
 import { nowUs, share } from './fixtures.js';
 import { findMockHandler, MockRefusal, mockHandler, mockStartup, type MockContext } from './handlers.js';
 import './omemo.js';
-import { MEGOLM_NS } from '../megolm.js';
+import './chat.js';
+import { MEGOLM_NS, type MatrixPerson } from '../megolm.js';
 import { CLEAR_NS } from '../requires.js';
 import { clearWorld, MUX_SERVICE } from './mux.js';
 import { addMockService, MATRIX_SERVICE } from './people.js';
@@ -24,6 +25,7 @@ import { addMockService, MATRIX_SERVICE } from './people.js';
  *     anotherim.backend.notify('mock', 'matrixKey', {})         // the waiting message's key arrives
  *     anotherim.backend.notify('mock', 'matrixKeyChanged', {})  // Bob's phone claims a new key
  *     anotherim.backend.notify('mock', 'matrixWithheld', {})    // Bob's app withheld a key
+ *     anotherim.backend.notify('mock', 'matrixIdentity', {})    // Bob, verified before, set up his account anew (after 1.5-rc9)
  *
  *     anotherim.backend.notify('mock', 'matrixNewDevice', {})   // Carol, verified, signs in on a tablet
  *     anotherim.backend.notify('mock', 'megolmChat', {})        // megolm/0 with Pavel, no gateway
@@ -87,6 +89,10 @@ interface MatrixWorld {
     added: boolean;
     /** "chat device": the room key held back from it in that chat, told (`<KeyWithheld>`). */
     withheld: Set<string>;
+    /** Users whose identity changed since it was verified (`mock.matrixIdentity`), until verified or accepted. */
+    changed: Set<string>;
+    /** Their master keys now, once one changed: members then have `identity` and `master_key`, which libtacky 1.5-rc9 has not. */
+    masters?: Map<string, string>;
     /** `<MegolmOffer>` told for Pavel's chat. */
     offered?: boolean;
 }
@@ -133,6 +139,7 @@ export function matrixWorld(ctx: Pick<MockContext, 'state'>): MatrixWorld {
             nextTxn: 1,
             added: false,
             withheld: new Set(),
+            changed: new Set(),
         };
         ctx.state.set('matrix', w);
     }
@@ -143,14 +150,14 @@ function bare(jid: string): string {
     return jid.replace(/\?join$/, '');
 }
 
-function members(w: MatrixWorld, jid: string): MatrixMember[] {
+function members(w: MatrixWorld, jid: string): MatrixPerson[] {
     const room = w.rooms.get(bare(jid));
     if (!room) return [];
     return room.members.map((mxid) => member(w, mxid));
 }
 
 /** One member as `matrix members` has it: an XMPP account's (of another.im) with its bare JID, a Matrix user's with none. */
-function member(w: MatrixWorld, mxid: string): MatrixMember {
+function member(w: MatrixWorld, mxid: string): MatrixPerson {
     const hit = /^@([^:]+):another\.im$/.exec(mxid);
     return {
         mxid,
@@ -158,6 +165,9 @@ function member(w: MatrixWorld, mxid: string): MatrixMember {
         // Empty, as libtacky's always is (its MemberView).
         name: '',
         verified: w.verifiedUsers.has(mxid),
+        ...(w.masters
+            ? { identity: w.verifiedUsers.has(mxid) ? ('verified' as const) : w.changed.has(mxid) ? ('changed' as const) : ('unverified' as const), master_key: w.masters.get(mxid) ?? key(`${mxid}master`) }
+            : {}),
         devices: (w.devices.get(mxid) ?? []).map((d) => ({ ...d })),
     };
 }
@@ -437,13 +447,69 @@ mockHandler('message.send:before', (_args, ctx) => {
     const room = w.rooms.get(jid);
     if (!room?.encrypted) return;
     if (isOff(ctx)) throw new MockRefusal('MESSAGE CARRIER_OFF matrix', 'this chat is encrypted with Megolm, which is off here (olm_enabled): nothing is sent in the clear');
+    // Nobody but the user could read it: it does not go at all (matrixSeal).
+    if (shut(w, jid)) return;
     for (const mxid of room.members) {
-        if (!w.verifiedUsers.has(mxid) && mxid !== MATRIX_OWN) continue;
+        if (!w.verifiedUsers.has(mxid) && !w.changed.has(mxid) && mxid !== MATRIX_OWN) continue;
         const devices = (w.devices.get(mxid) ?? []).filter((d) => d.trust !== 'verified' && !d.gone && !w.withheld.has(`${jid} ${d.device_id}`)).map((d) => d.device_id);
         if (!devices.length) continue;
         for (const d of devices) w.withheld.add(`${jid} ${d}`);
         ctx.emit('matrix', 'KeyWithheld', { acc: ctx.acc, jid, mxid, devices });
     }
+});
+
+/** Whether everybody else in the encrypted chat has a changed identity. */
+function shut(w: MatrixWorld, jid: string): boolean {
+    const room = w.rooms.get(bare(jid));
+    const others = room?.encrypted ? room.members.filter((m) => m !== MATRIX_OWN) : [];
+    return others.length > 0 && others.every((m) => w.changed.has(m));
+}
+
+const IDENTITY_FAILED = { server_status: 'failed', fail_reason: 'identity_changed', error: 'the identity of @bob:matrix.org changed since it was verified; verify it again or accept it, then send again' };
+
+/** How a send of ours to an encrypted Matrix chat is stored where nobody may read it: failed at once; null for any other. */
+export function matrixSeal(ctx: MockContext, jid: string): Partial<Message> | null {
+    const w = ctx.state.get('matrix') as MatrixWorld | undefined;
+    return w && shut(w, jid) ? { encryption: 'matrix', ...IDENTITY_FAILED } : null;
+}
+
+const resend = findMockHandler('message.resend')!;
+mockHandler('message.resend', (args, ctx) => {
+    const m = (ctx.history[ctx.jid] ?? []).find((x) => x.timestamp === Number(args.timestamp));
+    if (!m || !matrixSeal(ctx, ctx.jid)) return resend(args, ctx);
+    Object.assign(m, IDENTITY_FAILED);
+    ctx.later(() => ctx.emit('message', 'Status', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, ...IDENTITY_FAILED }));
+    return null;
+});
+
+/*
+ * Bob (`mxid`), whom the user had verified, set up his account anew: one new
+ * device, unverified, under another master key. Said again, yet another key;
+ * `quiet`, with nothing told, as a change libtacky hears of only with the
+ * answer to `accept_identity`.
+ */
+mockHandler('mock.matrixIdentity', (args, ctx) => {
+    const w = matrixWorld(ctx);
+    const mxid = String(args.mxid ?? '@bob:matrix.org');
+    const n = w.nextTxn++;
+    w.masters ??= new Map();
+    w.masters.set(mxid, key(`${n}master${n}`));
+    w.verifiedUsers.delete(mxid);
+    w.changed.add(mxid);
+    w.devices.set(mxid, [device(mxid, `NEWPHONE${n}`, 'Element X (new phone)', 'unverified')]);
+    if (args.quiet) return null;
+    ctx.emit('matrix', 'KeyChanged', { acc: ctx.acc, mxid, device: '' });
+    for (const jid of chatsOf(w, mxid)) changed(ctx, jid);
+    return null;
+});
+
+mockHandler('matrix.accept_identity', (args, ctx) => {
+    const w = matrixWorld(ctx);
+    const mxid = String(args.mxid ?? '');
+    if (w.masters && String(args.master_key ?? '') !== member(w, mxid).master_key) throw new MockRefusal('MATRIX KEY_MISMATCH', `${mxid} has another master key than the one accepted`);
+    if (!w.changed.delete(mxid)) throw new MockRefusal('MATRIX NOT_CHANGED', `the identity of ${mxid} has not changed`);
+    for (const jid of chatsOf(w, mxid)) changed(ctx, jid);
+    return '';
 });
 
 const discoInfo = findMockHandler('disco.info');
@@ -586,6 +652,7 @@ mockHandler('matrix.sas_match', (args, ctx) => {
     ctx.later(() => {
         // Their master key MACed: the user and every device of theirs verified.
         w.verifiedUsers.add(s.mxid);
+        w.changed.delete(s.mxid);
         w.devices.set(
             s.mxid,
             (w.devices.get(s.mxid) ?? []).map((d) => ({ ...d, trust: 'verified' as MatrixTrust, compared: s.mxid === MATRIX_OWN })),

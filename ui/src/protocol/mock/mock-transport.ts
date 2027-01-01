@@ -11,6 +11,7 @@ import { findMockHandler, mockHandler, mockStartups, mockWorld, type MockContext
 import './features.js';
 import { mockLinkVerified, mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockSeal } from './openpgp.js';
+import { matrixSeal } from './matrix.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { makeEncryptedLobbies } from './mux.js';
@@ -2573,7 +2574,8 @@ export class MockTransport implements Transport {
     }
 
     #outgoing(jid: string, content: MessageContent, extra: Partial<Message> = {}, confirm = true): void {
-        const sealed = mockSeal(this.#context('message', { acc: ACCOUNT, jid }), jid);
+        const as = this.#context('message', { acc: ACCOUNT, jid });
+        const sealed = mockSeal(as, jid) ?? matrixSeal(as, jid);
         const timestamp = nowUs();
         const row: Message = {
             timestamp,

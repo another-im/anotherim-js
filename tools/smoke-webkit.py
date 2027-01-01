@@ -12096,6 +12096,60 @@ for _lang in ('en', 'ru', 'uk', 'et', 'es'):
         ('the button is whole, inside the window, under the words', f"(() => {{ const b = {MX_EI}.querySelector('.shut .to-settings'); const r = b.getBoundingClientRect(); const w = {MX_EI}.querySelector('.shut .why').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && r.height >= 28 && r.right <= innerWidth - 8 && r.top >= w.bottom; }})()"),
     ], '', None, 'night'))
 
+# A contact whose whole Matrix identity changed since it was verified (mock.matrixIdentity; libtacky's MatrixMember.identity):
+# the card over the chat with Verify and Trust the new identity, a message that failed for it with Review and Retry, the
+# question with the new key, the room's one line, the keys window. The card and the failed row on a phone in every language.
+MX_IDENTITY = "anotherim.backend.notify('mock', 'matrixIdentity', {})"
+MX_BAR = f"{CHAT}.querySelector('aim-key-review-bar').shadowRoot"
+MX_WHOLE = "((b) => { const r = b.getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && r.height > 12 && r.left >= 0 && r.right <= innerWidth; })"
+MX_FAILED = f"{ROWS}.find((r) => r.message?.fail_reason === 'identity_changed')?.shadowRoot.querySelector('.failed-line')"
+
+
+def identity_screen(name, width, theme, jid, more):
+    return (f'matrix identity {name} {theme}', width, 720, [
+        MX_ON,
+        MX_ADD,
+        f"anotherim.store.openChat('{jid}')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        MX_IDENTITY,
+        "",
+        *more,
+    ], '', None, theme)
+
+
+MX_IDENTITY_DM = [
+    f"anotherim.store.api.messageSend('ann@another.im', '{MX_BOB}', 'Are you there?')",
+    "", "",
+    ('the card has both ways out, whole and on the screen', f"(() => {{ const b = [...{MX_BAR}.querySelectorAll('.identity button')]; return b.length === 2 && [...b, {MX_BAR}.querySelector('.identity')].every({MX_WHOLE}); }})()"),
+    ('its words are whole', f"{MX_WHOLE}({MX_BAR}.querySelector('.text'))"),
+    ('the failed message says why, with Review and Retry, whole', f"(() => {{ const l = {MX_FAILED}; const b = [...l.querySelectorAll('button')]; return b.length === 2 && [l, ...b].every({MX_WHOLE}); }})()"),
+]
+MX_IDENTITY_ASK = [
+    f"{MX_BAR}.querySelector('.trust').click()",
+    "",
+    ('the trust is asked about with the new key', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return /^(\\S{{4}} ){{10}}\\S{{3}}$/.test([...d.querySelectorAll('p')].pop().textContent.trim()) && [...d.querySelectorAll('button')].every({MX_WHOLE}); }})()"),
+]
+MX_IDENTITY_KEYS = [
+    f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
+    "", "",
+    ('the keys window says it, with the emoji and the trust', f"(() => {{ const m = {MX_EI}.querySelector('.matrix-member'); return [m.querySelector('.identity-changed'), m.querySelector('.trust-identity'), m.querySelector('.verify-emoji')].every({MX_WHOLE}); }})()"),
+]
+MX_IDENTITY_ROOM = [
+    ('the room names Bob in one line, with Review', f"{MX_BAR}.querySelector('.text').textContent === \"Bob (Matrix)'s Matrix identity changed\" && {MX_BAR}.querySelectorAll('button').length === 1 && {MX_WHOLE}({MX_BAR}.querySelector('.text'))"),
+]
+for _t in ('night', 'day'):
+    for _w, _s in ((1100, ''), (360, ' phone')):
+        SCREENS += [
+            identity_screen(f'dm{_s}', _w, _t, MX_BOB, MX_IDENTITY_DM),
+            identity_screen(f'ask{_s}', _w, _t, MX_BOB, MX_IDENTITY_ASK),
+            identity_screen(f'keys{_s}', _w, _t, MX_BOB, MX_IDENTITY_KEYS),
+            identity_screen(f'room{_s}', _w, _t, MX_ROOM, MX_IDENTITY_ROOM),
+        ]
+for _lang in ('ru', 'uk', 'et', 'es'):
+    for _n, _more in (('dm', MX_IDENTITY_DM), ('ask', MX_IDENTITY_ASK), ('keys', MX_IDENTITY_KEYS)):
+        PRE_BOOT[f'matrix identity {_n} phone {_lang} night'] = f"try {{ localStorage.setItem('anotherim.language', '{_lang}') }} catch (e) {{}}"
+        SCREENS.append(identity_screen(f'{_n} phone {_lang}', 360, 'night', MX_BOB, _more))
+
 # The desktop app's windows (state/windows.ts), over the mock's stand-in (`?windows`, boot.ts), which lists the windows asked
 # for and makes none: the aux account menu has Open new window opening its last group, Settings last, Ctrl+N, and an
 # account's right-click opens "Open in this window" and "Open in new window". Then a page booted as window 2 on the

@@ -49,6 +49,7 @@ function refusalReason(condition: string, error: string): string {
     if (condition === 'encrypt') return t('Could not encrypt');
     if (condition === 'too-large') return t('Too long for your server');
     if (condition === 'not-in-room') return t('You are not in this room.');
+    if (condition === 'identity_changed') return t('Their identity changed');
     if (condition === 'delivery' && (!error || error === condition)) return t('Could not deliver');
     return error && error !== condition ? error : conditionWords(condition) || condition;
 }

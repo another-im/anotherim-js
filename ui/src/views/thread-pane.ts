@@ -25,6 +25,7 @@ import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { deviceNames } from '../state/device-names.js';
 import { threads, type ThreadPane } from '../state/threads.js';
 import { clearFiles } from '../state/clear-files.js';
+import { matrixChats } from '../state/matrix.js';
 import { ownChanges } from '../state/own-changes.js';
 import { roomsAway } from '../state/room-away.js';
 import { canRetry, react, reactionBar, replyStep, retry } from './chat-actions.js';
@@ -348,6 +349,7 @@ export class AimThreadPane extends LitElement {
             th.subscribe(() => this.rev++),
             deviceNames(store).subscribe(() => this.rev++),
             clearFiles(store).subscribe(() => this.rev++),
+            matrixChats(store).subscribe(() => this.rev++),
             ownChanges(store).subscribe(() => this.rev++),
             roomsAway(store).subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
