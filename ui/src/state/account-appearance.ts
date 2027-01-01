@@ -8,7 +8,7 @@ import { accountsState } from './accounts.js';
 import { chatStyles, refusal } from './chat-style.js';
 import { errorText, Observable } from './observable.js';
 import { PROFILE_STYLE_KEY } from './profile-styles.js';
-import { isBlobHash, itemJson } from './shared-items.js';
+import { isBlobHash, itemJson, publishShared } from './shared-items.js';
 import type { Store } from './store.js';
 import { PictureError } from './style-picture.js';
 import { syncStore } from './sync.js';
@@ -441,7 +441,8 @@ export class AccountAppearance extends Observable {
                     if (o.wallpaper) why = t('That picture could not be read.');
                 }
             }
-            await shared.publish({ acc, key: PROFILE_STYLE_KEY, audience: 'open', value: JSON.stringify(value), ...(value.wallpaper ? { blobs: [value.wallpaper] } : {}) });
+            // Anyone reads it: an older copy for fewer that the server keeps is nothing to say.
+            await publishShared(this.#store.api, { acc, key: PROFILE_STYLE_KEY, audience: 'open', value: JSON.stringify(value), ...(value.wallpaper ? { blobs: [value.wallpaper] } : {}) });
         } catch (err) {
             return t('Not saved: {reason}', { reason: errorText(err) });
         }

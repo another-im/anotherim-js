@@ -3706,6 +3706,8 @@
   },
   "Send…": "Saada…",
   "Your cover is still visible to everyone. Set it again.": "Sinu kaanepilt on endiselt kõigile nähtav. Määra see uuesti.",
+  "Your old cover is still visible to everyone. It will be removed later.": "Sinu vana kaanepilt on veel kõigile nähtav. See eemaldatakse hiljem.",
+  "Your old cover is still visible to your contacts. It will be removed later.": "Sinu vana kaanepilt on veel sinu kontaktidele nähtav. See eemaldatakse hiljem.",
   "Accounts cannot be added here in this version.": "Selles versioonis ei saa siin kontot lisada.",
   "Accounts cannot be created here.": "Siin ei saa kontot luua.",
   "All licenses": "Kõik litsentsid",

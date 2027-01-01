@@ -3361,6 +3361,8 @@
   "Your nick in a message counts as a mention.": "",
   "Your nickname": "",
   "Your nickname in this room, remembered for next time.": "",
+  "Your old cover is still visible to everyone. It will be removed later.": "",
+  "Your old cover is still visible to your contacts. It will be removed later.": "",
   "Your other device on {jid}.": "",
   "Your other devices": "",
   "Your other devices on {jid}.": "",

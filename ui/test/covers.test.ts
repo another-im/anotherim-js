@@ -5,6 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { MOCK_COVERS } from '../src/protocol/mock/sync.js';
 import { Store } from '../src/state/store.js';
+import { accountAppearance } from '../src/state/account-appearance.js';
+import { putSharedPicture } from '../src/state/shared-picture.js';
 import { coverAudience, covers } from '../src/state/covers.js';
 import { profileVisibility } from '../src/state/profile-visibility.js';
 import { profileStyles } from '../src/state/profile-styles.js';
@@ -293,6 +295,104 @@ describe("a cover an earlier version left on everyone's node (libtacky issue #19
         expect(c.error).not.toBe('');
         expect(calls).not.toContain('retract');
         expect(c.has(ACCOUNT, ACCOUNT)).toBe(true);
+        await backend.stop();
+    });
+});
+
+describe('an old copy the server keeps (TACKY SHARED OLD_COPY, libtacky issue #204)', () => {
+    const IMAGE = { data: '/9j/4AAQSkZJRg==', type: 'image/jpeg', width: 300, height: 100 };
+    const OTHER = { ...IMAGE, data: '/9j/4AAQSkZJRh==' };
+    const EVERYONE = 'Your old cover is still visible to everyone. It will be removed later.';
+    const CONTACTS = 'Your old cover is still visible to your contacts. It will be removed later.';
+
+    /** A cover of ours for everyone (or the contacts), then a server that keeps old copies. */
+    async function kept(level: 'public' | 'contacts') {
+        const o = await opened();
+        const c = covers(o.store);
+        expect(await c.publish(ACCOUNT, IMAGE)).toBe(true);
+        if (level === 'public') await c.reaudience(ACCOUNT, level);
+        await o.backend.request('mock', 'sharedOldCopy', { acc: ACCOUNT });
+        const toast = vi.spyOn(o.store.ui, 'toast');
+        const empty = vi.spyOn(o.store.api.wire.pubsub, 'retract');
+        const said = () => toast.mock.calls.map(([w]) => w);
+        return { ...o, c, said, empty };
+    }
+
+    it('is said once when a new cover is for the contacts: that one stands, and nothing failed', async () => {
+        const { backend, c, said, empty } = await kept('public');
+        // The level as the profile has it: the contacts.
+        expect(await c.publish(ACCOUNT, OTHER)).toBe(true);
+        expect(said()).toEqual([EVERYONE]);
+        expect(c.error).toBe('');
+        expect(c.url(ACCOUNT, ACCOUNT)).toBe(`data:image/jpeg;base64,${OTHER.data}`);
+        // libtacky asks for it again itself.
+        expect(empty).not.toHaveBeenCalled();
+        // And taken away at the next one: nothing to say.
+        await backend.request('mock', 'sharedOldCopy', { acc: ACCOUNT, on: 0 });
+        expect(await c.publish(ACCOUNT, IMAGE)).toBe(true);
+        expect(said()).toHaveLength(1);
+        await backend.stop();
+    });
+
+    it('is said once when a level hides the cover, not "Set it again"; one that shows it to everyone says nothing', async () => {
+        const { backend, c, said } = await kept('public');
+        await c.reaudience(ACCOUNT, 'contacts');
+        expect(said()).toEqual([EVERYONE]);
+        await backend.request('mock', 'sharedOldCopy', { acc: ACCOUNT, on: 0 });
+        await c.publish(ACCOUNT, IMAGE);
+        await backend.request('mock', 'sharedOldCopy', { acc: ACCOUNT });
+        await c.reaudience(ACCOUNT, 'public');
+        expect(said()).toHaveLength(1);
+        await backend.stop();
+    });
+
+    it('names the contacts when the old one is theirs', async () => {
+        const { store, backend, c, said } = await kept('contacts');
+        vi.spyOn(store.api.wire.vcard, 'visibility').mockResolvedValue('public' as never);
+        expect(await c.publish(ACCOUNT, OTHER)).toBe(true);
+        expect(said()).toEqual([CONTACTS]);
+        await backend.stop();
+    });
+
+    it.each(['no code', 'the code'])('a removal that leaves one is not done: the cover goes, and where it can be read is said (%s)', async (how) => {
+        const { store, backend, c, said } = await kept('public');
+        await c.publish(ACCOUNT, OTHER);
+        if (how === 'the code') {
+            const retract = store.api.wire.shared.retract.bind(store.api.wire.shared);
+            vi.spyOn(store.api.wire.shared, 'retract').mockImplementation((async (a: never) => {
+                await retract(a).catch(() => undefined);
+                throw new BackendError('shared', 'retract', 'an old copy is left', 'TACKY SHARED OLD_COPY');
+            }) as never);
+        }
+        expect(await c.remove(ACCOUNT)).toBe(false);
+        expect(c.error).toBe(EVERYONE);
+        expect(c.has(ACCOUNT, ACCOUNT)).toBe(false);
+        // Of the publish alone.
+        expect(said()).toEqual([EVERYONE]);
+        await backend.stop();
+    });
+
+    it('a removal the server refused leaves the cover, and says why', async () => {
+        const { store, backend, c } = await kept('contacts');
+        vi.spyOn(store.api.wire.shared, 'retract').mockRejectedValue(new BackendError('shared', 'retract', 'Could not retract cover', '', 'forbidden'));
+        expect(await c.remove(ACCOUNT)).toBe(false);
+        expect(c.error).not.toBe('');
+        expect(c.error).not.toContain('old cover');
+        expect(c.has(ACCOUNT, ACCOUNT)).toBe(true);
+        await backend.stop();
+    });
+
+    it('fails neither the appearance nor a sealed picture', async () => {
+        const { store, backend } = await kept('contacts');
+        const publish = store.api.wire.shared.publish.bind(store.api.wire.shared);
+        vi.spyOn(store.api.wire.shared, 'publish').mockImplementation((async (a: never) => {
+            await publish(a);
+            throw new BackendError('shared', 'publish', 'the old item can still be read in presence', 'TACKY SHARED OLD_COPY');
+        }) as never);
+        const ap = accountAppearance(store);
+        expect(await ap.setPublished(ACCOUNT, true)).toBe('');
+        expect(ap.owed(ACCOUNT)).toBe(false);
+        expect(await putSharedPicture(store.api, ACCOUNT, new Uint8Array([1, 2, 3]))).not.toBe('');
         await backend.stop();
     });
 });
