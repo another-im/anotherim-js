@@ -1,6 +1,6 @@
 # Changes
 
-## 1.5.0 — unreleased
+## 1.5.0 — 2027-01-02
 
 Changes since 1.5.0-rc9. On libtacky 1.5.
 
