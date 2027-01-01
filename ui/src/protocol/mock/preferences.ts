@@ -51,6 +51,7 @@ mockHandler('library.version', () => ({
     version: '1.3.0-rc1',
     known: MOCK_PROTOCOLS,
     protocols: MOCK_PROTOCOLS,
-    // The optional APIs (libtacky 1.4.0's `features`): the mock has the Conversations import.
-    features: ['conversations_backup'],
+    // The optional APIs (libtacky 1.4.0's `features`): the mock has the Conversations import,
+    // and a channel's own posts trusted (mock/trusted-senders.ts).
+    features: ['conversations_backup', 'trust_room_voice'],
 }));

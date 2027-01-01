@@ -16,11 +16,12 @@ import { bareJid } from './jid.js';
  * contacts" says. Offered in a person's menu (contact info's More for a
  * one-to-one chat, a room member's menu) and on a picture that waited for a
  * tap (`trustOffer`). Not for a mutual contact or ourselves, nor for a
- * room's occupant the room shows neither a JID nor an occupant id for.
+ * room's occupant the room shows neither a JID nor an occupant id for, nor
+ * for a room speaking itself but a channel (`TrustedSenders.kept`).
  */
 export function autoDownloadItem(store: Store, acc: string, who: SenderRef, nick = ''): MenuItem | false {
     const trust = trustedSenders(store);
-    if (!acc || !trust.canTrust(who) || isMutual(store, acc, who.jid ?? '')) return false;
+    if (!acc || !trust.kept(acc, who) || isMutual(store, acc, who.jid ?? '')) return false;
     const on = trust.trusts(acc, who);
     return {
         label: t('Always download files'),
@@ -84,7 +85,7 @@ export function trustOffer(
         who = { jid: bareJid(from) };
     }
     const trust = trustedSenders(store);
-    if (!trust.canTrust(who) || isMutual(store, acc, who.jid ?? '') || trust.trusts(acc, who)) return null;
+    if (!trust.kept(acc, who) || isMutual(store, acc, who.jid ?? '') || trust.trusts(acc, who)) return null;
     const name = author || nick || who.jid || '';
     const key = `${acc}\n${who.jid ?? ''}\n${who.room ?? ''}\n${who.occupantId ?? ''}\n${name}`;
     let mine = offers.get(store);

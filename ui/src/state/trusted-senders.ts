@@ -2,8 +2,9 @@ import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import type { SenderRef } from '../protocol/api.js';
 import type { TrustedSender } from '../protocol/generated/api.js';
-import { listsRoom } from '../protocol/model.js';
+import { listsRoom, roomOf, sameChat } from '../protocol/model.js';
 import { bareJid } from '../views/jid.js';
+import { buildProtocols } from './build-protocols.js';
 import { Observable } from './observable.js';
 import { onAccountRemoved } from './per-account.js';
 import { syncStore, type SyncValue } from './sync.js';
@@ -30,6 +31,13 @@ import { syncStore, type SyncValue } from './sync.js';
  * `older` names them, for the user to allow again in Settings.
  */
 export const OLD_PREFIX = 'autodl/';
+
+/**
+ * libtacky's word (`library version`'s `features`) that a channel's own posts
+ * can be trusted and taken off the list again. One without it (1.5-rc9 and
+ * before) refuses a room's JID for both.
+ */
+export const TRUST_ROOM_VOICE = 'trust_room_voice';
 
 interface Value {
     nick?: string;
@@ -118,9 +126,24 @@ export class TrustedSenders extends Observable {
         return this.trusts(acc, { jid });
     }
 
-    /** Whether `who` names someone a trust can be kept for: a JID, or a room's occupant id. */
-    canTrust(who: SenderRef): boolean {
-        return !!(who.jid || (who.room && who.occupantId));
+    /**
+     * Whom a trust in `who` is kept for, or null where none can be: a JID, or
+     * a room's occupant id. An occupant whose JID is a room's is that room
+     * speaking: a gateway's channel, whose posts are its own (issue #350), by
+     * the occupant id where the library can; no other room.
+     */
+    kept(acc: string, who: SenderRef): SenderRef | null {
+        const byId = who.room && who.occupantId ? { room: who.room, occupantId: who.occupantId } : null;
+        const voice = buildProtocols(this.#store).feature(TRUST_ROOM_VOICE);
+        if (!who.jid) return byId && (voice || !this.#isChannel(acc, byId.room)) ? byId : null;
+        const jid = bareJid(who.jid);
+        const itself = jid.toLowerCase() === bareJid(who.room ?? '').toLowerCase();
+        if (!itself && !listsRoom(this.#store.state.chats, acc, jid)) return { jid };
+        return voice && this.#isChannel(acc, jid) ? byId : null;
+    }
+
+    #isChannel(acc: string, room: string): boolean {
+        return this.#store.state.chats.some((c) => c.channel === true && sameChat({ acc: c.acc, jid: roomOf(c.jid) }, acc, bareJid(room)));
     }
 
     /**
@@ -133,9 +156,10 @@ export class TrustedSenders extends Observable {
         await this.read(acc);
         const { api } = this.#store;
         if (on) {
-            if (!this.canTrust(who)) throw new Error('nobody to trust');
+            const kept = this.kept(acc, who);
+            if (!kept) throw new Error('nobody to trust');
             if (this.trusts(acc, who)) return;
-            this.#take(acc, await api.fileTrustSender(acc, who.jid ? { jid: bareJid(who.jid) } : { room: who.room, occupantId: who.occupantId }, nick));
+            this.#take(acc, await api.fileTrustSender(acc, kept, nick));
             return;
         }
         for (const e of this.#entries(acc, who)) this.#take(acc, await api.fileUntrustSender(acc, refOf(e)));
