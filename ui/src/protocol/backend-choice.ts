@@ -33,6 +33,8 @@ export function workerUrl(): URL {
     if (pageTakesFrameTransforms()) url.searchParams.set('fe', '1');
     // The page shows a peer's screen beside its camera (state/call-video.ts).
     if (TWO_VIDEOS) url.searchParams.set('tv', '1');
+    // The page follows the peer's ICE restart, and makes one where libtacky asks (state/calls.ts #restartIce).
+    url.searchParams.set('ir', '1');
     return url;
 }
 

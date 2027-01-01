@@ -2448,6 +2448,7 @@
   "The code as text": "El código como texto",
   "The command did not finish.": "El comando no terminó.",
   "The connection could not be made. Check the network and try again.": "No se pudo establecer la conexión. Comprueba la red e inténtalo de nuevo.",
+  "The connection was lost.": "Se perdió la conexión.",
   "The copy set to start at login was moved. Turn this off and on again.": "La copia que arrancaba al iniciar sesión se movió. Desactívalo y actívalo de nuevo.",
   "Type the current password.": "Escribe la contraseña actual.",
   "The current password is not right.": "La contraseña actual no es correcta.",

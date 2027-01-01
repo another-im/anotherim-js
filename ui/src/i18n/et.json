@@ -2409,6 +2409,7 @@
   "The code as text": "Kood tekstina",
   "The command did not finish.": "Käsk ei lõppenud.",
   "The connection could not be made. Check the network and try again.": "Ühendust ei õnnestunud luua. Kontrolli võrku ja proovi uuesti.",
+  "The connection was lost.": "Ühendus katkes.",
   "The copy set to start at login was moved. Turn this off and on again.": "Sisselogimisel käivituv koopia on teisaldatud. Lülita välja ja uuesti sisse.",
   "Type the current password.": "Sisesta praegune parool.",
   "The current password is not right.": "Praegune parool pole õige.",

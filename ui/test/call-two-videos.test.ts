@@ -139,7 +139,10 @@ class FakePeerConnection {
     getSenders() {
         return this.lines.map((t) => t.sender);
     }
-    async createOffer() {
+    rolledBack = 0;
+    offerOptions: Array<RTCOfferOptions | undefined> = [];
+    async createOffer(options?: RTCOfferOptions) {
+        this.offerOptions.push(options);
         let sdp = 'v=0\r\n';
         this.#offered = [];
         for (const l of this.lines) {
@@ -156,6 +159,14 @@ class FakePeerConnection {
         return { type: 'answer' as const, sdp: `v=0\r\n${this.lines.map((l) => `a=${l.mid}:${l.direction}\r\n`).join('')}` };
     }
     async setLocalDescription(d: RTCSessionDescriptionInit) {
+        if (d.type === 'rollback') {
+            this.localDescription = this.currentLocalDescription;
+            this.signalingState = 'stable';
+            for (const l of this.#offered) l.mid = null;
+            this.#offered = [];
+            this.rolledBack++;
+            return;
+        }
         this.localDescription = d;
         this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
         if (d.type !== 'answer') return;
@@ -203,6 +214,16 @@ class FakePeerConnection {
         }
     }
     async addIceCandidate() {}
+    /** Sound received. */
+    packets = 0;
+    /** When the peer last reported on ours. */
+    report = 0;
+    async getStats() {
+        return new Map<string, object>([
+            ['in', { type: 'inbound-rtp', kind: 'audio', packetsReceived: this.packets }],
+            ['rr', { type: 'remote-inbound-rtp', kind: 'audio', timestamp: this.report }],
+        ]);
+    }
     close() {}
     #settle() {
         for (const l of this.lines) if (l.currentDirection !== 'stopped' && l.mid !== null) l.currentDirection = l.direction;
@@ -667,6 +688,247 @@ describe('the peer\'s change comes over ours, on the page', () => {
         expect(String(offers[0]!.sdp).match(/m=video/g)).toHaveLength(1);
         expect(String(offers[0]!.sdp)).toContain('a=msid:- screen');
         expect(r.call()).toMatchObject({ cameraOff: true, screen: true });
+    });
+
+    /** The pc's state said, as a browser says it. */
+    const say = (r: Awaited<ReturnType<typeof rig>>, state: RTCPeerConnectionState) => {
+        r.pc.connectionState = state;
+        (r.pc.onconnectionstatechange as () => void)();
+    };
+
+    it('an ICE restart asked for: one offer under new credentials, the screen still named, and the answer ends the wait', async () => {
+        for (const both of [true, false]) {
+            const r = await rig({ both });
+            if (both) {
+                await r.share();
+                r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+                await r.over(true, true);
+            }
+            const said = r.transport.to('local_description').length;
+            say(r, 'disconnected');
+            r.ev('MediaRestartIce');
+            await settle();
+            expect(r.pc.offerOptions.at(-1)).toEqual({ iceRestart: true });
+            const offers = r.transport.to('local_description').slice(said);
+            expect(offers.map((o) => [o.sid, o.type])).toEqual([[SID, 'offer']]);
+            expect(String(offers[0]!.sdp).includes('a=msid:- screen')).toBe(both);
+            expect(r.call().reconnecting).toBe(true);
+            // Checking under the new credentials is not back yet, and no line is made on it.
+            say(r, 'connecting');
+            r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+            await settle();
+            expect(r.call().reconnecting).toBe(true);
+            say(r, 'connected');
+            expect(r.call()).toMatchObject({ state: 'active', reconnecting: false });
+        }
+    });
+
+    it('a camera offered as the restart is asked for gives way to it, and goes after its answer', async () => {
+        const r = await rig({ video: false });
+        r.eng.toggleCamera(SID);
+        await settle();
+        expect(r.transport.to('local_description')).toHaveLength(1);
+        r.ev('MediaRestartIce');
+        await settle();
+        const live = (sdp: unknown) => String(sdp).match(/m=video [1-9]/g)?.length ?? 0;
+        expect(r.pc.offerOptions.at(-1)).toEqual({ iceRestart: true });
+        expect(r.transport.to('local_description').map((o) => live(o.sdp))).toEqual([1, 0]);
+        // libtacky's word on the offer it did not take: nothing is refused by the peer.
+        r.ev('Renegotiated', { video_local: false, video_remote: false, rejected: true, reason: 'an ICE restart is under way' });
+        await settle();
+        expect(r.transport.to('local_description')).toHaveLength(2);
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+        say(r, 'connected');
+        await settle();
+        expect(r.transport.to('local_description').map((o) => live(o.sdp))).toEqual([1, 0, 1]);
+        expect(r.call()).toMatchObject({ video: true, cameraOff: false });
+        expect(r.refused).toEqual([]);
+    });
+
+    it('asked twice before an answer comes: the second is an offer of its own', async () => {
+        const r = await rig();
+        r.ev('MediaRestartIce');
+        r.ev('MediaRestartIce');
+        await settle();
+        expect(r.pc.offerOptions.slice(-2)).toEqual([{ iceRestart: true }, { iceRestart: true }]);
+        expect(r.transport.to('local_description')).toHaveLength(2);
+    });
+
+    it('a restart nobody answered yet is never taken back: a rollback can silence the path that came back; the camera waits for its answer', async () => {
+        const r = await rig({ video: false });
+        say(r, 'connected');
+        say(r, 'disconnected');
+        r.ev('MediaRestartIce');
+        await settle();
+        say(r, 'connected');
+        vi.useFakeTimers();
+        r.eng.toggleCamera(SID);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect([r.pc.rolledBack, r.transport.to('local_description').length]).toEqual([0, 1]);
+        r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+        await vi.advanceTimersByTimeAsync(6000);
+        vi.useRealTimers();
+        expect([r.pc.rolledBack, r.transport.to('local_description').length, r.call().cameraOff]).toEqual([0, 2, false]);
+    });
+
+    it('the pc never says connected again: libtacky hears that media comes, once a second, and Reconnecting goes', async () => {
+        const r = await rig({ video: false });
+        const heard = () => r.transport.to('media_received').length;
+        // Before the call was up there is nothing to listen to.
+        vi.useFakeTimers();
+        try {
+            say(r, 'connecting');
+            r.pc.packets = 1;
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(heard()).toBe(0);
+            say(r, 'connected');
+            r.pc.packets = 5;
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(heard()).toBe(0);
+            say(r, 'disconnected');
+            say(r, 'failed');
+            await vi.advanceTimersByTimeAsync(3000);
+            expect([heard(), r.call().reconnecting]).toEqual([0, true]);
+            for (let i = 0; i < 5; i++) {
+                r.pc.packets += 50;
+                await vi.advanceTimersByTimeAsync(1000);
+            }
+            expect([heard(), r.call().reconnecting]).toEqual([5, false]);
+            expect(r.transport.to('media_received')[0]).toMatchObject({ sid: SID });
+            // One silent second is a late packet, two are a gap.
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(r.call().reconnecting).toBe(false);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect([heard(), r.call().reconnecting]).toEqual([5, true]);
+            say(r, 'connected');
+            r.pc.packets += 50;
+            await vi.advanceTimersByTimeAsync(3000);
+            expect([heard(), r.call().reconnecting]).toEqual([5, false]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('Firefox: `failed` is the end of a call that was up, for its pc never sends again; any other browser waits for the restart', async () => {
+        const had0 = globalThis.navigator;
+        for (const [ua, failed, states] of [
+            ['Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0', [{ sid: SID, reason: 'media path failed (ICE/DTLS)' }], ['connected', 'disconnected']],
+            ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36', [], ['connected', 'disconnected', 'failed']],
+        ] as const) {
+            vi.stubGlobal('navigator', { ...globalThis.navigator, userAgent: ua });
+            try {
+                const r = await rig({ video: false });
+                const had = r.transport.to('media_state').length;
+                for (const x of ['connected', 'disconnected', 'failed'] as const) say(r, x);
+                await settle();
+                expect(r.transport.to('media_failed')).toMatchObject(failed);
+                expect(r.transport.to('media_failed')).toHaveLength(failed.length);
+                expect(r.transport.to('media_state').slice(had).map((x) => x.state)).toEqual(states);
+            } finally {
+                vi.stubGlobal('navigator', had0);
+            }
+        }
+    });
+
+    it("the peer's offer over an unanswered restart is not met by an answer to it", async () => {
+        const r = await rig({ video: false });
+        r.ev('MediaRestartIce');
+        await settle();
+        const was = r.pc.currentLocalDescription;
+        r.ev('MediaRemote', { type: 'offer', sdp: offerOf(camera('c1')) });
+        await settle();
+        expect(was).not.toBeNull();
+        expect(r.transport.to('local_description').map((o) => o.type)).toEqual(['offer', 'answer']);
+        expect(r.pc.lines.filter((l) => l.mid === 'c1')).toHaveLength(1);
+    });
+
+    it("a camera pressed while the peer's restart looks for the path waits for it", async () => {
+        const r = await rig({ video: false });
+        say(r, 'disconnected');
+        r.ev('MediaRemote', { type: 'offer', sdp: offerOf() });
+        await settle();
+        say(r, 'connecting');
+        r.eng.toggleCamera(SID);
+        await settle();
+        expect(cameras).toHaveLength(0);
+        say(r, 'connected');
+        await settle();
+        expect(cameras).toHaveLength(1);
+        expect(r.transport.to('local_description').map((o) => o.type)).toEqual(['answer', 'offer']);
+    });
+
+    it("the peer restarts before our browser says a word: Reconnecting while no sound comes, whatever the pc says", async () => {
+        const r = await rig({ video: false });
+        const offer = (u: string) => ({ type: 'offer', sdp: offerOf().replace('m=audio', `a=ice-ufrag:${u}\r\nm=audio`) });
+        say(r, 'connected');
+        r.ev('MediaRemote', offer('one'));
+        await settle();
+        vi.useFakeTimers();
+        try {
+            r.ev('MediaRemote', offer('one'));
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.call().reconnecting).toBe(false);
+            r.pc.packets = 7;
+            r.ev('MediaRemote', offer('two'));
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.call().reconnecting).toBe(true);
+            await vi.advanceTimersByTimeAsync(6000);
+            expect(r.call().reconnecting).toBe(true);
+            r.pc.packets = 8;
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.call().reconnecting).toBe(false);
+            // A muted peer's reports alone say that the path is there.
+            r.ev('MediaRemote', offer('three'));
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.call().reconnecting).toBe(true);
+            r.pc.report = 5000;
+            await vi.advanceTimersByTimeAsync(40_000);
+            expect([r.call().reconnecting, r.transport.to('media_failed')]).toEqual([false, []]);
+            // `connected`, and nothing comes: over after 30 s, "Reconnecting…" until then.
+            r.ev('MediaRemote', offer('four'));
+            await vi.advanceTimersByTimeAsync(29_000);
+            expect([r.call().reconnecting, r.transport.to('media_failed')]).toEqual([true, []]);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(r.transport.to('media_failed')).toMatchObject([{ sid: SID, reason: 'the media did not come back after an ICE restart' }]);
+            r.pc.packets = 9;
+            // The pc's own word: looking for the new path.
+            say(r, 'connecting');
+            expect(r.call().reconnecting).toBe(true);
+            say(r, 'connected');
+            expect(r.call().reconnecting).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('the caller: connected again after its restart and nothing comes, however late it says so, and the call ends', async () => {
+        for (const comes of [true, false]) {
+            const r = await rig({ video: false });
+            say(r, 'connected');
+            say(r, 'disconnected');
+            r.ev('MediaRestartIce');
+            await settle();
+            vi.useFakeTimers();
+            try {
+                r.ev('MediaRemote', { type: 'answer', sdp: 'v=0\r\n' });
+                await vi.advanceTimersByTimeAsync(5000);
+                say(r, 'connected');
+                await vi.advanceTimersByTimeAsync(10_000);
+                expect(r.call().reconnecting).toBe(true);
+                if (comes) r.pc.packets = 50;
+                await vi.advanceTimersByTimeAsync(25_000);
+                expect([comes, r.transport.to('media_failed').length]).toEqual([comes, comes ? 0 : 1]);
+                if (comes) expect(r.call().reconnecting).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        }
+    });
+
+    it('a restart the backend cannot follow is no line under the call', async () => {
+        const r = await rig();
+        r.ev('Warning', { reason: 'the peer restarted ICE; this media backend cannot follow' });
+        expect(r.call().warning).toBe('');
     });
 
     it('two new lines of ours lost at once: the peer\'s offer has fewer lines than the pc, and is taken all the same', async () => {

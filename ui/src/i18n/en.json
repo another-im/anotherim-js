@@ -2590,6 +2590,7 @@
   "The code's key is not this device's": "",
   "The command did not finish.": "",
   "The connection could not be made. Check the network and try again.": "",
+  "The connection was lost.": "",
   "The copy set to start at login was moved. Turn this off and on again.": "",
   "The current password is not right.": "",
   "The description is too long: {n} characters at most.": "",

@@ -2489,6 +2489,7 @@
   "The code as text": "Код як текст",
   "The command did not finish.": "Команда не завершилася.",
   "The connection could not be made. Check the network and try again.": "Не вдалося встановити з’єднання. Перевірте мережу й спробуйте ще раз.",
+  "The connection was lost.": "З’єднання перервалося.",
   "The copy set to start at login was moved. Turn this off and on again.": "Копію, що стояла в автозапуску, переміщено. Вимкніть і ввімкніть знову.",
   "Type the current password.": "Введіть поточний пароль.",
   "The current password is not right.": "Поточний пароль неправильний.",
