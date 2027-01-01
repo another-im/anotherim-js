@@ -824,7 +824,7 @@ class LockHourTest {
     assertEquals(buttons, labels(a))
     press(a, R.string.call_mute)
     assertTrue(shell.coordinator.muted)
-    assertTrue(labels(a).contains(app.getString(R.string.call_unmute)))
+    Shell.waitFor("the button says Unmute") { Shell.idle(); labels(a).contains(app.getString(R.string.call_unmute)) }
     // Over: gone, back to the lock, no app.
     press(a, R.string.call_hang_up)
     Shell.waitFor("the hang-up") { asked("calls hangup").isNotEmpty() }

@@ -65,8 +65,12 @@ class SystemCallsTest {
       log.add("hangup $sid")
     }
     override fun poke() {}
-    override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) {
+    /** Whether a mute is answered, and with no answer whether it is refused. */
+    var answers = true
+    var refuses = false
+    override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit, done: () -> Unit) {
       log.add((listOf("mute $on") + calls.map { it.second }).joinToString(" "))
+      if (answers) done() else if (refuses) refused()
     }
     override fun hold(acc: String, sid: String, on: Boolean) {
       log.add("hold $sid $on")

@@ -57,8 +57,12 @@ class CallCoordinatorTest {
     override fun poke() {
       log.add("poke")
     }
-    override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) {
+    /** Whether a mute is answered, and with no answer whether it is refused. */
+    var answers = true
+    var refuses = false
+    override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit, done: () -> Unit) {
       log.add((listOf("mute $on") + calls.map { it.second }).joinToString(" "))
+      if (answers) done() else if (refuses) refused()
     }
     override fun hold(acc: String, sid: String, on: Boolean) {
       log.add("hold $sid $on")
@@ -599,6 +603,29 @@ class CallCoordinatorTest {
     c.backendEvent("Ended", ACC, "s1", "", video = false)
     assertEquals(listOf("mute false"), backend.take())
     assertFalse(c.muted)
+  }
+
+  @Test fun theNoticeSaysMutedOnceTheMicrophoneIsOffAndNotWhenItWasRefused() {
+    c.backendEvent("Outgoing", ACC, "s1", PAVEL, video = false)
+    backend.answers = false
+    c.setMuted(true)
+    assertEquals(listOf("mute true s1"), backend.take())
+    assertFalse(ui.ongoing!!.muted)
+    // The page heard the gain go: the same word.
+    c.pageMuted(true)
+    assertTrue(ui.ongoing!!.muted)
+    c.setMuted(false)
+    backend.take()
+    backend.refuses = true
+    c.setMuted(true)
+    assertFalse(ui.ongoing!!.muted)
+    // And the next press mutes again.
+    c.setMuted(true)
+    assertEquals(listOf("mute true s1", "mute true s1"), backend.take())
+    // A headset's: the system holds the microphone off, whatever the backend said.
+    c.systemMuted(true)
+    assertTrue(ui.ongoing!!.muted)
+    assertTrue(c.muted)
   }
 
   @Test fun thePagesMuteOnlyMovesTheNotice() {

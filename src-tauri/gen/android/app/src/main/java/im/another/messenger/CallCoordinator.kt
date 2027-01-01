@@ -144,6 +144,9 @@ class CallCoordinator(
   var muted = false
     private set
 
+  /** [muted] as it is shown: a mute only once the microphone is off. */
+  private var mutedShown = false
+
   /** Moves with each word on [muted]: a refusal that comes after a newer one says nothing. */
   private var muteSeq = 0
 
@@ -630,16 +633,39 @@ class CallCoordinator(
    * told (its gain, which the page hears as `audio <Volume>` and shows on
    * its own Mute, and the own mute of every call we are in, which the gain
    * does not lift), and the ongoing notification follows. An unmute the
-   * backend refuses leaves the microphone off, and shown so.
+   * backend refuses leaves the microphone off, and shown so; a mute is
+   * shown once the microphone is off, and not when it was refused.
    */
   fun setMuted(on: Boolean) {
     if (muted == on || (ongoingCall() == null && expected.values.none { it.answered })) return
     muted = on
     val seq = ++muteSeq
-    if (!on) liftSystemMute()
-    backend.mute(on, calls.values.filter { it.phase != Phase.RINGING }.map { it.acc to it.sid }) {
-      if (seq == muteSeq && !on && ongoingCall() != null) pageMuted(true)
+    if (!on) {
+      liftSystemMute()
+      mutedShown = false
+      showOngoingOrNone()
+      changed()
     }
+    backend.mute(on, calls.values.filter { it.phase != Phase.RINGING }.map { it.acc to it.sid },
+      refused = { if (seq == muteSeq) muteRefused(on) },
+      done = { if (seq == muteSeq && on) showMuted() })
+  }
+
+  /** The backend left the microphone as it was: an unmute's stays off, a mute's on, unless the system holds it off (a headset). */
+  private fun muteRefused(on: Boolean) {
+    if (on && systemMute) return showMuted()
+    if (ongoingCall() == null) return
+    if (!on) return pageMuted(true)
+    muted = false
+    muteSeq++
+    showOngoingOrNone()
+    changed()
+  }
+
+  /** The microphone is off: said so, if a call is still on. */
+  private fun showMuted() {
+    if (!muted || mutedShown || !hasCalls()) return
+    mutedShown = true
     showOngoingOrNone()
     changed()
   }
@@ -677,8 +703,9 @@ class CallCoordinator(
 
   /** The page muted or unmuted our microphone: the notification's Mute follows. */
   fun pageMuted(on: Boolean) {
-    if (muted == on) return
+    if (muted == on && mutedShown == on) return
     muted = on
+    mutedShown = on
     muteSeq++
     if (!on) liftSystemMute()
     if (ongoingCall() != null) showOngoingOrNone()
@@ -788,10 +815,10 @@ class CallCoordinator(
 
   private fun ringingOf(c: Call) = Ringing(c.key, c.acc, c.peer, c.video, c.sid)
 
-  private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt, muted)
+  private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt, mutedShown)
 
   /** A push's call answered before its propose came: "Connecting…". */
-  private fun ongoingOf(e: Expected) = Ongoing("", e.acc, e.peer, false, incoming = true, connected = false, startedAt = 0, muted = muted)
+  private fun ongoingOf(e: Expected) = Ongoing("", e.acc, e.peer, false, incoming = true, connected = false, startedAt = 0, muted = mutedShown)
 
   /**
    * A call under `key` is over and out of [calls] or [expected]: its system
@@ -815,6 +842,7 @@ class CallCoordinator(
       // The microphone's gain is the process's: the next call does not start muted.
       if (muted) backend.mute(false)
       muted = false
+      mutedShown = false
       muteSeq++
       // The system's mute ends with its call.
       systemMute = false
@@ -940,10 +968,10 @@ interface CallBackend {
   /**
    * Our microphone off or on again, for every call (`audio set_volume
    * capture`), with the own mute of each of `calls` (acc, sid: `calls
-   * set_mute`), which the peer hears of. `refused`, on the main thread,
-   * when it could not be turned on: it is off still.
+   * set_mute`), which the peer hears of. On the main thread, one of the two:
+   * `done` once it is so, `refused` when it is still as it was.
    */
-  fun mute(on: Boolean, calls: List<Pair<String, String>> = emptyList(), refused: () -> Unit = {}) {}
+  fun mute(on: Boolean, calls: List<Pair<String, String>> = emptyList(), refused: () -> Unit = {}, done: () -> Unit = {}) {}
   /** The system's own mute of the microphone off (AudioManager). */
   fun liftSystemMute() {}
   /** Put the call on hold, or resume it (`calls set_hold`). */

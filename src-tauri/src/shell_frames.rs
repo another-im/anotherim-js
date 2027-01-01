@@ -27,15 +27,16 @@ use std::time::Duration;
 pub const TOKEN_PREFIX: &str = "shell-";
 
 /// The methods the backend never answers (the schema's kind `notify`) that
-/// the shell sends of its own: Android's network watch and the call
-/// surface's poke. taco runs them and returns, and tackywire replies only
+/// the shell sends of its own: Android's network watch, the call surface's
+/// poke, a setting written, a push target withdrawn. taco runs them and returns, and tackywire replies only
 /// through a method's `-command`, which these never call -- so a token on
 /// one waited the whole timeout for nothing. On the one thread NetworkWatch
 /// sends from, that queued each word behind 30 s of waiting: a `set_online
 /// 0` heard while the app was in the background reached the backend after
 /// it was back in front, which then showed "No network" and held the
 /// session, and an `online` said in front arrived once Android had blocked
-/// the app again. These go without a token and are not waited for.
+/// the app again. These go without a token and are not waited for. A test
+/// holds the list to the schema and to what the shell's sources name.
 pub const NOT_ANSWERED: &[(&str, &str)] = &[
     ("conn", "network_changed"),
     ("conn", "pull"),
@@ -43,6 +44,8 @@ pub const NOT_ANSWERED: &[(&str, &str)] = &[
     ("conn", "set_active"),
     ("conn", "set_online"),
     ("conn", "suspend"),
+    ("push", "remove_target"),
+    ("setting", "set"),
 ];
 
 /// Whether `module method` is one the backend never answers.
@@ -291,6 +294,70 @@ mod tests {
         assert!(!not_answered("calls", "accept"));
         assert!(!not_answered("conn", "status"));
         assert!(!not_answered("console", "set_online"));
+    }
+
+    /// The repository's root, for cargo and for a bare rustc run from it.
+    fn root() -> std::path::PathBuf {
+        option_env!("CARGO_MANIFEST_DIR").map_or_else(|| ".".into(), |d| std::path::Path::new(d).join(".."))
+    }
+
+    /// `module method` of every method of the schema, and whether it is of the
+    /// kind `notify`; read by the file's two-space indentation (`modules`, a
+    /// module, `methods`, a method, its `kind`), as libtacky writes it.
+    fn schema() -> BTreeMap<(String, String), bool> {
+        let text = std::fs::read_to_string(root().join("libtacky/schema/tacky.schema.json")).unwrap();
+        let (mut out, mut path) = (BTreeMap::new(), Vec::<String>::new());
+        for line in text.lines() {
+            let depth = (line.len() - line.trim_start().len()) / 2;
+            let Some((key, rest)) = line.trim_start().strip_prefix('"').and_then(|l| l.split_once('"')) else { continue };
+            path.truncate(depth.saturating_sub(1));
+            path.push(key.to_owned());
+            if let [modules, module, methods, method, kind] = &path[..] {
+                if modules == "modules" && methods == "methods" && kind == "kind" {
+                    out.insert((module.clone(), method.clone()), rest.contains("\"notify\""));
+                }
+            }
+        }
+        out
+    }
+
+    /// Every `"word", "word"` of a source without its tests.
+    fn pairs(source: &str) -> Vec<(String, String)> {
+        let parts: Vec<&str> = source.split("#[cfg(test)]").next().unwrap().split('"').collect();
+        parts.windows(3).filter(|w| w[1].trim() == ",").map(|w| (w[0].to_owned(), w[2].to_owned())).collect()
+    }
+
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            if p.is_dir() {
+                sources(&p, out);
+            } else if (name.ends_with(".rs") && !name.ends_with("_tests.rs")) || name.ends_with(".kt") {
+                out.push(p);
+            }
+        }
+    }
+
+    #[test]
+    fn whatever_the_shell_sends_that_is_never_answered_is_in_the_list() {
+        let schema = schema();
+        assert!(schema.len() > 600 && schema.values().filter(|n| **n).count() > 60, "the schema was not read: {} methods", schema.len());
+        for (m, n) in NOT_ANSWERED {
+            assert_eq!(schema.get(&(m.to_string(), n.to_string())), Some(&true), "{m} {n} is answered");
+        }
+        let mut files = Vec::new();
+        sources(&root().join("src-tauri/src"), &mut files);
+        sources(&root().join("src-tauri/gen/android/app/src/main/java/im"), &mut files);
+        let mut sent = 0;
+        for f in &files {
+            for (m, n) in pairs(&std::fs::read_to_string(f).unwrap()) {
+                let Some(unanswered) = schema.get(&(m.clone(), n.clone())) else { continue };
+                sent += 1;
+                assert_eq!(not_answered(&m, &n), *unanswered, "{m} {n} in {}", f.display());
+            }
+        }
+        assert!(sent > 40, "only {sent} requests found in {} files", files.len());
     }
 
     #[test]

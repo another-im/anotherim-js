@@ -35,7 +35,7 @@ class CallsShell private constructor(context: Context) {
       override fun hangup(acc: String, sid: String) = send("calls", "hangup", JSONObject().put("acc", acc).put("sid", sid))
       override fun leaveGroup(acc: String, jid: String) = send("groupcall", "leave", JSONObject().put("acc", acc).put("jid", jid))
       override fun poke() = send("conn", "network_changed", JSONObject())
-      override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) = setMuted(on, calls, refused)
+      override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit, done: () -> Unit) = setMuted(on, calls, refused, done)
       override fun liftSystemMute() {
         app.getSystemService(AudioManager::class.java)?.isMicrophoneMute = false
       }
@@ -119,29 +119,36 @@ class CallsShell private constructor(context: Context) {
    * libtacky keeps a mute of each call's own beside the gain (`calls
    * set_mute`, set by the page's Mute too), and such a call is silent
    * whatever the gain is: it goes with it, here as well, since the page may
-   * be closed. Muting, the gain is first; unmuting, it is last, and stays at 0
-   * when none of the calls could be unmuted.
+   * be closed. Muting, the calls' own mutes go first and the gain after them,
+   * and only then is the gain before written down, so nothing stands before
+   * them; should the app die in between, an unmute goes to full gain.
+   * Unmuting, the gain is last, and stays at 0 when none of the calls could
+   * be unmuted. `done` once the microphone is off, `refused` when it stays as
+   * it was.
    */
-  private fun setMuted(muted: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) {
+  private fun setMuted(muted: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit, done: () -> Unit) {
     requests.execute {
-      if (!muted && calls.isNotEmpty() && calls.count { (acc, sid) -> setCallMute(acc, sid, false) } == 0) {
-        onMain(refused)
-        return@execute
-      }
-      val now = micGain()
       if (muted) {
+        val told = calls.count { (acc, sid) -> setCallMute(acc, sid, true) } == calls.size
+        val now = micGain()
+        // With no call yet (a push's answered, its propose to come) there may be no backend to take it: said again at the accept.
+        onMain(if (sendMicGain(0.0) || told) done else refused)
         if (now > 0) {
           unmutedGain = now
           setting(MUTED_FROM, now.toString())
         }
-        sendMicGain(0.0)
-      } else {
-        val from = mutedFrom()
-        if (from > 0) setting(MUTED_FROM, "")
-        // Not muted any more (the page put it back as its call ended): left as it is.
-        if (from > 0 || now <= 0) sendMicGain(if (from > 0) from else unmutedGain)
+        return@execute
       }
-      if (muted) for ((acc, sid) in calls) setCallMute(acc, sid, true)
+      if (calls.isNotEmpty() && calls.count { (acc, sid) -> setCallMute(acc, sid, false) } == 0) {
+        onMain(refused)
+        return@execute
+      }
+      val now = micGain()
+      val from = mutedFrom()
+      if (from > 0) setting(MUTED_FROM, "")
+      // Not muted any more (the page put it back as its call ended): left as it is.
+      if (from > 0 || now <= 0) sendMicGain(if (from > 0) from else unmutedGain)
+      onMain(done)
     }
   }
 
@@ -182,9 +189,12 @@ class CallsShell private constructor(context: Context) {
     NativeCalls.requestOrError("setting", "set", JSONObject().put("key", key).put("value", value).toString())
   }
 
-  private fun sendMicGain(gain: Double) {
+  /** The microphone's gain, for every call; whether it was taken. */
+  private fun sendMicGain(gain: Double): Boolean {
     val reply = NativeCalls.requestOrError("audio", "set_volume", JSONObject().put("kind", "capture").put("volume", gain).toString())
-    if (reply.contains("\"error\"")) Log.w(NativeCalls.TAG, "audio set_volume: $reply")
+    if (!reply.contains("\"error\"")) return true
+    Log.w(NativeCalls.TAG, "audio set_volume: $reply")
+    return false
   }
 
   /**

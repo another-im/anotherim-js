@@ -159,10 +159,10 @@ class CallSurfaceTest {
     CallActionReceiver().onReceive(app, pressed)
     lib.waitFor("0")
     // Kept while the mute stands, for the page's Unmute and for a next run (ui/src/state/call-devices.ts).
-    assertEquals("0.75", lib.settings[CallsShell.MUTED_FROM])
+    Shell.waitFor("the gain before, kept") { lib.settings[CallsShell.MUTED_FROM] == "0.75" }
     // The notice says Unmute now, and Unmute gives the gain back.
-    val muted = CallService.ongoingFrom(shadowOf(app).nextStartedService)!!
-    assertTrue(muted.muted)
+    Shell.waitFor("the notice muted") { noticeMuted() }
+    val muted = shell.coordinator.ongoing(key)!!
     val unmute = CallNotifier(app).ongoingNotification(muted).actions.single { it.title.toString() == app.getString(R.string.call_unmute) }
     CallActionReceiver().onReceive(app, shadowOf(unmute.actionIntent).savedIntent)
     lib.waitFor("0.75")
@@ -247,24 +247,80 @@ class CallSurfaceTest {
     assertTrue(am.isMicrophoneMute)
   }
 
+  /** Whether the notice says so; what was posted to the main thread has run. */
+  private fun noticeMuted(): Boolean {
+    shadowOf(Looper.getMainLooper()).idle()
+    return shell.coordinator.ongoing(key)?.muted == true
+  }
+
+  /** Nothing stands before the mutes and the gain, and the notice follows them. */
+  @Test fun aMuteWaitsForNoAnswerOfWhatIsReadOrWrittenBeside() {
+    shell
+    for ((sid, silent) in listOf("s1" to "setting set", "s2" to "audio get_volume")) {
+      val lib = Microphone("0.75")
+      event("Outgoing", """{"acc":"ann@x","sid":"$sid","to":"bob@x"}""")
+      lib.silent = silent
+      shell.coordinator.setMuted(true)
+      Shell.waitFor("the call's own mute, $silent unanswered") { lib.own[sid] == true }
+      if (silent == "setting set") {
+        lib.waitFor("0")
+        Shell.waitFor("the notice muted") { noticeMuted() }
+      } else assertFalse(noticeMuted())
+      lib.silent = ""
+      lib.waitFor("0")
+      Shell.waitFor("the gain before, kept") { lib.settings[CallsShell.MUTED_FROM] == "0.75" }
+      assertTrue(noticeMuted())
+      event("Ended", """{"acc":"ann@x","sid":"$sid","outcome":"hangup"}""")
+      lib.waitFor("0.75")
+    }
+  }
+
+  @Test fun theNoticeSaysMutedOnlyOnceTheCallIs() {
+    shell
+    val lib = Microphone("0.75")
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    lib.silent = "calls set_mute"
+    shell.coordinator.setMuted(true)
+    Shell.waitFor("the request") { NativeFake.requests.any { it.startsWith("calls set_mute") } }
+    assertFalse(noticeMuted())
+    lib.silent = ""
+    Shell.waitFor("the notice muted") { noticeMuted() }
+    assertEquals("0", lib.gain)
+  }
+
+  /** The app died between the gain at 0 and the word of what it was: an unmute is heard all the same. */
+  @Test fun anUnmuteWithNoGainKeptGoesToFull() {
+    shell
+    val lib = Microphone("0")
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    shell.coordinator.pageMuted(true)
+    shell.coordinator.setMuted(false)
+    Shell.waitFor("full gain, now ${lib.gain}") { lib.gain.toDouble() == 1.0 }
+    assertEquals(false, lib.own["s1"])
+  }
+
   /** libtacky's microphone: the gain, each call's own mute and the settings, as its requests set them. */
   private class Microphone(@Volatile var gain: String, mutedFrom: String = "") {
     val settings = java.util.concurrent.ConcurrentHashMap(mapOf(CallsShell.MUTED_FROM to mutedFrom))
     val own = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     /** `calls set_mute` is refused. */
     @Volatile var refuses = false
+    /** `module method` of a request taken and not answered while it is named here. */
+    @Volatile var silent = ""
 
     init {
-      NativeFake.reply = { m, n, args ->
-        val o = org.json.JSONObject(args)
-        when ("$m $n") {
-          "audio get_volume" -> """{"ok":"$gain"}"""
-          "audio set_volume" -> { gain = o.get("volume").toString(); """{"ok":null}""" }
-          "calls set_mute" -> if (refuses) """{"error":"refused"}""" else { own[o.getString("sid")] = o.getInt("on") == 1; """{"ok":null}""" }
-          "setting get" -> """{"ok":"${settings[o.getString("key")] ?: ""}"}"""
-          "setting set" -> { settings[o.getString("key")] = o.getString("value"); """{"ok":null}""" }
-          else -> """{"ok":null}"""
-        }
+      NativeFake.reply = { m, n, args -> answer(m, n, args).also { while (silent == "$m $n") Thread.sleep(2) } }
+    }
+
+    private fun answer(m: String, n: String, args: String): String {
+      val o = org.json.JSONObject(args)
+      return when ("$m $n") {
+        "audio get_volume" -> """{"ok":"$gain"}"""
+        "audio set_volume" -> { gain = o.get("volume").toString(); """{"ok":null}""" }
+        "calls set_mute" -> if (refuses) """{"error":"refused"}""" else { own[o.getString("sid")] = o.getInt("on") == 1; """{"ok":null}""" }
+        "setting get" -> """{"ok":"${settings[o.getString("key")] ?: ""}"}"""
+        "setting set" -> { settings[o.getString("key")] = o.getString("value"); """{"ok":null}""" }
+        else -> """{"ok":null}"""
       }
     }
 
