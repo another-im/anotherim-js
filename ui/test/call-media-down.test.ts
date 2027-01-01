@@ -20,7 +20,7 @@ import { waitUntil } from './timing.js';
  * #208: live -> joining -> live, or a second one and <Left>), a voice
  * channel's and a Matrix group call's, against the mock: "Reconnecting…" in
  * the large view, the bar and the channel's row, the clock back once it is
- * up, and the end said once, never in libtacky's words.
+ * up, and the end said once (told by its `code`), never in libtacky's words.
  */
 
 const ACC = 'ann@another.im';
@@ -32,6 +32,7 @@ afterEach(() => {
     document.body.replaceChildren();
     localStorage.clear();
     vi.restoreAllMocks();
+    vi.useRealTimers();
 });
 
 async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> }>(tag: string, props: Record<string, unknown>): Promise<T> {
@@ -43,7 +44,8 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 }
 
 async function inCall(kind: 'muxvoice' | 'matrixrtc') {
-    const backend = new Backend(new MockTransport({ autoScript: false, nativeCalls: true }), { timeoutMs: 4000 });
+    const transport = new MockTransport({ autoScript: false, nativeCalls: true });
+    const backend = new Backend(transport, { timeoutMs: 4000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
@@ -67,6 +69,8 @@ async function inCall(kind: 'muxvoice' | 'matrixrtc') {
     };
     return {
         store,
+        transport,
+        press: (action: string) => bar.shadowRoot!.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.click(),
         grid,
         key,
         media,
@@ -96,6 +100,54 @@ describe.each(['muxvoice', 'matrixrtc'] as const)('the media of a %s call is dow
         await w.media('lost');
         expect(w.grid.call(w.key)).toBeNull();
         expect(w.said()).toEqual([LOST]);
+    });
+
+    it('says so by the code of the end, whatever its words; another end while it is down is not that', async () => {
+        for (const [code, said] of [
+            ['media-down', [LOST]],
+            ['', []],
+        ] as const) {
+            const w = await inCall(kind);
+            await w.media('down');
+            const end = { acc: ACC, jid: kind === 'muxvoice' ? VOICE : MATRIX, kind, reason: code ? 'other words' : '', ...(code ? { code } : {}) };
+            w.transport.emitForTest('groupcall', 'State', { ...end, phase: 'ended', participants: [] });
+            w.transport.emitForTest('groupcall', 'Left', { ...end, reason: end.reason || 'left' });
+            await waitUntil(() => !w.grid.call(w.key));
+            expect(w.said()).toEqual(said);
+            document.body.replaceChildren();
+        }
+    });
+
+    it('its server joined anew meanwhile (<Joined> again) changes nothing: still "Reconnecting…", no word, no sound, the clock going on from the first join', async () => {
+        const w = await inCall(kind);
+        const since = w.grid.call(w.key)!.since;
+        const play = vi.spyOn(HTMLMediaElement.prototype, 'play');
+        const sheets = w.store.ui.state.sheets.length;
+        await w.media('down');
+        await new Promise((r) => setTimeout(r, 20));
+        for (let i = 0; i < 2; i++) {
+            await w.media('rejoin');
+            expect([w.large(), w.small()]).toEqual(['Reconnecting…', 'Reconnecting…']);
+        }
+        await w.media('up');
+        expect(w.small()).toBe('Connected');
+        expect(w.grid.call(w.key)!.since).toBe(since);
+        expect(w.said()).toEqual([]);
+        expect(play).not.toHaveBeenCalled();
+        expect(w.store.ui.state.sheets).toHaveLength(sheets);
+    });
+
+    it('stands for as long as it lasts (150 s), and Leave still leaves', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+        const w = await inCall(kind);
+        await w.media('down');
+        for (let s = 0; s < 150; s += 10) {
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect([w.large(), w.small()]).toEqual(['Reconnecting…', 'Reconnecting…']);
+        }
+        w.press('leave');
+        await waitUntil(() => !w.grid.call(w.key));
+        expect(w.said()).toEqual([]);
     });
 
     it('says nothing when we leave while it is down', async () => {

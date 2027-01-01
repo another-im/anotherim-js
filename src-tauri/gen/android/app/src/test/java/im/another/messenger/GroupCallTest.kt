@@ -42,8 +42,8 @@ class GroupCallTest {
     shadowOf(Looper.getMainLooper()).idle()
   }
 
-  private fun state(phase: String, more: String = "", jid: String = "team@rooms.x") =
-    event(NativeCalls.GROUP, """{"acc":"ann@x","jid":"$jid","chat":"$jid","phase":"$phase","since":${if (phase == "live") 5_000_000L else 0},"participants":[]$more}""")
+  private fun state(phase: String, more: String = "", jid: String = "team@rooms.x", since: Long = 5_000) =
+    event(NativeCalls.GROUP, """{"acc":"ann@x","jid":"$jid","chat":"$jid","phase":"$phase","since":${if (phase == "live" || since != 5_000L) since * 1000 else 0},"participants":[]$more}""")
 
   private fun started(): Intent? = shadowOf(app).nextStartedService
   private fun up(intent: Intent) = Robolectric.buildService(GroupCallService::class.java, intent).create().startCommand(0, 1).get()
@@ -78,6 +78,21 @@ class GroupCallTest {
     assertEquals(GroupCallService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
     assertNull(notice())
     assertFalse(GroupCallService.wanted)
+  }
+
+  @Test fun aCallUpAgainGoesOnWithItsClock() {
+    state("live")
+    up(started()!!)
+    // Its media down, its server joined anew: libtacky's `since` is the new session's.
+    state("joining", since = 90_000)
+    assertEquals("team@rooms.x|${app.getString(R.string.call_connecting)}", words(notice()!!))
+    state("live", since = 90_000)
+    assertEquals(5000L, notice()!!.`when`)
+    // Another call in the room has its own.
+    state("ended")
+    state("live", since = 120_000)
+    up(started()!!)
+    assertEquals(120_000L, notice()!!.`when`)
   }
 
   @Test fun leaveGoesToTheBackendAndTheNoticeWithItsWord() {

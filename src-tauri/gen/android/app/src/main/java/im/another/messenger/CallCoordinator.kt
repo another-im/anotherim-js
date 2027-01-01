@@ -83,8 +83,11 @@ class CallCoordinator(
     val muted: Boolean = false,
   )
 
-  /** A group call we are in, as its notice shows it; `startedAt` is 0 until we are in, `name` "" until the page said it. */
-  data class Group(val acc: String, val jid: String, val chat: String, val name: String, val video: Boolean, val startedAt: Long)
+  /**
+   * A group call we are in, as its notice shows it; `startedAt` is 0 until we are in and while its media or server is
+   * down, `firstAt` when we were in first, `name` "" until the page said it.
+   */
+  data class Group(val acc: String, val jid: String, val chat: String, val name: String, val video: Boolean, val startedAt: Long, val firstAt: Long = startedAt)
 
   private enum class Phase { RINGING, ANSWERING, CALLING, ACTIVE }
 
@@ -265,7 +268,10 @@ class CallCoordinator(
       return
     }
     // Video for good once it had any: out of sight the camera goes off and comes back.
-    val now = Group(acc, jid, chat, was?.name ?: "", video || was?.video == true, if (phase == "live") since else 0)
+    // Up again (its server joined anew, with a later `since`): the clock goes on from the first.
+    val live = phase == "live"
+    val firstAt = was?.firstAt?.takeIf { it > 0 } ?: if (live) since else 0
+    val now = Group(acc, jid, chat, was?.name ?: "", video || was?.video == true, if (live) firstAt else 0, firstAt)
     if (now == was) return
     groups[id] = now
     showGroupOrNone()
