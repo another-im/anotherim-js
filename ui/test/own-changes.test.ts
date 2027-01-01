@@ -138,6 +138,17 @@ describe('a correction that came back refused', () => {
         expect(rowOf(p, m).querySelector('.refused .why')!.textContent).toBe('Edit not sent: Not encrypted');
     });
 
+    it('one no device of a Matrix contact could read says so in our words', async () => {
+        const w = await world();
+        const p = await said(w, 'first');
+        const m = find(w.store, 'first');
+        edit(w.store, m, 'second');
+        await until(() => find(w.store, 'second'));
+        w.backend.notify('mock', 'editRefused', { jid: PAVEL, condition: 'matrix', error: 'no device of @bob:matrix.org is trusted; verify or trust one, then send again' });
+        await until(() => rowOf(p, m).querySelector('.refused'));
+        expect(rowOf(p, m).querySelector('.refused .why')!.textContent).toBe('Edit not sent: You trust none of their devices');
+    });
+
     it('refused before the call is answered keeps its line and its words', async () => {
         const w = await world();
         const p = await said(w, 'first');

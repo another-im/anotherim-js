@@ -12150,6 +12150,25 @@ for _lang in ('ru', 'uk', 'et', 'es'):
         PRE_BOOT[f'matrix identity {_n} phone {_lang} night'] = f"try {{ localStorage.setItem('anotherim.language', '{_lang}') }} catch (e) {{}}"
         SCREENS.append(identity_screen(f'{_n} phone {_lang}', 360, 'night', MX_BOB, _more))
 
+# The contact put the app on anew, the one device the user had verified gone (mock.matrixReinstall): the failed message
+# says that none of theirs is trusted, with Review and Retry.
+MX_NONE = [
+    "anotherim.backend.notify('mock', 'matrixReinstall', {})", "",
+    f"anotherim.store.api.messageSend('ann@another.im', '{MX_BOB}', 'Are you there?')",
+    "", "",
+    ('the failed message says why in our words, with Review and Retry, whole', f"(() => {{ const l = {ROWS}.find((r) => r.message?.fail_reason === 'matrix').shadowRoot.querySelector('.failed-line'); const b = [...l.querySelectorAll('button')]; return b.length === 2 && !l.textContent.includes('@bob') && [l, ...b].every({MX_WHOLE}); }})()"),
+]
+SCREENS += [(f'matrix none trusted{suffix}', w, 720, [
+    MX_ON, MX_ADD,
+    f"anotherim.store.openChat('{MX_BOB}')",
+    "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+    *MX_NONE,
+], '', None, theme) for suffix, w, theme in (
+    ('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 360, 'night'), (' phone day', 360, 'day'),
+    *((f' phone {lang}', 360, 'night') for lang in ('ru', 'uk', 'et', 'es')))]
+for _lang in ('ru', 'uk', 'et', 'es'):
+    PRE_BOOT[f'matrix none trusted phone {_lang}'] = f"try {{ localStorage.setItem('anotherim.language', '{_lang}') }} catch (e) {{}}"
+
 # The desktop app's windows (state/windows.ts), over the mock's stand-in (`?windows`, boot.ts), which lists the windows asked
 # for and makes none: the aux account menu has Open new window opening its last group, Settings last, Ctrl+N, and an
 # account's right-click opens "Open in this window" and "Open in new window". Then a page booted as window 2 on the

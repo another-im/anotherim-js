@@ -93,6 +93,8 @@ interface MatrixWorld {
     changed: Set<string>;
     /** Their master keys now, once one changed: members then have `identity` and `master_key`, which libtacky 1.5-rc9 has not. */
     masters?: Map<string, string>;
+    /** Users one of whose devices was verified, and is gone (`mock.matrixReinstall`): the others get no key till one is. */
+    strict?: Set<string>;
     /** `<MegolmOffer>` told for Pavel's chat. */
     offered?: boolean;
 }
@@ -193,6 +195,11 @@ function isOff(ctx: Pick<MockContext, 'settings'>): boolean {
     return ctx.settings.get('olm_enabled') === '0';
 }
 
+/** The devices of the chat's `strict` members that wait for the user (`attention`). */
+function waiting(w: MatrixWorld, jid: string): number {
+    return (w.rooms.get(bare(jid))?.members ?? []).filter((m) => w.strict?.has(m)).flatMap((m) => (w.devices.get(m) ?? []).filter((d) => d.trust === 'unverified')).length;
+}
+
 function row(w: MatrixWorld, jid: string): ChatEntry['matrix'] {
     return { encrypted: w.rooms.get(bare(jid))?.encrypted ?? false, trust: chatTrust(w, jid), gateway: atGateway(jid) };
 }
@@ -205,7 +212,7 @@ function changed(ctx: MockContext, jid: string): void {
         chat.matrix = row(w, jid);
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
-    ctx.emit('matrix', 'State', { acc: ctx.acc, jid: bare(jid), encrypted: w.rooms.get(bare(jid))?.encrypted ?? false, attention: 0 });
+    ctx.emit('matrix', 'State', { acc: ctx.acc, jid: bare(jid), encrypted: w.rooms.get(bare(jid))?.encrypted ?? false, attention: waiting(w, jid) });
     ctx.emit('matrix', 'Members', { acc: ctx.acc, jid: bare(jid) });
 }
 
@@ -326,7 +333,7 @@ mockHandler('matrix.state', (args, ctx) => {
         members: off ? [] : members(w, jid),
         own_device: off ? '' : 'ANNDESKTOP',
         own_verified: true,
-        attention: 0,
+        attention: waiting(w, jid),
         gateway: atGateway(jid),
         can_encrypt: !room.encrypted && devices,
         reason: room.encrypted || devices ? '' : 'no_devices',
@@ -448,7 +455,7 @@ mockHandler('message.send:before', (_args, ctx) => {
     if (!room?.encrypted) return;
     if (isOff(ctx)) throw new MockRefusal('MESSAGE CARRIER_OFF matrix', 'this chat is encrypted with Megolm, which is off here (olm_enabled): nothing is sent in the clear');
     // Nobody but the user could read it: it does not go at all (matrixSeal).
-    if (shut(w, jid)) return;
+    if (matrixSeal(ctx, jid)) return;
     for (const mxid of room.members) {
         if (!w.verifiedUsers.has(mxid) && !w.changed.has(mxid) && mxid !== MATRIX_OWN) continue;
         const devices = (w.devices.get(mxid) ?? []).filter((d) => d.trust !== 'verified' && !d.gone && !w.withheld.has(`${jid} ${d.device_id}`)).map((d) => d.device_id);
@@ -470,15 +477,40 @@ const IDENTITY_FAILED = { server_status: 'failed', fail_reason: 'identity_change
 /** How a send of ours to an encrypted Matrix chat is stored where nobody may read it: failed at once; null for any other. */
 export function matrixSeal(ctx: MockContext, jid: string): Partial<Message> | null {
     const w = ctx.state.get('matrix') as MatrixWorld | undefined;
-    return w && shut(w, jid) ? { encryption: 'matrix', ...IDENTITY_FAILED } : null;
+    const why = w && (shut(w, jid) ? IDENTITY_FAILED : stranded(w, jid) ? STRANDED_FAILED : null);
+    return why ? { encryption: 'matrix', ...why } : null;
 }
+
+/** Whether everybody else in the encrypted chat had a device verified and has none such now. */
+function stranded(w: MatrixWorld, jid: string): boolean {
+    const room = w.rooms.get(bare(jid));
+    const others = room?.encrypted ? room.members.filter((m) => m !== MATRIX_OWN) : [];
+    return others.length > 0 && others.every((m) => w.strict?.has(m) && !(w.devices.get(m) ?? []).some((d) => d.trust === 'verified'));
+}
+
+const STRANDED_FAILED = { server_status: 'failed', fail_reason: 'matrix', error: 'no device of @bob:matrix.org is trusted; verify or trust one, then send again' };
+
+/*
+ * Bob (`mxid`), one of whose devices the user had verified by hand, put the
+ * app on anew: another device, unverified, under the same master key.
+ */
+mockHandler('mock.matrixReinstall', (args, ctx) => {
+    const w = matrixWorld(ctx);
+    const mxid = String(args.mxid ?? '@bob:matrix.org');
+    w.masters ??= new Map();
+    (w.strict ??= new Set()).add(mxid);
+    w.devices.set(mxid, [device(mxid, 'BOBAGAIN01', 'Element X (reinstalled)', 'unverified')]);
+    for (const jid of chatsOf(w, mxid)) changed(ctx, jid);
+    return null;
+});
 
 const resend = findMockHandler('message.resend')!;
 mockHandler('message.resend', (args, ctx) => {
     const m = (ctx.history[ctx.jid] ?? []).find((x) => x.timestamp === Number(args.timestamp));
-    if (!m || !matrixSeal(ctx, ctx.jid)) return resend(args, ctx);
-    Object.assign(m, IDENTITY_FAILED);
-    ctx.later(() => ctx.emit('message', 'Status', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, ...IDENTITY_FAILED }));
+    const why = matrixSeal(ctx, ctx.jid);
+    if (!m || !why) return resend(args, ctx);
+    Object.assign(m, why);
+    ctx.later(() => ctx.emit('message', 'Status', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, ...(why as Record<string, JsonValue>) }));
     return null;
 });
 

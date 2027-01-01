@@ -4173,6 +4173,7 @@
   "You are not in this group.": "Вы не в этой группе.",
   "You can read this chat. To write, turn Delta Chat on.": "Этот чат можно читать. Чтобы писать, включите Delta Chat.",
   "You trust none of the keys of {name}": "Вы не доверяете ни одному ключу ({name})",
+  "You trust none of their devices": "Вы не доверяете ни одному устройству собеседника",
   "Your OpenPGP key is on another device.": "Ваш ключ OpenPGP на другом устройстве.",
   "Your OpenPGP key is on another device. Enter its backup code here.": "Ваш ключ OpenPGP на другом устройстве. Введите здесь его резервный код.",
   "Your OpenPGP key is on another device. Its code brings it here.": "Ваш ключ OpenPGP на другом устройстве. Код перенесёт его сюда.",

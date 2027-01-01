@@ -3927,6 +3927,7 @@
   "You are not in this group.": "Sa ei ole selles rühmas.",
   "You can read this chat. To write, turn Delta Chat on.": "Seda vestlust saad lugeda. Kirjutamiseks lülita Delta Chat sisse.",
   "You trust none of the keys of {name}": "Sa ei usalda ühtegi võtit ({name})",
+  "You trust none of their devices": "Sa ei usalda ühtegi tema seadet",
   "Your OpenPGP key is on another device.": "Sinu OpenPGP võti on teises seadmes.",
   "Your OpenPGP key is on another device. Enter its backup code here.": "Sinu OpenPGP võti on teises seadmes. Sisesta siin selle varukood.",
   "Your OpenPGP key is on another device. Its code brings it here.": "Sinu OpenPGP võti on teises seadmes. Kood toob selle siia.",

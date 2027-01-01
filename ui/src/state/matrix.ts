@@ -889,6 +889,15 @@ export class MatrixChats extends Observable {
         return v.members.filter((m) => m.mxid !== own && identityChanged(m));
     }
 
+    /** Whether no device of the encrypted chat's other members is verified: what failed for it (libtacky's fail_reason `matrix`) fails again by Retry till one is. */
+    noneVerified(acc: string, jid: string): boolean {
+        const v = this.view(acc, jid);
+        if (!v.known || !v.encrypted) return false;
+        const own = this.#ownMxid(acc, v);
+        const live = v.members.filter((m) => m.mxid !== own).flatMap((m) => liveDevices(m));
+        return live.length > 0 && !live.some((d) => d.trust === 'verified');
+    }
+
     /**
      * A member's new identity trusted as it is, once the user has said so
      * of the very key shown (`matrix accept_identity`). They have yet
