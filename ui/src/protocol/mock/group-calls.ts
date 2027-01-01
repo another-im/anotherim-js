@@ -246,7 +246,8 @@ export const MOCK_MEDIA_LOST = "the call's media could not be connected";
 
 /*
  * The media connection of a MatrixRTC call or a voice channel's (mock/mux-voice.ts)
- * we are in: lost (`is: 'down'`), back (`'up'`), or given up, the call over (`'lost'`):
+ * we are in: lost (`is: 'down'`), its server joined anew meanwhile (`'rejoin'`: <Joined> again, a new `since`,
+ * still `joining`), back (`'up'`), or given up, the call over (`'lost'`):
  *
  *     anotherim.backend.request('mock', 'callMedia', { jid: 'another.voice@mux.another.im', is: 'down' })
  */
@@ -259,11 +260,17 @@ mockHandler('mock.callMedia', (args, ctx) => {
         ctx.emit('groupcall', 'State', groupState(call));
         return null;
     }
+    if (is === 'rejoin') {
+        call.since = Date.now() * 1000;
+        ctx.emit('groupcall', 'Joined', { ...what, chat: call.chat });
+        ctx.emit('groupcall', 'State', { ...groupState(call, 'joining'), warning: MOCK_MEDIA_DOWN });
+        return null;
+    }
     const reason = is === 'lost' ? MOCK_MEDIA_LOST : MOCK_MEDIA_DOWN;
     ctx.emit('groupcall', 'Warning', { ...what, code: 'media-down', reason });
     if (is === 'lost') mockCalls(ctx).delete(call.jid);
-    ctx.emit('groupcall', 'State', { ...groupState(call, is === 'lost' ? 'ended' : 'joining'), warning: reason, ...(is === 'lost' ? { reason } : {}) });
-    if (is === 'lost') ctx.emit('groupcall', 'Left', { ...what, chat: call.chat, reason });
+    ctx.emit('groupcall', 'State', { ...groupState(call, is === 'lost' ? 'ended' : 'joining'), warning: reason, ...(is === 'lost' ? { reason, code: 'media-down' } : {}) });
+    if (is === 'lost') ctx.emit('groupcall', 'Left', { ...what, chat: call.chat, reason, code: 'media-down' });
     return null;
 });
 

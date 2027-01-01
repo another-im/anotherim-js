@@ -401,7 +401,7 @@ export class GroupCallGrid extends Observable {
         on('groupcall', 'Left', (acc, a) => {
             // A Muji call holds eight: a join past that gives up (libtacky 1.3.0-rc9).
             if (str(a.reason) === 'the call is full') store.ui.toast(t('The call is full'), 5000);
-            this.#notJoined(gridKey(acc, str(a.jid)), str(a.reason));
+            this.#notJoined(gridKey(acc, str(a.jid)), str(a.reason), str(a.code));
             this.#drop(gridKey(acc, str(a.jid)));
         });
         on('groupcall', 'AudioLevels', (acc, a) => this.#levels(gridKey(acc, str(a.jid)), a));
@@ -506,11 +506,6 @@ export class GroupCallGrid extends Observable {
                 store.ui.toast(sfuRefusedText(Number(a.status) || 0, this.#cameUp.has(k)), 5000);
                 return;
             }
-            // Its media is down: the phase says so while it lasts, and its end (`#lost`) if it does not come back (libtacky #208).
-            if (str(a.code) === 'media-down') {
-                this.#mediaDown.set(gridKey(acc, str(a.jid)), str(a.reason));
-                return;
-            }
             // The call's server did not take a track of ours: nobody gets it, the call goes on (libtacky 1.5).
             if (str(a.code) === 'track-refused') {
                 store.ui.toast(str(a.track) === 'microphone' ? t('The call did not take your microphone') : t('The call did not take your camera or screen'), 5000);
@@ -539,27 +534,21 @@ export class GroupCallGrid extends Observable {
     #told = new Set<string>();
     /** The calls that were live, though they read `joining` again while their media server is dialled anew. */
     #cameUp = new Set<string>();
-    /** The calls whose media is down, with libtacky's last reason: one given up for it ends with the same. */
-    #mediaDown = new Map<string, string>();
-
-    /** Whether a call that ends (REASON) was given up for its media, said here; an end of another kind is not. */
-    #lost(k: string, reason: string): boolean {
-        const down = this.#mediaDown.get(k);
-        this.#mediaDown.delete(k);
-        if (!down || reason !== down) return false;
-        this.#store.ui.toast(sfuRefusedText(0, true), 5000);
-        return true;
-    }
 
     /**
-     * A call given up for its media (`#lost`), or a MatrixRTC call that ends
-     * (REASON) before it came up, and not by our own Leave: why, once; its
-     * screen would only vanish otherwise.
+     * A call given up because its media did not connect (CODE `media-down`,
+     * libtacky #208; while it is down the phase alone says so), or a
+     * MatrixRTC call that ends (REASON) before it came up, and not by our own
+     * Leave: why, once; its screen would only vanish otherwise.
      * libtacky gives the room's own refusal no code, only these words.
      */
-    #notJoined(k: string, reason: string): void {
+    #notJoined(k: string, reason: string, code: string): void {
         const c = this.#calls.get(k);
-        const told = this.#told.delete(k) || this.#lost(k, reason);
+        const told = this.#told.delete(k);
+        if (c && code === 'media-down') {
+            this.#store.ui.toast(sfuRefusedText(0, true), 5000);
+            return;
+        }
         if (c?.kind !== 'matrixrtc' || c.phase !== 'joining' || told || !reason || reason === 'left') return;
         const refused = reason === 'the room does not let you join its calls';
         this.#store.ui.toast(refused ? t('You are not allowed to join calls here') : t('Could not join the call: {why}', { why: reason }), 5000);
@@ -640,18 +629,17 @@ export class GroupCallGrid extends Observable {
         const k = gridKey(acc, jid);
         const phase = str(a.phase);
         if (phase !== 'joining' && phase !== 'live') {
-            this.#notJoined(k, str(a.reason));
+            this.#notJoined(k, str(a.reason), str(a.code));
             this.#drop(k);
             return;
         }
-        if (phase === 'live') {
-            this.#cameUp.add(k);
-            this.#mediaDown.delete(k);
-        }
         const was = this.#calls.get(k);
+        const again = this.#cameUp.has(k);
+        if (phase === 'live') this.#cameUp.add(k);
         const { preview, screen_preview: screen } = a as Partial<Pick<GroupcallStateEvent, 'preview' | 'screen_preview'>>;
-        const since = Number(a.since ?? 0);
         const kind: GridKind = str(a.kind) === 'matrixrtc' ? 'matrixrtc' : str(a.kind) === 'muxvoice' ? 'muxvoice' : 'muji';
+        // Its server joined anew within the call (<Joined> again) says a later one: the clock goes on from the first.
+        const since = kind !== 'muji' && again && was?.since ? was.since * 1000 : Number(a.since ?? 0);
         this.#rawParticipants.set(k, a.participants);
         const voice = kind === 'muxvoice' ? occupantOf(a.voice) : null;
         const next: GridCall = {
@@ -661,7 +649,7 @@ export class GroupCallGrid extends Observable {
             chat: str(a.chat),
             kind,
             phase,
-            again: phase === 'joining' && this.#cameUp.has(k),
+            again: phase === 'joining' && again,
             video: wireBool(a.video),
             camera: wireBool(a.camera),
             // A voice channel's call says our microphone itself (a moderator's mute holds it off).

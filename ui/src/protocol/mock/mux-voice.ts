@@ -252,13 +252,13 @@ function unwatch(ctx: MockContext, c: Channel, id: string): void {
     ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', nick, occupant_id: id, watching: false, stream: '' });
 }
 
-function leave(ctx: MockContext, c: Channel, reason = ''): void {
+function leave(ctx: MockContext, c: Channel, reason = '', code = ''): void {
     for (const id of [...(c.watching ?? [])]) unwatch(ctx, c, id);
     c.joined = false;
     c.listenOff = undefined;
     c.rows = c.rows.filter((r) => r.occupant_id !== SELF);
-    ctx.emit('groupcall', 'State', { ...state(ctx, c, 'ended'), reason });
-    ctx.emit('groupcall', 'Left', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', reason });
+    ctx.emit('groupcall', 'State', { ...state(ctx, c, 'ended'), reason, ...(code ? { code } : {}) });
+    ctx.emit('groupcall', 'Left', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', reason, ...(code ? { code } : {}) });
     tell(ctx, c);
 }
 
@@ -282,9 +282,15 @@ mockHandler('mock.callMedia', (args, ctx) => {
         tell(ctx, c);
         return null;
     }
+    if (is === 'rejoin') {
+        c.since = Date.now() * 1000;
+        ctx.emit('groupcall', 'Joined', { acc: ctx.acc, jid: c.jid, chat: c.jid, kind: 'muxvoice' });
+        ctx.emit('groupcall', 'State', { ...state(ctx, c, 'joining'), warning: MOCK_MEDIA_DOWN });
+        return null;
+    }
     const reason = is === 'lost' ? MOCK_MEDIA_LOST : MOCK_MEDIA_DOWN;
     ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', code: 'media-down', reason });
-    if (is === 'lost') leave(ctx, c, reason);
+    if (is === 'lost') leave(ctx, c, reason, 'media-down');
     else ctx.emit('groupcall', 'State', { ...state(ctx, c, 'joining'), warning: reason });
     return null;
 });
