@@ -48,7 +48,7 @@ const NOT_OUTWARD: Record<string, string> = {
     library: 'version',
     log: 'get_file get_level get_native_level read set_enabled set_file set_level set_native_level write',
     mam: 'discover_fields form_fields fulltext_supported metadata prefs query set_prefs',
-    matrix: 'backup_disable backup_enable backup_recovery_key backup_restore backup_status devices members own_keys pull request_keys reset_cross_signing sas_accept sas_cancel sas_match sas_mismatch set_encrypted state trust verify_user',
+    matrix: 'accept_identity backup_disable backup_enable backup_recovery_key backup_restore backup_status devices members own_keys pull request_keys reset_cross_signing sas_accept sas_cancel sas_match sas_mismatch set_encrypted state trust verify_user',
     media: 'backend backends capabilities host_event list status',
     meetings: 'accept create invite leave providers reject retract services',
     message: 'cancel chat_state clear_history clear_reactions delete delete_files edit fetch goto goto_reply history mark_displayed mark_own_read media media_counts moderate own_read p2p_target pending_uploads pull raw_xml react readers retract revisions search select_action send send_album send_contact send_direct send_file send_location set_caption thread_id threads upload_encrypt upload_slot uploaded',
