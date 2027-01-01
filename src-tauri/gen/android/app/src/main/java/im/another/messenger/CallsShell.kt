@@ -1,6 +1,7 @@
 package im.another.messenger
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -34,7 +35,10 @@ class CallsShell private constructor(context: Context) {
       override fun hangup(acc: String, sid: String) = send("calls", "hangup", JSONObject().put("acc", acc).put("sid", sid))
       override fun leaveGroup(acc: String, jid: String) = send("groupcall", "leave", JSONObject().put("acc", acc).put("jid", jid))
       override fun poke() = send("conn", "network_changed", JSONObject())
-      override fun mute(on: Boolean) = setMicGain(on)
+      override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) = setMuted(on, calls, refused)
+      override fun liftSystemMute() {
+        app.getSystemService(AudioManager::class.java)?.isMicrophoneMute = false
+      }
       override fun hold(acc: String, sid: String, on: Boolean) =
         send("calls", "set_hold", JSONObject().put("acc", acc).put("sid", sid).put("on", on))
     },
@@ -111,9 +115,19 @@ class CallsShell private constructor(context: Context) {
    * page hears `audio <Volume>` and its Mute follows. The gain before is
    * kept in libtacky's settings while the mute stands ([MUTED_FROM]), by
    * whichever of the two muted, so the other gives back the same.
+   *
+   * libtacky keeps a mute of each call's own beside the gain (`calls
+   * set_mute`, set by the page's Mute too), and such a call is silent
+   * whatever the gain is: it goes with it, here as well, since the page may
+   * be closed. Muting, the gain is first; unmuting, it is last, and stays at 0
+   * when none of the calls could be unmuted.
    */
-  private fun setMicGain(muted: Boolean) {
+  private fun setMuted(muted: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) {
     requests.execute {
+      if (!muted && calls.isNotEmpty() && calls.count { (acc, sid) -> setCallMute(acc, sid, false) } == 0) {
+        onMain(refused)
+        return@execute
+      }
       val now = micGain()
       if (muted) {
         if (now > 0) {
@@ -127,7 +141,17 @@ class CallsShell private constructor(context: Context) {
         // Not muted any more (the page put it back as its call ended): left as it is.
         if (from > 0 || now <= 0) sendMicGain(if (from > 0) from else unmutedGain)
       }
+      if (muted) for ((acc, sid) in calls) setCallMute(acc, sid, true)
     }
+  }
+
+  /** `acc`'s call `sid` muted or not in libtacky, which tells the peer; whether it was taken. */
+  private fun setCallMute(acc: String, sid: String, on: Boolean): Boolean {
+    val args = JSONObject().put("acc", acc).put("sid", sid).put("media", "audio").put("on", if (on) 1 else 0)
+    val reply = NativeCalls.requestOrError("calls", "set_mute", args.toString())
+    if (!reply.contains("\"error\"")) return true
+    Log.w(NativeCalls.TAG, "calls set_mute: $reply")
+    return false
   }
 
   /**

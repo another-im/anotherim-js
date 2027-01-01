@@ -416,7 +416,7 @@ export function callDevices(store: Store): CallDevices {
             engine: () => s.state.mediaEngine,
             onInputChange: (kind) => engine.swapInput(kind),
             onCaptureVolume: (v) => {
-                engine.markMuted(v === 0);
+                engine.markMuted(v === 0, () => d.setMuted('capture', true));
                 s.peekFeature<GroupCalls>('group-call-grid')?.micMuted(v === 0);
             },
             noCalls: () => noCalls(s),

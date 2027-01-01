@@ -65,8 +65,8 @@ class SystemCallsTest {
       log.add("hangup $sid")
     }
     override fun poke() {}
-    override fun mute(on: Boolean) {
-      log.add("mute $on")
+    override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) {
+      log.add((listOf("mute $on") + calls.map { it.second }).joinToString(" "))
     }
     override fun hold(acc: String, sid: String, on: Boolean) {
       log.add("hold $sid $on")
@@ -238,7 +238,10 @@ class SystemCallsTest {
     t.ready()
     t.events.muted(true)
     assertTrue(r.coordinator.muted)
-    assertEquals(listOf("mute true"), r.backend.take())
+    assertEquals(listOf("mute true o1"), r.backend.take())
+    t.events.muted(false)
+    assertFalse(r.coordinator.muted)
+    assertEquals(listOf("mute false o1"), r.backend.take())
   }
 
   @Test fun whileTelecomHoldsTheCallItRoutesTheAudio() {
@@ -432,7 +435,7 @@ class SystemCallsTest {
     r.backend.take()
     // No backend took the word before: said again as it answers the call.
     r.coordinator.backendEvent("Incoming", acc, "i1", bob, false)
-    assertEquals(listOf("accept i1", "mute true"), r.backend.take())
+    assertEquals(listOf("accept i1", "mute true i1"), r.backend.take())
   }
 
   @Test fun theRouteAskedOnThePagesThreadWhileCallsComeAndGo() {

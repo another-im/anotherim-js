@@ -7,6 +7,8 @@ Changes since 1.5.0-rc9.
 ### Fixes
 
 - files: a screen reader reads a file's name whole; it had a space in the middle ("k iwi.txt")
+- android: unmuting from the notification or a headset and unmuting in the app each undo the other's mute, and the other side sees it
+- calls: the microphone's slider moved up from a mute unmutes the call, and of two calls both
 
 ## 1.5.0-rc9 — 2026-12-30
 

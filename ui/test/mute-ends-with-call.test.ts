@@ -24,12 +24,27 @@ const ROOM = 'team@conference.example.test';
 class Lib extends FakeTransport {
     calls_: JsonValue[] = [];
     groups: JsonValue[] = [];
+    /** Each call's own mute (`calls set_mute`), which the gain does not lift (pictures.tcl apply_volume, holdmute.tcl MaySend). */
+    own = new Map<string, boolean>();
+    /** What the peers were told: `<mute/>` or `<unmute/>`, on a change alone. */
+    told: string[] = [];
+    /** `calls set_mute` is refused. */
+    refuses = false;
     #n = 0;
     constructor(readonly disk: Map<string, string>) {
         super();
     }
     get gain(): number {
         return Number(this.disk.get('audio_input_volume') ?? '1');
+    }
+    /** What a call sends of our microphone. */
+    sends(sid: string): number {
+        return this.own.get(sid) ? 0 : this.gain;
+    }
+    setMute(sid: string, on: boolean): void {
+        if ((this.own.get(sid) ?? false) === on) return;
+        this.own.set(sid, on);
+        this.told.push(`${sid} ${on ? 'mute' : 'unmute'}`);
     }
     override send(frame: OutboundFrame) {
         super.send(frame);
@@ -49,6 +64,13 @@ class Lib extends FakeTransport {
         if (key === 'audio.set_volume') {
             if (args.kind === 'capture') this.disk.set('audio_input_volume', String(args.volume));
             queueMicrotask(() => this.event('audio', 'Volume', { kind: args.kind!, volume: args.volume! }));
+        }
+        if (key === 'calls.set_mute') {
+            if (this.refuses) {
+                if (token !== undefined) queueMicrotask(() => this.deliver(['error', token, 'set_mute: refused']));
+                return;
+            }
+            this.setMute(String(args.sid), Number(args.on) === 1);
         }
         if (key === 'calls.start') {
             const sid = `tk-${++this.#n}`;
@@ -245,5 +267,114 @@ describe("a mute ends with its call (K6-1)", () => {
         expect(w.grid.call(k)?.muted).toBe(true);
         w.group({ kind: 'muxvoice', muted: false });
         expect(w.grid.call(k)?.muted).toBe(false);
+    });
+
+    /*
+     * libtacky keeps a mute of each call's own beside the one gain, and a
+     * call it holds muted stays silent whatever the gain is. Every press and
+     * the slider move the two together, and the peer is told.
+     */
+    describe("the call's own mute follows the gain", () => {
+        /** The Android shell's Mute (CallsShell.kt) as the page hears it: the gain moved by somebody else. */
+        const gain = async (w: Awaited<ReturnType<typeof run>>, v: number) => {
+            w.lib.disk.set('audio_input_volume', String(v));
+            w.lib.event('audio', 'Volume', { kind: 'capture', volume: v });
+            await settle();
+        };
+        const up = async (w: Awaited<ReturnType<typeof run>>) => {
+            const a = await w.call();
+            w.lib.event('calls', 'Active', { acc: ACC, sid: a });
+            await settle();
+            return a;
+        };
+        const state = (w: Awaited<ReturnType<typeof run>>, a: string) => [w.muted(a), w.lib.sends(a), w.lib.own.get(a) ?? false];
+
+        it('muted in the app, unmuted elsewhere: heard, and the peer told', async () => {
+            const w = await run();
+            const a = await up(w);
+            w.store.callAction(a, 'mute');
+            await settle();
+            expect(state(w, a)).toEqual([true, 0, true]);
+            await gain(w, 1);
+            expect(state(w, a)).toEqual([false, 1, false]);
+            expect(w.lib.told).toEqual([`${a} mute`, `${a} unmute`]);
+        });
+
+        it('muted elsewhere, unmuted in the app', async () => {
+            const w = await run();
+            const a = await up(w);
+            await gain(w, 0);
+            expect(state(w, a)).toEqual([true, 0, true]);
+            w.store.callAction(a, 'mute');
+            await settle();
+            expect(state(w, a)).toEqual([false, 1, false]);
+            expect(w.lib.told).toEqual([`${a} mute`, `${a} unmute`]);
+        });
+
+        it('a call still going out', async () => {
+            const w = await run();
+            const a = 'out';
+            w.lib.event('calls', 'Outgoing', { acc: ACC, sid: a, to: PEER });
+            w.store.callAction(a, 'mute');
+            await settle();
+            expect(state(w, a)).toEqual([true, 0, true]);
+            await gain(w, 1);
+            expect(state(w, a)).toEqual([false, 1, false]);
+            // Muted by the shell before this page spoke of it, the press lifts that too.
+            await gain(w, 0);
+            w.store.callAction(a, 'mute');
+            await settle();
+            w.lib.event('calls', 'Active', { acc: ACC, sid: a });
+            await settle();
+            expect(state(w, a)).toEqual([false, 1, false]);
+        });
+
+        it('the slider up from a mute, and every call of two', async () => {
+            const w = await run();
+            const a = await up(w);
+            const b = 'second';
+            w.lib.event('calls', 'Outgoing', { acc: ACC, sid: b, to: PEER });
+            w.lib.event('calls', 'Active', { acc: ACC, sid: b });
+            w.store.callAction(a, 'mute');
+            await settle();
+            expect([state(w, a), state(w, b)]).toEqual([[true, 0, true], [true, 0, true]]);
+            w.store.callAction(b, 'mute');
+            await settle();
+            expect([state(w, a), state(w, b)]).toEqual([[false, 1, false], [false, 1, false]]);
+            w.store.callAction(a, 'mute');
+            await settle();
+            w.devices.setVolume('capture', 0.5);
+            await settle();
+            expect([state(w, a), state(w, b)]).toEqual([[false, 0.5, false], [false, 0.5, false]]);
+        });
+
+        it('an unmute libtacky refuses leaves the call silent and shown so', async () => {
+            const w = await run();
+            const a = await up(w);
+            w.store.callAction(a, 'mute');
+            await settle();
+            w.lib.refuses = true;
+            w.store.callAction(a, 'mute');
+            await settle();
+            expect(state(w, a)).toEqual([true, 0, true]);
+            expect(w.lib.gain).toBe(0);
+            // And the next press, taken, opens it at the gain it had.
+            w.lib.refuses = false;
+            w.store.callAction(a, 'mute');
+            await settle();
+            expect(state(w, a)).toEqual([false, 1, false]);
+        });
+
+        it('a call ringing at us is not told, a group call keeps its own mute', async () => {
+            const w = await run();
+            w.lib.event('calls', 'Incoming', { acc: ACC, sid: 'in', from: PEER });
+            const k = gridKey(ACC, ROOM);
+            w.group();
+            w.grid.toggleMute(k);
+            await settle();
+            await gain(w, 1);
+            expect(w.grid.call(k)?.muted).toBe(true);
+            expect(w.lib.calls('calls', 'set_mute')).toEqual([]);
+        });
     });
 });

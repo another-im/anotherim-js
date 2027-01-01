@@ -57,8 +57,8 @@ class CallCoordinatorTest {
     override fun poke() {
       log.add("poke")
     }
-    override fun mute(on: Boolean) {
-      log.add("mute $on")
+    override fun mute(on: Boolean, calls: List<Pair<String, String>>, refused: () -> Unit) {
+      log.add((listOf("mute $on") + calls.map { it.second }).joinToString(" "))
     }
     override fun hold(acc: String, sid: String, on: Boolean) {
       log.add("hold $sid $on")
@@ -588,10 +588,10 @@ class CallCoordinatorTest {
     ui.take()
     c.setMuted(true)
     c.setMuted(true)
-    assertEquals(listOf("mute true"), backend.take())
+    assertEquals(listOf("mute true s1"), backend.take())
     assertTrue(ui.ongoing!!.muted)
     c.setMuted(false)
-    assertEquals(listOf("mute false"), backend.take())
+    assertEquals(listOf("mute false s1"), backend.take())
     assertFalse(ui.ongoing!!.muted)
     // Muted at the end: the gain comes back, so the next call is not muted.
     c.setMuted(true)
