@@ -26,7 +26,7 @@ import { mux, SPACE_KIND } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { roomDms } from '../state/mux-dms.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
-import { gridCallElapsed } from '../state/ongoing-calls.js';
+import { gridCallDown } from '../state/ongoing-calls.js';
 import { isMuted } from '../state/mute.js';
 import { missingFeatures, needsAppText } from '../state/requires.js';
 import { personName } from '../state/person-name.js';
@@ -563,7 +563,7 @@ export class AimMuxSpace extends LitElement {
         const c = grid.call(k);
         const name = mux(store).channel(v.acc, v.room, v.jid)?.name || v.name;
         const n = muxVoice(store).occupants(v.acc, v.jid)?.length ?? 0;
-        const line = !c || gridCallElapsed(c) === null ? t('Connecting…') : tn('Live · {n} in voice', 'Live · {n} in voice', n);
+        const line = (c ? gridCallDown(c) : t('Connecting…')) || tn('Live · {n} in voice', 'Live · {n} in voice', n);
         const menu = (at: { x: number; y: number }) => store.ui.menu({ ...at, title: name, items: liveChannelMenu(store, v.acc, v.jid, v.room) });
         const chat = v.chat;
         return html`<li class="live" data-jid=${v.jid}>

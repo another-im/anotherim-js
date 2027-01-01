@@ -240,6 +240,33 @@ mockHandler('groupcall.set_video', (args, ctx) => {
     return '';
 });
 
+/** What libtacky says of a call's media that is down, and of one given up for it (#208). */
+export const MOCK_MEDIA_DOWN = "the call's media is not connected: the others do not hear you, and you do not hear them";
+export const MOCK_MEDIA_LOST = "the call's media could not be connected";
+
+/*
+ * The media connection of a MatrixRTC call or a voice channel's (mock/mux-voice.ts)
+ * we are in: lost (`is: 'down'`), back (`'up'`), or given up, the call over (`'lost'`):
+ *
+ *     anotherim.backend.request('mock', 'callMedia', { jid: 'another.voice@mux.another.im', is: 'down' })
+ */
+mockHandler('mock.callMedia', (args, ctx) => {
+    const call = mockMatrixCall(ctx, String(args.jid ?? ''));
+    if (!call) throw new Error('item-not-found: no such call');
+    const is = String(args.is ?? 'down');
+    const what = { acc: call.acc, jid: call.jid, kind: 'matrixrtc' };
+    if (is === 'up') {
+        ctx.emit('groupcall', 'State', groupState(call));
+        return null;
+    }
+    const reason = is === 'lost' ? MOCK_MEDIA_LOST : MOCK_MEDIA_DOWN;
+    ctx.emit('groupcall', 'Warning', { ...what, code: 'media-down', reason });
+    if (is === 'lost') mockCalls(ctx).delete(call.jid);
+    ctx.emit('groupcall', 'State', { ...groupState(call, is === 'lost' ? 'ended' : 'joining'), warning: reason, ...(is === 'lost' ? { reason } : {}) });
+    if (is === 'lost') ctx.emit('groupcall', 'Left', { ...what, chat: call.chat, reason });
+    return null;
+});
+
 /** A MatrixRTC call we are in, by its jid, for the verbs a voice channel shares with it; null for none. */
 export function mockMatrixCall(ctx: MockContext, jid: string): MockGroupCall | null {
     const c = mockCalls(ctx).get(jid);
