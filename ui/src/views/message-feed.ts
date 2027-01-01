@@ -19,7 +19,7 @@ import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js'
 import { readers } from '../state/readers.js';
 import { selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
-import type { AimMessageRow, OpenWho } from './message-row.js';
+import { noDeviceTrusted, type AimMessageRow, type OpenWho } from './message-row.js';
 import { roomReadersOf } from './room-views.js';
 import { nickOf } from './tint.js';
 import { veiled } from './hide-sender.js';
@@ -153,6 +153,7 @@ export function messageRow(
         ?fileGone=${o.fileGone ?? false}
         ?onlyPlain=${!!store && m.server_status === 'failed' && onlyPlain(store, acc, { jid, groupchat }, m)}
         ?identityChanged=${!!store && m.server_status === 'failed' && m.fail_reason === 'identity_changed' && matrixChats(store).changedMembers(acc, jid).length > 0}
+        ?noneVerified=${!!store && m.server_status === 'failed' && noDeviceTrusted(m) && matrixChats(store).noneVerified(acc, jid)}
         .clearFile=${store ? clearFiles(store).of(acc, jid, m) : ''}
         ?contactKnown=${o.contactKnown ?? false}
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}

@@ -1015,6 +1015,51 @@ describe('a changed identity', () => {
         expect(p.transport.calls('message', 'resend')).toHaveLength(1);
     });
 
+    describe('a contact none of whose devices is trusted, one having been verified', () => {
+        const NONE_TRUSTED = 'Not sent: you trust none of their devices';
+        const why = (row: AimMessageRow) => row.shadowRoot!.querySelector('.failed-line .why')!.textContent;
+
+        async function reinstalled() {
+            const p = await page(MATRIX_BOB);
+            p.backend.notify('mock', 'matrixReinstall', {});
+            const acc = p.store.state.activeAccount;
+            await until(() => matrixChats(p.store).attentionCount(acc, MATRIX_BOB) === 1);
+            return { ...p, acc };
+        }
+
+        it('the failed message says so, leads to the keys, and goes by Retry once one is verified', async () => {
+            const p = await reinstalled();
+            const { row, buttons, key } = await failedRow(p, 'hello?');
+            await until(() => why(row()) === NONE_TRUSTED);
+            expect(row().shadowRoot!.querySelector('.failed')!.getAttribute('title')).toBe(NONE_TRUSTED);
+            expect(buttons()).toEqual(['Review', 'Retry']);
+            row().shadowRoot!.querySelector<HTMLButtonElement>('.retry-send.keys')!.click();
+            await p.redraw();
+            expect(JSON.stringify(p.store.ui.state)).toContain('encryption-info');
+            const device = matrixChats(p.store).view(p.acc, MATRIX_BOB).members.find((m) => m.mxid === BOB)!.devices[0]!.device_id;
+            p.backend.notify('matrix', 'trust', { acc: p.acc, mxid: BOB, device, trust: 'verified' });
+            await until(() => buttons().join() === 'Retry');
+            expect(p.transport.calls('message', 'resend')).toEqual([]);
+            row().shadowRoot!.querySelector<HTMLButtonElement>('.retry-send')!.click();
+            await until(() => p.store.state.messages.find((m) => keyOf(m) === key)!.server_status === '');
+        });
+
+        it('any other failure of the kind keeps its words, with Retry alone', async () => {
+            const p = await reinstalled();
+            const { row, buttons, key } = await failedRow(p, 'hello?');
+            await until(() => buttons().length === 2);
+            const m = p.store.state.messages.find((x) => keyOf(x) === key)!;
+            for (const [error, words] of [
+                ['the gateway did not take it', 'the gateway did not take it'],
+                ['the gateway did not say whether this chat is encrypted (timeout)', 'Not sent: the Matrix gateway did not answer'],
+            ] as const) {
+                p.backend.notify('mock', 'emit', { module: 'message', name: 'Status', args: { acc: p.acc, jid: MATRIX_BOB, id: key, timestamp: m.timestamp, server_status: 'failed', fail_reason: 'matrix', error } });
+                await until(() => why(row()) === words);
+                expect(buttons()).toEqual(['Retry']);
+            }
+        });
+    });
+
     it('goes once the emoji matched', async () => {
         const p = await changedPage(MATRIX_BOB);
         bar(p.root).querySelector<HTMLButtonElement>('.verify')!.click();

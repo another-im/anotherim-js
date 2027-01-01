@@ -47,6 +47,8 @@ const MARK: Record<ChangeKind, string> = { edit: 'e', reaction: 'r', retraction:
 /** Why a change was refused, in words: libtacky's own for these name devices, sizes and rooms. */
 function refusalReason(condition: string, error: string): string {
     if (condition === 'encrypt') return t('Could not encrypt');
+    // Of a change, `matrix` is this alone (libtacky since 1.5-rc10).
+    if (condition === 'matrix') return t('You trust none of their devices');
     if (condition === 'not_encrypted') return t('Not encrypted');
     if (condition === 'too-large') return t('Too long for your server');
     if (condition === 'not-in-room') return t('You are not in this room.');

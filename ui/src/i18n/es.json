@@ -4046,6 +4046,7 @@
   "You are not in this group.": "No estás en este grupo.",
   "You can read this chat. To write, turn Delta Chat on.": "Puedes leer este chat. Para escribir, activa Delta Chat.",
   "You trust none of the keys of {name}": "No confías en ninguna clave de {name}",
+  "You trust none of their devices": "No confías en ninguno de sus dispositivos",
   "Your OpenPGP key is on another device.": "Tu clave OpenPGP está en otro dispositivo.",
   "Your OpenPGP key is on another device. Enter its backup code here.": "Tu clave OpenPGP está en otro dispositivo. Introduce aquí su código de respaldo.",
   "Your OpenPGP key is on another device. Its code brings it here.": "Tu clave OpenPGP está en otro dispositivo. El código la trae aquí.",

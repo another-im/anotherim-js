@@ -4175,6 +4175,7 @@
   "You are not in this group.": "Ви не в цій групі.",
   "You can read this chat. To write, turn Delta Chat on.": "Цей чат можна читати. Щоб писати, увімкніть Delta Chat.",
   "You trust none of the keys of {name}": "Ви не довіряєте жодному ключу ({name})",
+  "You trust none of their devices": "Ви не довіряєте жодному пристрою співрозмовника",
   "Your OpenPGP key is on another device.": "Ваш ключ OpenPGP на іншому пристрої.",
   "Your OpenPGP key is on another device. Enter its backup code here.": "Ваш ключ OpenPGP на іншому пристрої. Введіть тут його резервний код.",
   "Your OpenPGP key is on another device. Its code brings it here.": "Ваш ключ OpenPGP на іншому пристрої. Код перенесе його сюди.",

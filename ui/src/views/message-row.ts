@@ -2584,6 +2584,9 @@ export class AimMessageRow extends LitElement {
     /** A member's Matrix identity changed and waits for the user (state/matrix.ts): a message that failed for it leads there. */
     @property({ type: Boolean }) identityChanged = false;
 
+    /** This message failed as no device of the Matrix contact is trusted (`noDeviceTrusted`), and none is yet: it leads to their keys. */
+    @property({ type: Boolean }) noneVerified = false;
+
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
 
@@ -3745,11 +3748,11 @@ export class AimMessageRow extends LitElement {
         // Nothing goes before the keys are settled: Retry alone would fail the same way.
         const keys = m.fail_reason === 'encrypt' && NO_TRUSTED_KEY.test(m.error ?? '');
         // Two buttons beside long words: under them where a phone has no room.
-        const identity = m.fail_reason === 'identity_changed';
+        const identity = m.fail_reason === 'identity_changed' || noDeviceTrusted(m);
         return html`<div class="failed-line ${identity ? 'identity' : ''}">
             <span class="why">${why}</span>
             ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
-            ${identity && this.identityChanged ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Review')}</button>` : nothing}
+            ${this.identityChanged || this.noneVerified ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Review')}</button>` : nothing}
             <button class="retry-send" @click=${this.#retrySend}>${this.onlyPlain ? t('Send without encryption…') : t('Retry')}</button>
         </div>`;
     }
@@ -5942,6 +5945,14 @@ export function isLocalUpload(m: Message): boolean {
 /** "no usable recipients for JID: ...": their keys await a decision, or (the group) none is trusted. */
 const NO_TRUSTED_KEY = /\bno usable recipients for \S+: (?:.*\bawaits? a trust decision\b|(none of its devices is trusted))/;
 
+/** Megolm's, where a device of theirs was verified and is gone: "no device of @a:b is trusted; verify or trust one, then send again" (libtacky since 1.5-rc10; the line read as sent before). */
+const NO_DEVICE = /^no device of .+ is trusted;/;
+
+/** Whether the message failed as no device that could read it is trusted: of fail_reason `matrix`, libtacky's words alone tell it. */
+export function noDeviceTrusted(m: Message): boolean {
+    return m.fail_reason === 'matrix' && NO_DEVICE.test(m.error ?? '');
+}
+
 /**
  * libtacky's words for a failed send (`Message.error`), in the
  * reader's language where they are a case it names, else as they are: whatever refused
@@ -5972,6 +5983,7 @@ export function sendErrorText(error: string): string {
     // Matrix's (fail_reason `matrix`): the line was made before the chat was known as encrypted, or the gateway never said which it is.
     const off = sealedOffWords(error);
     if (off) return off;
+    if (NO_DEVICE.test(error)) return t('Not sent: you trust none of their devices');
     if (/^this chat is encrypted: a message made for it in the clear\b/.test(error)) return t('Not sent: the chat is encrypted now. Send it again');
     if (/^the gateway did not say whether this chat is encrypted\b/.test(error)) return t('Not sent: the Matrix gateway did not answer');
     if (error === 'the chat is not encrypted: nothing was sent') return t('Not sent: the chat is not encrypted');
