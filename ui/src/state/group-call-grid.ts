@@ -653,7 +653,7 @@ export class GroupCallGrid extends Observable {
             video: wireBool(a.video),
             camera: wireBool(a.camera),
             // A voice channel's call says our microphone itself (a moderator's mute holds it off).
-            muted: this.#silent || this.#ownMute(k, kind === 'muxvoice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : undefined),
+            muted: this.#silent || this.#ownMute(k, kind === 'muxvoice' && typeof a.muted === 'boolean' ? (a.muted && !this.#byGain.has(k)) || !!voice?.server_mute : undefined),
             preview: preview?.name || preview?.id || '',
             since: since > 0 ? Math.floor(since / 1000) : 0,
             participants: this.#participants(k, kind, a.participants),
@@ -671,6 +671,7 @@ export class GroupCallGrid extends Observable {
             listenOff: kind === 'matrixrtc' && Array.isArray(a.listen_off) ? a.listen_off.map((x) => str(x)).filter(Boolean) : [],
         };
         this.#set(next);
+        if (!was) this.#followGain(k);
         if (kind !== 'muji' && phase === 'live' && was?.phase !== 'live') this.#askBoth(k);
         // The page's microphone as this call shows it: a new call does not inherit the last one's mute, and one
         // that begins muted (a moderator moved us, 1.5) says so before its microphone is opened.
@@ -788,6 +789,7 @@ export class GroupCallGrid extends Observable {
         this.#awayCameras.delete(k);
         this.#saidCamera.delete(k);
         this.#own.delete(k);
+        this.#byGain.delete(k);
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
         this.#sharing.delete(k);
@@ -812,7 +814,36 @@ export class GroupCallGrid extends Observable {
         for (const c of [...this.#calls.values()]) {
             const now = muted || this.#ownMute(c.key);
             if (c.muted !== now) this.#set({ ...c, muted: now });
+            this.#followGain(c.key);
         }
+    }
+
+    /**
+     * The calls muted in libtacky because the gain is at 0, not by their own
+     * Mute: what the button shows is told with `groupcall set_mute`, for
+     * the others to see, and taken back as the gain returns.
+     */
+    #byGain = new Set<string>();
+
+    #followGain(k: string): void {
+        const c = this.#calls.get(k);
+        if (!c || !this.canSetMute) return;
+        const on = this.#silent;
+        if (on === this.#byGain.has(k)) return;
+        if (on) this.#byGain.add(k);
+        else this.#byGain.delete(k);
+        // Muted by its own Mute (or a moderator's) as well: that stands.
+        if (this.#ownMute(k)) {
+            if (on) this.#byGain.delete(k);
+            return;
+        }
+        this.#store.backend.request('groupcall', 'set_mute', { acc: c.acc, jid: c.jid, enabled: on }).catch(() => {
+            const now = this.#calls.get(k);
+            if (on || !now || this.#byGain.has(k)) return;
+            // Not unmuted: silent still, and shown so.
+            this.#own.set(k, true);
+            this.#set({ ...now, muted: true });
+        });
     }
 
     /** Per call: muted by its own Mute (libtacky's word of a voice channel), the gain aside. */
@@ -909,6 +940,7 @@ export class GroupCallGrid extends Observable {
         if (!c) return;
         const muted = !c.muted;
         this.#own.set(key, muted);
+        this.#byGain.delete(key);
         this.#set({ ...c, muted });
         if (this.#store.state.mediaEngine === 'native') callDevices(this.#store).setMuted('capture', muted);
         else this.#store.callEngine.setLegsMuted(muted);

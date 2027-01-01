@@ -30,6 +30,8 @@ class Lib extends FakeTransport {
     told: string[] = [];
     /** `calls set_mute` is refused. */
     refuses = false;
+    /** `groupcall set_mute`: whether it is taken. */
+    onGroupMute: (on: boolean) => boolean = () => true;
     #n = 0;
     constructor(readonly disk: Map<string, string>) {
         super();
@@ -71,6 +73,10 @@ class Lib extends FakeTransport {
                 return;
             }
             this.setMute(String(args.sid), Number(args.on) === 1);
+        }
+        if (key === 'groupcall.set_mute' && !this.onGroupMute(args.enabled === true)) {
+            if (token !== undefined) queueMicrotask(() => this.deliver(['error', token, 'set_mute: refused']));
+            return;
         }
         if (key === 'calls.start') {
             const sid = `tk-${++this.#n}`;
@@ -375,6 +381,93 @@ describe("a mute ends with its call (K6-1)", () => {
             await gain(w, 1);
             expect(w.grid.call(k)?.muted).toBe(true);
             expect(w.lib.calls('calls', 'set_mute')).toEqual([]);
+        });
+    });
+
+    /*
+     * libtacky keeps a group call's own mute (`groupcall set_mute`) beside
+     * the gain, and the others hear of it: it says what the button shows.
+     */
+    describe("a group call's own mute follows the gain", () => {
+        /** libtacky's side of such a call: what it sends, its own mute, and its <State> after each change. */
+        async function sfu(w: Awaited<ReturnType<typeof run>>, over: Record<string, JsonValue> = {}) {
+            const k = gridKey(ACC, ROOM);
+            const call = { sends: w.lib.gain, muted: false, server: false, refuses: false };
+            const say = () =>
+                w.group({ kind: 'matrixrtc', muted: call.muted, ...over, ...(over.kind === 'muxvoice' ? { voice: { occupant_id: 'me', self_mute: call.muted, server_mute: call.server } } : {}) });
+            w.lib.onGroupMute = (on) => {
+                if (call.refuses || (!on && call.server)) return false;
+                if (call.muted === on) return true;
+                call.muted = on;
+                call.sends = on ? 0 : w.lib.gain;
+                queueMicrotask(say);
+                return true;
+            };
+            say();
+            await settle();
+            return { k, call, say, state: () => [w.grid.call(k)?.muted, over.kind === 'muji' && !call.muted ? w.lib.gain : call.sends, call.muted] };
+        }
+        const gain = async (w: Awaited<ReturnType<typeof run>>, v: number) => {
+            w.lib.disk.set('audio_input_volume', String(v));
+            w.lib.event('audio', 'Volume', { kind: 'capture', volume: v });
+            await settle();
+        };
+
+        for (const kind of ['matrixrtc', 'muxvoice', 'muji'] as const) {
+            it(`${kind}: the gain to 0 and back`, async () => {
+                const w = await run();
+                const g = await sfu(w, { kind });
+                expect(g.state()).toEqual([false, 1, false]);
+                await gain(w, 0);
+                expect(g.state()).toEqual([true, 0, true]);
+                await gain(w, 0.5);
+                expect(g.state()).toEqual([false, 0.5, false]);
+            });
+
+            it(`${kind}: joined with the gain at 0, one press of Mute opens it`, async () => {
+                const w = await run(new Map([['audio_input_volume', '0']]));
+                const g = await sfu(w, { kind });
+                expect(g.state()).toEqual([true, 0, true]);
+                w.grid.toggleMute(g.k);
+                await settle();
+                expect(g.state()).toEqual([false, 1, false]);
+            });
+
+            it(`${kind}: its own Mute stands when the gain comes back`, async () => {
+                const w = await run();
+                const g = await sfu(w, { kind });
+                w.grid.toggleMute(g.k);
+                await settle();
+                await gain(w, 0.5);
+                expect(g.state()).toEqual([true, 0, true]);
+                w.grid.toggleMute(g.k);
+                await settle();
+                expect(g.state()).toEqual([false, 0.5, false]);
+            });
+        }
+
+        it("a moderator's mute that came meanwhile stands, and is shown", async () => {
+            const w = await run();
+            const g = await sfu(w, { kind: 'muxvoice' });
+            await gain(w, 0);
+            g.call.server = true;
+            g.say();
+            await settle();
+            await gain(w, 1);
+            expect(g.state()).toEqual([true, 0, true]);
+        });
+
+        it('an unmute libtacky refuses leaves it silent and shown so', async () => {
+            const w = await run();
+            const g = await sfu(w);
+            await gain(w, 0);
+            g.call.refuses = true;
+            await gain(w, 1);
+            expect(g.state()).toEqual([true, 0, true]);
+            g.call.refuses = false;
+            w.grid.toggleMute(g.k);
+            await settle();
+            expect(g.state()).toEqual([false, 1, false]);
         });
     });
 });
