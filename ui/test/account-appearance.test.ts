@@ -252,7 +252,7 @@ describe('Publish appearance', () => {
                 if (statSync(p).isDirectory()) {
                     // The generated wire and the mock's handlers are the call's two ends, not callers.
                     if (!['generated', 'mock', 'vendor'].includes(name)) walk(p);
-                } else if (p.endsWith('.ts') && /key:\s*PROFILE_STYLE_KEY|['"]profile-style['"]/.test(readFileSync(p, 'utf8')) && /shared\s*\.\s*publish\s*\(/.test(readFileSync(p, 'utf8'))) hits.push(relative(src, p));
+                } else if (p.endsWith('.ts') && /key:\s*PROFILE_STYLE_KEY|['"]profile-style['"]/.test(readFileSync(p, 'utf8')) && /(?:shared\s*\.\s*publish|publishShared)\s*\(/.test(readFileSync(p, 'utf8'))) hits.push(relative(src, p));
             }
         };
         walk(src);

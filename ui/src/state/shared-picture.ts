@@ -2,6 +2,7 @@ import type { SharedBlob } from '../protocol/generated/api.js';
 import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import { IV_BYTES, KEY_BYTES, TAG_BYTES, decryptMedia, encryptMedia } from '../protocol/media.js';
 import type { TackyApi } from '../protocol/api.js';
+import { publishShared } from './shared-items.js';
 
 /**
  * A chat style's or a workspace's picture as a shared item of our own
@@ -148,7 +149,7 @@ export async function putSharedPicture(api: TackyApi, acc: string, bytes: Uint8A
     const hash = String(blob?.hash ?? '').toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('the server kept no picture');
     const item = `picture.${hash.slice(0, 16)}`;
-    await shared.publish({ acc, key: item, audience: PICTURE_AUDIENCE, value: '{}', blobs: [hash] });
+    await publishShared(api, { acc, key: item, audience: PICTURE_AUDIENCE, value: '{}', blobs: [hash] });
     return sharedPictureRef({ owner: acc.toLowerCase(), item, blob: hash, iv: sealed.iv, key: sealed.key });
 }
 

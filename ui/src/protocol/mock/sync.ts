@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import { fromBase64, toBase64 } from '../bytes.js';
 import { ACCOUNT } from './fixtures.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, MockRefusal, type MockContext } from './handlers.js';
 import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filter.js';
 
 /*
@@ -72,6 +72,10 @@ interface SyncState {
     /** `mock.sharedFull {once}`: the refusal comes once, then there is room again. */
     sharedOnce: boolean;
     sharedUnsupported: boolean;
+    /** `mock.sharedOldCopy`: the server takes no old copy of an item moved to another audience away. */
+    keepsOld: boolean;
+    /** "acc\nkey" -> the audience an old copy is left in. */
+    old: Map<string, string>;
     /** `mock.syncRefused`: the server's refusal of the store's next publish, '' for none. */
     refuse: string;
 }
@@ -79,7 +83,7 @@ interface SyncState {
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedOnce: false, sharedUnsupported: false, refuse: '' };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedOnce: false, sharedUnsupported: false, keepsOld: false, old: new Map(), refuse: '' };
         ctx.state.set('sync', s);
     }
     return s;
@@ -330,17 +334,30 @@ mockHandler('shared.publish', (args, ctx) => {
     const blobs = Array.isArray(args.blobs) ? args.blobs.map(String).slice(0, 4) : [];
     const it: MockSharedItem = { value, ts: tick(s), audience, type: String(args.type ?? 'application/json'), blobs };
     const jid = lc(ctx.acc);
+    const was = sharedOf(s, ctx.acc, jid).get(key)?.audience;
     sharedOf(s, ctx.acc, jid).set(key, it);
     const out = itemOut(s, jid, key, it);
     ctx.later(() => ctx.emit('shared', 'Update', { acc: ctx.acc, jid, key, item: out, deleted: false }), 10);
+    const k = `${jid}\n${key}`;
+    if (was && was !== audience) s.old.set(k, was);
+    if (s.old.get(k) === audience || !s.keepsOld) s.old.delete(k);
+    const left = s.old.get(k);
+    if (left) {
+        ctx.emit('shared', 'Failed', { acc: ctx.acc, op: 'retract_old', key, condition: 'internal-server-error' });
+        throw new MockRefusal('TACKY SHARED OLD_COPY', `shared publish: published to ${audience}, but the old item can still be read in ${left}: internal-server-error`);
+    }
     return out;
 });
 
 mockHandler('shared.retract', (args, ctx) => {
     const key = String(args.key ?? '');
     const jid = lc(ctx.acc);
-    const m = sharedOf(st(ctx), ctx.acc, jid);
+    const s = st(ctx);
+    const m = sharedOf(s, ctx.acc, jid);
     if (m.delete(key)) ctx.later(() => ctx.emit('shared', 'Update', { acc: ctx.acc, jid, key, item: { jid, key, exists: false }, deleted: true }), 10);
+    if (!s.keepsOld) s.old.delete(`${jid}\n${key}`);
+    const left = s.old.get(`${jid}\n${key}`);
+    if (left) throw new Error(`Could not retract ${key} from https://ns.another.im/shared/0/${left}: internal-server-error`);
     return '';
 });
 
@@ -409,6 +426,11 @@ mockHandler('mock.sharedLose', (args, ctx) => {
 mockHandler('mock.sharedFull', (args, ctx) => {
     st(ctx).sharedRoom = args.after === undefined || args.after === null ? 0 : Number(args.after);
     st(ctx).sharedOnce = !!args.once;
+    return null;
+});
+/** The server keeps the old copy of an item moved to another audience (libtacky's `TACKY SHARED OLD_COPY`, #204); `on: 0` takes it away at the next publish or retract. */
+mockHandler('mock.sharedOldCopy', (args, ctx) => {
+    st(ctx).keepsOld = args.on === undefined ? true : !!Number(args.on) || args.on === true;
     return null;
 });
 mockHandler('mock.sharedUnsupported', (args, ctx) => {

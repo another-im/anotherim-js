@@ -3955,6 +3955,8 @@
   },
   "Send…": "Отправить…",
   "Your cover is still visible to everyone. Set it again.": "Вашу обложку всё ещё видят все. Поставьте её заново.",
+  "Your old cover is still visible to everyone. It will be removed later.": "Вашу старую обложку пока видят все. Она будет удалена позже.",
+  "Your old cover is still visible to your contacts. It will be removed later.": "Вашу старую обложку пока видят ваши контакты. Она будет удалена позже.",
   "Accounts cannot be added here in this version.": "В этой версии здесь нельзя добавить аккаунт.",
   "Accounts cannot be created here.": "Создать аккаунт здесь нельзя.",
   "All licenses": "Все лицензии",

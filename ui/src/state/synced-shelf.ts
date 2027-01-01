@@ -3,6 +3,7 @@ import { logText, refusedAs } from './reason.js';
 import { Observable } from './observable.js';
 import type { SyncStore } from './sync.js';
 import { onAccountRemoved } from './per-account.js';
+import { publishShared } from './shared-items.js';
 import type { SharedAudience, SharedBlob, SyncStatus } from '../protocol/generated/api.js';
 import { decryptMedia, encryptMedia, IV_BYTES, KEY_BYTES } from '../protocol/media.js';
 import { fromBase64, toBase64 } from '../protocol/bytes.js';
@@ -412,7 +413,7 @@ export function pepTransfer(store: Store): ShelfTransfer {
                         if (!HEX64.test(h)) throw new Error('the server kept no part');
                         group.push(h);
                     }
-                    await shared.publish({ acc, key: keys[n]!, audience: SAVED_AUDIENCE, value: '{}', blobs: group });
+                    await publishShared(store.api, { acc, key: keys[n]!, audience: SAVED_AUDIENCE, value: '{}', blobs: group });
                     hashes.push(...group);
                     published = n + 1;
                 }

@@ -5,7 +5,7 @@ import { dataUrl } from './avatars.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
-import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
+import { isBlobHash, itemJson, oldCopyLeft, publishShared, sharedMarks } from './shared-items.js';
 import { AVATAR_MAX_BYTES, base64Bytes, encodeCover } from './account-settings.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import { BackendError } from '../protocol/backend.js';
@@ -37,6 +37,10 @@ import { PROFILE_STYLES, showsDecorOf } from './preferences.js';
  * the contacts already, which is all libtacky then takes back. So where ours
  * is not known to stand for everyone, its place there is emptied when a
  * cover is published to the contacts, moved to them or removed.
+ *
+ * Since 1.5 libtacky says when the server keeps the old copy, and asks for
+ * it again itself: the change is made, and who still sees the old cover is
+ * said once (`oldCoverText`); a removal that leaves one is not done.
  */
 
 /** The shared item's key a cover is published under. */
@@ -48,6 +52,11 @@ const OPEN_NODE = 'https://ns.another.im/shared/0/open';
 /** The audience a cover goes to for a profile visibility ('' or anything unknown: presence, the old nodes' default). */
 export function coverAudience(visibility: string): 'open' | 'presence' {
     return visibility === 'basic' || visibility === 'public' ? 'open' : 'presence';
+}
+
+/** Who still sees an old cover of ours the server keeps. */
+function oldCoverText(audience: 'open' | 'presence'): string {
+    return audience === 'open' ? t('Your old cover is still visible to everyone. It will be removed later.') : t('Your old cover is still visible to your contacts. It will be removed later.');
 }
 
 export class Covers extends Observable {
@@ -152,8 +161,9 @@ export class Covers extends Observable {
         return this.#run('publish', async () => {
             const audience = await this.#audience(acc);
             const stood = await this.#stands(acc);
-            await this.#put(acc, audience, image.data, image.type, image.width, image.height);
-            if (audience === 'presence' && stood !== 'open') await this.#emptyOpen(acc).catch(() => this.#stillOpen());
+            const left = await this.#put(acc, audience, image.data, image.type, image.width, image.height);
+            if (left) this.#store.ui.toast(oldCoverText(audience === 'open' ? 'presence' : 'open'), 8000);
+            else if (audience === 'presence' && stood !== 'open') await this.#emptyOpen(acc).catch(() => this.#stillOpen());
         });
     }
 
@@ -176,23 +186,33 @@ export class Covers extends Observable {
         this.#store.ui.toast(t('Your cover is still visible to everyone. Set it again.'), 8000);
     }
 
-    /** The blob, then the item naming it; ours drawn at once, not on the server's echo. */
-    async #put(acc: string, audience: string, data: string, type: string, width: number, height: number): Promise<void> {
+    /** The blob, then the item naming it; ours drawn at once, not on the server's echo. True when the old one can still be read where it was. */
+    async #put(acc: string, audience: string, data: string, type: string, width: number, height: number): Promise<boolean> {
         const shared = this.#store.api.wire.shared;
         const blob = await shared.put_blob<SharedBlob>({ acc, audience, data, type });
         const hash = String(blob?.hash ?? '');
         if (!isBlobHash(hash)) throw new Error(t('Could not publish the picture'));
-        await shared.publish({ acc, key: COVER_KEY, audience, value: JSON.stringify({ image: hash, width, height }), blobs: [hash] });
+        const left = await publishShared(this.#store.api, { acc, key: COVER_KEY, audience, value: JSON.stringify({ image: hash, width, height }), blobs: [hash] });
         this.#bytes.set(hash, dataUrl(data));
         this.#hash.set(key(acc, acc), hash);
+        return left;
     }
 
     /** Take `acc`'s cover away. */
     async remove(acc: string): Promise<boolean> {
         return this.#run('remove', async () => {
             // First: one left there would come back as our cover at the next start.
-            if ((await this.#stands(acc)) !== 'open') await this.#emptyOpen(acc);
-            await this.#store.api.wire.shared.retract({ acc, key: COVER_KEY });
+            const stood = await this.#stands(acc);
+            if (stood !== 'open') await this.#emptyOpen(acc);
+            try {
+                await this.#store.api.wire.shared.retract({ acc, key: COVER_KEY });
+            } catch (err) {
+                // Ours gone all the same: an old copy is what the server kept (libtacky gives that no code of its own).
+                const gone = !!stood && !(await this.#stands(acc).catch(() => stood));
+                if (gone) this.#hash.delete(key(acc, acc));
+                if (!gone && !oldCopyLeft(err)) throw err;
+                throw new Error(oldCoverText(stood === 'presence' ? 'open' : 'presence'));
+            }
             this.#hash.delete(key(acc, acc));
         });
     }
@@ -226,7 +246,9 @@ export class Covers extends Observable {
             let pic = { data, type: String(blob?.type ?? 'image/jpeg'), width: Number(o.width) || 0, height: Number(o.height) || 0 };
             // Past the blob cap (a cover of before 1.3): made smaller, as a new one is, or the server refuses it.
             if (base64Bytes(data) > AVATAR_MAX_BYTES) pic = await this.#encode(new Blob([fromBase64(data)], { type: pic.type }));
-            await this.#put(acc, audience, pic.data, pic.type, pic.width, pic.height);
+            const left = await this.#put(acc, audience, pic.data, pic.type, pic.width, pic.height);
+            // For everyone now: that the contacts can read the old one too is nothing to say.
+            if (left && audience === 'presence') this.#store.ui.toast(oldCoverText('open'), 8000);
         } catch {
             // Not moved (offline, a server refusing): the cover stays where it was until it is published again.
             if (shown) this.#stillOpen();
