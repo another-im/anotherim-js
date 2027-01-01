@@ -247,6 +247,19 @@ mockHandler('nick.fetch', (args, ctx) => {
 });
 
 /**
+ * When a stranger last wrote: two days ago. On 1 and 2 January that is last
+ * year, whose date on the row is wider and cuts the address beside the name
+ * (views/chat-list.ts, rowStamp); then two days ahead, so the row says a day
+ * and a month on every day of the year.
+ */
+function strangerStamp(): number {
+    const now = Date.now();
+    const days = 2 * 24 * 3600_000;
+    const lastYear = new Date(now - days).getFullYear() !== new Date(now).getFullYear();
+    return (lastYear ? now + days : now - days) * 1000;
+}
+
+/**
  * Someone with history and no roster item: what a directory hit or an
  * invitation link leaves, and what the gate stands in front of. The roster
  * mock's `add` asks and, two seconds later, is granted.
@@ -264,7 +277,7 @@ function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Ka
         subscription: 'none',
         groupchat: false,
         autojoin: false,
-        last_activity: nowUs() - 2 * 24 * 3600 * 1_000_000,
+        last_activity: strangerStamp(),
         unread: 0,
         unread_mentions: 0,
         approved: false,
