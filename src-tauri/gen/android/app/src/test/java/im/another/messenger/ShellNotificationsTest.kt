@@ -143,7 +143,7 @@ class ShellNotificationsTest {
     val lines = x.getParcelableArray(Notification.EXTRA_MESSAGES)?.joinToString(" ") { (it as Bundle).getCharSequence("text").toString() } ?: ""
     return listOf(
       x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT),
-      x.getCharSequence(Notification.EXTRA_BIG_TEXT), lines, x.getString("im.another.messenger.notice"),
+      x.getCharSequence(Notification.EXTRA_BIG_TEXT), lines, x.getString("im.another.messenger.notice")?.replace(Regex("\\d{13,}"), ""),
       x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString(" "),
     ).joinToString(" ")
   }
