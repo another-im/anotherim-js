@@ -3009,9 +3009,13 @@ export class Store {
                 return;
             case 'mute':
                 // Where the backend holds the microphone there is no track to
-                // disable: mute is its gain at 0, for every call at once.
-                if (this.#state.mediaEngine === 'native') callDevices(this).setMuted('capture', !call.muted);
-                else this.#calls.setMuted(sid, !call.muted);
+                // disable: mute is its gain at 0, for every call at once, each
+                // call's own mute with it (`markMuted`).
+                if (this.#state.mediaEngine === 'native') {
+                    callDevices(this).setMuted('capture', !call.muted);
+                    return;
+                }
+                this.#calls.setMuted(sid, !call.muted);
                 // And the peer is told, for its screen's mic-off badge.
                 this.#calls.tellMuted(sid, 'audio', !call.muted);
                 return;

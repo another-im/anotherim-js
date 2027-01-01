@@ -154,8 +154,10 @@ minimizable to the strip. The coordinator knows the call too (`inFront` is true)
 shows no ringing notification. When the call is up -- answered in the
 page, or placed from it -- the ongoing notification and `CallService` come
 up, so leaving the app mid-call keeps the call and the microphone alive;
-its Hang up ends the call, its Mute turns the microphone's gain to 0 (the
-page's Mute follows, and the page's mute turns it to Unmute), tapping it
+its Hang up ends the call, its Mute turns the microphone's gain to 0 and
+the call's own mute on (`calls set_mute`, which the peer hears of; the
+page's Mute follows, and the page's mute turns it to Unmute), as a
+headset's or a car's mute does; each of them undoes the others'. Tapping it
 returns to the call view. The call view has a speaker button on Android
 (the earpiece is the default, as for the phone app, and a headset takes
 the call: a Bluetooth one connected at the start or during the call is

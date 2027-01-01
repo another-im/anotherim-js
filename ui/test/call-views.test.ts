@@ -272,6 +272,7 @@ describe('the call sheet', () => {
             ['audio', 'set_volume', { kind: 'playback', volume: 0.5 }],
             ['audio', 'set_volume', { kind: 'playback', volume: 0 }],
             ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
+            ['calls', 'set_mute', { acc: ACC, sid: 's', media: 'audio', on: 1 }, expect.any(Number)],
             ['video', 'set_preferred_camera', { id: '' }],
         ]);
         await el.updateComplete;
@@ -370,13 +371,16 @@ describe('the call sheet', () => {
         expect(actions()).toEqual(['again', 'dismiss']);
     });
 
-    it('mutes from its button: the microphone gain where the backend holds the microphone', async () => {
+    it('mutes from its button: the microphone gain where the backend holds the microphone, and the call\'s own mute', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         await w.settle();
         w.transport.sent = [];
         w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=mute]')!.click();
-        expect(heard(w.transport)).toEqual([['audio', 'set_volume', { kind: 'capture', volume: 0 }]]);
+        expect(heard(w.transport)).toEqual([
+            ['audio', 'set_volume', { kind: 'capture', volume: 0 }],
+            ['calls', 'set_mute', { acc: ACC, sid: 's', media: 'audio', on: 1 }, expect.any(Number)],
+        ]);
     });
 
     it('closes when its call goes, and dismisses a finished call on Esc, strip and all', async () => {

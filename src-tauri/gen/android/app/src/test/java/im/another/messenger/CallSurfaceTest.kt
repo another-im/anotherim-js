@@ -170,9 +170,89 @@ class CallSurfaceTest {
     assertFalse(shell.coordinator.muted)
   }
 
-  /** libtacky's microphone: the gain and the settings, as its requests set them. */
+  /**
+   * One state for every press: the gain, the call's own mute in libtacky
+   * (which the gain does not lift, and the peer hears of) and the notice.
+   * No page is open here.
+   */
+  @Test fun unmuteFromTheNoticeOrAHeadsetLiftsTheCallsOwnMuteToo() {
+    shell
+    val lib = Microphone("0.75")
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    for (press in listOf<(Boolean) -> Unit>({ shell.coordinator.setMuted(it) }, { shell.coordinator.systemMuted(it) })) {
+      // Muted in the app, which then went away: gain 0 and the call's own mute.
+      shell.coordinator.pageMuted(true)
+      lib.settings[CallsShell.MUTED_FROM] = "0.75"
+      lib.gain = "0"
+      lib.own["s1"] = true
+      // A headset's mute goes on first: ours is on already.
+      press(true)
+      press(false)
+      lib.waitFor("0.75")
+      assertEquals(false, lib.own["s1"])
+      // And muted here, for the app to unmute.
+      press(true)
+      Shell.waitFor("the call's own mute") { lib.own["s1"] == true }
+      assertEquals("0", lib.gain)
+      press(false)
+      lib.waitFor("0.75")
+      assertEquals(false, lib.own["s1"])
+    }
+    // While it connected, and up.
+    event("Active", """{"acc":"ann@x","sid":"s1"}""")
+    shell.coordinator.setMuted(true)
+    Shell.waitFor("the call's own mute") { lib.own["s1"] == true }
+    shell.coordinator.setMuted(false)
+    lib.waitFor("0.75")
+    assertEquals(false, lib.own["s1"])
+  }
+
+  @Test fun anUnmuteLibtackyRefusesLeavesTheCallSilentAndTheNoticeMuted() {
+    shell
+    val lib = Microphone("0.75")
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    shell.coordinator.setMuted(true)
+    Shell.waitFor("the call's own mute") { lib.own["s1"] == true }
+    lib.refuses = true
+    shell.coordinator.setMuted(false)
+    Shell.waitFor("the notice muted again") { shadowOf(Looper.getMainLooper()).idle(); shell.coordinator.muted }
+    assertEquals("0", lib.gain)
+    lib.refuses = false
+    shell.coordinator.setMuted(false)
+    lib.waitFor("0.75")
+    assertFalse(shell.coordinator.muted)
+  }
+
+  /** The system mutes the microphone itself with a headset's or a car's Mute: our unmute lifts that too. */
+  @Test fun unmuteInTheAppOrTheNoticeLiftsTheSystemsMute() {
+    shell
+    Microphone("0.75")
+    val am = app.getSystemService(android.media.AudioManager::class.java)
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    for (unmute in listOf<() -> Unit>({ shell.coordinator.pageMuted(false) }, { shell.coordinator.setMuted(false) })) {
+      am.isMicrophoneMute = true
+      shell.coordinator.systemMuted(true)
+      unmute()
+      assertFalse(am.isMicrophoneMute)
+      // Muted again at once; the system's word of the unmute comes after it and opens nothing.
+      shell.coordinator.setMuted(true)
+      shell.coordinator.systemMuted(false)
+      assertTrue(shell.coordinator.muted)
+      shell.coordinator.setMuted(false)
+    }
+    // Muted by another app, not by this call's headset: not ours to lift.
+    am.isMicrophoneMute = true
+    shell.coordinator.setMuted(true)
+    shell.coordinator.setMuted(false)
+    assertTrue(am.isMicrophoneMute)
+  }
+
+  /** libtacky's microphone: the gain, each call's own mute and the settings, as its requests set them. */
   private class Microphone(@Volatile var gain: String, mutedFrom: String = "") {
     val settings = java.util.concurrent.ConcurrentHashMap(mapOf(CallsShell.MUTED_FROM to mutedFrom))
+    val own = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    /** `calls set_mute` is refused. */
+    @Volatile var refuses = false
 
     init {
       NativeFake.reply = { m, n, args ->
@@ -180,6 +260,7 @@ class CallSurfaceTest {
         when ("$m $n") {
           "audio get_volume" -> """{"ok":"$gain"}"""
           "audio set_volume" -> { gain = o.get("volume").toString(); """{"ok":null}""" }
+          "calls set_mute" -> if (refuses) """{"error":"refused"}""" else { own[o.getString("sid")] = o.getInt("on") == 1; """{"ok":null}""" }
           "setting get" -> """{"ok":"${settings[o.getString("key")] ?: ""}"}"""
           "setting set" -> { settings[o.getString("key")] = o.getString("value"); """{"ok":null}""" }
           else -> """{"ok":null}"""

@@ -1616,11 +1616,26 @@ export class Calls {
      * Every card's mute button, when the backend owns the microphone: there
      * the one gain is process-wide, so muting it mutes every call, and 0 is
      * what muted means (`AudioDevices`). Kept, for a card that comes later.
+     *
+     * libtacky keeps each call's own mute beside the gain, and a call muted
+     * there stays silent whatever the gain is: it follows here, whoever
+     * moved the gain (our Mute, the slider, another window, the Android
+     * notification), and the peer hears of it. `refused` when a call could
+     * not be unmuted: it is still silent.
      */
     #gainMuted = false;
-    markMuted(muted: boolean): void {
+    markMuted(muted: boolean, refused: () => void = () => undefined): void {
         this.#gainMuted = muted;
-        for (const key of Object.keys(this.#calls)) this.#update(key, (c) => (c.muted === muted ? c : { ...c, muted }));
+        for (const [key, was] of Object.entries(this.#calls)) {
+            if (was.muted === muted) continue;
+            this.#update(key, (c) => ({ ...c, muted }));
+            // One ringing at us is told once it is up (<Active>).
+            if (!was.sid || callOver(was) || ringingAtUs(was)) continue;
+            this.api.callsSetMute(was.acc, was.sid, 'audio', muted).catch(() => {
+                const now = this.#calls[key];
+                if (!muted && now && !now.muted && !callOver(now)) refused();
+            });
+        }
     }
 
     /**
