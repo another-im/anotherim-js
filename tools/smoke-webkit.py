@@ -14928,7 +14928,15 @@ def call_079_screens(layout, w, theme):
         (f'call failed {sfx}', w, 720, [
             *CALL_CONNECTED,
             CALL_EVENT.format(name='Failed', extra=", reason: 'media path failed (ICE/DTLS)'"),
-            ('a failure in words, the engine\'s reason on hover', f"{CALLVIEW}.querySelector('.band .status').textContent === 'Call failed' && {CALLVIEW}.querySelector('.why--failed').textContent === 'The connection could not be made. Check the network and try again.' && {CALLVIEW}.querySelector('.why--failed').title === 'media path failed (ICE/DTLS)'"),
+            ('a call that was up: lost, in words, the engine\'s reason on hover', f"{CALLVIEW}.querySelector('.band .status').textContent === 'Call failed' && {CALLVIEW}.querySelector('.why--failed').textContent === 'The connection was lost.' && {CALLVIEW}.querySelector('.why--failed').title === 'media path failed (ICE/DTLS)'"),
+            ('inside the stage', inside(STAGE, '.why--failed')),
+        ], '', 100, theme),
+        (f'call never connected {sfx}', w, 720, [
+            RING,
+            ANSWER,
+            ('answered, not connected yet', f"anotherim.store.state.calls[{SID}].state === 'connecting' && !!{CALLSHEET}"),
+            CALL_EVENT.format(name='Failed', extra=", reason: 'media path failed (ICE/DTLS)'"),
+            ('a call that never was up: not made, in words, the engine\'s reason on hover', f"{CALLVIEW}.querySelector('.band .status').textContent === 'Call failed' && {CALLVIEW}.querySelector('.why--failed').textContent === 'The connection could not be made. Check the network and try again.' && {CALLVIEW}.querySelector('.why--failed').title === 'media path failed (ICE/DTLS)'"),
             ('inside the stage', inside(STAGE, '.why--failed')),
         ], '', 100, theme),
         (f'call routes {sfx}', w, 720, [
