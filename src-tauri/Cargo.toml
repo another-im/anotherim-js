@@ -80,7 +80,7 @@ image = { version = "0.25.9", optional = true, default-features = false, feature
 # permission, so the shell shows them: org.freedesktop.Notifications over
 # zbus on Linux, where a notice must be replaced, withdrawn and clicked;
 # notify-rust's show-only path elsewhere.
-zbus = { version = "5.19.2", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
+zbus = { version = "5.19.3", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
 # A per-call timeout on that shared connection (src/bus.rs `call_within`):
 # zbus's own executor and the combinator it already links; nothing new in the lock.
 async-io = { version = "2", optional = true }
