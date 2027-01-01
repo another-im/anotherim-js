@@ -230,8 +230,8 @@ export class MuxVoice extends Observable {
         on('groupcall', 'Warning', (acc, a) => {
             if (str(a.kind) !== 'muxvoice') return;
             const code = str(a.code);
-            // The grid says a track left out (group-call-grid.ts).
-            if (code === 'e2ee-track' || code === 'track-refused') return;
+            // The grid says a track left out, and media that is down (group-call-grid.ts).
+            if (code === 'e2ee-track' || code === 'track-refused' || code === 'media-down') return;
             if (code === 'e2ee-downgrade') {
                 void this.#downgraded(acc, str(a.jid));
                 return;

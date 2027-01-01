@@ -92,7 +92,7 @@ import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
-import { gridCallElapsed } from '../state/ongoing-calls.js';
+import { gridCallDown } from '../state/ongoing-calls.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
 import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
 import './group-call-bar.js';
@@ -3057,7 +3057,7 @@ export class AimChatList extends LitElement {
         const name = mux(this.store!).channel(v.acc, v.room, v.jid)?.name || v.name;
         // No clock here (the list is not drawn every second): live or not, and how many are in.
         const n = muxVoice(this.store!).occupants(v.acc, v.jid)?.length ?? 0;
-        const line = !c || gridCallElapsed(c) === null ? t('Connecting…') : tn('Live · {n} in voice', 'Live · {n} in voice', n);
+        const line = (c ? gridCallDown(c) : t('Connecting…')) || tn('Live · {n} in voice', 'Live · {n} in voice', n);
         const menu = (x: number, y: number) => this.store!.ui.menu({ x, y, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
         const chat = v.chat;
         return html`<li

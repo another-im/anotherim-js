@@ -1,5 +1,5 @@
 import type { JsonValue } from '../frames.js';
-import { mockMatrixCall, mockMatrixWatch } from './group-calls.js';
+import { MOCK_MEDIA_DOWN, MOCK_MEDIA_LOST, mockMatrixCall, mockMatrixWatch } from './group-calls.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { mockVoiceChannel } from './mux.js';
 import { mockGuestNick } from './guests.js';
@@ -257,7 +257,7 @@ function leave(ctx: MockContext, c: Channel, reason = ''): void {
     c.joined = false;
     c.listenOff = undefined;
     c.rows = c.rows.filter((r) => r.occupant_id !== SELF);
-    ctx.emit('groupcall', 'State', state(ctx, c, 'ended'));
+    ctx.emit('groupcall', 'State', { ...state(ctx, c, 'ended'), reason });
     ctx.emit('groupcall', 'Left', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', reason });
     tell(ctx, c);
 }
@@ -270,6 +270,22 @@ function leave(ctx: MockContext, c: Channel, reason = ''): void {
 mockHandler('mock.voiceFull', (args, ctx) => {
     const c = channelAt(ctx, String(args.jid ?? 'another.voice@mux.another.im'));
     if (c) c.full = args.on === true || args.on === 1 || args.on === '1';
+    return null;
+});
+
+const matrixMedia = findMockHandler('mock.callMedia');
+mockHandler('mock.callMedia', (args, ctx) => {
+    const c = channelAt(ctx, String(args.jid ?? ''));
+    if (!c) return matrixMedia?.(args, ctx);
+    const is = String(args.is ?? 'down');
+    if (is === 'up') {
+        tell(ctx, c);
+        return null;
+    }
+    const reason = is === 'lost' ? MOCK_MEDIA_LOST : MOCK_MEDIA_DOWN;
+    ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', code: 'media-down', reason });
+    if (is === 'lost') leave(ctx, c, reason);
+    else ctx.emit('groupcall', 'State', { ...state(ctx, c, 'joining'), warning: reason });
     return null;
 });
 

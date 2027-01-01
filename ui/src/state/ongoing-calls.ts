@@ -40,10 +40,11 @@ export function gridCallTitle(store: Store, c: GridCall): string {
 
 /**
  * What stands in place of the clock of a call that is not up: "Connecting…"
- * while joining; in a Muji call with others none of whose media is up, that or
+ * while joining, "Reconnecting…" when it was up before; in a Muji call with others none of whose media is up, that or
  * "Not connected" once every leg failed. '' for a call that is up.
  */
 export function gridCallDown(c: GridCall): string {
+    if (c.again) return t('Reconnecting…');
     if (c.phase !== 'live' || !c.since) return downWords('connecting');
     const legs = c.participants.map((p) => legDown(c, p));
     if (!legs.length || legs.includes('')) return '';
