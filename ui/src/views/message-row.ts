@@ -1237,7 +1237,8 @@ export class AimMessageRow extends LitElement {
                 text-align: end;
                 overflow-wrap: anywhere;
             }
-            .failed-line.too-long {
+            .failed-line.too-long,
+            .failed-line.identity {
                 flex-wrap: wrap;
             }
             .failed-line.waits,
@@ -2580,6 +2581,9 @@ export class AimMessageRow extends LitElement {
     /** Our message that can only go in the clear (chat-actions.ts `onlyPlain`): its button says that, and asks. */
     @property({ type: Boolean }) onlyPlain = false;
 
+    /** A member's Matrix identity changed and waits for the user (state/matrix.ts): a message that failed for it leads there. */
+    @property({ type: Boolean }) identityChanged = false;
+
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
 
@@ -3730,6 +3734,8 @@ export class AimMessageRow extends LitElement {
             (m.fail_reason === 'not-in-room' ? failReasonText(m.fail_reason) : '') ||
             // Nor libtacky's of a room that never said how it is encrypted.
             (m.fail_reason === 'room_unknown' ? failReasonText(m.fail_reason) : '') ||
+            (m.fail_reason === 'identity_changed' ? failReasonText(m.fail_reason) : '') ||
+            (m.fail_reason === 'not_encrypted' ? failReasonText(m.fail_reason) : '') ||
             // libtacky's words for these name addresses and modules: ours.
             (m.encryption === 'openpgp' && (m.fail_reason === 'encrypt' || m.fail_reason === 'openpgp' || m.fail_reason === 'key') ? failReasonText(m.fail_reason === 'encrypt' ? 'openpgp' : m.fail_reason) : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
@@ -3738,9 +3744,12 @@ export class AimMessageRow extends LitElement {
             (upload ? t('Upload failed') : t('Not sent'));
         // Nothing goes before the keys are settled: Retry alone would fail the same way.
         const keys = m.fail_reason === 'encrypt' && NO_TRUSTED_KEY.test(m.error ?? '');
-        return html`<div class="failed-line">
+        // Two buttons beside long words: under them where a phone has no room.
+        const identity = m.fail_reason === 'identity_changed';
+        return html`<div class="failed-line ${identity ? 'identity' : ''}">
             <span class="why">${why}</span>
             ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
+            ${identity && this.identityChanged ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Review')}</button>` : nothing}
             <button class="retry-send" @click=${this.#retrySend}>${this.onlyPlain ? t('Send without encryption…') : t('Retry')}</button>
         </div>`;
     }
@@ -5471,7 +5480,7 @@ export class AimMessageRow extends LitElement {
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
             // The same words as the failed line under the bubble, never a bare code.
-            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason === 'matrix' && m.error && sendErrorText(m.error)) || (m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
+            return html`<span class="failed" role="img" aria-label=${t('Not sent')} title=${(m.fail_reason === 'matrix' && m.error && sendErrorText(m.error)) || (m.fail_reason !== 'cancelled' && m.fail_reason !== 'room_unknown' && m.fail_reason !== 'identity_changed' && m.fail_reason !== 'not_encrypted' && m.error) || failReasonText(m.fail_reason)}>!</span>`;
         }
         if ((server === 'pending' || server === '') && this.queued) {
             const words = this.queued;
@@ -6014,6 +6023,9 @@ export function failReasonText(reason: string | undefined): string {
             return t('Cancelled');
         case 'encrypt':
             return t('Could not encrypt');
+        case 'not_encrypted':
+            // To go encrypted or not at all, and the chat is not (libtacky since 1.5-rc10; `upload` before).
+            return t('Not sent: the chat is not encrypted');
         case 'openpgp':
             // An OpenPGP message with no key to encrypt it to.
             return t('Not sent: a key is missing');
@@ -6048,6 +6060,9 @@ export function failReasonText(reason: string | undefined): string {
         case 'not-in-room':
             // A room's private message: the room takes one from its occupants only, and joining it failed.
             return t('Not sent: you are not in this room');
+        case 'identity_changed':
+            // Megolm: everybody who could read it has another identity than the one verified, and the user has not decided yet.
+            return t('Not sent: their identity changed');
         case 'otr_fingerprint_changed':
             // Held: the peer's key changed and the user has not looked at the new one yet.
             return t('Not sent: their key changed');

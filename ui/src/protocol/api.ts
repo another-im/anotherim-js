@@ -1715,6 +1715,15 @@ export class TackyApi {
         this.wire.tell.matrix.trust({ acc, mxid, device, trust });
     }
 
+    /**
+     * Take the new master key of a user whose `identity` is `changed`, this
+     * one alone, nothing compared (after libtacky 1.5-rc9, which alone says
+     * `changed`). {MATRIX KEY_MISMATCH}: they have another by now.
+     */
+    async matrixAcceptIdentity(acc: string, mxid: string, masterKey: string): Promise<void> {
+        await this.#backend.request('matrix', 'accept_identity', { acc, mxid, master_key: masterKey });
+    }
+
     /** Start an emoji verification: with one of their devices, or in the DM when `device` is empty. */
     matrixVerifyUser(acc: string, mxid: string, device = ''): Promise<MatrixSas> {
         return this.wire.matrix.verify_user<MatrixSas>(device ? { acc, mxid, device } : { acc, mxid });

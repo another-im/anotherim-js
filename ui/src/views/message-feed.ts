@@ -6,6 +6,7 @@ import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { clearFiles } from '../state/clear-files.js';
 import { onlyPlain } from './chat-actions.js';
+import { matrixChats } from '../state/matrix.js';
 import { ownChanges } from '../state/own-changes.js';
 import { waitingWords } from '../state/room-away.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
@@ -151,6 +152,7 @@ export function messageRow(
         .directDevice=${store && o.direct?.peer ? deviceNames(store).name(acc, o.direct.peer) : ''}
         ?fileGone=${o.fileGone ?? false}
         ?onlyPlain=${!!store && m.server_status === 'failed' && onlyPlain(store, acc, { jid, groupchat }, m)}
+        ?identityChanged=${!!store && m.server_status === 'failed' && m.fail_reason === 'identity_changed' && matrixChats(store).changedMembers(acc, jid).length > 0}
         .clearFile=${store ? clearFiles(store).of(acc, jid, m) : ''}
         ?contactKnown=${o.contactKnown ?? false}
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}

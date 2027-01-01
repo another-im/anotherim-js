@@ -106,6 +106,24 @@ describe('the message menu, for a send that failed', () => {
         expect(at(lobby, 'Send without encryption…')).toBeDefined();
     });
 
+    it.each(['upload', 'not_encrypted'])('a file stopped as the chat is not encrypted (%s) goes again by Retry, encrypted or not at all', async (fail_reason) => {
+        const { transport, store } = await seededStore({ [ACC]: [chat] });
+        const file = (over: Partial<Message>, url: string, path = '') =>
+            failed({ fail_reason, error: 'the chat is not encrypted: nothing was sent', content: { type: 'media', caption: '', attachments: [attachment({ type: 'file', name: 'a.pdf', mime: 'application/pdf', path, url })] }, ...over });
+        const pressed = (m: Message) => {
+            transport.sent = [];
+            expect(failedItem(store, m, 'Send without encryption…')).toBeUndefined();
+            failedItem(store, m, 'Retry')!.run();
+            return ['retry_upload', 'resend'].map((c) => transport.calls('message', c).length);
+        };
+        const sealed = 'aesgcm://up.example/a.pdf#00';
+        expect(pressed(file({ encryption: 'omemo' }, sealed))).toEqual([0, 1]);
+        expect(transport.calls('message', 'resend')[0]![0]).not.toMatchObject({ plaintext: 1 });
+        expect(pressed(file({ encryption: 'omemo' }, '', '/home/ann/a.pdf'))).toEqual([1, 0]);
+        // Stamped for the clear: asked about first, its link never sent as it is.
+        expect(pressed(file({}, sealed))).toEqual([0, 0]);
+    });
+
     it('re-uploads a file that never landed, and says so instead when the file is no longer on the device', async () => {
         const { transport, store } = await seededStore({ [ACC]: [chat] });
         const upload = failed({

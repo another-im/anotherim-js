@@ -24,7 +24,7 @@ import { Observable } from './observable.js';
 import { localJson, localSetJson } from './local.js';
 import { MEGOLM_OFFER_CLOSED_KEY } from './local-keys.js';
 import { rosterName } from './member-name.js';
-import { crossSigningWord, liveDevices, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning } from '../protocol/megolm.js';
+import { crossSigningWord, identityChanged, liveDevices, matrixKeyGroups, megolmMode, megolmReason, memberJid, ownCrossSigning, rowAtGateway, type CrossSigning, type MatrixPerson } from '../protocol/megolm.js';
 import { buildProtocols } from './build-protocols.js';
 
 /*
@@ -45,6 +45,9 @@ import { buildProtocols } from './build-protocols.js';
  *    <Members>), for the Encryption information window's device pickers and
  *    the bubbles' shields, which find a row's device by its `sender_fp`
  *    (the sending device's Ed25519 key);
+ *  - the members whose identity changed since the user verified them
+ *    (`MatrixMember.identity`), and the user's word on it: the emoji again,
+ *    or the new one trusted as it is (`trustIdentity`);
  *  - the devices waiting for the user (<KeyChanged>, <NewDevice>,
  *    <KeyWithheld>), which the key-review card counts until a trust is
  *    picked for each; a new device of our own account also said in a toast;
@@ -68,7 +71,7 @@ export interface MatrixView {
     trust: MatrixChatTrust;
     roomId: string;
     direct: boolean;
-    members: MatrixMember[];
+    members: MatrixPerson[];
     ownDevice: string;
     ownVerified: boolean;
     attention: number;
@@ -152,17 +155,19 @@ export function deviceFrom(raw: unknown, mxid = ''): MatrixDevice {
 }
 
 /** `MatrixMember`s, whatever came. */
-export function membersFrom(raw: unknown): MatrixMember[] {
+export function membersFrom(raw: unknown): MatrixPerson[] {
     if (!Array.isArray(raw)) return [];
     return raw
-        .map((m) => {
+        .map((m): MatrixPerson => {
             const r = (m ?? {}) as Record<string, unknown>;
             const mxid = wireStr(r.mxid);
+            const identity = wireStr(r.identity);
             return {
                 mxid,
                 jid: wireStr(r.jid),
                 name: wireStr(r.name),
                 verified: wireBool(r.verified),
+                ...(identity === 'verified' || identity === 'changed' || identity === 'unverified' ? { identity, master_key: wireStr(r.master_key) } : {}),
                 devices: Array.isArray(r.devices) ? r.devices.map((d) => deviceFrom(d, mxid)).filter((d) => d.device_id) : [],
             };
         })
@@ -208,13 +213,15 @@ export function sasFrom(acc: string, raw: unknown, ours: boolean): MatrixSasView
  * `ChatEntry.matrix.trust`: our own devices left out (the OMEMO link
  * verifies those), `verified` when every other device is, `unverified`
  * when none is, `mixed` between; `none` when the room is not encrypted.
+ * What was verified of a member before their identity changed counts for
+ * nothing.
  */
-export function chatTrustOf(members: readonly MatrixMember[], ownMxid: string, encrypted: boolean): MatrixChatTrust {
+export function chatTrustOf(members: readonly MatrixPerson[], ownMxid: string, encrypted: boolean): MatrixChatTrust {
     if (!encrypted) return 'none';
     // A device gone from its user's node gets nothing any more: it counts for nothing.
-    const devices = members.filter((m) => m.mxid !== ownMxid).flatMap((m) => m.devices.filter((d) => !d.gone));
+    const devices = members.filter((m) => m.mxid !== ownMxid).flatMap((m) => m.devices.filter((d) => !d.gone).map((d) => d.trust === 'verified' && !identityChanged(m)));
     if (devices.length === 0) return 'unverified';
-    const verified = devices.filter((d) => d.trust === 'verified').length;
+    const verified = devices.filter(Boolean).length;
     if (verified === devices.length) return 'verified';
     return verified === 0 ? 'unverified' : 'mixed';
 }
@@ -411,6 +418,7 @@ export class MatrixChats extends Observable {
             const jid = wireStr(a.jid);
             if (jid) this.#reread(acc, jid);
         });
+        // (One of no device is the user's identity: `identity` of <Members>, which follows.)
         on('KeyChanged', (acc, a) => this.#attend({ acc, mxid: wireStr(a.mxid), device: wireStr(a.device), kind: 'changed' }));
         on('NewDevice', (acc, a) => {
             const mxid = wireStr(a.mxid);
@@ -871,6 +879,63 @@ export class MatrixChats extends Observable {
         return '';
     }
 
+    // -- a member's changed identity --
+
+    /** The other members of an encrypted chat whose identity changed since it was verified; none from a libtacky that does not say so. */
+    changedMembers(acc: string, jid: string): MatrixPerson[] {
+        const v = this.view(acc, jid);
+        if (!v.encrypted) return [];
+        const own = this.#ownMxid(acc, v);
+        return v.members.filter((m) => m.mxid !== own && identityChanged(m));
+    }
+
+    /**
+     * A member's new identity trusted as it is, once the user has said so
+     * of the very key shown (`matrix accept_identity`). They have yet
+     * another by now: that one is shown, and asked about anew. Sends
+     * nothing: what had failed waits for its Retry.
+     */
+    async trustIdentity(acc: string, jid: string, mxid: string): Promise<void> {
+        const name = this.memberName(acc, mxid);
+        // '' too: one with no master key at all now.
+        let key = this.changedMembers(acc, jid).find((m) => m.mxid === mxid)?.master_key;
+        let text = t("It isn't verified: it may be somebody else.");
+        while (key !== undefined) {
+            const ok = await this.#store.ui.confirm({
+                title: t("Trust {name}'s new identity?", { name }),
+                text,
+                note: matrixKeyGroups(key) || undefined,
+                confirm: t('Trust the new identity'),
+                safeFocus: true,
+            });
+            if (!ok) return;
+            let newer: string | undefined;
+            try {
+                await this.#store.api.matrixAcceptIdentity(acc, mxid, key);
+            } catch (err) {
+                const code = errorCode(err);
+                const now = code === 'MATRIX KEY_MISMATCH' ? await this.#person(acc, jid, mxid) : undefined;
+                if (now && identityChanged(now) && now.master_key !== key) newer = now.master_key;
+                // Verified or trusted meanwhile, here or elsewhere: nothing is left to say.
+                else if (code !== 'MATRIX NOT_CHANGED' && !(now && !identityChanged(now))) {
+                    this.#store.ui.toast(t('Could not trust the new identity: {reason}', { reason: reason(err) }), 5000);
+                }
+            }
+            this.#rereadAbout(acc, mxid);
+            key = newer;
+            text = t('It changed again. This is the newest one.');
+        }
+    }
+
+    /** A member as `matrix members` has them now. */
+    async #person(acc: string, jid: string, mxid: string): Promise<MatrixPerson | undefined> {
+        try {
+            return membersFrom(await this.#store.api.matrixMembers(acc, roomOf(jid))).find((m) => m.mxid === mxid);
+        } catch {
+            return undefined;
+        }
+    }
+
     /** The devices of the chat's members waiting for the user. */
     attention(acc: string, jid: string): MatrixAttention[] {
         if (!this.enabled) return [];
@@ -1058,6 +1123,11 @@ export class MatrixChats extends Observable {
         this.#sas.set(txn, ahead ? { ...ahead, ours: true } : { ...view, txn, mxid: view.mxid || mxid, device: view.device || device });
         this.changed();
         return this.#sas.get(txn)!;
+    }
+
+    /** `verify` from a button: a refusal is said. */
+    startVerify(acc: string, mxid: string, device = ''): void {
+        this.verify(acc, mxid, device).catch((err: unknown) => this.#store.ui.toast(t('Could not start the verification: {reason}', { reason: reason(err) }), 5000));
     }
 
     /** The user's answer: accept a request, the emoji match or not, or cancel. */

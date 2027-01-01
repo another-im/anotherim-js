@@ -77,3 +77,25 @@ export function crossSigningWord(v: unknown): CrossSigning {
 export function ownCrossSigning(k: Pick<MatrixOwnKeys, 'cross_signing'> | null | undefined): CrossSigning {
     return crossSigningWord(k?.cross_signing);
 }
+
+/**
+ * A member with what libtacky says of the user themself (MatrixMember's
+ * `identity` and `master_key`, after 1.5-rc9); both absent from one that
+ * does not say it. `changed`: their master key is another than the one
+ * verified, and none of their devices gets a room key until the user
+ * verifies them again or takes the new one (`accept_identity`).
+ */
+export interface MatrixPerson extends MatrixMember {
+    identity?: 'verified' | 'changed' | 'unverified';
+    master_key?: string;
+}
+
+/** Whether the member's identity changed since it was verified, and waits for the user. */
+export function identityChanged(m: MatrixPerson): boolean {
+    return m.identity === 'changed';
+}
+
+/** A Matrix key as Element shows it for comparison: base64 in groups of four. */
+export function matrixKeyGroups(b64: string): string {
+    return (b64.match(/.{1,4}/g) ?? []).join(' ');
+}

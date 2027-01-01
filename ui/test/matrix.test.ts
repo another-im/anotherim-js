@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { html } from 'lit';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { keyOf } from '../src/protocol/message-key.js';
@@ -15,7 +15,7 @@ import { secretOptions } from '../src/views/secret-chats.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/attach-menu.js';
 import { Store } from '../src/state/store.js';
-import { chatTrustOf, matrixChats, matrixRowTrust, matrixTrustWord, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
+import { chatTrustOf, matrixChats, membersFrom, matrixRowTrust, matrixTrustWord, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
 import { OLM_ENABLED, matrixE2eEnabled } from '../src/state/preferences.js';
 import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
 import { matrixShieldFill, matrixShieldTrust } from '../src/views/shield.js';
@@ -31,7 +31,9 @@ import type { AimMatrixSas } from '../src/views/matrix-sas.js';
 import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
-import { matrixKeyGroups, matrixKeyHex } from '../src/views/encryption-info.js';
+import { matrixKeyHex } from '../src/views/encryption-info.js';
+import { refusalOf } from '../src/state/own-changes.js';
+import { matrixKeyGroups } from '../src/protocol/megolm.js';
 import { expireLayerGuards } from '../src/views/modal-layer.js';
 
 /*
@@ -861,5 +863,209 @@ describe('switched off (olm_enabled 0)', () => {
         row.matrixUi = true;
         await row.updateComplete;
         expect(row.shadowRoot!.querySelector('.omemo.matrix')).not.toBeNull();
+    });
+});
+
+/*
+ * A member whose whole identity changed since the user verified it
+ * (`MatrixMember.identity` `changed`, after libtacky 1.5-rc9, its #207):
+ * nothing goes to them until the user decides.
+ */
+describe('a changed identity', () => {
+    const BOB = '@bob:matrix.org';
+    const CAROL = '@carol:matrix.org';
+    const bar = (root: ShadowRoot) => root.querySelector('aim-key-review-bar')!.shadowRoot!;
+    const text = (root: ShadowRoot) => bar(root).querySelector('.text')?.textContent ?? '';
+    const ways = (root: ShadowRoot) => [...bar(root).querySelectorAll('button')].map((b) => b.textContent!.trim());
+    const dialog = (store: Store) => store.ui.state.dialog as unknown as { title: string; text: string; note: string; confirm: string; resolve: (ok: boolean) => void } | null;
+    const masterKey = async (store: Store, mxid = BOB) =>
+        ((await store.api.matrixMembers(store.state.activeAccount, MATRIX_ROOM)) as unknown as Array<{ mxid: string; master_key: string }>).find((m) => m.mxid === mxid)!.master_key;
+
+    async function changedPage(jid: string, mxid = BOB) {
+        const p = await page(jid);
+        p.backend.notify('mock', 'matrixIdentity', { mxid });
+        await until(() => text(p.root).includes('identity changed'));
+        return p;
+    }
+
+    async function failedRow(p: Awaited<ReturnType<typeof page>>, body: string) {
+        p.store.api.messageSend(p.store.state.activeAccount, p.store.state.openChat!, body);
+        await until(() => p.store.state.messages.some((m) => m.content?.body === body && m.server_status === 'failed'));
+        await p.redraw();
+        const key = keyOf(p.store.state.messages.find((m) => m.content?.body === body)!);
+        const row = () => p.root.querySelector<AimMessageRow>(`aim-message-row[data-key="${key}"]`)!;
+        const buttons = () => [...row().shadowRoot!.querySelectorAll('.failed-line button')].map((b) => b.textContent!.trim());
+        return { key, row, buttons };
+    }
+
+    it('shows nothing where libtacky says nothing of it (1.5-rc9), nor for an identity that did not change', async () => {
+        expect(membersFrom([{ mxid: BOB, verified: false, devices: [] }])[0]).not.toHaveProperty('identity');
+        const p = await page(MATRIX_BOB);
+        const acc = p.store.state.activeAccount;
+        // What 1.5-rc9 says of a user whose master key is another: no device, no `identity`.
+        p.backend.notify('mock', 'emit', { module: 'matrix', name: 'KeyChanged', args: { acc, mxid: BOB, device: '' } });
+        await p.redraw();
+        await until(() => matrixChats(p.store).view(acc, MATRIX_BOB).known);
+        expect(matrixChats(p.store).changedMembers(acc, MATRIX_BOB)).toEqual([]);
+        expect(p.root.querySelector<HTMLElement>('aim-key-review-bar')!.hidden).toBe(true);
+        // Carol's changed: nothing of hers in Bob's chat.
+        p.backend.notify('mock', 'matrixIdentity', { mxid: CAROL });
+        await p.redraw();
+        expect(p.root.querySelector<HTMLElement>('aim-key-review-bar')!.hidden).toBe(true);
+    });
+
+    it('says so over the chat, with Verify and the trust, which is asked again with the key and sends that key', async () => {
+        const p = await changedPage(MATRIX_BOB);
+        expect(text(p.root)).toBe("Bob (Matrix)'s Matrix identity changed");
+        expect(ways(p.root)).toEqual(['Verify', 'Trust the new identity']);
+        const key = await masterKey(p.store);
+        bar(p.root).querySelector<HTMLButtonElement>('.trust')!.click();
+        await until(() => !!dialog(p.store));
+        const d = dialog(p.store)!;
+        expect([d.title, d.text, d.note, d.confirm]).toEqual(["Trust Bob (Matrix)'s new identity?", "It isn't verified: it may be somebody else.", matrixKeyGroups(key), 'Trust the new identity']);
+        d.resolve(false);
+        await p.redraw();
+        expect(p.transport.calls('matrix', 'accept_identity')).toEqual([]);
+        bar(p.root).querySelector<HTMLButtonElement>('.trust')!.click();
+        await until(() => !!dialog(p.store));
+        dialog(p.store)!.resolve(true);
+        await until(() => p.root.querySelector<HTMLElement>('aim-key-review-bar')!.hidden);
+        expect(p.transport.calls('matrix', 'accept_identity')).toEqual([{ acc: p.store.state.activeAccount, mxid: BOB, master_key: key }]);
+        expect(dialog(p.store)).toBeNull();
+    });
+
+    it('asks anew with the newer key where it changed while the user was asked', async () => {
+        const p = await changedPage(MATRIX_BOB);
+        const shown = await masterKey(p.store);
+        bar(p.root).querySelector<HTMLButtonElement>('.trust')!.click();
+        await until(() => !!dialog(p.store));
+        const first = dialog(p.store)!;
+        p.backend.notify('mock', 'matrixIdentity', { mxid: BOB, quiet: true });
+        first.resolve(true);
+        await until(() => !!dialog(p.store) && dialog(p.store) !== first);
+        const newer = await masterKey(p.store);
+        expect(newer).not.toBe(shown);
+        expect([dialog(p.store)!.text, dialog(p.store)!.note]).toEqual(['It changed again. This is the newest one.', matrixKeyGroups(newer)]);
+        dialog(p.store)!.resolve(true);
+        await until(() => p.root.querySelector<HTMLElement>('aim-key-review-bar')!.hidden);
+        expect(p.transport.calls('matrix', 'accept_identity').map((a) => a.master_key)).toEqual([shown, newer]);
+    });
+
+    it('says why the trust was not taken, and is silent where nothing is left to decide', async () => {
+        const p = await changedPage(MATRIX_BOB);
+        const toasts: string[] = [];
+        p.store.ui.toast = ((words: string) => void toasts.push(words)) as never;
+        const answerWith = (err: Error) => ((p.store.api as unknown as { matrixAcceptIdentity: () => Promise<void> }).matrixAcceptIdentity = () => Promise.reject(err));
+        const trust = async () => {
+            const asked = matrixChats(p.store).trustIdentity(p.store.state.activeAccount, MATRIX_BOB, BOB);
+            await until(() => !!dialog(p.store));
+            dialog(p.store)!.resolve(true);
+            await asked;
+        };
+        answerWith(new BackendError('matrix', 'accept_identity', 'not changed', 'MATRIX NOT_CHANGED'));
+        await trust();
+        expect(toasts).toEqual([]);
+        // A mismatch with no other key to show: no second question, no silence.
+        answerWith(new BackendError('matrix', 'accept_identity', 'another key', 'MATRIX KEY_MISMATCH'));
+        await trust();
+        expect(toasts).toHaveLength(1);
+        expect(toasts[0]).toMatch(/^Could not trust the new identity: /);
+        expect(dialog(p.store)).toBeNull();
+    });
+
+    it('asks without a key where they have no master key now, and sends just that', async () => {
+        const p = await changedPage(MATRIX_BOB);
+        const acc = p.store.state.activeAccount;
+        const sent: string[] = [];
+        const api = p.store.api as unknown as { matrixState: (a: string, j: string) => Promise<unknown>; matrixAcceptIdentity: (a: string, m: string, k: string) => Promise<void> };
+        const state = api.matrixState.bind(api);
+        api.matrixState = async (a, j) => {
+            const r = (await state(a, j)) as { members: Array<Record<string, unknown>> };
+            return { ...r, members: r.members.map((m) => ({ ...m, master_key: '' })) };
+        };
+        api.matrixAcceptIdentity = async (_a, _m, k) => void sent.push(k);
+        matrixChats(p.store).refresh(acc, MATRIX_BOB);
+        await until(() => matrixChats(p.store).changedMembers(acc, MATRIX_BOB)[0]?.master_key === '');
+        void matrixChats(p.store).trustIdentity(acc, MATRIX_BOB, BOB);
+        await until(() => !!dialog(p.store));
+        expect(dialog(p.store)!.note).toBeUndefined();
+        dialog(p.store)!.resolve(true);
+        await until(() => sent.length === 1);
+        expect(sent).toEqual(['']);
+    });
+
+    it('a message that failed for it says why in our words, leads to the keys, and goes by Retry once decided, never by itself', async () => {
+        const p = await changedPage(MATRIX_BOB);
+        const { row, buttons, key } = await failedRow(p, 'are you there?');
+        expect(row().shadowRoot!.querySelector('.failed-line .why')!.textContent).toBe('Not sent: their identity changed');
+        expect(row().shadowRoot!.querySelector('.failed')!.getAttribute('title')).toBe('Not sent: their identity changed');
+        expect(buttons()).toEqual(['Review', 'Retry']);
+        row().shadowRoot!.querySelector<HTMLButtonElement>('.retry-send.keys')!.click();
+        await p.redraw();
+        expect(JSON.stringify(p.store.ui.state)).toContain('encryption-info');
+        const asked = matrixChats(p.store).trustIdentity(p.store.state.activeAccount, MATRIX_BOB, BOB);
+        await until(() => !!dialog(p.store));
+        dialog(p.store)!.resolve(true);
+        await asked;
+        await until(() => buttons().join() === 'Retry');
+        expect(p.transport.calls('message', 'resend')).toEqual([]);
+        expect(p.store.state.messages.find((m) => keyOf(m) === key)!.server_status).toBe('failed');
+        row().shadowRoot!.querySelector<HTMLButtonElement>('.retry-send')!.click();
+        await until(() => p.store.state.messages.find((m) => keyOf(m) === key)!.server_status === '');
+        expect(p.transport.calls('message', 'resend')).toHaveLength(1);
+    });
+
+    it('goes once the emoji matched', async () => {
+        const p = await changedPage(MATRIX_BOB);
+        bar(p.root).querySelector<HTMLButtonElement>('.verify')!.click();
+        await until(() => matrixChats(p.store).sas?.stage === 'keys');
+        expect(p.transport.calls('matrix', 'verify_user')).toEqual([{ acc: p.store.state.activeAccount, mxid: BOB }]);
+        await matrixChats(p.store).answer(matrixChats(p.store).sas!.txn, 'match');
+        await until(() => p.root.querySelector<HTMLElement>('aim-key-review-bar')!.hidden);
+        expect(p.transport.calls('matrix', 'accept_identity')).toEqual([]);
+    });
+
+    it('a room names the member in one line, before the others, and not again for their device', async () => {
+        const p = await changedPage(MATRIX_ROOM, CAROL);
+        expect(text(p.root)).toBe("Carol (Matrix)'s Matrix identity changed".replace('Carol (Matrix)', matrixChats(p.store).memberName(p.store.state.activeAccount, CAROL)));
+        expect(ways(p.root)).toHaveLength(1);
+        // The others read on; Carol's device is told as withheld, which the line has said already.
+        p.store.api.messageSend(p.store.state.activeAccount, p.store.state.openChat!, 'hello all');
+        await until(() => p.store.state.messages.some((m) => m.content?.body === 'hello all' && m.server_status === ''));
+        await p.redraw();
+        expect(text(p.root)).not.toContain('unverified device');
+        // Bob's too: both named, and nobody is left to read it.
+        p.backend.notify('mock', 'matrixIdentity', { mxid: BOB });
+        await until(() => text(p.root).startsWith('Identity changed: '));
+        expect(text(p.root)).toContain('Bob (Matrix), ');
+        const { buttons } = await failedRow(p, 'anyone?');
+        expect(buttons()).toEqual(['Review', 'Retry']);
+    });
+
+    it("the contact's keys window says it, with the same two ways", async () => {
+        const w = await world();
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        Object.assign(el, { store: w.store, acc: w.store.state.activeAccount, jid: MATRIX_BOB });
+        document.body.append(el);
+        const root = el.shadowRoot!;
+        await until(() => !!root.querySelector('.matrix-member'));
+        expect(root.querySelector('.identity-changed')).toBeNull();
+        w.backend.notify('mock', 'matrixIdentity', {});
+        await until(() => !!root.querySelector('.identity-changed'));
+        expect(root.querySelector('.identity-changed .member-attention')!.textContent).toBe('Their identity changed');
+        expect(root.querySelector('.matrix-member .verify-emoji')).not.toBeNull();
+        root.querySelector<HTMLButtonElement>('.trust-identity')!.click();
+        await until(() => !!dialog(w.store));
+        dialog(w.store)!.resolve(true);
+        await until(() => !root.querySelector('.identity-changed'));
+        expect(w.transport.calls('matrix', 'accept_identity')).toHaveLength(1);
+    });
+
+    it('counts nothing verified before the change, and words a refused correction', () => {
+        const dev = { trust: 'verified', gone: false } as never;
+        const m = (identity?: 'changed' | 'unverified') => [{ mxid: BOB, jid: '', name: '', verified: false, devices: [dev], ...(identity ? { identity } : {}) }];
+        expect(chatTrustOf(m(), '', true)).toBe('verified');
+        expect(chatTrustOf(m('changed'), '', true)).toBe('unverified');
+        expect(refusalOf({ change: 'edit', condition: 'identity_changed', error: 'the identity of @bob:matrix.org changed' }).words).toBe('Edit not sent: Their identity changed');
     });
 });

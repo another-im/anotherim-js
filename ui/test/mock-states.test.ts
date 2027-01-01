@@ -41,7 +41,7 @@ describe('rows in every state', () => {
         await rig.call('mock', 'rowStates', { acc, set: 'failed' });
         const failed = rows('pavel@another.im').filter((m) => m.server_status === 'failed');
         const words = failed.map((m) => (m.error ? tooLargeText(m.error) || m.error : failReasonText(m.fail_reason)));
-        for (const w of ['Could not deliver', 'Could not encrypt', 'Declined by the contact', 'Upload failed', 'Too large for the gateway', 'Too large for your server']) expect(words).toContain(w);
+        for (const w of ['Could not deliver', 'Could not encrypt', 'Declined by the contact', 'Upload failed', 'the chat is not encrypted: nothing was sent', 'Too large for the gateway', 'Too large for your server']) expect(words).toContain(w);
         expect(words.some((w) => /^Too large: .+, the server allows .+$/.test(w))).toBe(true);
         expect(words.some((w) => /^Too large: the server allows .+$/.test(w))).toBe(true);
     });

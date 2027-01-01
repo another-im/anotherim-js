@@ -32,12 +32,12 @@ import './verify-keys.js';
 import './own-review.js';
 import './openpgp-own.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
-import { boundOmemo, liveDevices, megolmMode, memberJid } from '../protocol/megolm.js';
+import { boundOmemo, identityChanged, liveDevices, matrixKeyGroups, megolmMode, memberJid, type MatrixPerson } from '../protocol/megolm.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import type { MenuItem } from '../state/ui.js';
 import { reason } from '../state/reason.js';
 import { matrixChats, matrixTrustWord, type MatrixView } from '../state/matrix.js';
-import type { MatrixDevice, MatrixMember, MatrixTrust } from '../protocol/generated/api.js';
+import type { MatrixDevice, MatrixTrust } from '../protocol/generated/api.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
 import { shownJid } from '../protocol/jid.js';
@@ -68,11 +68,6 @@ export function matrixKeyHex(b64: string): string {
     } catch {
         return '';
     }
-}
-
-/** A Matrix key as Element shows it for comparison: base64 in groups of four. */
-export function matrixKeyGroups(b64: string): string {
-    return (b64.match(/.{1,4}/g) ?? []).join(' ');
 }
 
 /** The state line's heading: what the next message will be. */
@@ -266,6 +261,18 @@ export class AimEncryptionInfo extends LitElement {
                 flex-wrap: wrap;
                 align-items: center;
                 gap: 8px;
+            }
+
+            .identity-changed {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 2px 8px;
+            }
+
+            .identity-changed .trust-identity {
+                margin-inline-start: auto;
             }
 
             .mx-member-head h4 {
@@ -871,9 +878,10 @@ export class AimEncryptionInfo extends LitElement {
      * Megolm device, else (no Megolm device: nothing to send them here
      * anyway) the OMEMO keys' QR --, then their devices, one row each
      * whatever verified it (megolm-0 §8): the OMEMO key a device is bound
-     * to is a detail of its row.
+     * to is a detail of its row. One whose identity changed since it was
+     * verified says so, and can be trusted anew without the emoji.
      */
-    #matrixMember(m: MatrixMember) {
+    #matrixMember(m: MatrixPerson) {
         const jid = memberJid(m);
         const name = (jid ? matrixChats(this.store).memberName(this.acc, m.mxid) : '') || m.name || m.mxid;
         const omemo = jid && m.devices.some((d) => boundOmemo(d)) ? this.#watched(omemoDevices(this.store, this.acc, jid), jid) : null;
@@ -890,6 +898,12 @@ export class AimEncryptionInfo extends LitElement {
                       ? html`<button type="button" class="btn btn--quiet verify-emoji" @click=${() => this.#matrixVerify(m.mxid)}>${t('Verify with emoji')}</button>`
                       : nothing}
             </div>
+            ${identityChanged(m)
+                ? html`<div class="identity-changed">
+                      <p class="caption member-attention" role="status">${t('Their identity changed')}</p>
+                      <button type="button" class="btn btn--quiet trust-identity" @click=${() => void matrixChats(this.store).trustIdentity(this.acc, this.jid, m.mxid)}>${t('Trust the new identity')}</button>
+                  </div>`
+                : nothing}
             ${live ? nothing : html`<p class="caption member-attention">${t('No devices with keys: messages cannot be encrypted for them.')}</p>`}
             ${m.devices.map((d) => this.#matrixDevice(d, omemo))}
         </div>`;
@@ -966,9 +980,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 
     #matrixVerify(mxid: string, device = '') {
-        matrixChats(this.store)
-            .verify(this.acc, mxid, device)
-            .catch((err: unknown) => this.store.ui.toast(t('Could not start the verification: {reason}', { reason: reason(err) }), 5000));
+        matrixChats(this.store).startVerify(this.acc, mxid, device);
     }
 
     /**

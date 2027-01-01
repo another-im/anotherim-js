@@ -97,6 +97,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Megolm trust as OMEMO's: an OMEMO chat whose other side uses Megolm
   offers it in a card (switched only by your word); an unverified device
   of a verified contact gets no key until you verify or block it
+- A verified Matrix or Megolm contact who set up their account anew gets
+  nothing until you verify them again or trust the new identity; the chat
+  says so, and a message that failed for it goes by Retry
 - Encrypted history between your verified devices, fetched by
   themselves; the device asked says Allow once, after its own unlock
   (Android, macOS, Windows); a switch, a status line and a switch per
