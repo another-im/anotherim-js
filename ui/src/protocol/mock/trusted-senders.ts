@@ -10,7 +10,8 @@ import { MOCK_ROOMS, type MockRoom } from './rooms.js';
  * (`file trusted_senders`, `trust_sender`, `untrust_sender`, `<TrustedSenders>`)
  * and its gate's sender half (`file sender_admitted`): a mutual contact,
  * ourselves or a trusted sender; a room's occupant by the real JID the room
- * shows (by occupant id, else nick), or by an occupant id trusted there.
+ * shows (by occupant id, else nick), or by an occupant id trusted there. A
+ * room's own JID is refused; the occupant it speaks through is kept by its id.
  */
 
 function lists(ctx: MockContext): Map<string, TrustedSender[]> {
@@ -40,16 +41,17 @@ function occOf(ctx: MockContext, room: string, nick: string): string {
     return r ? ([...r.occupants, ...(r.away ?? [])].find((x) => x.nick === nick)?.occupant_id ?? '') : '';
 }
 
-function entryOf(ctx: MockContext, args: Record<string, unknown>): TrustedSender {
+function entryOf(ctx: MockContext, args: Record<string, unknown>, trust = false): TrustedSender {
     const room = String(args.room ?? '');
     const occ = String(args.occupant_id ?? '');
     if (room && occ) {
         const real = realOf(ctx, room, '', occ);
-        if (real) return { jid: real, room: '', occupant_id: '', nick: '' };
+        if (real && !(trust && rooms(ctx)[real])) return { jid: real, room: '', occupant_id: '', nick: '' };
         return { jid: '', room, occupant_id: occ, nick: String(args.nick ?? '') };
     }
     const jid = bare(String(args.jid ?? ''));
     if (!jid) throw new Error('file trust_sender needs -jid, or -room and -occupant_id');
+    if (trust && rooms(ctx)[jid]) throw new Error(`file trust_sender: ${jid} is a room`);
     return { jid, room: '', occupant_id: '', nick: '' };
 }
 
@@ -64,7 +66,7 @@ function changed(ctx: MockContext, list: TrustedSender[]): JsonValue {
 mockHandler('file.trusted_senders', (_args, ctx) => (lists(ctx).get(ctx.acc) ?? []) as unknown as JsonValue);
 
 mockHandler('file.trust_sender', (args, ctx) => {
-    const e = entryOf(ctx, args);
+    const e = entryOf(ctx, args, true);
     const list = lists(ctx).get(ctx.acc) ?? [];
     if (list.some((x) => same(x, e))) return list as unknown as JsonValue;
     return changed(ctx, [...list, e]);

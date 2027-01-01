@@ -51,6 +51,7 @@ function sealOf(m: Pick<Message, 'encryption'> | null | undefined): BuildProtoco
 export class BuildProtocols extends Observable {
     #store: Store;
     #carries: ReadonlySet<string> | null = null;
+    #features: ReadonlySet<string> = new Set();
     #asked = false;
     /** Chats a Matrix gateway said are encrypted (`look`, `matrix <State>`): such a chat stays so. */
     #sealed = new Set<string>();
@@ -98,7 +99,10 @@ export class BuildProtocols extends Observable {
             this.changed();
         };
         this.#store.api.wire.library.version().then(
-            (v) => told(v?.protocols),
+            (v) => {
+                this.#features = new Set(Array.isArray(v?.features) ? v.features.map(String) : []);
+                told(v?.protocols);
+            },
             (err: unknown) => {
                 // No answer, or the messages closed: asked again with the next look.
                 if (refusedAs(err, { code: /^TACKY TIER\b/, text: /no reply in \d+ms|main tier|backend stopped/ })) this.#asked = false;
@@ -122,6 +126,12 @@ export class BuildProtocols extends Observable {
     lacks(p: BuildProtocol): boolean {
         this.ask();
         return this.#carries !== null && !this.#carries.has(p);
+    }
+
+    /** Whether the library names an optional API of it (`library version`'s `features`); false until it has said. */
+    feature(name: string): boolean {
+        this.ask();
+        return this.#features.has(name);
     }
 
     /** Whether its switch in Settings is off; false where the build has none of it to switch on. */
