@@ -14575,7 +14575,7 @@ export class AudioWire {
         return this.#backend.request<T>('audio', 'set_preferred_device', args);
     }
 
-    /** Persist a volume and apply it to every live call; emits <Volume>. */
+    /** Persist a volume and apply it to every live call, of any kind; emits <Volume>. A call muted stays muted. A page or host that owns the microphone (media backend `remote` or `host`) is asked for nothing, in any call: it takes <Volume> and sets its own track. */
     set_volume<T = string>(args: AudioSetVolumeArgs): Promise<T> {
         return this.#backend.request<T>('audio', 'set_volume', args);
     }
