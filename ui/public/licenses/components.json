@@ -4472,7 +4472,7 @@
   },
   {
    "name": "zbus",
-   "version": "5.19.1",
+   "version": "5.19.3",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
    "kind": "rust"
@@ -4605,14 +4605,14 @@
   },
   {
    "name": "zvariant",
-   "version": "5.15.1",
+   "version": "5.15.2",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
    "kind": "rust"
   },
   {
    "name": "zvariant_utils",
-   "version": "4.2.0",
+   "version": "4.2.1",
    "license": "MIT",
    "url": "https://github.com/z-galaxy/zbus/",
    "kind": "rust"
