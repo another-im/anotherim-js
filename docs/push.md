@@ -371,7 +371,19 @@ the pushes:
   kept, and turning "Unlock with this device" off takes the file away: the
   notices show the address there. "Lock now" leaves it: the notices after
   it name the chat as before. The version of a notice
-  a phone shows when it hides private content has no picture.
+  a phone shows when it hides private content has no picture. The page
+  names eight chats, so the backend's other contacts, the latest first, fill
+  what is left of the 64, by name alone. The notices with words the shell
+  makes in the background follow the same rule (`PushConnect.aloneName`): a
+  nick that came with a contact's own message has the address beside it,
+  unless it is the address's short form ("bob" of bob@example.org), which
+  the app calls a contact without a name by, or the page vouched for it.
+- **A room's name once.** Android draws a room's notice as its title and
+  under it each message by its sender. A line that names nobody (a pin, a
+  reply not sent, a message without a nick) goes by the room's address
+  (`ChatNotices.roomVoice`), and what a push counts beyond the messages read
+  stands in the header: by the room's name both looked like a second notice
+  of the room. The group's summary has no "from 4 chats" over the open group.
 - **Contact request.** The user, 2026-11-18: a subscription request made
   no push, since a presence goes to no session without a priority and is
   no message. anotherim-server's mod_apush (feat/r14-subscribe-push, hook

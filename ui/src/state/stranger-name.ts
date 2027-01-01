@@ -23,7 +23,10 @@ import { fitted, noticeWho, plainWords } from '../push/who.js';
  *
  * Which names are vouched for:
  *   - `roster`: the user's own words. Shown alone.
- *   - `carried`: whatever the sender typed. Always with the address.
+ *   - `carried`: whatever the sender typed. With the address, but for a
+ *     contact whose nick is their address's short form again ("bob" of
+ *     bob@example.org): that is what a contact without a name is called
+ *     anyway, so it claims nothing. Shown alone.
  *   - `pep` on a roster contact (one without a roster name): the user put
  *     that address in the roster themselves, so the person is the one they
  *     added, whatever they call themselves; the address alone again on
@@ -115,6 +118,11 @@ function inRoster(store: Store | null | undefined, acc: string, c: Named, jid: s
     return chats.some((r) => r.source === 'roster' && !r.groupchat && sameChat(r, acc, jid));
 }
 
+/** Whether a name is only the address's short form, which a contact without a name is called by. PushConnect.kt `aloneName` is the same. */
+function saysShortForm(name: string | undefined, jid: string): boolean {
+    return (name ?? '').trim().toLowerCase() === shortJid(jid).toLowerCase();
+}
+
 /**
  * What stands with the row's person's name, when it needs anything
  * (`unvouchedName`); `NO_HINT` when the name stands alone. The person is
@@ -136,7 +144,7 @@ export function strangerHint(store: Store | null | undefined, acc: string, c: Na
             g = null;
         }
     }
-    if (g && inRoster(store, acc, c, jid)) return NO_HINT;
+    if ((g || saysShortForm(c.name, jid)) && inRoster(store, acc, c, jid)) return NO_HINT;
     const h = addressHint(jid, g);
     // A name that is the address already says it.
     if (h.address && h.address === (c.name ?? '').trim().toLowerCase()) return NO_HINT;

@@ -95,6 +95,32 @@ class DoubleNoticeTest {
     assertFalse(quiet(chat(room)!!))
   }
 
+  private fun senders(n: Notification) = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages.map { it.person?.name?.toString() }
+
+  @Test fun aRoomsNameStandsOnceInItsNotice() {
+    val jid = "discuss@muc.x?join"
+    val key = "ann@x\u001fdiscuss@muc.x"
+    fun say(text: String, sender: String, unread: Int) = ShellNotifications.showMessage(app, key, "another.im discussion", text, "ann@x", jid, sender = sender, unread = unread)
+    say("hello", "mira", 1)
+    say("mira pinned a message", "", 0)
+    var n = chat(key)!!
+    assertEquals("another.im discussion", n.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE).toString())
+    assertEquals(listOf("mira", "discuss"), senders(n))
+    // A push counts more than was read: in the header, no line of the room's own.
+    now += 120_000
+    assertTrue(ShellNotifications.showSealed(app, key, "mira · discuss", "5 new messages", "ann@x", jid, 5))
+    n = chat(key)!!
+    assertEquals(listOf("hello", "mira pinned a message"), texts(n))
+    assertEquals(ChatNotices.moreText(3), n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    assertEquals("one notice of the room", 1, Robo.notices().values.count { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 })
+    // A room titled by its address's short form: the whole address speaks.
+    ShellNotifications.showMessage(app, room, "Room", "x", "ann@x", "room@muc.x?join")
+    assertEquals(listOf("room@muc.x"), senders(chat(room)!!))
+    // The group's summary says how many, and has no heading over the chats.
+    val sum = Robo.notices().values.single { it.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
+    assertNull(sum.extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+  }
+
   @Test fun aPushedMessageWhoseNoticeWasSwipedAwayIsNotPostedAgain() {
     val sent = now - 3_000
     pushBob()
